@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises"
 
-import { test, expect, type Download, type Page } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Download, Page } from "@playwright/test"
 
 /**
  * The invoice file on a cost and on an invoice, on the mock backend (its files

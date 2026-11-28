@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 test.describe("Settings", () => {

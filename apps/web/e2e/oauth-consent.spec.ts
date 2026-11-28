@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./fixtures"
 
 // The query's redirect_uri is attacker-supplied. In the mock build no client is
 // registered, so every pair is unregistered: the page must say so and go nowhere.

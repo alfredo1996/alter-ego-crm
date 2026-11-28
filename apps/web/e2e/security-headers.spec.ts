@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn } from "./helpers/test-utils"
 
 // #386: zod's JIT (Function probe + compile) tripped script-src 'unsafe-eval' on every page.
@@ -34,15 +33,15 @@ test("/dashboard raises no eval CSP violation", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __cspEval: string[] }).__cspEval)).toEqual([])
 })
 
-// #347: every page carries the report-only policy and no X-Powered-By.
+// #347, #11: every page carries the enforced policy and no X-Powered-By.
 // page.request, not page.goto: a full load would wipe the mock backend.
 for (const path of ["/login", "/register"]) {
-  test(`${path} sends a report-only CSP and no x-powered-by`, async ({ page }) => {
+  test(`${path} sends an enforced CSP and no x-powered-by`, async ({ page }) => {
     const res = await page.request.get(path)
     const h = res.headers()
-    expect(h["content-security-policy-report-only"]).toContain("frame-ancestors 'none'")
-    expect(h["content-security-policy-report-only"]).toContain("report-uri /api/csp-report")
-    expect(h["content-security-policy"]).toBeUndefined()
+    expect(h["content-security-policy"]).toContain("frame-ancestors 'none'")
+    expect(h["content-security-policy"]).toContain("report-uri /api/csp-report")
+    expect(h["content-security-policy-report-only"]).toBeUndefined()
     expect(h["x-powered-by"]).toBeUndefined()
   })
 }

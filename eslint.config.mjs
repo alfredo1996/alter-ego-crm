@@ -35,6 +35,11 @@ const eslintConfig = defineConfig([
         {
           paths: [
             {
+              name: "@playwright/test",
+              allowTypeImports: true,
+              message: 'Import { test, expect } from "./fixtures" in e2e: it fails a test on any CSP violation.',
+            },
+            {
               name: "zod",
               allowTypeImports: true,
               message: 'Import { z } from "@/lib/zod": it turns off zod\'s eval-based JIT.',

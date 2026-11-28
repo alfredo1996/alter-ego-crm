@@ -1,8 +1,8 @@
-import { test, expect, type Page } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Page } from "@playwright/test"
 
 /**
  * Rent on the mock backend: a tenant and a yearly lease are created, the lease is renewed

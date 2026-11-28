@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { revealLink } from "./helpers/demo"
 import { signIn, navigateTo } from "./helpers/test-utils"
 

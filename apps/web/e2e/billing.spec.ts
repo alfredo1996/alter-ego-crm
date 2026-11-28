@@ -1,9 +1,10 @@
-import { test, expect, type Locator, type Page } from "@playwright/test"
 import { addMonths, format, lastDayOfMonth, subDays, subMonths } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Locator, Page } from "@playwright/test"
 
 /**
  * Month-end billing: hours logged in a closed month show as ready to invoice,

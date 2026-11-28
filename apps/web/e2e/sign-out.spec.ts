@@ -1,6 +1,8 @@
-import { test, expect, type Page } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn } from "./helpers/test-utils"
+
+import type { Page } from "@playwright/test"
+
 
 // The mock auth derives displayName from email: test@example.com → "test"
 const USER_DISPLAY = "test"

@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises"
 
-import { test, expect, type Page } from "@playwright/test"
 import { format } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Page } from "@playwright/test"
 
 /**
  * The Cash Book on the mock backend with made-up data: two accounts, a

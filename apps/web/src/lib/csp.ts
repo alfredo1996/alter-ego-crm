@@ -1,4 +1,4 @@
-// Content-Security-Policy, sent report-only first (#347). Imported by
+// Content-Security-Policy, enforced (#11; it shipped report-only in #347). Imported by
 // next.config.ts, so keep it dependency-free and use no `@/` alias.
 //
 // Origins come from the Firebase web SDK: Auth (identitytoolkit, securetoken,
@@ -9,8 +9,9 @@
 // fetched into a Blob over connect-src and opened as blob: URLs, so img-src,
 // frame-src and object-src stay as they are.
 //
-// ponytail: 'unsafe-inline' scripts because Next inlines its bootstrap and
-// there is no nonce yet. Before enforcing, move to nonces via a proxy.
+// ponytail: the policy is enforced with 'unsafe-inline' scripts, because Next inlines its bootstrap and
+// there is no nonce yet, so it stops injected origins but not injected inline script. Upgrade path: nonces
+// via a proxy, then drop 'unsafe-inline'. The report endpoint stays.
 
 export const CSP_REPORT_PATH = "/api/csp-report"
 
@@ -52,7 +53,7 @@ export function buildCsp(isDev: boolean): string {
  */
 export function securityHeaders(isDev: boolean): { key: string; value: string }[] {
   return [
-    { key: "Content-Security-Policy-Report-Only", value: buildCsp(isDev) },
+    { key: "Content-Security-Policy", value: buildCsp(isDev) },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-XSS-Protection", value: "1; mode=block" },

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test"
+import { test, expect } from "./fixtures"
 
 // The company pages moved to English slugs. Old bookmarks must land on the new
 // page, keeping the rest of the path and the query. page.request, not page.goto:

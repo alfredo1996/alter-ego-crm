@@ -1,6 +1,6 @@
-import { test, expect } from "@playwright/test"
 import { format } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
