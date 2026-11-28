@@ -3,7 +3,6 @@ import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { Page } from "@playwright/test"
 
-
 // The page subtitle names the next rule too ("1 running · next: <rule> on 16 Oct"): exact picks the row.
 const row = (page: Page, desc: string) => page.getByText(desc, { exact: true })
 

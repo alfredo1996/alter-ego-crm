@@ -3,7 +3,6 @@ import { signIn } from "./helpers/test-utils"
 
 import type { Page } from "@playwright/test"
 
-
 // The mock auth derives displayName from email: test@example.com → "test"
 const USER_DISPLAY = "test"
 

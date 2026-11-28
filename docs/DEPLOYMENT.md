@@ -26,6 +26,8 @@ firebase apphosting:secrets:set FIREBASE_APP_ID --project YOUR_PROJECT_ID
 
 # 3. Put your project id, auth domain and public origin in apps/web/apphosting.yaml,
 #    and your origin in cors.json
+#    The Content-Security-Policy in apps/web/src/lib/csp.ts is enforced: an auth domain outside
+#    *.firebaseapp.com, or any other origin the app talks to, has to be added there.
 
 # 4. Deploy the security rules and indexes (Firestore and Storage)
 pnpm setup:owner YOUR_UID   # once, before the first deploy (see below)
