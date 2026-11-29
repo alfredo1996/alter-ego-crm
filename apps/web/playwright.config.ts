@@ -28,7 +28,7 @@ export default defineConfig({
         "auth.spec.ts",
         "mobile.spec.ts",
         "modules.spec.ts",
-        "app-check.spec.ts",
+        "app-check*.spec.ts",
       ],
       use: { ...devices["Desktop Chrome"] },
     },

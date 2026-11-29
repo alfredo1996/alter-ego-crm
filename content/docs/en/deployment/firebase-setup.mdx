@@ -26,7 +26,7 @@ Sign-up is closed. Before you deploy, run `pnpm setup:owner <uid>` with your use
 
 Set the `NEXT_PUBLIC_FIREBASE_*` variables (see the Getting Started page) and `NEXT_PUBLIC_BACKEND=firebase`. Optionally list the plugins to run in `NEXT_PUBLIC_PLUGINS` (for example `consulting,accounting,rent`, which is also what unset means; add `finance` for Personal Finance, or list only `finance` to run it alone).
 
-Optionally set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` (a public reCAPTCHA Enterprise site key) so the app sends App Check tokens. Nothing is enforced by the app; see the App Check section of `docs/DEPLOYMENT.md` for the per-deployment steps and the cost note.
+Optionally set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` (a public reCAPTCHA Enterprise site key) so the app sends App Check tokens. The key must be a score-based reCAPTCHA Enterprise key, with the reCAPTCHA Enterprise API enabled in the Cloud project. If a visitor's browser cannot reach reCAPTCHA, the app gives up after 5 seconds and sends the request with a placeholder token: sign-in goes ahead while nothing is enforced, and shows an error once you enforce. Nothing is enforced by the app; see the App Check section of `docs/DEPLOYMENT.md` for the per-deployment steps and the cost note.
 
 ## Local Emulator
 

@@ -17,6 +17,8 @@ import { useForm } from "react-hook-form"
 
 import { AuthAlert, AuthCard } from "@/components/auth/auth-shell"
 import { useAuth } from "@/hooks/use-auth"
+import { appCheckRuns } from "@/lib/app-check-runs"
+import { env } from "@/lib/env"
 import { safeNextPath } from "@/lib/safe-next-path"
 import { signInSchema, type SignInFormValues } from "@/types/schemas"
 
@@ -53,6 +55,8 @@ export function LoginForm() {
     <AuthCard
       title="Sign In"
       subtitle="Enter your email and password to continue."
+      // The SDK hides reCAPTCHA's badge, so Google asks for this line (its FAQ, "hide the badge").
+      footer={appCheckRuns(env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY, env.NEXT_PUBLIC_BACKEND, env.NEXT_PUBLIC_USE_EMULATOR) ? "This site is protected by reCAPTCHA." : undefined}
     >
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">

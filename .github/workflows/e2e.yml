@@ -83,8 +83,10 @@ jobs:
       - name: Run modules E2E tests
         run: pnpm test:e2e:modules
 
-      # A Firebase build with a reCAPTCHA site key (synthetic values, no network): App Check starts with the
-      # debug provider and the page raises no Content-Security-Policy violation. One more build per run.
+      # A Firebase build with a reCAPTCHA site key and synthetic Firebase values. App Check starts with the debug
+      # provider, sign-in carries its token, the page raises no Content-Security-Policy violation, and sign-in is
+      # still sent when reCAPTCHA cannot be reached. reCAPTCHA itself loads from Google, so this step needs the
+      # network. One more build per run.
       - name: Run App Check E2E tests
         run: pnpm test:e2e:app-check
 

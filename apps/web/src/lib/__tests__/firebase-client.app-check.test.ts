@@ -14,7 +14,7 @@ vi.mock("firebase/storage", () => ({ getStorage: vi.fn(), connectStorageEmulator
 
 type Debug = { FIREBASE_APPCHECK_DEBUG_TOKEN?: unknown }
 
-async function load(env: Record<string, unknown>, hostname: string) {
+async function load(env: Record<string, unknown>, hostname: string | null) {
   vi.resetModules()
   vi.doMock("@/lib/env", () => ({
     env: {
@@ -25,7 +25,8 @@ async function load(env: Record<string, unknown>, hostname: string) {
       ...env,
     },
   }))
-  vi.stubGlobal("window", { location: { hostname } })
+  // null: the server, where there is no window.
+  vi.stubGlobal("window", hostname === null ? undefined : { location: { hostname } })
   const mod = await import("@/lib/firebase-client")
   mod.getFirebaseDb()
 }
@@ -49,14 +50,21 @@ describe("App Check in the Firebase client", () => {
   it.each([
     ["no site key", { NEXT_PUBLIC_BACKEND: "firebase" }],
     ["the mock backend, even with a key", { NEXT_PUBLIC_BACKEND: "mock", NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "your-site-key" }],
+    ["an emulator build, even with a key", { NEXT_PUBLIC_USE_EMULATOR: true, NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "your-site-key" }],
   ])("stays off with %s", async (_n, env) => {
     await load(env, "app.example.com")
+    expect(initializeAppCheck).not.toHaveBeenCalled()
+  })
+
+  it("stays off on the server, where there is no window", async () => {
+    await load({ NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "your-site-key" }, null)
     expect(initializeAppCheck).not.toHaveBeenCalled()
   })
 
   it.each([
     ["localhost", true],
     ["127.0.0.1", true],
+    ["[::1]", true],
     ["app.example.com", false],
     ["localhost.example.com", false],
   ])("debug token on %s: %s", async (hostname, debug) => {
