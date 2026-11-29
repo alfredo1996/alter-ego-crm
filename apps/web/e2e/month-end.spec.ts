@@ -1,6 +1,6 @@
-import { test, expect } from "@playwright/test"
 import { format, startOfMonth, subMonths } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { seedMonthEnd } from "./helpers/month-end-seed"
 import { signIn, navigateTo } from "./helpers/test-utils"
 

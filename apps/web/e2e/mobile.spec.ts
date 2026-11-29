@@ -1,5 +1,4 @@
-import { test, expect } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { seedCashBook } from "./helpers/cash-book-seed"
 import { DEMO_PAGES, openDemoPage, seedDemo } from "./helpers/demo"
 import { seedSummaries } from "./helpers/summaries-seed"

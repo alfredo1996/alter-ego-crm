@@ -1,8 +1,10 @@
-import { test, expect, type Page } from "@playwright/test"
 import { format } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { seedCashBook } from "./helpers/cash-book-seed"
 import { signIn, navigateTo } from "./helpers/test-utils"
+
+import type { Page } from "@playwright/test"
 
 /**
  * The Cash Book's Summary tab on the mock backend with the synthetic book of

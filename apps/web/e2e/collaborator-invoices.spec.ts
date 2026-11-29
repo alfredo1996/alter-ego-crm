@@ -1,6 +1,6 @@
-import { test, expect } from "@playwright/test"
 import { format, subMonths } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 /**

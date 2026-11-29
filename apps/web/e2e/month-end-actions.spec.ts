@@ -1,8 +1,10 @@
-import { test, expect, type Page } from "@playwright/test"
 import { endOfMonth, format, startOfMonth, subMonths } from "date-fns"
 
+import { test, expect } from "./fixtures"
 import { seedMonthEndExample } from "./helpers/month-end-seed"
 import { signIn, navigateTo } from "./helpers/test-utils"
+
+import type { Page } from "@playwright/test"
 
 /** The toast's own line only: the hidden screen-reader copy reads "Notification …". */
 const toastText = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`)

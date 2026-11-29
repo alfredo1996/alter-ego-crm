@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises"
 
-import { test, expect, type Download, type Page } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Download, Page } from "@playwright/test"
 
 /**
  * The invoice file on a cost and on an invoice, on the mock backend (its files
@@ -77,6 +77,9 @@ async function chooseMore(page: Page, slot: ReturnType<Page["getByRole"]>, item:
   await slot.getByRole("button", { name: `More actions for ${file}` }).click()
   await page.getByRole("menuitem", { name: item }).click()
 }
+
+// The full Chromium, not the headless shell: only it has a PDF viewer, so only it takes a PDF's blob: URL (View).
+test.use({ channel: "chromium" })
 
 test.describe("the invoice file on a cost", () => {
   test.beforeEach(async ({ page }) => {
@@ -219,6 +222,19 @@ test.describe("the invoice file on a cost", () => {
     await input.setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(11 * 1024 * 1024) })
     await expect(dialog.getByRole("alert")).toHaveText("scan.pdf is over the 10 MB limit.")
     await expect(dialog.getByRole("button", { name: "Choose File" })).toBeVisible()
+  })
+
+  // View on a PDF opens about:blank, then a blob: URL, under the enforced policy (#11); the fixture fails any
+  // violation along the way.
+  test("View on a PDF opens a blob: tab", async ({ page, isMobile }) => {
+    const description = uniqueName("View")
+    const dialog = await addCost(page, description, PDF)
+    await dialog.getByRole("button", { name: "Add Cost" }).click()
+    await expect(dialog).toBeHidden()
+    const { slot } = await editCost(page, description, isMobile)
+    const tab = page.waitForEvent("popup")
+    await slot.getByRole("button", { name: `View ${PDF.name}` }).click()
+    await (await tab).waitForURL(/^blob:/, { waitUntil: "commit" })
   })
 
   test("Replace File swaps the file on save, and Remove File takes it away on save", async ({ page, isMobile }) => {

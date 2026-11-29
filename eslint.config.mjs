@@ -74,6 +74,38 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // E2E specs take test and expect from ./fixtures (it fails a test on a CSP violation, #11). A later
+  // no-restricted-imports replaces the global one, so the zod options are repeated here.
+  {
+    files: ["apps/web/e2e/**/*.ts"],
+    ignores: ["apps/web/e2e/fixtures.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              allowTypeImports: true,
+              message: 'Import { test, expect } from "./fixtures" in e2e: it fails a test on any CSP violation.',
+            },
+            {
+              name: "zod",
+              allowTypeImports: true,
+              message: 'Import { z } from "@/lib/zod": it turns off zod\'s eval-based JIT.',
+            },
+          ],
+          patterns: [
+            {
+              group: ["zod/*"],
+              allowTypeImports: true,
+              message: 'Import { z } from "@/lib/zod": it turns off zod\'s eval-based JIT.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // The workspace packages know nothing of the app (boundary.test.ts in each also checks the files).
   {
     files: ["packages/**/*.{ts,tsx}"],

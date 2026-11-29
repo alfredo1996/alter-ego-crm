@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises"
 
-import { test, expect } from "@playwright/test"
 import { format, startOfMonth, subMonths } from "date-fns"
 import { strFromU8, unzipSync } from "fflate"
 
+import { test, expect } from "./fixtures"
 import { seedMonthEndExample } from "./helpers/month-end-seed"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 

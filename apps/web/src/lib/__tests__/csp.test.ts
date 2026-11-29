@@ -61,10 +61,10 @@ describe("buildCsp", () => {
 // stand-in with no default export, and `next build` type-checks tests too.
 // X-Powered-By (poweredByHeader: false) is pinned by e2e/security-headers.spec.ts.
 describe("securityHeaders", () => {
-  it("sends the policy report-only, never enforced, with the other headers", () => {
+  it("sends the policy enforced, never report-only, with the other headers", () => {
     const headers = securityHeaders(false)
     const csp = headers.filter((h) => h.key.toLowerCase().startsWith("content-security-policy"))
-    expect(csp.map((h) => h.key)).toEqual(["Content-Security-Policy-Report-Only"])
+    expect(csp.map((h) => h.key)).toEqual(["Content-Security-Policy"])
     expect(csp[0].value).toContain("default-src 'self'")
     expect(Object.fromEntries(headers.map((h) => [h.key, h.value]))).toMatchObject({
       "X-Content-Type-Options": "nosniff",

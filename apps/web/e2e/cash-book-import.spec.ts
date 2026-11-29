@@ -1,9 +1,9 @@
-import { test, expect, type Page } from "@playwright/test"
-
+import { test, expect } from "./fixtures"
 import { navigateTo, signIn } from "./helpers/test-utils"
 import { primaNotaWorkbook, SYNTHETIC_BOOK } from "../src/lib/__tests__/helpers/prima-nota-workbook"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Page } from "@playwright/test"
 
 /**
  * Import Excel on the mock backend with a synthetic workbook built in the test
