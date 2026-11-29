@@ -83,6 +83,11 @@ jobs:
       - name: Run modules E2E tests
         run: pnpm test:e2e:modules
 
+      # A Firebase build with a reCAPTCHA site key (synthetic values, no network): App Check starts with the
+      # debug provider and the page raises no Content-Security-Policy violation. One more build per run.
+      - name: Run App Check E2E tests
+        run: pnpm test:e2e:app-check
+
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

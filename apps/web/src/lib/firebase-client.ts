@@ -1,4 +1,5 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app"
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check"
 import { getAuth, connectAuthEmulator, type Auth } from "firebase/auth"
 import { getFirestore, connectFirestoreEmulator, type Firestore } from "firebase/firestore"
 import { getStorage, connectStorageEmulator, type FirebaseStorage } from "firebase/storage"
@@ -40,7 +41,27 @@ function getFirebaseApp(): FirebaseApp {
     appId: env.NEXT_PUBLIC_FIREBASE_APP_ID,
   })
 
+  initAppCheck(app)
   return app
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
+
+/**
+ * App Check (#10): tokens ride on every Firestore, Auth and Storage request. Off unless the build has a
+ * reCAPTCHA site key and the backend is Firebase; nothing is enforced here, that is a per-deployment switch
+ * in the console. The emulator build runs it too when a key is set (the emulators ignore the token), so the
+ * path can be tested; with no key it never starts.
+ * The debug provider is chosen by where the page is served, not by a variable: a deployed build is served
+ * from its own domain, never from localhost, so no setting can turn it on there.
+ */
+function initAppCheck(firebaseApp: FirebaseApp): void {
+  const siteKey = env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+  if (!siteKey || env.NEXT_PUBLIC_BACKEND !== "firebase" || typeof window === "undefined") return
+  if (LOCAL_HOSTS.has(window.location.hostname)) {
+    ;(self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string }).FIREBASE_APPCHECK_DEBUG_TOKEN = true // SDK global, no typings
+  }
+  initializeAppCheck(firebaseApp, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true })
 }
 
 export function getFirebaseAuth(): Auth {

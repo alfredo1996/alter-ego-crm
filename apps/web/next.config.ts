@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
-        headers: securityHeaders(process.env.NODE_ENV !== "production"),
+        headers: securityHeaders(process.env.NODE_ENV !== "production", Boolean(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY)),
       },
     ];
   },

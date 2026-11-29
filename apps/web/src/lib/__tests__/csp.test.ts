@@ -49,6 +49,20 @@ describe("buildCsp", () => {
     expect(d["object-src"]).toEqual(["'none'"])
   })
 
+  it("opens exactly the reCAPTCHA origins, and only when the build has a site key", () => {
+    const off = directives(buildCsp(false))
+    const on = directives(buildCsp(false, true))
+    expect(on["script-src"]).toEqual([...off["script-src"], "https://www.google.com/recaptcha/"])
+    expect(on["connect-src"]).toEqual([...off["connect-src"], "https://www.google.com/recaptcha/"])
+    expect(on["frame-src"]).toEqual([
+      ...off["frame-src"],
+      "https://www.google.com/recaptcha/",
+      "https://recaptcha.google.com/recaptcha/",
+    ])
+    expect(buildCsp(false)).not.toContain("recaptcha")
+    expect(securityHeaders(false, true)[0].value).toBe(buildCsp(false, true))
+  })
+
   it("allows eval and the local emulators only outside production", () => {
     expect(buildCsp(false)).not.toContain("'unsafe-eval'")
     expect(buildCsp(false)).not.toContain("127.0.0.1")
