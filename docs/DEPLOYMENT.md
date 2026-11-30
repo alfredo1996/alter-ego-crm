@@ -74,9 +74,7 @@ Check does not gate.
 4. Watch the App Check metrics until almost every request carries a valid token.
 5. Only then enforce App Check per service. Enforcing earlier locks out whoever has no token yet.
 
-With a key set, the sign-in page also says "This site is protected by reCAPTCHA." (the SDK hides the badge;
-the line is the one Google's FAQ gives for that case). Builds on the mock backend or the emulators never start
-App Check, whatever the key.
+Builds on the mock backend or the emulators never start App Check, whatever the key.
 
 If a visitor's browser cannot reach reCAPTCHA (an ad blocker, a filtering DNS, a proxy, a blocked region), the
 app waits 5 seconds for it and then sends the request with a placeholder token instead of waiting for ever. With

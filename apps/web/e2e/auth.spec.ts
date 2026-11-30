@@ -14,8 +14,6 @@ test.describe("Authentication", () => {
     await page.goto("/login")
     await page.getByLabel("Email").fill("test@example.com")
     await page.getByLabel("Password", { exact: true }).fill("password123")
-    // No App Check on the mock build, so no reCAPTCHA line (it shows only when App Check runs, #10).
-    await expect(page.getByText("This site is protected by reCAPTCHA.")).toHaveCount(0)
     await page.getByRole("button", { name: "Sign In" }).click()
     // The first group lists the Dashboard: this build lists Personal Finance, so it is the first page.
     await expect(page).toHaveURL("/dashboard")
