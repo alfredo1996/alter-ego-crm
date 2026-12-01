@@ -2,6 +2,7 @@ import { join } from "node:path"
 
 import { createMDX } from "fumadocs-mdx/next";
 
+import { appCheckRuns } from "./src/lib/app-check-runs";
 import { securityHeaders } from "./src/lib/csp";
 import { resolveModules } from "./src/modules/resolve";
 
@@ -25,7 +26,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/(.*)",
-        headers: securityHeaders(process.env.NODE_ENV !== "production"),
+        headers: securityHeaders(process.env.NODE_ENV !== "production", appCheckRuns(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY, process.env.NEXT_PUBLIC_BACKEND, process.env.NEXT_PUBLIC_USE_EMULATOR === "true")),
       },
     ];
   },

@@ -36,6 +36,13 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
     value: demo-alter-ego.firebasestorage.app
 
+  # ─── App Check (optional) ──────────────────────────────────────────────────
+  # The reCAPTCHA Enterprise site key of this deployment (a public value). Unset: the app sends no App
+  # Check tokens. Set: it does, and the Content-Security-Policy admits reCAPTCHA. Inlined at build time.
+  # Enforcing App Check is a console switch, not a variable: see docs/DEPLOYMENT.md.
+  # - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+  #   value: your-site-key
+
   # ─── Firebase config (sensitive — stored in Secret Manager) ────────────────
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
     secret: FIREBASE_API_KEY

@@ -15,7 +15,13 @@
 
 export const CSP_REPORT_PATH = "/api/csp-report"
 
-export function buildCsp(isDev: boolean): string {
+// reCAPTCHA Enterprise, for App Check (#10). Origins are the ones Google lists under Content Security
+// Policy in https://docs.cloud.google.com/recaptcha/docs/faq: script-src and frame-src and connect-src on
+// www.google.com/recaptcha/, gstatic/recaptcha (already covered by www.gstatic.com), frame-src also
+// recaptcha.google.com/recaptcha/. The App Check token exchange is firebaseappcheck.googleapis.com, already
+// under *.googleapis.com. They are added only when the build has a site key, so a deployment that does not
+// run App Check opens nothing.
+export function buildCsp(isDev: boolean, recaptcha = false): string {
   const scriptSrc = ["'self'", "'unsafe-inline'", "https://apis.google.com", "https://www.gstatic.com"]
   const connectSrc = [
     "'self'",
@@ -24,6 +30,12 @@ export function buildCsp(isDev: boolean): string {
     "https://*.firebaseapp.com",
     "https://www.gstatic.com",
   ]
+  const frameSrc = ["'self'", "https://*.firebaseapp.com", "https://apis.google.com"]
+  if (recaptcha) {
+    scriptSrc.push("https://www.google.com/recaptcha/")
+    connectSrc.push("https://www.google.com/recaptcha/")
+    frameSrc.push("https://www.google.com/recaptcha/", "https://recaptcha.google.com/recaptcha/")
+  }
   if (isDev) {
     // React's dev tooling evals; the emulators and HMR run on localhost.
     scriptSrc.push("'unsafe-eval'")
@@ -36,7 +48,7 @@ export function buildCsp(isDev: boolean): string {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src ${connectSrc.join(" ")}`,
-    "frame-src 'self' https://*.firebaseapp.com https://apis.google.com",
+    `frame-src ${frameSrc.join(" ")}`,
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'self'",
@@ -51,9 +63,9 @@ export function buildCsp(isDev: boolean): string {
  * Firebase App Hosting replaces next.config.ts at build time and its stand-in
  * has no default export (the 0.15.1 rollout failed on exactly that).
  */
-export function securityHeaders(isDev: boolean): { key: string; value: string }[] {
+export function securityHeaders(isDev: boolean, recaptcha = false): { key: string; value: string }[] {
   return [
-    { key: "Content-Security-Policy", value: buildCsp(isDev) },
+    { key: "Content-Security-Policy", value: buildCsp(isDev, recaptcha) },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "X-XSS-Protection", value: "1; mode=block" },

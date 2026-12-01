@@ -20,6 +20,7 @@
     "test:firebase:docker": "docker compose up -d --wait && pnpm --filter @alter-ego/web test:firebase",
     "test:e2e": "pnpm --filter @alter-ego/web test:e2e",
     "test:e2e:modules": "pnpm --filter @alter-ego/web test:e2e:modules",
+    "test:e2e:app-check": "pnpm --filter @alter-ego/web test:e2e:app-check",
     "shots": "pnpm --filter @alter-ego/web shots",
     "seed:demo": "pnpm --filter @alter-ego/web seed:demo",
     "seed": "pnpm --filter @alter-ego/web seed",

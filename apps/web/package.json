@@ -14,6 +14,7 @@
     "test:firebase:alt": "FIRESTORE_EMULATOR_HOST=127.0.0.1:18080 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:19099 FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:19299 vitest run --config vitest.emulator.ts",
     "test:e2e": "playwright test",
     "test:e2e:modules": "playwright test --config playwright.modules.config.ts",
+    "test:e2e:app-check": "playwright test --config playwright.app-check.config.ts",
     "shots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/shots.mjs",
     "local:rules": "tsx scripts/local-rules.ts",
     "seed:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",

@@ -58,6 +58,33 @@ and rebuilds `firestore.rules`. A copy without it lets nobody write. Commit the 
 copy of this repository, before the rollout: the server reads `owner-uid.ts` from that build, and without it creating API
 keys and approving the MCP connector are refused.
 
+## App Check (optional)
+
+App Check makes Firestore, Authentication and Storage refuse requests that do not come from your
+web app. The code sends the tokens when `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` is set (a public value, in
+`apphosting.yaml`) and sends none when it is not. The code never enforces anything: that is a per-service
+switch in the console, flipped last. The server routes (MCP, REST, OAuth) use the Admin SDK, which App
+Check does not gate.
+
+1. Enable the reCAPTCHA Enterprise API in the Cloud project, then create a score-based website key for your
+   domain (`your-domain.example`; no checkbox challenge, the provider rejects one).
+2. In the Firebase console, App Check, register the web app with that key.
+3. Put the key in `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` and roll out. The Content-Security-Policy then also admits
+   reCAPTCHA (`www.google.com/recaptcha/`, `recaptcha.google.com/recaptcha/`); without the key it does not.
+4. Watch the App Check metrics until almost every request carries a valid token.
+5. Only then enforce App Check per service. Enforcing earlier locks out whoever has no token yet.
+
+Builds on the mock backend or the emulators never start App Check, whatever the key.
+
+If a visitor's browser cannot reach reCAPTCHA (an ad blocker, a filtering DNS, a proxy, a blocked region), the
+app waits 5 seconds for it and then sends the request with a placeholder token instead of waiting for ever. With
+nothing enforced, sign-in goes ahead after that delay; once you enforce, it fails with an error on the page.
+
+Any page opened at localhost, an SSH port-forward or tunnel to a deployed server included, uses the debug
+provider instead of reCAPTCHA: it prints a debug token in the browser console, to register under App Check in
+the console. Cost is per deployment: reCAPTCHA Enterprise has a
+free monthly allowance, after which it bills or refuses (see Google's reCAPTCHA pricing page).
+
 ## Notes
 
 - **MCP server:** set `MCP_PUBLIC_ORIGIN` in `apphosting.yaml` to the canonical public
