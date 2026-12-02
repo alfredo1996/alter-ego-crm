@@ -248,7 +248,7 @@ pnpm test:firebase:docker    # starts the emulator via Docker first
 ## Contributing
 
 - **Conventional Commits**: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
-- **Branch naming**: `feat/`, `fix/`, `refactor/` prefixes
+- **Branch naming**: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/` prefixes
 - **File naming**: kebab-case (`use-clients.ts`, `client-card.tsx`)
 - **Exports**: Named exports only (no default exports except pages)
 - **Imports**: Use `@/*` path alias

@@ -64,15 +64,15 @@ Branching, committing, pushing and opening the PR need no ok. Merging does (belo
 
 ## Merging needs the owner's ok
 
-**No merge without the owner's explicit ok, one ok per merge.** That covers `gh pr merge`, enabling auto-merge, a local merge into a shared branch and a direct push to one (`main` takes none: PRs only). A standing permission, when the owner gives one, names its scope and covers nothing outside it. On a collaborator's PR, the owner's approving review is also the ok to merge. Ask in chat with the PR number, its head, what the checks say and the Merge danger. When the owner decides something about the PR, record it on the PR or the issue as a comment opening `**Decision (owner, YYYY-MM-DD, in chat):**`.
+**No merge without the owner's explicit ok, one ok per merge.** That covers `gh pr merge`, enabling auto-merge, a local merge into a shared branch and a direct push to one (`main` takes none: PRs only). A standing permission, when the owner gives one, names its scope and covers nothing outside it. The ok is given in chat; an approving review is not an ok to merge. An agent never submits a review (`gh pr review`); approving is the owner's, in GitHub. Ask in chat with the PR number, its head, what the checks say and the Merge danger. When the owner decides something about the PR, record it on the PR or the issue as a comment opening `**Decision (owner, YYYY-MM-DD, in chat):**`.
 
 ## Merge bar: all of it, checked live, right after the ok
 
-1. **Every check passed, none pending:** `gh pr checks <N> --repo alfredo1996/alter-ego-crm`. They are `Vitest Unit Tests` (lint, tsc, unit, build) and `Playwright E2E`, plus `Firebase Adapter Contract Tests` when the paths in `firebase-emulator.yml` changed and the docs build when `content/docs/` or `docs-site/` did. Right after a push GitHub can report CLEAN before any check has registered, so count them.
+1. **Every check passed, none pending:** `gh pr checks <N> --repo alfredo1996/alter-ego-crm`. They are `Vitest Unit Tests` (lint, tsc, unit, build) and `Playwright E2E`, plus `Firebase Adapter Contract Tests` when the paths in `firebase-emulator.yml` changed and the docs build when the paths in `.github/workflows/docs.yml` change. Right after a push GitHub can report CLEAN before any check has registered, so count them.
    - **CI may not have run at all.** A check that fails in about 2 seconds with no steps never started; its annotation says why (`gh api repos/alfredo1996/alter-ego-crm/check-runs/<job id>/annotations --jq '.[].message'`, the job id being the last segment of the URL in `gh pr checks`). If Actions cannot start (it could not on 2026-10-16: payments failed), the PR is UNSTABLE by construction, and the bar becomes the local gate on the exact head: the `test-runner` report all green, the whole E2E suite included. The PR says "CI did not run" under Tests, and the exception is the owner's to grant in that merge's ok.
-2. **The merge state is `CLEAN`:** `gh pr view <N> --repo alfredo1996/alter-ego-crm --json mergeStateStatus,reviewDecision`. Never merge on `UNSTABLE`, `BLOCKED` or `UNKNOWN`, except as point 1 describes and the owner granted, and except the one block below.
-   - **The owner's own PR reads `BLOCKED` with `reviewDecision` `REVIEW_REQUIRED`:** ruleset 2 wants one approval, and the owner, as repository admin, bypasses it through a PR. When every check has passed and that missing approval is the only block, merge with `--admin` (below). `--admin` bypasses only the approval rule: ruleset 1 (required checks `Vitest Unit Tests` and `Playwright E2E`, squash only, no direct push) has no bypass, so CI still binds.
-   - **A collaborator's PR** needs the owner's approving review first, dismissed by any new push; with it, the state reads `CLEAN`.
+2. **The merge state is `CLEAN`:** `gh pr view <N> --repo alfredo1996/alter-ego-crm --json author,reviews,reviewDecision,headRefOid,mergeStateStatus`. Never merge on `UNSTABLE`, `BLOCKED` or `UNKNOWN`, except as point 1 describes and the owner granted, and except the one block below.
+   - **The owner's own PR reads `BLOCKED` with `reviewDecision` `REVIEW_REQUIRED`:** ruleset 2 wants one approval, and the owner, as repository admin, bypasses it through a PR. `--admin` only when the PR's author is `alfredo1996` or `app/dependabot`, every check has passed and that missing approval is the only block (below). `--admin` bypasses only the approval rule: ruleset 1 (required checks `Vitest Unit Tests` and `Playwright E2E`, squash only, no direct push) has no bypass, so CI still binds.
+   - **Any other author's PR** needs an `APPROVED` review by `alfredo1996` (`reviews[].author.login`, `.state`, `.commit.oid`) on the current head sha, dismissed by any new push; then the state must read `CLEAN` and the merge is normal, never `--admin`.
    - Every other `BLOCKED`, `UNSTABLE` or `UNKNOWN` still stops the merge.
 3. **No E2E test passed only on retry.** Playwright retries once locally and twice on CI, so a test that fails and then passes still leaves the run green, and CI's `html` reporter prints no per-test lines to the log. The zero-retry local run is the gate: a failure there is root-caused, and filed if it isn't this PR's. Never re-run until it goes green.
 4. **The base is not red:** the last PR merged into the base passed its checks, or failed only for the reason in point 1 (`gh pr list --repo alfredo1996/alter-ego-crm --base main --state merged --limit 1 --json number,statusCheckRollup`).
@@ -83,8 +83,8 @@ Branching, committing, pushing and opening the PR need no ok. Merging does (belo
 Merge, pinned to the head that was checked:
 
 ```bash
-gh pr view <N> --repo alfredo1996/alter-ego-crm --json headRefOid,mergeStateStatus,reviewDecision
-gh pr merge <N> --repo alfredo1996/alter-ego-crm --squash --delete-branch --match-head-commit <headRefOid>   # the owner's own PR, blocked only by the approval: add --admin
+gh pr view <N> --repo alfredo1996/alter-ego-crm --json author,reviews,headRefOid,mergeStateStatus,reviewDecision
+gh pr merge <N> --repo alfredo1996/alter-ego-crm --squash --delete-branch --match-head-commit <headRefOid>   # owner's or Dependabot's PR, blocked only by the approval: add --admin
 ```
 
 Then:

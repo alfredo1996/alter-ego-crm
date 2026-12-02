@@ -58,11 +58,11 @@ import { collection, getDocs } from "firebase/firestore"
 ## Git Conventions
 
 - **Commits**: Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`)
-- **Branches**: `feat/`, `fix/`, `refactor/` prefixes
+- **Branches**: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/` prefixes
 - **PR titles**: Match commit convention
 - **Base**: branch from `main` and open the PR into `main`. There are no `release/*` branches; a release is a bump PR into `main`, then a tag
 - **Checks**: `Vitest Unit Tests` and `Playwright E2E` must pass. `Firebase Adapter Contract Tests` and the docs build run when their paths change and are not required
-- **Approval**: a PR needs the owner's approval, dismissed when you push again. The owner's own PRs merge on passing checks alone
+- **Approval**: a PR needs one approving review (the owner's: a PR's author cannot approve their own), dismissed when you push again. The owner's own PRs merge on passing checks alone
 - **Merge**: squash only, by the owner. Direct pushes, force-pushes and deleting `main` are blocked for everyone
 - **Labels**: `bug`, `enhancement`, `documentation`
 
@@ -75,7 +75,7 @@ Company money is euro. Format it with `eur` (whole euros) or `eurShort` (cents k
 ```typescript
 import { eur } from "@alter-ego/kernel/currency"
 
-eur(1234.56); // "€1,235"
+eur(1234.56) // "€1,235"
 ```
 
 ## Charts

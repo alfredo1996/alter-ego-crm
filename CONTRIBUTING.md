@@ -28,9 +28,9 @@ pnpm dev:emulator             # the app on http://localhost:3003
 pnpm local:stop               # stops it and exports the data
 ```
 
-The emulator test suite (`pnpm test:firebase`) wipes whichever emulator it connects to. Run it
-on its own container and alternate ports, as `.claude/skills/test/SKILL.md` describes; never
-point it at one holding data you want.
+The emulator test suite (`pnpm test:firebase`) clears the emulators it connects to, and refuses one that already
+holds data. Run it on its own container and alternate ports (`pnpm test:firebase:alt` uses
+18080, 19099 and 19299), as `.claude/skills/test/SKILL.md` describes.
 
 Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm test --run`.
 
@@ -41,13 +41,13 @@ Before a PR: `pnpm lint`, `pnpm typecheck`, `pnpm test --run`.
 3. Open the PR into `main`. There are no `release/*` branches. Put `Closes #<issue>` in the body; the PR title follows the commit convention and carries no number.
 4. `main` is protected by two rulesets:
    - PRs only. No direct push, force-push or deletion, for anyone, the owner included. Squash merge only. `Vitest Unit Tests` and `Playwright E2E` must pass.
-   - A PR needs one approval, dismissed when you push again. The owner's approval is also the ok to merge. The owner's own PRs merge on passing checks alone.
+   - A PR needs one approving review, dismissed when you push again: the owner's, since a PR's author cannot approve their own. The owner merges it. The owner's own PRs merge on passing checks alone.
 5. `Firebase Adapter Contract Tests` and the docs build (`Build static site`) run only when the paths in `.github/workflows/firebase-emulator.yml` and `docs.yml` change. They are not required checks, but if one runs it must pass.
-6. The owner squash-merges. A release is a bump PR into `main`, then a tag; nothing deploys from this repository.
+6. The owner squash-merges. A release is a bump PR into `main`, then a tag; no app deploys from this repository, and the docs site publishes to GitHub Pages from `main`.
 
 ## Labels
 
-Use `bug`, `enhancement` or `documentation` on an issue. The other labels are for tooling.
+Use `bug`, `enhancement` or `documentation` on an issue. Dependabot adds `dependencies`, `github_actions` and `javascript` itself; leave the other labels alone.
 
 ## Claude Code
 
