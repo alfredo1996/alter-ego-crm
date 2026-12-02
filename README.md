@@ -255,7 +255,7 @@ pnpm test:firebase:docker    # starts the emulator via Docker first
 - **Styling**: Use `cn()` utility for conditional Tailwind classes
 - **Testing**: Add unit tests for new utilities/logic, E2E tests for new user flows
 
-See the [contributing guide](content/docs/en/contributing/conventions.mdx) for full details.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR; the [conventions page](content/docs/en/contributing/conventions.mdx) has the code rules in full.
 
 The personal-finance app is a separate project:
 [alter-ego](https://github.com/alfredo1996/alter-ego).

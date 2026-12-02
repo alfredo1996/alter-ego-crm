@@ -10,7 +10,7 @@ allowed-tools: Read, Write, Edit, MultiEdit, Agent, SendMessage, Bash(pnpm *), B
 
 - Branch: !`git branch --show-current`
 - Status: !`git status --short`
-- Base (empty means no open release branch: ask the owner, never use `main`): !`T=$(git ls-remote --tags origin | sed 's|.*refs/tags/||'); git ls-remote --heads origin 'release/*' | sed 's|.*refs/heads/||' | while read -r b; do v=${b#release/}; [ "$(echo "$v" | tr -cd . | wc -c)" -lt 2 ] && v=$v.0; echo "$T" | grep -qx "v$v" || echo "$b"; done | sort -V | tail -1`
+- Base: `main`.
 
 ## Before coding
 
@@ -36,7 +36,7 @@ allowed-tools: Read, Write, Edit, MultiEdit, Agent, SendMessage, Bash(pnpm *), B
 - **A small change with no issue:** do it yourself in a worktree, never on the main checkout, because other sessions work there:
 
   ```bash
-  BASE=$(T=$(git ls-remote --tags origin | sed 's|.*refs/tags/||'); git ls-remote --heads origin 'release/*' | sed 's|.*refs/heads/||' | while read -r b; do v=${b#release/}; [ "$(echo "$v" | tr -cd . | wc -c)" -lt 2 ] && v=$v.0; echo "$T" | grep -qx "v$v" || echo "$b"; done | sort -V | tail -1)  # empty: ask the owner, never main
+  BASE=main
   git fetch -q origin "$BASE"
   git worktree add .claude/worktrees/<name> -b <type>/<slug> "origin/$BASE"
   ```
@@ -68,6 +68,6 @@ Run what you touched (see `test`): the specific test files, `pnpm typecheck`, `p
 
 ## Base branch
 
-The base is the `release/*` branch whose version has no `v<version>` tag yet (the State line; it reads both `release/0.9` and `release/0.10.0` as `v0.9.0` and `v0.10.0`). If there is none, ask the owner; never fall back to `main`. Branch from it, never commit on it, and never on `main`. A patch for an older release names its base explicitly (`release/X.Y.Z` sorts below a newer `release/X.(Y+1)`, so the State line would pick the minor branch). The main checkout sits on the active release branch, so sessions load these skills from it. Promotion to `main` is the owner's (`release`).
+The base is `main`. Branch from `origin/main`, never commit on it. Every PR, the collaborator's and the owner's, goes into `main`; there are no `release/*` branches. A release is a bump PR into `main`, then the tag (`release`).
 
 $ARGUMENTS = an issue number, a planned PR, or a task description.

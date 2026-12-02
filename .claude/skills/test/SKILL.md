@@ -1,6 +1,6 @@
 ---
 name: test
-description: Run the Alter Ego test gate for what changed, against the active base branch, with the gotchas that make local runs lie.
+description: Run the Alter Ego test gate for what changed, against `main`, with the gotchas that make local runs lie.
 model: haiku
 disable-model-invocation: true
 allowed-tools: Bash(pnpm *), Bash(git *), Bash(docker *), Bash(curl *), Bash(lsof *), Bash(sed *), Bash(cat *)
@@ -11,12 +11,12 @@ allowed-tools: Bash(pnpm *), Bash(git *), Bash(docker *), Bash(curl *), Bash(lso
 ## State
 
 - Branch: !`git branch --show-current`
-- Base (empty means no open release branch: ask the owner, never use `main`): !`T=$(git ls-remote --tags origin | sed 's|.*refs/tags/||'); git ls-remote --heads origin 'release/*' | sed 's|.*refs/heads/||' | while read -r b; do v=${b#release/}; [ "$(echo "$v" | tr -cd . | wc -c)" -lt 2 ] && v=$v.0; echo "$T" | grep -qx "v$v" || echo "$b"; done | sort -V | tail -1`
+- Base: `main`.
 
 ## 1. What changed
 
 ```bash
-BASE=$(T=$(git ls-remote --tags origin | sed 's|.*refs/tags/||'); git ls-remote --heads origin 'release/*' | sed 's|.*refs/heads/||' | while read -r b; do v=${b#release/}; [ "$(echo "$v" | tr -cd . | wc -c)" -lt 2 ] && v=$v.0; echo "$T" | grep -qx "v$v" || echo "$b"; done | sort -V | tail -1)  # empty: ask the owner, never main
+BASE=main
 git fetch -q origin "$BASE"
 git diff --name-only "origin/$BASE...HEAD"
 ```

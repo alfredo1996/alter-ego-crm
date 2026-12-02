@@ -11,7 +11,7 @@ allowed-tools: Read, Bash(gh *), Bash(git *), Grep(*), Glob(*)
 ## State
 
 - Branch: !`git branch --show-current`
-- Changed: !`BASE=$(T=$(git ls-remote --tags origin | sed 's|.*refs/tags/||'); git ls-remote --heads origin 'release/*' | sed 's|.*refs/heads/||' | while read -r b; do v=${b#release/}; [ "$(echo "$v" | tr -cd . | wc -c)" -lt 2 ] && v=$v.0; echo "$T" | grep -qx "v$v" || echo "$b"; done | sort -V | tail -1); [ -n "$BASE" ] && git diff --name-only "origin/$BASE...HEAD" || echo "no open release branch: ask the owner"`
+- Changed: !`git fetch -q origin main; git diff --name-only origin/main...HEAD`
 
 ## Checklist
 
