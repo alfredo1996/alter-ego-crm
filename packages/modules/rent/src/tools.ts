@@ -8,10 +8,10 @@
  * `get_tenant` and nowhere else.
  */
 import { eurShort } from "@alter-ego/kernel/currency"
-import { z } from "zod"
 
 import { roomPart, tenantNotSet } from "./details"
 import { canonicalProperty, compareRooms, groupByProperty, renewalOf } from "./lease"
+import { z } from "./lib/zod"
 import { monthOf, owedFamilies, propertyGrid, runsIn, withoutMonth } from "./rent"
 import { createLeaseSchema, createTenantSchema } from "./schemas"
 

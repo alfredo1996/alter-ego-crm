@@ -112,11 +112,31 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: ["@/*", "@alter-ego/web", "@alter-ego/web/*"], message: "A workspace package never imports the app." }] },
+        {
+          // The zod options are repeated: this block replaces the global one (#74). Each package parses through its own ./lib/zod.
+          paths: [
+            {
+              name: "zod",
+              allowTypeImports: true,
+              message: 'Import { z } from the package\'s own "lib/zod": it turns off zod\'s eval-based JIT.',
+            },
+          ],
+          patterns: [
+            { group: ["@/*", "@alter-ego/web", "@alter-ego/web/*"], message: "A workspace package never imports the app." },
+            {
+              group: ["zod/*"],
+              allowTypeImports: true,
+              message: 'Import { z } from the package\'s own "lib/zod": it turns off zod\'s eval-based JIT.',
+            },
+          ],
+        },
       ],
     },
   },
-  { files: ["apps/web/src/lib/zod.ts"], rules: { "no-restricted-imports": "off" } },
+  {
+    files: ["apps/web/src/lib/zod.ts", "packages/modules/*/src/lib/zod.ts"],
+    rules: { "no-restricted-imports": "off" },
+  },
 ]);
 
 export default eslintConfig;
