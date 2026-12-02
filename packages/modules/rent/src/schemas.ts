@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { z } from "./lib/zod"
 
 /** The cap the rules hold too (rent.rules). */
 export const MAX_RENT = 1_000_000
