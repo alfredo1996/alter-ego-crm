@@ -26,3 +26,8 @@ overrides:
   # fixed in 1.13.6). The crash advisory (GHSA-99f4-grh7-6pcq) is fixed in 1.9.16, but ~1.9.16 would
   # leave the first one open, so the whole tree takes the 1.14 line google-gax already uses.
   "@firebase/firestore>@grpc/grpc-js": "^1.14.7"
+  # cross-spawn 7.0.x carries GHSA-ghv9-86vm-4v8m (Windows batch-file argument injection), fixed in
+  # 7.1.0. Every parent (eslint, firebase-tools, cross-env, foreground-child, @modelcontextprotocol/sdk)
+  # accepts it, but `pnpm update` also moves rollup and babel, so the override moves only this one.
+  # Drop it once the lockfile resolves 7.1.x without it.
+  "cross-spawn@<7.1.0": "^7.1.2"
