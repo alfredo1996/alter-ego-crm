@@ -44,6 +44,15 @@ describe("the zod import restriction", () => {
     expect(rest).toEqual([])
   })
 
+  it.each(["packages/modules/rent/src/lib/zod.ts", "packages/modules/finance/src/lib/zod.ts"])(
+    "the package wrapper %s still never imports the app",
+    async (file) => {
+      const [m, ...rest] = await messages(file, 'import { x } from "@/lib/x"\nexport const y = x\n')
+      expect(m).toContain("A workspace package never imports the app.")
+      expect(rest).toEqual([])
+    },
+  )
+
   it.each([
     "packages/modules/rent/src/lib/zod.ts",
     "packages/modules/finance/src/lib/zod.ts",

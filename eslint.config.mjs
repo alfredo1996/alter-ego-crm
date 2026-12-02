@@ -134,8 +134,18 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["apps/web/src/lib/zod.ts", "packages/modules/*/src/lib/zod.ts"],
+    files: ["apps/web/src/lib/zod.ts"],
     rules: { "no-restricted-imports": "off" },
+  },
+  {
+    // A package wrapper may import zod, but still never the app.
+    files: ["packages/modules/*/src/lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["@/*", "@alter-ego/web", "@alter-ego/web/*"], message: "A workspace package never imports the app." }] },
+      ],
+    },
   },
 ]);
 
