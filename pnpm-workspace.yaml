@@ -26,3 +26,8 @@ overrides:
   # fixed in 1.13.6). The crash advisory (GHSA-99f4-grh7-6pcq) is fixed in 1.9.16, but ~1.9.16 would
   # leave the first one open, so the whole tree takes the 1.14 line google-gax already uses.
   "@firebase/firestore>@grpc/grpc-js": "^1.14.7"
+  # firebase-tools and node-gyp take tar ^7, and 7.5.22, the last 7.x, holds 20 advisories (path
+  # traversal and link escapes on extract, GHSA-25mm-r35j-6hgm among them) that only 8.x fixes.
+  # firebase-tools only calls tar.create (deploy archives), which works on 8. node-gyp's extract
+  # does not, but it never runs: pnpm skips re2's install build. Drop when both take tar 8.
+  "tar@<8": "^8.0.5"
