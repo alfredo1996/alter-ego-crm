@@ -248,14 +248,14 @@ pnpm test:firebase:docker    # starts the emulator via Docker first
 ## Contributing
 
 - **Conventional Commits**: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
-- **Branch naming**: `feat/`, `fix/`, `refactor/` prefixes
+- **Branch naming**: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/` prefixes
 - **File naming**: kebab-case (`use-clients.ts`, `client-card.tsx`)
 - **Exports**: Named exports only (no default exports except pages)
 - **Imports**: Use `@/*` path alias
 - **Styling**: Use `cn()` utility for conditional Tailwind classes
 - **Testing**: Add unit tests for new utilities/logic, E2E tests for new user flows
 
-See the [contributing guide](content/docs/en/contributing/conventions.mdx) for full details.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR; the [conventions page](content/docs/en/contributing/conventions.mdx) has the code rules in full.
 
 The personal-finance app is a separate project:
 [alter-ego](https://github.com/alfredo1996/alter-ego).

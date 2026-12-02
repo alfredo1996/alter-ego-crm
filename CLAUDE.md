@@ -220,6 +220,6 @@ the mock.
 ## Git Conventions
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`
-- Branch naming: `feat/`, `fix/`, `refactor/` prefixes
+- Branch naming: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/` prefixes
 - PR titles match commit convention
 - PRs target `main`

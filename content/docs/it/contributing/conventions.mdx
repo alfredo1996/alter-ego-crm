@@ -58,8 +58,15 @@ import { collection, getDocs } from "firebase/firestore"
 ## Convenzioni Git
 
 - **Commit**: Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`)
-- **Branch**: Prefissi `feat/`, `fix/`, `refactor/`
+- **Branch**: Prefissi `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`
 - **Titoli PR**: Seguono la convenzione dei commit
+- **Base**: parti da `main` e apri la PR verso `main`. Non esistono branch `release/*`; una release è una PR di bump verso `main`, poi un tag
+- **Check**: `Vitest Unit Tests` e `Playwright E2E` devono passare. `Firebase Adapter Contract Tests` e la build della documentazione partono quando cambiano i loro percorsi e non sono obbligatori
+- **Approvazione**: una PR richiede una approvazione (quella del proprietario: l'autore di una PR non può approvare la propria), che decade se fai un nuovo push. Le PR del proprietario vengono unite con i soli check verdi
+- **Merge**: solo squash, a cura del proprietario. Push diretti, force-push ed eliminazione di `main` sono bloccati per tutti
+- **Etichette**: `bug`, `enhancement`, `documentation`
+
+Per l'ambiente locale e il flusso completo vedi [CONTRIBUTING.md](https://github.com/alfredo1996/alter-ego-crm/blob/main/CONTRIBUTING.md).
 
 ## Valuta
 
