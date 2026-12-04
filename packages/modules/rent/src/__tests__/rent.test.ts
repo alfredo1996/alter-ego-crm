@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { cellOf, depositOf, owedFamilies, propertyGrid, splitPayment } from "../rent"
+import { cellOf, depositOf, owedFamilies, paymentDescription, propertyGrid, splitPayment } from "../rent"
 
 import type { RentCost, RentMovement } from "../rent"
 import type { Lease } from "../types"
@@ -228,5 +228,14 @@ describe("depositOf: the deposit held for a tenant's room", () => {
 
   it("keeps the deposit when it was given back on the renewal", () => {
     expect(depositOf(renewal, [lease(), renewal], [dep({}), dep({ id: "r", leaseId: "l2", direction: "out", amount: 1500 })])).toEqual({ held: 0, accountId: undefined })
+  })
+})
+
+describe("paymentDescription", () => {
+  it.each([
+    ["rent", "2026-07", "Room 3", "Rent July 2026, Room 3"],
+    ["contribution", "2026-07", null, "Contribution July 2026"],
+  ] as const)("is what the dialog saves for %s: %s", (part, month, room, text) => {
+    expect(paymentDescription(part, month, room)).toBe(text)
   })
 })

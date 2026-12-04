@@ -16,6 +16,7 @@ type Data = {
   expenses: CompanyExpense[]
   loans: CompanyLoan[]
   movements: CompanyMovement[]
+  collaborators?: { id: string; name: string }[]
 }
 
 /** Whole months, "yyyy-MM-dd" both included, and the account (null = all). */
@@ -45,15 +46,24 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
  * The workbook's months in a package: the year to date, from January (or the first month an
  * account is open) to the selection's last month. The accountant's file grows month by month.
  */
-export function packageWorkbookRange(accounts: CompanyAccount[], sel: PackageSelection): { from: string; to: string } {
+export function packageWorkbookRange(
+  accounts: CompanyAccount[],
+  sel: PackageSelection,
+  /** Documents sit in the month they accrue or fall due, whatever the accounts' opening: the sheets start at the earliest. */
+  docs: Pick<Data, "invoices" | "expenses"> = { invoices: [], expenses: [] },
+): { from: string; to: string } {
   const year = sel.to.slice(0, 4)
+  const last = sel.to.slice(0, 7)
   const opened = accounts.map((a) => isoDate(a.openingDate).slice(0, 7)).sort()[0]
-  const from = opened && opened > `${year}-01` && opened.slice(0, 4) === year ? `${opened}-01` : `${year}-01-01`
-  return { from, to: sel.to }
+  const documents = [...docs.invoices.map((i) => i.yearMonth), ...docs.expenses.flatMap((e) => (!e.isRecurring && e.accountId === null ? [isoDate(e.date).slice(0, 7)] : []))]
+  const first = [opened && opened.slice(0, 4) === year && opened > `${year}-01` ? opened : `${year}-01`, ...documents.filter((m) => m.slice(0, 4) === year)].sort()[0]
+  // Before every account opened there is no month to start from: the month asked for alone, never an inverted range.
+  const start = first > last ? last : first
+  return { from: `${start}-01`, to: sel.to }
 }
 
 const workbookOptions = (data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string, paths: Map<string, string[]> | null, today: string) => ({
-  ...packageWorkbookRange(data.accounts, sel),
+  ...packageWorkbookRange(data.accounts, sel, data),
   accountId: sel.accountId,
   customerOf,
   paths,

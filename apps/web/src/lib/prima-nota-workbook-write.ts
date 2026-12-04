@@ -28,7 +28,7 @@ function toCell(c: Cell): Out | null {
   const format = o.fmt ? FORMAT[o.fmt] : undefined
   if (o.link) {
     // ponytail: write-excel-file has no hyperlink cell; HYPERLINK() is one in Excel, Numbers and LibreOffice.
-    return { type: "Formula", value: `HYPERLINK(${quote(o.link)},${quote(String(o.v))})`, ...style, textColor: "#2563EB", textDecoration: { underline: true } }
+    return { type: "Formula", value: `HYPERLINK(${quote(o.link)},${quote(String(o.v).slice(0, 255))})`, ...style, textColor: "#2563EB", textDecoration: { underline: true } }
   }
   if (o.f !== undefined) return { type: "Formula", value: o.f, format, ...style }
   const v = o.v

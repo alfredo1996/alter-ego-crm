@@ -1,10 +1,11 @@
 import { isoDate } from "@alter-ego/kernel/dates"
+import { paymentDescription } from "@alter-ego/rent/rent"
 import { addMonths, parse } from "date-fns"
 
-import { balancesAt, isSupplierDocument, monthEnd, round2, splitRows, supplierDocuments } from "@/lib/cash-book"
+import { balancesAt, costDescription, kindLabel, monthEnd, round2, rowTypeLabel, splitRows, supplierDocuments, transferDescription } from "@/lib/cash-book"
 import { docKey } from "@/lib/invoice-files-zip"
 import { invoiceTotal } from "@/lib/invoices"
-import { ADDED_HEADS, CATEGORY, DESCRIPTION, HEAD, MONTHS, MOVEMENT, NOTE, SALDO, TYPE, monthWord } from "@/lib/prima-nota-workbook-labels"
+import { ADDED_HEADS, CATEGORY, DESCRIPTION, HEAD, MONTHS, MOVEMENT, NOTE, SALDO, TYPE, monthWord, periodWord } from "@/lib/prima-nota-workbook-labels"
 import { colLetter } from "@/lib/prima-nota-workbook-model"
 import { verificaSheet } from "@/lib/prima-nota-workbook-verifica"
 
@@ -19,6 +20,8 @@ export type WorkbookData = {
   expenses: CompanyExpense[]
   loans: CompanyLoan[]
   movements: CompanyMovement[]
+  /** Whose name a collaborator's cost carries in Note. */
+  collaborators?: { id: string; name: string }[]
 }
 
 export type WorkbookOptions = {
@@ -61,16 +64,28 @@ const text = (s: string | null | undefined) => (s ?? "").trim()
 /** The bank fee the app books on a paid invoice names its invoice in English: the workbook says it in its own words. */
 const BANK_FEE_ON = /^Bank fee on invoice (.+)$/
 
-function expenseLine(e: CompanyExpense, r: CashRow): Line {
-  const fee = BANK_FEE_ON.exec(e.description)
+/** A cost's description: what the owner typed, or the workbook's words where it is blank or the app's own default. */
+function costText(e: CompanyExpense, refund: boolean): string {
+  const typed = text(e.description)
+  const fee = BANK_FEE_ON.exec(typed)
+  if (fee) return DESCRIPTION.bankFeeOnInvoice(fee[1])
+  if (typed && typed !== costDescription(e.category, false) && typed !== costDescription(e.category, true)) return typed
+  if (refund) return DESCRIPTION.refundOf(CATEGORY[e.category])
+  return e.category === "bank_fees" ? DESCRIPTION.bankFee : CATEGORY[e.category]
+}
+
+/** The collaborator's name opens a cost's notes, as a movement's counterparty does. */
+const collaboratorOf = (data: WorkbookData, e: CompanyExpense) => data.collaborators?.find((c) => c.id === e.collaboratorId)?.name
+
+function expenseLine(e: CompanyExpense, r: CashRow, data: WorkbookData): Line {
   const out = r.delta < 0
   return {
     day: r.day,
     rank: 0,
-    description: fee ? DESCRIPTION.bankFeeOnInvoice(fee[1]) : text(e.description) || (e.category === "bank_fees" ? DESCRIPTION.bankFee : CATEGORY[e.category]),
+    description: costText(e, !out),
     invoice: e.documentRef,
     legs: [[r.accountId, r.delta]],
-    notes: [e.notes, e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
+    notes: [collaboratorOf(data, e), e.notes, e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
     centre: out ? text(e.project) || null : null,
     type: `${out ? TYPE.cost : TYPE.costRefund}: ${CATEGORY[e.category]}`,
     vat: r.vat,
@@ -91,6 +106,7 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
     const e = r.source === "expense" ? expense.get(r.sourceId) : undefined
     const m = r.source === "movement" ? movement.get(r.sourceId) : undefined
     const base = { day: r.day, rank: 0 as const, legs: [[r.accountId, r.delta]] as [string, number][], centre: null, vat: 0 }
+    const accountName = (id: string | null) => data.accounts.find((a) => a.id === id)?.name ?? ""
     if (i) {
       const client = opts.customerOf(i)
       const into = r.delta > 0
@@ -99,14 +115,15 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
         description: into ? DESCRIPTION.receipt(i.number, client) : DESCRIPTION.refund(i.number, client),
         invoice: i.number,
         notes: [],
+        vat: Math.abs(r.vat),
         type: into ? TYPE.receipt : TYPE.refund,
       })
-    } else if (e) lines.push(expenseLine(e, r))
+    } else if (e) lines.push(expenseLine(e, r, data))
     else if (r.source === "loan") {
       const into = r.delta > 0
       lines.push({
         ...base,
-        description: text(r.description) || (into ? DESCRIPTION.loanIn : DESCRIPTION.loanOut),
+        description: !text(r.description) || text(r.description) === rowTypeLabel(r) ? (into ? DESCRIPTION.loanIn : DESCRIPTION.loanOut) : text(r.description),
         invoice: null,
         notes: [r.notes, r.dateEstimated && NOTE.estimated],
         type: into ? TYPE.loanIn : TYPE.loanOut,
@@ -115,10 +132,15 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
       const kind = MOVEMENT[m.kind][r.delta > 0 ? "in" : "out"]
       const bill = m.kind === "supplier_payment" ? expense.get(m.expenseId ?? "") : undefined
       const typed = text(m.description)
+      // What the dialog saves when the owner types none is the app's English: the workbook says it in its own words.
+      const transfer = m.kind === "transfer"
+      const isDefault = !typed || typed === kindLabel(m.kind, m.direction) || (transfer && typed === transferDescription(accountName(m.toAccountId) || "the account"))
+      const prefix = m.rentMonth && m.rentPart ? paymentDescription(m.rentPart, m.rentMonth) : null
+      const rent = prefix && (typed === prefix || typed.startsWith(`${prefix}, `)) && m.rentPart && m.rentMonth ? DESCRIPTION.rentPayment(m.rentPart, monthWord(m.rentMonth), text(m.counterparty) || null) : null
       const line: Line = {
         ...base,
         // A payment keeps its supplier's words, so the workbook links it to the invoice it pays.
-        description: bill && (!typed || typed === "Supplier Invoice Payment") ? bill.description : typed || (m.kind === "transfer" ? DESCRIPTION.transfer : kind),
+        description: bill && isDefault ? bill.description : transfer && isDefault ? DESCRIPTION.transferBetween(accountName(m.accountId), accountName(m.toAccountId)) : rent ?? (isDefault ? kind : typed),
         invoice: bill?.documentRef ?? m.documentRef,
         notes: [m.counterparty, m.notes, bill?.documentRef && NOTE.paysBill(bill.documentRef), m.dateEstimated && NOTE.estimated],
         type: kind,
@@ -152,7 +174,7 @@ function documentLines(data: WorkbookData, from: string, to: string, opts: Workb
         invoice: i.number,
         legs: [],
         [credit ? "credit" : "debit"]: round2(Math.abs(invoiceTotal(i))),
-        notes: [NOTE.accrual(monthWord(i.yearMonth)), !credit && paid, i.files.length === 0 && NOTE.noFile],
+        notes: [NOTE.accrual(periodWord(i.fromMonth, i.yearMonth)), !credit && paid, i.files.length === 0 && NOTE.noFile],
         centre: null,
         type: credit ? TYPE.credit : TYPE.issued,
         vat: Math.abs(i.vat),
@@ -167,19 +189,20 @@ function documentLines(data: WorkbookData, from: string, to: string, opts: Workb
       if (e.isRecurring || e.accountId !== null || !inRange(day)) continue
       const card = e.paidByOwner
       const bill = owed.get(e.id)
-      if (!card && !(isSupplierDocument(e) && bill)) continue
+      // A cost with no account, not on the card and no document still owes its money: a row of its own. A credit from a supplier goes in Credito.
+      const credit = !card && !bill && e.amount < 0
       const last = data.movements.filter((m) => m.expenseId === e.id && isoDate(m.date) <= to).map((m) => isoDate(m.date)).sort().at(-1)
       lines.push({
         day,
         rank: 1,
-        description: card ? DESCRIPTION.ownerCard(text(e.description)) : text(e.description),
+        description: card ? DESCRIPTION.ownerCard(costText(e, false)) : costText(e, credit),
         invoice: e.documentRef,
         legs: [],
-        debit: round2(e.amount + (e.vat ?? 0)),
-        notes: [e.notes, card && NOTE.ownerCard, !card && (bill!.owed === 0 && last ? NOTE.billPaidOn(label(last)) : NOTE.toPay), e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
-        centre: text(e.project) || null,
-        type: card ? TYPE.ownerCard : TYPE.bill,
-        vat: e.vat ?? 0,
+        [credit ? "credit" : "debit"]: round2(Math.abs(e.amount + (e.vat ?? 0))),
+        notes: [collaboratorOf(data, e), e.notes, card && NOTE.ownerCard, !card && (bill ? (bill.owed === 0 && last ? NOTE.billPaidOn(label(last)) : NOTE.toPay) : credit ? NOTE.unpaid : NOTE.toPay), e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
+        centre: credit ? null : text(e.project) || null,
+        type: card ? TYPE.ownerCard : bill ? TYPE.bill : `${credit ? TYPE.costRefund : TYPE.cost}: ${CATEGORY[e.category]}`,
+        vat: Math.abs(e.vat ?? 0),
         files: e.files,
         doc: docKey({ kind: "cost", id: e.id }),
       })
@@ -210,17 +233,36 @@ export function buildWorkbook(data: WorkbookData, opts: WorkbookOptions): { shee
   for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = `${year}-${String(Number(ym.slice(5)) + 1).padStart(2, "0")}`) months.push(ym)
 
   const scope = data.accounts.filter((a) => (opts.accountId === null || a.id === opts.accountId) && isoDate(a.openingDate) <= to)
-  const name = new Map(scope.map((a) => [a.id, a.name]))
-  const everyCounted = splitRows(data.accounts, data.rows).counted.filter((r) => name.has(r.accountId))
+  // One column pair per account, named uniquely: two banks with one name, or an account called "di Cassa", must not share a column.
+  const name = new Map<string, string>()
+  const taken = new Set([HEAD.cashIn, HEAD.cashOut])
+  for (const a of scope) {
+    let shown = a.name
+    for (let k = 2; taken.has(HEAD.accountIn(shown)) || taken.has(HEAD.accountOut(shown)); k++) shown = `${a.name} (${k})`
+    taken.add(HEAD.accountIn(shown)).add(HEAD.accountOut(shown))
+    name.set(a.id, shown)
+  }
+  const split = splitRows(data.accounts, data.rows)
+  const everyCounted = split.counted.filter((r) => name.has(r.accountId))
   const counted = everyCounted.filter((r) => r.day >= from && r.day <= to)
-  const lines = [...openingLines(scope, everyCounted, from), ...moneyLines(data, counted, opts), ...documentLines(data, from, to, opts)]
+  // Rows the balances never count stay visible, with no money in any column.
+  const chosen = new Set(data.accounts.filter((a) => opts.accountId === null || a.id === opts.accountId).map((a) => a.id))
+  const stray: [CashRow, string][] = [
+    ...split.beforeOpening.filter((r) => chosen.has(r.accountId)).map((r): [CashRow, string] => [r, NOTE.beforeOpening]),
+    ...(opts.accountId === null ? split.unassigned.map((r): [CashRow, string] => [r, NOTE.unknownAccount]) : []),
+  ].filter(([r]) => r.day >= from && r.day <= to)
+  const euro = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const strayLines = stray.flatMap(([r, why]) =>
+    moneyLines(data, [r], opts).map((l): Line => ({ ...l, legs: [], notes: [(r.delta > 0 ? NOTE.amountIn : NOTE.amountOut)(euro.format(Math.abs(r.delta))), why, ...l.notes] })),
+  )
+  const lines = [...openingLines(scope, everyCounted, from), ...moneyLines(data, counted, opts), ...strayLines, ...documentLines(data, from, to, opts)]
   // Stable: a day's rows keep the Cash Book's order.
   lines.sort((a, b) => a.day.localeCompare(b.day) || a.rank - b.rank)
 
   const centres = [...new Set(lines.flatMap((l) => (l.centre ? [l.centre] : [])))].sort()
   const headers = [
     HEAD.number, HEAD.date, HEAD.description, HEAD.invoice, HEAD.cashIn, HEAD.cashOut,
-    ...scope.flatMap((a) => [HEAD.accountIn(a.name), HEAD.accountOut(a.name)]),
+    ...scope.flatMap((a) => [HEAD.accountIn(name.get(a.id)!), HEAD.accountOut(name.get(a.id)!)]),
     HEAD.credit, HEAD.debit, HEAD.notes, ...centres.map(HEAD.centre), HEAD.type, HEAD.vat, HEAD.document,
   ]
   const at = (h: string) => headers.indexOf(h)
@@ -262,7 +304,7 @@ export function buildWorkbook(data: WorkbookData, opts: WorkbookOptions): { shee
     name: SALDO.sheet,
     rows: [
       [SALDO.account, SALDO.date, SALDO.balance].map((h): Cell => ({ v: h, style: "head" })),
-      ...scope.map((a): Cell[] => [a.name, checkDay(a) ? { v: utc(checkDay(a)!), fmt: "date" } : null, checkDay(a) ? { v: a.statementBalance, fmt: "money" } : null]),
+      ...scope.map((a): Cell[] => [name.get(a.id)!, checkDay(a) ? { v: utc(checkDay(a)!), fmt: "date" } : null, checkDay(a) ? { v: a.statementBalance, fmt: "money" } : null]),
     ],
     widths: [16, 13, 14],
   }
@@ -270,7 +312,7 @@ export function buildWorkbook(data: WorkbookData, opts: WorkbookOptions): { shee
     year,
     months,
     monthNames: sheets.map((s) => s.name),
-    accounts: scope.map((a) => ({ name: a.name, inCol: letter(HEAD.accountIn(a.name)), outCol: letter(HEAD.accountOut(a.name)), statementDay: checkDay(a) })),
+    accounts: scope.map((a) => ({ name: name.get(a.id)!, inCol: letter(HEAD.accountIn(name.get(a.id)!)), outCol: letter(HEAD.accountOut(name.get(a.id)!)), statementDay: checkDay(a) })),
     cashInCol: letter(HEAD.cashIn),
     cashOutCol: letter(HEAD.cashOut),
     dateCol: letter(HEAD.date),

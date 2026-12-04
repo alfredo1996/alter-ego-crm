@@ -93,7 +93,7 @@ describe("round trip: the workbook the importer reads", () => {
     expect(shape).toEqual([
       ["Finanziamento soci", 500, null, "new-account:0:500", null, null],
       ["Deposito capitale", 10000, null, "new-account:0:10000", null, null],
-      ["Giroconto", null, null, "new-account:0:-3000|new-account:1:3000", null, null],
+      ["Giroconto da Main Bank a Second Bank", null, null, "new-account:0:-3000|new-account:1:3000", null, null],
       ["Emessa fattura 1/2026 – Client Alfa", null, null, "", null, 1220],
       ["Flat rent", null, 300, "new-account:1:-300", null, null],
       ["Incasso fattura 1/2026 – Client Alfa", 1220, null, "new-account:0:1220", null, null],
@@ -135,7 +135,7 @@ describe("the sheets", () => {
 
 describe("the rows", () => {
   it("put a transfer on one row, the Cassa columns empty", () => {
-    const r = row("Maggio", "Giroconto")
+    const r = row("Maggio", "Giroconto da Main Bank a Second Bank")
     expect([r["Entrata di Cassa"], r["Uscita di Cassa"], r["Uscita Main Bank"], r["Entrata Second Bank"], r.Tipo]).toEqual([null, null, 3000, 3000, "Giroconto"])
   })
 
@@ -264,6 +264,13 @@ describe("Verifica", () => {
 })
 
 describe("the file", () => {
+  it("cuts a link's display text to the 255 characters Excel allows in a formula string", async () => {
+    const sheetOf = (v: string): SheetModel => ({ name: "S", rows: [[{ v, link: "a.xml" }]], widths: [10] })
+    const xml = async (v: string) => strFromU8(unzipSync(await workbookBytes([sheetOf(v)]))["xl/worksheets/sheet1.xml"])
+    expect(await xml("x".repeat(300))).toContain(`<f>HYPERLINK("a.xml","${"x".repeat(255)}")</f>`)
+    expect(await xml("y".repeat(255))).toContain(`,"${"y".repeat(255)}")</f>`)
+  })
+
   it("writes formulas without a leading =, hyperlinks as HYPERLINK, and colours Esito", async () => {
     const built = buildWorkbook(data, { ...opts, paths: zipPaths(docs()) })
     const zip = unzipSync(await workbookBytes(built.sheets))
@@ -272,5 +279,139 @@ describe("the file", () => {
     expect(all).toContain('<f>HYPERLINK("invoices/2026-05 Invoice 1-2026 (Client Alfa).xml","inv.xml")</f>')
     expect(all).toContain('<f>IF(ABS(G5)&lt;0.005,"OK","DA VERIFICARE")</f>')
     expect(all.match(/<conditionalFormatting/g)?.length).toBe(4)
+  })
+})
+
+/** A company of its own for the review fixes: `c` replaces the lists, the accounts are the two above unless given. */
+const mk = (c: Partial<typeof company> & { collaborators?: { id: string; name: string }[] }, accounts = ACCOUNTS) => {
+  const list = { invoices: [], expenses: [], movements: [], loans: [], ...c }
+  return { accounts, ...list, ...bookRows({ accounts, ...list, clients: [], engagements: [] }) }
+}
+const aug = { ...opts, from: "2026-08-01", to: "2026-08-31" }
+const flat = (o: WorkbookOptions, dt: ReturnType<typeof mk>, name: string) => records(sheet(name, o, dt))
+
+describe("Verifica against the bank", () => {
+  const verRows = (o: WorkbookOptions, dt: ReturnType<typeof mk>) => sheet("Verifica", o, dt).rows.map((r) => r.map((c) => (c !== null && typeof c === "object" && !(c instanceof Date) ? ((c as CellObject).f ?? (c as CellObject).v) : c)))
+
+  it("says a check before the period's first month is before the period, with no balance and no difference", () => {
+    const dt = mk({}, [account("main", "Main Bank", { statementBalance: 100, statementDate: d("2026-07-31") })])
+    const v = verRows(aug, dt)
+    expect(v[8]).toEqual(["Main Bank", "Saldo!B2", "Saldo!C2", null, null, "controllo anteriore al periodo"])
+  })
+})
+
+describe("generated descriptions the app saved, in the workbook's words", () => {
+  const dt = mk({
+    expenses: [
+      expense({ id: "sw", amount: 10, description: "Software & Tools", category: "software", date: d("2026-08-02") }),
+      expense({ id: "rf", amount: -4, description: "Refund: Software & Tools", category: "software", date: d("2026-08-03") }),
+      expense({ id: "typed", amount: 7, description: "Software & Tools licence for Anna", category: "software", date: d("2026-08-04") }),
+    ],
+    movements: [
+      movement({ id: "tr", kind: "transfer", direction: "out", amount: 50, toAccountId: "second", date: d("2026-08-05"), description: "Transfer to Second Bank" }),
+      movement({ id: "vat", kind: "vat", direction: "out", amount: 20, date: d("2026-08-06"), description: "VAT (F24)" }),
+      movement({ id: "r1", kind: "income", direction: "in", amount: 600, date: d("2026-08-07"), description: "Rent July 2026, Room 3", rentMonth: "2026-07", rentPart: "rent", counterparty: "Mario Rossi" }),
+      movement({ id: "r2", kind: "income", direction: "in", amount: 40, date: d("2026-08-08"), description: "Contribution July 2026", rentMonth: "2026-07", rentPart: "contribution" }),
+      movement({ id: "own", kind: "income", direction: "in", amount: 5, date: d("2026-08-09"), description: "Rent July 2026 paid late, thanks" }),
+    ],
+    loans: [loan({ id: "ln", description: "Shareholder Loan", date: d("2026-08-10") }), loan({ id: "lb", description: "Shareholder Loan Repayment", direction: "from_company", amount: 20, date: d("2026-08-11") })],
+  })
+  const descriptions = () => flat(aug, dt, "Agosto").map((r) => r.Descrizione)
+
+  it.each([
+    "Giroconto da Main Bank a Second Bank",
+    "Software",
+    "Rimborso: Software",
+    "IVA (F24)",
+    "Affitto luglio – Mario Rossi",
+    "Contributo luglio",
+    "Finanziamento soci",
+    "Rimborso finanziamento soci",
+  ])("writes %s", (text) => {
+    expect(descriptions()).toContain(text)
+  })
+
+  it("keeps what the owner typed, even when it starts like a default", () => {
+    expect(descriptions()).toContain("Software & Tools licence for Anna")
+    expect(descriptions()).toContain("Rent July 2026 paid late, thanks")
+  })
+})
+
+describe("a cost with no account, no card and no document", () => {
+  const dt = mk({
+    expenses: [
+      expense({ id: "u1", amount: 80, vat: 17.6, description: "Parking", category: "travel", accountId: null, documentRef: null, date: d("2026-08-12"), project: "Via Esempio" }),
+      expense({ id: "u2", amount: -30, vat: -6.6, description: "Credit from Supplier", category: "other", accountId: null, documentRef: "NC-9", date: d("2026-08-13") }),
+    ],
+  })
+  it("is a Debito row at its date, to pay", () => {
+    const r = flat(aug, dt, "Agosto").find((x) => x.Descrizione === "Parking")!
+    expect([r.Debito, r.Credito, day(r.Data), r.Note, r.Tipo, r["Spesa per Via Esempio"], r.IVA]).toEqual([97.6, null, "2026-08-12", "da pagare", "Spesa: Viaggi e trasporti", "X", 17.6])
+  })
+  it("is a Credito row when a supplier credit note", () => {
+    const r = flat(aug, dt, "Agosto").find((x) => x.Descrizione === "Credit from Supplier")!
+    expect([r.Credito, r.Debito, r["Numero Fattura"], day(r.Data)]).toEqual([36.6, null, "NC-9", "2026-08-13"])
+  })
+})
+
+describe("rows the accounts do not count", () => {
+  const dt = mk({
+    expenses: [
+      expense({ id: "early", amount: 40, description: "Early cost", date: d("2026-04-20") }),
+      expense({ id: "ghost", amount: 25, description: "Ghost cost", accountId: "gone", date: d("2026-06-05") }),
+    ],
+  })
+  const from = { ...opts, from: "2026-04-01", to: "2026-06-30" }
+  it("stay as rows with no money in any column, the amount and the reason in Note", () => {
+    const early = flat(from, dt, "Aprile").find((r) => r.Descrizione === "Early cost")!
+    expect([early.Note, early["Uscita di Cassa"], early["Uscita Main Bank"], early.Debito, early.Credito]).toEqual(["uscita 40,00; prima dell'apertura del conto", null, null, null, null])
+    const ghost = flat(from, dt, "Giugno").find((r) => r.Descrizione === "Ghost cost")!
+    expect([ghost.Note, ghost["Uscita di Cassa"]]).toEqual(["uscita 25,00; conto sconosciuto", null])
+  })
+  it("leave the balances untouched, and are not shown for another account", () => {
+    const june = sheet("Giugno", from, dt)
+    const money = june.rows.slice(1).flatMap((r) => r.slice(4, 10).map(val)).filter((v) => v !== null)
+    expect(money).toEqual([])
+    expect(flat({ ...from, accountId: "second" }, dt, "Aprile").map((r) => r.Descrizione)).toEqual([])
+  })
+})
+
+describe("two accounts with one name", () => {
+  const same = [account("a", "Banca"), account("b", "Banca"), account("c", "di Cassa")]
+  const dt = mk({ movements: [movement({ id: "m", kind: "capital", direction: "in", amount: 100, accountId: "b", date: d("2026-08-02"), description: "Cap" })] }, same)
+  it("get a column each, the second named (2), and one does not collide with Cassa", () => {
+    const h = sheet("Agosto", aug, dt).rows[0].map(val)
+    expect(h.slice(4, 12)).toEqual(["Entrata di Cassa", "Uscita di Cassa", "Entrata Banca", "Uscita Banca", "Entrata Banca (2)", "Uscita Banca (2)", "Entrata di Cassa (2)", "Uscita di Cassa (2)"])
+    const r = flat(aug, dt, "Agosto")[0]
+    expect([r["Entrata Banca"], r["Entrata Banca (2)"]]).toEqual([null, 100])
+  })
+  it("are checked once each in Verifica", () => {
+    const v = sheet("Verifica", aug, dt).rows[3].map(val)
+    expect(v.slice(0, 4)).toEqual(["Mese", "Saldo Banca", "Saldo Banca (2)", "Saldo di Cassa (2)"])
+    const may = sheet("Verifica", aug, dt).rows[4].map((c) => (c as CellObject).f ?? c)
+    expect(may.slice(1, 4)).toEqual(["SUM(Agosto!G:G)-SUM(Agosto!H:H)", "SUM(Agosto!I:I)-SUM(Agosto!J:J)", "SUM(Agosto!K:K)-SUM(Agosto!L:L)"])
+  })
+})
+
+describe("IVA on a receipt, and the period an invoice covers", () => {
+  const dt = mk({
+    invoices: [
+      invoice({ id: "p", number: "5/2026", yearMonth: "2026-09", fromMonth: "2026-07", paidDate: d("2026-08-10"), paidAccountId: "main" }),
+    ],
+  })
+  it("carries the invoice's VAT on its Incasso row", () => {
+    expect(flat({ ...aug, to: "2026-09-30" }, dt, "Agosto").find((r) => r.Tipo === "Incasso fattura")!.IVA).toBe(220)
+  })
+  it("says the months of an invoice that covers several", () => {
+    const r = flat({ ...aug, to: "2026-09-30" }, dt, "Settembre").find((x) => x.Tipo === "Fattura emessa")!
+    expect(r.Note).toBe("competenza luglio–settembre: data di emissione non registrata; incassata il 10/08/2026")
+  })
+})
+
+describe("a collaborator's cost", () => {
+  it("names the collaborator in Note, before the cost's own notes", () => {
+    const dt = mk({ expenses: [expense({ id: "co", amount: 90, description: "Fee", category: "collaborators", collaboratorId: "k1", notes: "July work", date: d("2026-08-02") })], collaborators: [{ id: "k1", name: "Anna Verdi" }] })
+    const r = flat(aug, dt, "Agosto")[0]
+    expect(r.Note).toBe("Anna Verdi; July work")
   })
 })

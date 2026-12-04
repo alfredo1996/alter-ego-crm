@@ -12,6 +12,13 @@ export const MONTHS = MONTH_SHEETS
 /** "marzo": the month in a sentence. */
 export const monthWord = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1].toLowerCase()
 
+/** "luglio–settembre" for an invoice covering several months, "settembre" for one; the year shows when the months span two. */
+export function periodWord(from: string | null | undefined, to: string): string {
+  if (!from || from === to) return monthWord(to)
+  const year = from.slice(0, 4) === to.slice(0, 4)
+  return `${monthWord(from)}${year ? "" : ` ${from.slice(0, 4)}`}–${monthWord(to)}${year ? "" : ` ${to.slice(0, 4)}`}`
+}
+
 export const HEAD = {
   number: "Numero Transazione",
   date: "Data",
@@ -51,6 +58,7 @@ export const VERIFICA = {
   bankBalance: "Saldo banca",
   bookBalance: "Saldo prima nota alla data",
   difference: "Differenza",
+  beforePeriod: "controllo anteriore al periodo",
   ok: "OK",
   check: "DA VERIFICARE",
   notice: "Registro gestionale tenuto dalla società: non è un libro contabile obbligatorio né un registro IVA.",
@@ -66,6 +74,10 @@ export const NOTE = {
   billPaidOn: (day: string) => `pagata il ${day}`,
   accrual: (month: string) => `competenza ${month}: data di emissione non registrata`,
   ownerCard: "pagato con la carta personale del socio: la società gli deve l'importo",
+  beforeOpening: "prima dell'apertura del conto",
+  unknownAccount: "conto sconosciuto",
+  amountIn: (amount: string) => `entrata ${amount}`,
+  amountOut: (amount: string) => `uscita ${amount}`,
   paysBill: (ref: string) => `pagamento fattura ${ref}`,
 }
 
@@ -92,8 +104,10 @@ export const DESCRIPTION = {
   ownerCard: (text: string) => `${text} – carta personale`,
   opening: (account: string) => `Saldo iniziale ${account}`,
   bankFee: "Commissione bancaria",
+  refundOf: (category: string) => `Rimborso: ${category}`,
+  transferBetween: (from: string, to: string) => `Giroconto da ${from} a ${to}`,
+  rentPayment: (part: "rent" | "contribution", month: string, who: string | null) => `${part === "rent" ? "Affitto" : "Contributo"} ${month}${who ? ` – ${who}` : ""}`,
   bankFeeOnInvoice: (number: string) => `Commissione su incasso fattura ${number}`,
-  transfer: "Giroconto",
   loanIn: "Finanziamento soci",
   loanOut: "Rimborso finanziamento soci",
 }

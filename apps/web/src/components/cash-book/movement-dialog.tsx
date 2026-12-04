@@ -30,6 +30,7 @@ import {
 import {
   COST_CATEGORY_LABELS,
   costCentresOf,
+  costDescription,
   dayLabel,
   deposits,
   kindLabel,
@@ -37,6 +38,7 @@ import {
   pickEstimate,
   round2,
   supplierDocuments,
+  transferDescription,
 } from "@/lib/cash-book"
 import { payHint } from "@/lib/cash-book-recurring"
 import { eurCents, invoiceClientId, invoiceTotal, openCredits } from "@/lib/invoices"
@@ -508,7 +510,7 @@ function MovementForm({
       const sign = v.type === "refund" ? -1 : 1
       const vat = round2(Number(v.vat || 0))
       await createExpense.mutateAsync({
-        description: v.description.trim() || (v.type === "refund" ? `Refund: ${COST_CATEGORY_LABELS[v.category]}` : COST_CATEGORY_LABELS[v.category]),
+        description: v.description.trim() || costDescription(v.category, v.type === "refund"),
         category: v.category,
         amount: round2(sign * (amount - vat)),
         vat: round2(sign * vat),
@@ -550,7 +552,7 @@ function MovementForm({
       accountId: v.accountId,
       toAccountId: v.direction === "transfer" ? v.toAccountId : null,
       description:
-        v.description.trim() || (v.direction === "transfer" ? `Transfer to ${accountName(v.toAccountId)}` : label),
+        v.description.trim() || (v.direction === "transfer" ? transferDescription(accountName(v.toAccountId)) : label),
       documentRef: v.documentRef.trim() || null,
       project: v.direction === "transfer" ? null : v.project.trim() || null,
       counterparty: hasCounterparty(v.direction, v.type) ? v.counterparty.trim() || null : null,

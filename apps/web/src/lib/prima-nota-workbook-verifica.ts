@@ -65,6 +65,8 @@ export function verificaSheet(v: VerificaInput): SheetModel {
   v.accounts.forEach((a, j) => {
     const r = rows.length + 1
     if (!a.statementDay) return rows.push([a.name])
+    // The book cannot say what it held before its first month: the check is not a mismatch.
+    if (a.statementDay < `${v.months[0]}-01`) return rows.push([a.name, { f: `${SALDO.sheet}!B${2 + j}`, fmt: "date" }, money(`${SALDO.sheet}!C${2 + j}`), null, null, VERIFICA.beforePeriod])
     const parts = v.months.flatMap((ym, k) => {
       const [s, inC, outC] = [v.monthNames[k], a.inCol, a.outCol]
       if (monthEnd(ym) <= a.statementDay!) return [`SUM(${s}!${inC}:${inC})-SUM(${s}!${outC}:${outC})`]

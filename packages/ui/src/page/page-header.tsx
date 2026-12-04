@@ -22,7 +22,7 @@ interface PageHeaderProps {
   meta?: ReactNode
   /**
    * A More menu: after the actions on a desktop; on a phone at the breadcrumb's right end, or, with no
-   * breadcrumb, beside the title (Month End's Download CSV and Other Periods).
+   * breadcrumb, beside the title (Month End's Download Excel and Other Periods).
    */
   more?: ReactNode
   /** A list page's 30px title, or a detail page's 36px one. */

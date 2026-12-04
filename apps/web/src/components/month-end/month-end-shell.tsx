@@ -117,7 +117,7 @@ export function MonthEndShell() {
   const [today] = useState(() => isoDate(new Date()))
   const [exporting, setExporting] = useState(false)
   /** Download Package is building the zip. */
-  const [zipping, setZipping] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [attaching, setAttaching] = useState<string | null>(null)
   /** The Invoice Files item whose Attach File opened the chooser. */
   const attachTo = useRef<MonthEndItem | null>(null)
@@ -183,20 +183,23 @@ export function MonthEndShell() {
   const costCentres = costCentresOf(movements, expenses)
   // Month End's workbook is the year to date, as the package's: the accountant's file grows month by month.
   const download = async () => {
+    setBusy(true)
     try {
       const sel = { from: `${month}-01`, to: monthEnd(month), accountId: null }
-      const range = packageWorkbookRange(accounts, sel)
+      const range = packageWorkbookRange(accounts, sel, exportData)
       const year = month.slice(0, 4)
       const out = await buildPrimaNota(exportData, { ...range, accountId: null }, customerOf, undefined, { from: `${year}-01-01`, to: `${year}-12-31` })
       saveBlob(new Blob([out.bytes as BlobPart], { type: XLSX_TYPE }), out.name)
       toast({ title: `Exported ${plural(out.rows, "row")}, ${dayLabel(range.from)} to ${dayLabel(range.to)}, every account.` })
     } catch (err) {
       toast({ variant: "destructive", title: "The prima nota could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
+    } finally {
+      setBusy(false)
     }
   }
 
   const downloadPackage = async () => {
-    setZipping(true)
+    setBusy(true)
     try {
       const out = await buildPackage(
         exportData,
@@ -210,7 +213,7 @@ export function MonthEndShell() {
     } catch (err) {
       toast({ variant: "destructive", title: "The package could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
     } finally {
-      setZipping(false)
+      setBusy(false)
     }
   }
 
@@ -228,11 +231,11 @@ export function MonthEndShell() {
         closable && (
           <>
             {canExport && (
-              <Button size="lg" variant="outline" className="max-sm:hidden" onClick={download}>
+              <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void download()}>
                 <Download aria-hidden /> Download Excel
               </Button>
             )}
-            <Button size="lg" variant="outline" className="max-sm:hidden" disabled={zipping} onClick={() => void downloadPackage()}>
+            <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void downloadPackage()}>
               <FileArchive aria-hidden /> Download Package
             </Button>
             {canExport && (
@@ -253,8 +256,8 @@ export function MonthEndShell() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {canExport && <DropdownMenuItem onSelect={download}>Download Excel</DropdownMenuItem>}
-              <DropdownMenuItem disabled={zipping} onSelect={() => void downloadPackage()}>
+              {canExport && <DropdownMenuItem disabled={busy} onSelect={() => void download()}>Download Excel</DropdownMenuItem>}
+              <DropdownMenuItem disabled={busy} onSelect={() => void downloadPackage()}>
                 Download Package
               </DropdownMenuItem>
               {canExport && <DropdownMenuItem onSelect={() => openExport(moreButton.current)}>Other Periods</DropdownMenuItem>}

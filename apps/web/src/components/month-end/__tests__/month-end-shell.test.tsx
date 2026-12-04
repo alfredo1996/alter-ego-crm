@@ -412,6 +412,16 @@ describe("MonthEndShell", () => {
     expect(await screen.findByRole("dialog", { name: "Export" })).toBeInTheDocument()
   })
 
+  it("saves the workbook once when Download Excel is clicked twice before it finishes", async () => {
+    await show()
+    const button = screen.getByRole("button", { name: "Download Excel" })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(saveBlob).toHaveBeenCalled())
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(saveBlob).toHaveBeenCalledTimes(1)
+  })
+
   it("keeps both in a More menu on a phone, and hands focus back to it after Other Periods", async () => {
     await show()
     const more = screen.getByRole("button", { name: "More" })

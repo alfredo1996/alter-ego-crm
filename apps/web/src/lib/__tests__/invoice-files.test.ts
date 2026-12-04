@@ -44,6 +44,7 @@ describe("zipName", () => {
 
   it.each([
     ["a colon and the other Windows-reserved characters", doc({ label: 'Re: a*b?c"d<e>f|g' }), "2026-09-02 Re- a-b-c-d-e-f-g"],
+    ["a hash, which Excel reads as a place inside the linked file", doc({ label: "Invoice #12", number: "N#3" }), "2026-09-02 Invoice -12 (N-3)"],
     ["a control character", doc({ label: "a\u0007b\nc" }), "2026-09-02 a-b-c"],
     ["trailing dots and spaces on each part", doc({ label: "Hosting. . ", number: "26/1.. " }), "2026-09-02 Hosting (26-1)"],
   ])("replaces %s", (_, d, name) => expect(zipName(d)).toBe(name))

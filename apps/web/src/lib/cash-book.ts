@@ -77,6 +77,11 @@ export const COST_CATEGORY_LABELS: Record<CompanyExpenseCategory, string> = {
   other: "Other",
 }
 
+/** The description the dialog saves when the owner types none: one source for it and for the workbook that recognises it. */
+export const costDescription = (category: CompanyExpenseCategory, refund: boolean) =>
+  refund ? `Refund: ${COST_CATEGORY_LABELS[category]}` : COST_CATEGORY_LABELS[category]
+export const transferDescription = (toAccount: string) => `Transfer to ${toAccount}`
+
 /** Mark Paid books a shortfall up to this as a bank fee; more is a partial payment. */
 export const MAX_BANK_FEE = 50
 

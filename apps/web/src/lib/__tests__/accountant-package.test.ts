@@ -121,6 +121,23 @@ describe("the year to date", () => {
     const both = late.map((a) => ({ ...a, openingDate: d("2026-05-12") }))
     expect(packageWorkbookRange(both, q3)).toEqual({ from: "2026-05-01", to: "2026-09-30" })
   })
+  it("starts at the earliest month a document sits in, when accounts opened later", () => {
+    const march = ACCOUNTS.map((a) => ({ ...a, openingDate: d("2026-03-02") }))
+    // Invoice 1/2026 accrued in January: its row is in the workbook.
+    const jan = { invoices: [invoice({ id: "j", number: "1", yearMonth: "2026-01" })], expenses: [] }
+    expect(packageWorkbookRange(march, q3, jan)).toEqual({ from: "2026-01-01", to: "2026-09-30" })
+    // A cost with no account counts as a document too; one on an account does not.
+    const feb = { invoices: [], expenses: [expense({ id: "x", amount: 1, accountId: null, date: d("2026-02-10") }), expense({ id: "y", amount: 1, date: d("2026-01-10") })] }
+    expect(packageWorkbookRange(march, q3, feb)).toEqual({ from: "2026-02-01", to: "2026-09-30" })
+    expect(packageWorkbookRange(march, q3, { invoices: [], expenses: [] })).toEqual({ from: "2026-03-01", to: "2026-09-30" })
+  })
+  it("is the month asked for when it is before every account opened, never an inverted range", async () => {
+    const may = ACCOUNTS.map((a) => ({ ...a, openingDate: d("2026-05-12") }))
+    const early = { from: "2026-03-01", to: "2026-03-31", accountId: null }
+    expect(packageWorkbookRange(may, early)).toEqual({ from: "2026-03-01", to: "2026-03-31" })
+    const out = await buildPrimaNota({ ...data, accounts: may }, { ...packageWorkbookRange(may, early), accountId: null }, () => "Acme", "2026-12-04")
+    expect(await sheetsOf(out.bytes)).toEqual(["Saldo", "Marzo", "Verifica"])
+  })
   it("gives Export exactly the months asked, named by the period", async () => {
     const out = await buildPrimaNota(data, { from: "2026-08-01", to: "2026-09-30", accountId: null }, () => "Acme", "2026-12-04")
     expect(out.name).toBe("Prime Note 2026-08 2026-09.xlsx")
