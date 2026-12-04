@@ -23,6 +23,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
+import { MovementDialog, type MovementPreset } from "@/components/cash-book/movement-dialog"
 import { CompanyExpenseFormDialog, type CostDialogState } from "@/components/company-expenses/company-expense-form-dialog"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { MarkPaid } from "@/components/crm/invoice-table"
@@ -129,7 +130,10 @@ export function MonthEndShell() {
   const [cost, setCost] = useState<CostDialogState | null>(null)
   /** The account Check Balance is open on. */
   const [checking, setChecking] = useState<string | null>(null)
+  /** A bank line sent to Add Movement, which opens over Check Balance so the statement stays loaded. */
+  const [bankLine, setBankLine] = useState<MovementPreset | null>(null)
   /** Where a dialog hands focus back: what opened it, or its step once the fix took the item away. */
+  const checkContent = useRef<HTMLDivElement>(null)
   const back = useRef<{ el: Element | null; step: StepKey }>({ el: null, step: "hours" })
 
   const data = useMemo(
@@ -532,6 +536,27 @@ export function MonthEndShell() {
         accounts={accounts.filter((a) => a.id === checking)}
         counted={book.counted}
         day={checklist.end}
+        onAddLine={setBankLine}
+        contentRef={checkContent}
+      />
+      <MovementDialog
+        userId={user?.id}
+        open={bankLine !== null}
+        onOpenChange={(open) => !open && setBankLine(null)}
+        movement={null}
+        preset={bankLine}
+        onCloseAutoFocus={(event) => {
+          // Check Balance is still open under it: focus goes back into that.
+          event.preventDefault()
+          checkContent.current?.focus()
+        }}
+        accounts={accounts}
+        movements={movements}
+        expenses={expenses}
+        loans={loans}
+        invoices={invoices}
+        engagements={engagements}
+        clients={clients}
       />
       <CompanyExpenseFormDialog
         userId={user?.id}

@@ -10,11 +10,12 @@
  */
 
 import { isoDate } from "@alter-ego/kernel/dates"
-import { addDays, addMonths, format, parse } from "date-fns"
+import { addDays, addMonths, differenceInCalendarDays, format, parse } from "date-fns"
 
 import { CSV_BOM, escapeCsvValue } from "@/lib/export"
 import { invoiceClientId, invoiceTotal, outstanding } from "@/lib/invoices"
 
+import type { BankStatement } from "@/lib/bank-statement"
 import type {
   Client,
   CompanyAccount,
@@ -419,6 +420,73 @@ export function rowsSinceCheck(account: CompanyAccount, counted: CashRow[], day:
           ? `since the last check (${dayLabel(from)})`
           : `from ${dayLabel(from)} to ${dayLabel(day)}`,
   }
+}
+
+/** How far apart the bank and the book may put the same amount and still be "only the day differs". */
+const SLIP_DAYS = 3
+
+export type BankLine = { amount: number; description: string; matched: boolean }
+export type BookLine = { key: string; delta: number; description: string; matched: boolean }
+export type DayDiff = { day: string; bank: number; book: number; bankLines: BankLine[]; bookLines: BookLine[] }
+export type StatementComparison = {
+  /** The statement's opening balance against the book the day before it: null when they agree. */
+  opening: { day: string; bank: number; book: number; difference: number } | null
+  /** Days where the bank's lines and the book's rows still differ, oldest first. */
+  days: DayDiff[]
+  /** A bank line and a book row of the same amount a few days apart: listed, not counted. */
+  onlyDayDiffers: { amount: number; description: string; bankDay: string; bookDay: string }[]
+  /** The days that differ, the opening day included. */
+  count: number
+}
+
+/**
+ * A bank statement against the account's counted rows. Per day the nets are compared, so one bank line against
+ * several book rows (an F24, rent plus its contribution) agrees. On a day that differs, lines of equal amount are
+ * matched; a leftover bank line and book row of the same amount within SLIP_DAYS pair as "only the day differs".
+ */
+export function compareStatement(account: CompanyAccount, counted: CashRow[], statement: BankStatement): StatementComparison {
+  const before = isoDate(addDays(toDay(statement.from), -1))
+  const booked = balancesAt([account], counted, before).get(account.id)
+  const gap = booked === undefined ? 0 : round2(statement.opening - booked)
+  const opening = booked === undefined || gap === 0 ? null : { day: before, bank: statement.opening, book: booked, difference: gap }
+
+  const rows = counted.filter((r) => r.accountId === account.id && r.day >= statement.from && r.day <= statement.to)
+  const dayNames = [...new Set([...statement.entries.map((e) => e.day), ...rows.map((r) => r.day)])].sort()
+  const diffs: DayDiff[] = []
+  for (const day of dayNames) {
+    const bankLines = statement.entries.filter((e) => e.day === day).map((e) => ({ amount: e.amount, description: e.description, matched: false }))
+    const bookLines = rows.filter((r) => r.day === day).map((r) => ({ key: r.key, delta: r.delta, description: r.description, matched: false }))
+    const bank = round2(bankLines.reduce((s, l) => s + l.amount, 0))
+    const book = round2(bookLines.reduce((s, l) => s + l.delta, 0))
+    if (bank === book) continue
+    for (const b of bankLines) {
+      const r = bookLines.find((x) => !x.matched && round2(x.delta) === round2(b.amount))
+      if (r) b.matched = r.matched = true
+    }
+    diffs.push({ day, bank, book, bankLines, bookLines })
+  }
+
+  const onlyDayDiffers: StatementComparison["onlyDayDiffers"] = []
+  const open = <T extends { matched: boolean }>(lines: T[]) => lines.filter((l) => !l.matched)
+  for (const bd of diffs) {
+    for (const b of open(bd.bankLines)) {
+      let best: { line: BookLine; day: DayDiff; gap: number } | null = null
+      for (const kd of diffs) {
+        for (const r of open(kd.bookLines)) {
+          const apart = Math.abs(differenceInCalendarDays(toDay(bd.day), toDay(kd.day)))
+          if (round2(r.delta) === round2(b.amount) && apart <= SLIP_DAYS && (!best || apart < best.gap)) best = { line: r, day: kd, gap: apart }
+        }
+      }
+      if (best) {
+        b.matched = best.line.matched = true
+        onlyDayDiffers.push({ amount: b.amount, description: b.description, bankDay: bd.day, bookDay: best.day.day })
+      }
+    }
+  }
+  // A day stays while its open lines still differ in net: a paired line leaves the rest to agree.
+  const net = (lines: { amount?: number; delta?: number }[]) => round2(lines.reduce((t, l) => t + (l.amount ?? l.delta ?? 0), 0))
+  const days = diffs.filter((x) => net(open(x.bankLines)) !== net(open(x.bookLines)))
+  return { opening, days, onlyDayDiffers, count: days.length + (opening ? 1 : 0) }
 }
 
 export type SheetLine = {

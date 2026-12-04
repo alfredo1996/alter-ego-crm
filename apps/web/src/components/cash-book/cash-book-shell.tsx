@@ -130,8 +130,11 @@ export function CashBookShell() {
   const ids = useId()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
+  // Add to Cash Book on a bank line: Add Movement opens over Check Balance, which keeps the statement.
+  const [bankLine, setBankLine] = useState<MovementPreset | null>(null)
   // No DialogTrigger on these dialogs: focus goes back to what opened one, else to Add Movement.
   const opener = useRef<HTMLElement | null>(null)
+  const checkContent = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const movementsTab = useRef<HTMLButtonElement>(null)
@@ -195,11 +198,16 @@ export function CashBookShell() {
     <>
       <MovementDialog
         userId={user?.id}
-        open={dialog?.kind === "movement"}
-        onOpenChange={(open) => !open && setDialog(null)}
-        onCloseAutoFocus={restoreFocus}
+        open={dialog?.kind === "movement" || bankLine !== null}
+        onOpenChange={(open) => !open && (bankLine ? setBankLine(null) : setDialog(null))}
+        onCloseAutoFocus={(event) => {
+          // Opened over Check Balance (still open): focus goes back into it, not to what opened that.
+          if (dialog?.kind !== "check") return restoreFocus(event)
+          event.preventDefault()
+          checkContent.current?.focus()
+        }}
         movement={dialog?.kind === "movement" ? dialog.movement : null}
-        preset={dialog?.kind === "movement" ? dialog.preset : null}
+        preset={bankLine ?? (dialog?.kind === "movement" ? dialog.preset : null)}
         accounts={accounts}
         movements={movements}
         expenses={expenses}
@@ -223,6 +231,8 @@ export function CashBookShell() {
         onCloseAutoFocus={restoreFocus}
         accounts={accounts}
         counted={counted}
+        onAddLine={setBankLine}
+        contentRef={checkContent}
       />
       <CompanyExpenseFormDialog
         userId={user?.id}
