@@ -142,7 +142,7 @@ test.describe("Month End fixes", () => {
     await expect(hours).toContainText("Lumen Srl · Retainer: 9 d confirmed")
 
     const download = page.waitForEvent("download")
-    await page.getByRole("button", { name: "Download CSV" }).click()
-    expect((await download).suggestedFilename()).toBe(`cash-book_${format(ago(1), "yyyy-MM")}_all-accounts_all-cost-centres.csv`)
+    await page.getByRole("button", { name: "Download Excel" }).click()
+    expect((await download).suggestedFilename()).toBe(`Prime Note ${format(ago(1), "yyyy")}.xlsx`)
   })
 })

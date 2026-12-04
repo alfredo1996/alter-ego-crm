@@ -17,7 +17,7 @@ The page has five views:
 - **Owed & Held**: who owes what, and the deposits that are not really the company's.
 - **To Chase**: what to fix. A balance below zero, a paid invoice with no account, a cost paid with no document (a bank fee needs none), an estimated date, a row before its account opened.
 
-**Check Balance** compares the bank's balance with the book at the end of the same day: it answers **Matches the bank**, or "Missing IN/OUT" with the rows since the last check. It saves as the account's last check unless a later one exists. **Export** downloads the book.
+**Check Balance** compares the bank's balance with the book at the end of the same day: it answers **Matches the bank**, or "Missing IN/OUT" with the rows since the last check. It saves as the account's last check unless a later one exists. **Export** downloads the book as the same Excel workbook, for the months and the account you pick.
 
 ### Workbook Import
 
@@ -51,6 +51,6 @@ The page has five views:
 | To Chase | Yes: nothing to fix dated up to the month end |
 | Deadlines | Yes: no deadline of yours dated up to the month end is still open |
 
-**Download Package** builds the accountant's package: a zip with the month's invoice files and two CSV files, the cash book and its payments.
+**Download Excel** saves the prima nota as one Excel workbook: a Saldo sheet, a sheet for each month of the year so far, and a Verifica sheet that checks the balances. It is in Italian, in the format of the prima nota the accountant already knows. **Download Package** builds the accountant's package: a zip with that workbook and the month's invoice files, which the workbook's Documento column links to.
 
 Tools: `get_cash_book`, `get_month_end`, `add_movement`, `add_expense`, `update_expense`, `delete_expense`, `update_movement`, `delete_movement`, `record_loan`, `update_loan`, `delete_loan`, `check_balance`.

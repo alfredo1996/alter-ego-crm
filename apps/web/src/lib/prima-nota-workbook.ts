@@ -1,0 +1,287 @@
+import { isoDate } from "@alter-ego/kernel/dates"
+import { addMonths, parse } from "date-fns"
+
+import { balancesAt, isSupplierDocument, monthEnd, round2, splitRows, supplierDocuments } from "@/lib/cash-book"
+import { docKey } from "@/lib/invoice-files-zip"
+import { invoiceTotal } from "@/lib/invoices"
+import { ADDED_HEADS, CATEGORY, DESCRIPTION, HEAD, MONTHS, MOVEMENT, NOTE, SALDO, TYPE, monthWord } from "@/lib/prima-nota-workbook-labels"
+import { colLetter } from "@/lib/prima-nota-workbook-model"
+import { verificaSheet } from "@/lib/prima-nota-workbook-verifica"
+
+import type { CashRow } from "@/lib/cash-book"
+import type { Cell, SheetModel } from "@/lib/prima-nota-workbook-model"
+import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice, InvoiceFile } from "@/types"
+
+export type WorkbookData = {
+  accounts: CompanyAccount[]
+  rows: CashRow[]
+  invoices: Invoice[]
+  expenses: CompanyExpense[]
+  loans: CompanyLoan[]
+  movements: CompanyMovement[]
+}
+
+export type WorkbookOptions = {
+  /** "yyyy-MM-dd": widened to whole months of `to`'s year. */
+  from: string
+  to: string
+  /** One account, or null for all. */
+  accountId: string | null
+  customerOf: (invoice: Invoice) => string
+  /** Where each document's files sit in the package zip (zipPaths); null = no zip, names without links. */
+  paths: Map<string, string[]> | null
+  /** "yyyy-MM-dd": the generation day, written at the foot of Verifica. */
+  today: string
+}
+
+/** One row of a month sheet, before it is laid out in columns. */
+type Line = {
+  day: string
+  /** Within a day: opening rows, then money rows, then documents. */
+  rank: -1 | 0 | 1
+  description: string
+  invoice: string | null
+  /** Signed money by account id: one leg is a money row, two a transfer. */
+  legs: [string, number][]
+  credit?: number
+  debit?: number
+  notes: (string | null | undefined | false)[]
+  /** The cost centre an X goes under. */
+  centre: string | null
+  type: string
+  vat: number
+  files?: InvoiceFile[]
+  doc?: string
+}
+
+const utc = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))))
+const label = (day: string) => day.split("-").reverse().join("/")
+const text = (s: string | null | undefined) => (s ?? "").trim()
+
+/** The bank fee the app books on a paid invoice names its invoice in English: the workbook says it in its own words. */
+const BANK_FEE_ON = /^Bank fee on invoice (.+)$/
+
+function expenseLine(e: CompanyExpense, r: CashRow): Line {
+  const fee = BANK_FEE_ON.exec(e.description)
+  const out = r.delta < 0
+  return {
+    day: r.day,
+    rank: 0,
+    description: fee ? DESCRIPTION.bankFeeOnInvoice(fee[1]) : text(e.description) || (e.category === "bank_fees" ? DESCRIPTION.bankFee : CATEGORY[e.category]),
+    invoice: e.documentRef,
+    legs: [[r.accountId, r.delta]],
+    notes: [e.notes, e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
+    centre: out ? text(e.project) || null : null,
+    type: `${out ? TYPE.cost : TYPE.costRefund}: ${CATEGORY[e.category]}`,
+    vat: r.vat,
+    files: e.files,
+    doc: docKey({ kind: "cost", id: e.id }),
+  }
+}
+
+/** The money rows the Cash Book counts in the period, a transfer's two legs as one. */
+function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOptions): Line[] {
+  const invoice = new Map(data.invoices.map((i) => [i.id, i]))
+  const expense = new Map(data.expenses.map((e) => [e.id, e]))
+  const movement = new Map(data.movements.map((m) => [m.id, m]))
+  const lines: Line[] = []
+  const legs = new Map<string, Line>()
+  for (const r of counted) {
+    const i = r.source === "invoice" ? invoice.get(r.sourceId) : undefined
+    const e = r.source === "expense" ? expense.get(r.sourceId) : undefined
+    const m = r.source === "movement" ? movement.get(r.sourceId) : undefined
+    const base = { day: r.day, rank: 0 as const, legs: [[r.accountId, r.delta]] as [string, number][], centre: null, vat: 0 }
+    if (i) {
+      const client = opts.customerOf(i)
+      const into = r.delta > 0
+      lines.push({
+        ...base,
+        description: into ? DESCRIPTION.receipt(i.number, client) : DESCRIPTION.refund(i.number, client),
+        invoice: i.number,
+        notes: [],
+        type: into ? TYPE.receipt : TYPE.refund,
+      })
+    } else if (e) lines.push(expenseLine(e, r))
+    else if (r.source === "loan") {
+      const into = r.delta > 0
+      lines.push({
+        ...base,
+        description: text(r.description) || (into ? DESCRIPTION.loanIn : DESCRIPTION.loanOut),
+        invoice: null,
+        notes: [r.notes, r.dateEstimated && NOTE.estimated],
+        type: into ? TYPE.loanIn : TYPE.loanOut,
+      })
+    } else if (m) {
+      const kind = MOVEMENT[m.kind][r.delta > 0 ? "in" : "out"]
+      const bill = m.kind === "supplier_payment" ? expense.get(m.expenseId ?? "") : undefined
+      const typed = text(m.description)
+      const line: Line = {
+        ...base,
+        // A payment keeps its supplier's words, so the workbook links it to the invoice it pays.
+        description: bill && (!typed || typed === "Supplier Invoice Payment") ? bill.description : typed || (m.kind === "transfer" ? DESCRIPTION.transfer : kind),
+        invoice: bill?.documentRef ?? m.documentRef,
+        notes: [m.counterparty, m.notes, bill?.documentRef && NOTE.paysBill(bill.documentRef), m.dateEstimated && NOTE.estimated],
+        type: kind,
+      }
+      const other = m.kind === "transfer" ? legs.get(m.id) : undefined
+      if (other) other.legs.push(line.legs[0])
+      else {
+        lines.push(line)
+        if (m.kind === "transfer") legs.set(m.id, line)
+      }
+    }
+  }
+  return lines
+}
+
+/** The rows that move no money: invoices issued, supplier invoices owed, costs on the owner's card. */
+function documentLines(data: WorkbookData, from: string, to: string, opts: WorkbookOptions): Line[] {
+  const lines: Line[] = []
+  const inRange = (day: string) => day >= from && day <= to
+  if (opts.accountId === null) {
+    for (const i of data.invoices) {
+      const day = monthEnd(i.yearMonth)
+      if (!inRange(day)) continue
+      const credit = i.amount < 0
+      const client = opts.customerOf(i)
+      const paid = i.paidDate ? NOTE.paidOn(label(isoDate(i.paidDate))) : NOTE.unpaid
+      lines.push({
+        day,
+        rank: 1,
+        description: credit ? DESCRIPTION.credit(i.number, client) : DESCRIPTION.issued(i.number, client),
+        invoice: i.number,
+        legs: [],
+        [credit ? "credit" : "debit"]: round2(Math.abs(invoiceTotal(i))),
+        notes: [NOTE.accrual(monthWord(i.yearMonth)), !credit && paid, i.files.length === 0 && NOTE.noFile],
+        centre: null,
+        type: credit ? TYPE.credit : TYPE.issued,
+        vat: Math.abs(i.vat),
+        files: i.files,
+        doc: docKey({ kind: "invoice", id: i.id }),
+      })
+    }
+    const bills = supplierDocuments(data.expenses, data.movements.filter((m) => isoDate(m.date) <= to))
+    const owed = new Map(bills.docs.map((b) => [b.expense.id, b]))
+    for (const e of data.expenses) {
+      const day = isoDate(e.date)
+      if (e.isRecurring || e.accountId !== null || !inRange(day)) continue
+      const card = e.paidByOwner
+      const bill = owed.get(e.id)
+      if (!card && !(isSupplierDocument(e) && bill)) continue
+      const last = data.movements.filter((m) => m.expenseId === e.id && isoDate(m.date) <= to).map((m) => isoDate(m.date)).sort().at(-1)
+      lines.push({
+        day,
+        rank: 1,
+        description: card ? DESCRIPTION.ownerCard(text(e.description)) : text(e.description),
+        invoice: e.documentRef,
+        legs: [],
+        debit: round2(e.amount + (e.vat ?? 0)),
+        notes: [e.notes, card && NOTE.ownerCard, !card && (bill!.owed === 0 && last ? NOTE.billPaidOn(label(last)) : NOTE.toPay), e.dateEstimated && NOTE.estimated, e.files.length === 0 && NOTE.noFile],
+        centre: text(e.project) || null,
+        type: card ? TYPE.ownerCard : TYPE.bill,
+        vat: e.vat ?? 0,
+        files: e.files,
+        doc: docKey({ kind: "cost", id: e.id }),
+      })
+    }
+  }
+  return lines
+}
+
+/** An account's balance where the period starts, as a row: the Cash Book's own opening or the carried balance. */
+function openingLines(accounts: CompanyAccount[], counted: CashRow[], from: string): Line[] {
+  const before = monthEnd(isoDate(addMonths(parse(from, "yyyy-MM-dd", new Date()), -1)).slice(0, 7))
+  return accounts.flatMap((a): Line[] => {
+    const opened = isoDate(a.openingDate)
+    const balance = opened >= from ? a.openingBalance : (balancesAt([a], counted, before).get(a.id) ?? 0)
+    if (balance === 0) return []
+    return [{ day: opened >= from ? opened : from, rank: -1, description: DESCRIPTION.opening(a.name), invoice: null, legs: [[a.id, balance]], notes: [], centre: null, type: TYPE.opening, vat: 0 }]
+  })
+}
+
+const num = (n: number, fmt: "money" | "int" = "money"): Cell => (n === 0 ? null : { v: round2(n), fmt })
+
+/** The prima nota workbook as a sheet model: Saldo, one sheet per month, Verifica. */
+export function buildWorkbook(data: WorkbookData, opts: WorkbookOptions): { sheets: SheetModel[]; rows: number } {
+  const year = opts.to.slice(0, 4)
+  const from = `${opts.from.slice(0, 4) === year ? opts.from.slice(0, 7) : `${year}-01`}-01`
+  const to = monthEnd(opts.to.slice(0, 7))
+  const months: string[] = []
+  for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = `${year}-${String(Number(ym.slice(5)) + 1).padStart(2, "0")}`) months.push(ym)
+
+  const scope = data.accounts.filter((a) => (opts.accountId === null || a.id === opts.accountId) && isoDate(a.openingDate) <= to)
+  const name = new Map(scope.map((a) => [a.id, a.name]))
+  const everyCounted = splitRows(data.accounts, data.rows).counted.filter((r) => name.has(r.accountId))
+  const counted = everyCounted.filter((r) => r.day >= from && r.day <= to)
+  const lines = [...openingLines(scope, everyCounted, from), ...moneyLines(data, counted, opts), ...documentLines(data, from, to, opts)]
+  // Stable: a day's rows keep the Cash Book's order.
+  lines.sort((a, b) => a.day.localeCompare(b.day) || a.rank - b.rank)
+
+  const centres = [...new Set(lines.flatMap((l) => (l.centre ? [l.centre] : [])))].sort()
+  const headers = [
+    HEAD.number, HEAD.date, HEAD.description, HEAD.invoice, HEAD.cashIn, HEAD.cashOut,
+    ...scope.flatMap((a) => [HEAD.accountIn(a.name), HEAD.accountOut(a.name)]),
+    HEAD.credit, HEAD.debit, HEAD.notes, ...centres.map(HEAD.centre), HEAD.type, HEAD.vat, HEAD.document,
+  ]
+  const at = (h: string) => headers.indexOf(h)
+  const letter = (h: string) => colLetter(at(h) + 1)
+
+  let number = 0
+  const sheets: SheetModel[] = months.map((ym) => {
+    const rows: Cell[][] = [headers.map((h): Cell => ({ v: h, style: ADDED_HEADS.has(h) ? "added" : "head" }))]
+    for (const l of lines.filter((x) => x.day.slice(0, 7) === ym)) {
+      const row: Cell[] = headers.map(() => null)
+      const set = (h: string, c: Cell) => (row[at(h)] = c)
+      const cash = l.legs.length === 1 ? l.legs[0][1] : 0
+      set(HEAD.number, { v: ++number, fmt: "int" })
+      set(HEAD.date, { v: utc(l.day), fmt: "date" })
+      set(HEAD.description, l.description)
+      set(HEAD.invoice, text(l.invoice) || null)
+      set(cash > 0 ? HEAD.cashIn : HEAD.cashOut, num(Math.abs(cash)))
+      for (const [id, amount] of l.legs) set((amount > 0 ? HEAD.accountIn : HEAD.accountOut)(name.get(id)!), num(Math.abs(amount)))
+      set(HEAD.credit, num(l.credit ?? 0))
+      set(HEAD.debit, num(l.debit ?? 0))
+      set(HEAD.notes, l.notes.filter(Boolean).join("; ") || null)
+      if (l.centre) set(HEAD.centre(l.centre), "X")
+      set(HEAD.type, l.type)
+      set(HEAD.vat, num(l.vat))
+      const files = l.files ?? []
+      if (files.length > 0) {
+        const shown = `${files[0].name}${files.length > 1 ? ` (+${files.length - 1})` : ""}`
+        const path = l.doc ? opts.paths?.get(l.doc)?.[0] : undefined
+        set(HEAD.document, path ? { v: shown, link: path } : shown)
+      }
+      rows.push(row)
+    }
+    const widths = headers.map((h) => (h === HEAD.number ? 11 : h === HEAD.date ? 11 : h === HEAD.description ? 40 : h === HEAD.invoice ? 12 : h === HEAD.notes ? 46 : h === HEAD.type ? 30 : h === HEAD.document ? 30 : h.startsWith("Spesa per") ? 13 : 12))
+    return { name: MONTHS[Number(ym.slice(5)) - 1], rows, widths, freeze: { rows: 1, columns: 3 } }
+  })
+
+  const checkDay = (a: CompanyAccount) => (a.statementBalance !== null && a.statementDate && isoDate(a.statementDate) <= to ? isoDate(a.statementDate) : null)
+  const saldo: SheetModel = {
+    name: SALDO.sheet,
+    rows: [
+      [SALDO.account, SALDO.date, SALDO.balance].map((h): Cell => ({ v: h, style: "head" })),
+      ...scope.map((a): Cell[] => [a.name, checkDay(a) ? { v: utc(checkDay(a)!), fmt: "date" } : null, checkDay(a) ? { v: a.statementBalance, fmt: "money" } : null]),
+    ],
+    widths: [16, 13, 14],
+  }
+  const verifica = verificaSheet({
+    year,
+    months,
+    monthNames: sheets.map((s) => s.name),
+    accounts: scope.map((a) => ({ name: a.name, inCol: letter(HEAD.accountIn(a.name)), outCol: letter(HEAD.accountOut(a.name)), statementDay: checkDay(a) })),
+    cashInCol: letter(HEAD.cashIn),
+    cashOutCol: letter(HEAD.cashOut),
+    dateCol: letter(HEAD.date),
+    today: opts.today,
+  })
+  return { sheets: [saldo, ...sheets, verifica], rows: number }
+}
+
+/** "Prime Note 2026.xlsx", or the months when the period is not a whole year. */
+export function workbookFileName(range: { from: string; to: string }): string {
+  const whole = range.from.slice(5) === "01-01" && range.to.slice(5) === "12-31" && range.from.slice(0, 4) === range.to.slice(0, 4)
+  const [a, b] = [range.from.slice(0, 7), range.to.slice(0, 7)]
+  return `Prime Note ${whole ? range.from.slice(0, 4) : a === b ? a : `${a} ${b}`}.xlsx`
+}

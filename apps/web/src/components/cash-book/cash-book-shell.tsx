@@ -260,7 +260,6 @@ export function CashBookShell() {
         onOpenChange={(open) => !open && setDialog(null)}
         onCloseAutoFocus={restoreFocus}
         data={{ accounts, rows, ...data, collaborators }}
-        costCentres={costCentres}
         today={today}
         accountId={scope}
         customerOf={(i) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown client"}

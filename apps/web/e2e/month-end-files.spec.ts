@@ -10,7 +10,7 @@ import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 /**
  * Invoice Files on the mock backend: example C's last month holds two issued
  * invoices without a file. Attach File fills one in place; Download Package saves
- * the month's zip (prima nota, payments, files) with it. On a phone, Download Package is in the More menu.
+ * the month's zip (the prima nota workbook, files) with it. On a phone, Download Package is in the More menu.
  */
 const last = subMonths(startOfMonth(new Date()), 1)
 const month = format(last, "yyyy-MM")
@@ -44,11 +44,10 @@ test("Attach File clears the row, and Download Package saves a package holding t
   expect(saved.suggestedFilename()).toBe(`${month}-accountant-package.zip`)
   const zip = unzipSync(new Uint8Array(await readFile((await saved.path()) as string)))
   const entry = `invoices/${month} Invoice 16-${year} (Lumen Srl).xml`
-  expect(Object.keys(zip).sort()).toEqual([entry, `payments-${month}.csv`, `prima-nota-${month}.csv`])
-  expect(strFromU8(zip[`payments-${month}.csv`])).toContain("Date;Account;Paid To;Description;Amount;VAT;Pays;File")
+  expect(Object.keys(zip).sort()).toEqual([`Prime Note ${month.slice(0, 4)}.xlsx`, entry])
   expect(strFromU8(zip[entry])).toBe("<FatturaElettronica/>")
   await expect(page.getByText(`Saved ${month}-accountant-package.zip`, { exact: true })).toBeVisible()
-  await expect(page.getByText(/^\d+ rows?, \d+ payments?, 1 file\. 1 record has no file yet\.$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ rows?, 1 file\. 1 record has no file yet\.$/)).toBeVisible()
 })
 
 test("a cost holds two files: attach both, view the second, download each, remove one, and the package carries what is left", async ({ page, isMobile }) => {
@@ -118,7 +117,7 @@ test("a cost holds two files: attach both, view the second, download each, remov
   let zip = await packageFor()
   expect(Object.keys(zip).filter((n) => n.startsWith("costs/"))).toEqual([`${stem} (file 1 of 2).xml`, `${stem} (file 2 of 2).xml.p7m`])
   expect(Buffer.from(zip[`${stem} (file 2 of 2).xml.p7m`])).toEqual(second.buffer)
-  await expect(page.getByText(/^\d+ rows?, \d+ payments?, 2 files\./)).toBeVisible()
+  await expect(page.getByText(/^\d+ rows?, 2 files\./)).toBeVisible()
 
   // Remove one on Save: the other stays, under the plain name of a record with one file.
   await navigateTo(page, "Costs", "/costs")

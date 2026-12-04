@@ -96,10 +96,10 @@ vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
 }))
-const downloadCsv = vi.fn()
-vi.mock("@/lib/export", async (actual) => ({
+const saveBlob = vi.fn()
+vi.mock("@/hooks/use-company-files", async (actual) => ({
   ...(await actual<Record<string, unknown>>()),
-  downloadCsv: (...a: unknown[]) => downloadCsv(...a),
+  saveBlob: (...a: unknown[]) => saveBlob(...a),
 }))
 
 // Which plugins the deployment runs: all, unless a test leaves some out.
@@ -116,7 +116,7 @@ beforeEach(() => {
   reset()
   url.search = ""
   replace.mockClear()
-  downloadCsv.mockReset()
+  saveBlob.mockReset()
   off.clear()
 })
 
@@ -401,11 +401,13 @@ describe("MonthEndShell", () => {
     }
   })
 
-  it("downloads the month's CSV for the accountant without a dialog, and opens Export for other periods", async () => {
+  it("downloads the year to date, from the month the accounts opened, as the prima nota workbook without a dialog, and opens Export for other periods", async () => {
     await show()
-    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }))
-    expect(downloadCsv).toHaveBeenCalledWith(expect.stringContaining("Date;Account;Type"), "cash-book_2026-09_all-accounts_all-cost-centres.csv")
-    expect(await screen.findByText("Exported 1 row, 01/09/2026 to 30/09/2026, every account, every cost centre.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Download Excel" }))
+    expect(await screen.findByText("Exported 8 rows, 01/07/2026 to 30/09/2026, every account.")).toBeInTheDocument()
+    const [blob, file] = saveBlob.mock.calls[0] as [Blob, string]
+    expect(file).toBe("Prime Note 2026.xlsx")
+    expect(blob.type).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     fireEvent.click(screen.getByRole("button", { name: "Other Periods" }))
     expect(await screen.findByRole("dialog", { name: "Export" })).toBeInTheDocument()
   })
@@ -414,10 +416,10 @@ describe("MonthEndShell", () => {
     await show()
     const more = screen.getByRole("button", { name: "More" })
     expect(more).toHaveClass("sm:hidden")
-    expect(screen.getByRole("button", { name: "Download CSV" })).toHaveClass("max-sm:hidden")
+    expect(screen.getByRole("button", { name: "Download Excel" })).toHaveClass("max-sm:hidden")
     fireEvent.keyDown(more, { key: "Enter" })
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Download CSV" }))
-    expect(downloadCsv).toHaveBeenCalledWith(expect.any(String), "cash-book_2026-09_all-accounts_all-cost-centres.csv")
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Download Excel" }))
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1))
     fireEvent.keyDown(more, { key: "Enter" })
     fireEvent.click(await screen.findByRole("menuitem", { name: "Other Periods" }))
     const dialog = await screen.findByRole("dialog", { name: "Export" })
@@ -430,7 +432,7 @@ describe("MonthEndShell", () => {
     Object.assign(DATA, { getTimecards: [], getCompanyAccounts: [], getInvoices: [] })
     await show()
     expect(screen.getByText(/Nothing to close yet\. A month can be closed once it has hours on the Plan/)).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull()
   })
 
   it("says when the first month with data has not ended yet", async () => {

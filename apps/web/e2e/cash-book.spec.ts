@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 
 import { format } from "date-fns"
+import { strFromU8, unzipSync } from "fflate"
 
 import { test, expect } from "./fixtures"
 import { signIn, navigateTo } from "./helpers/test-utils"
@@ -11,7 +12,7 @@ import type { Page } from "@playwright/test"
 /**
  * The Cash Book on the mock backend with made-up data: two accounts, a
  * transfer, rent from a tenant, an invoice paid €10 short into one account,
- * the balance checked against the bank, To Chase and the CSV export. The
+ * the balance checked against the bank, To Chase and the Excel export. The
  * customer and its invoices are seeded through the mock backend (see Providers);
  * everything else goes through the UI.
  */
@@ -129,17 +130,12 @@ test.describe("Cash Book", () => {
     await page.getByRole("menuitem", { name: "Export", exact: true }).click()
     const exporting = page.getByRole("dialog", { name: "Export" })
     const download = page.waitForEvent("download")
-    await exporting.getByRole("button", { name: "Download CSV" }).click()
+    await exporting.getByRole("button", { name: "Download Excel" }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe(`cash-book_${format(new Date(), "yyyy-MM")}_all-accounts_all-cost-centres.csv`)
-    const csv = await readFile((await file.path())!, "utf8")
-    expect(csv.charCodeAt(0)).toBe(0xfeff)
-    expect(csv).toContain(`${today};Main Bank;Client Invoice Payment;Invoice 16/2026 · Acme Ltd;16/2026;Consulting;;1000,00;;;;`)
-    expect(csv).toContain(`${today};Main Bank;Cost: Bank Fees;Bank fee on invoice 16/2026;;;;;10,00;;;`)
-    expect(csv).toContain(`${today};Second Bank;Rent & Other Income;Rent & Other Income;;;Room 2;650,00;;;;`)
-    // Each account from its opening balance: In − Out adds up to the bank.
-    expect(csv).toContain("Main Bank;1000,00;1000,00;310,00;1690,00")
-    expect(csv).toContain("Second Bank;0,00;950,00;0,00;950,00")
-    expect(csv.trimEnd().split("\r\n").at(-1)).toMatch(/^Management record/)
+    expect(file.suggestedFilename()).toBe(`Prime Note ${format(new Date(), "yyyy-MM")}.xlsx`)
+    const strings = strFromU8(unzipSync(new Uint8Array(await readFile((await file.path())!)))["xl/sharedStrings.xml"])
+    for (const text of ["Incasso fattura 16/2026 – Acme Ltd", "Commissione su incasso fattura 16/2026", "Entrata Main Bank", "Uscita Second Bank", "Saldi a fine mese"]) {
+      expect(strings).toContain(text)
+    }
   })
 })
