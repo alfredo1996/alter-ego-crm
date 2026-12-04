@@ -229,3 +229,58 @@ describe("SummaryTab", () => {
     expect(section("Where the Money Went").getByText("Nothing went out.")).toBeInTheDocument()
   })
 })
+
+describe("Costs by Month", () => {
+  // Aug to Oct 2026, today the 20th of October: the rent each month (a recurring cost), a €700 laptop in
+  // September, an F24 of €3,000 in September. Complete months Aug and Sep average €650; October is running.
+  const books = [account("main", "Main Bank", 5000)].map((a) => ({ ...a, openingDate: d("2026-08-01") }))
+  const costs = [
+    expense({ id: "r8", description: "Rent", category: "rent", amount: 300, date: d("2026-08-03"), accountId: "main", recurringExpenseId: "r" }),
+    expense({ id: "r9", description: "Rent", category: "rent", amount: 300, date: d("2026-09-03"), accountId: "main", recurringExpenseId: "r" }),
+    expense({ id: "lap", description: "Laptop", category: "office_supplies", amount: 700, vat: 0, date: d("2026-09-09"), accountId: "main", project: "Flat Rental" }),
+    expense({ id: "r10", description: "Rent", category: "rent", amount: 300, date: d("2026-10-03"), accountId: "main", recurringExpenseId: "r" }),
+  ]
+  const f24 = [movement({ kind: "tax", direction: "out", amount: 3000, date: d("2026-09-16"), description: "F24" })]
+  const own = { invoices: [], expenses: costs, loans: [], movements: f24 }
+  const rows = bookRows({ accounts: books, ...own, clients: [], engagements: [] }).counted
+  const render2 = (ym = "2026-10") =>
+    render(<SummaryTab accounts={books} counted={rows} data={own} today="2026-10-20" ym={ym} onMonth={vi.fn()} onShowMonth={vi.fn()} accountId={null} />)
+  const card = () => within(screen.getByRole("region", { name: "Costs by Month" }))
+
+  it("is absent for one month and present for a year", async () => {
+    render2()
+    expect(screen.queryByRole("region", { name: "Costs by Month" })).toBeNull()
+    await pick("Period", "This Year (2026)")
+    expect(card().getByText(/^Every cost on its date, VAT included/)).toBeInTheDocument()
+  })
+
+  it("shows the average of the complete months, the running month apart, and an F24 outside the bars", async () => {
+    render2()
+    await pick("Period", "This Year (2026)")
+    expect(card().getByText("Average Month").nextSibling).toHaveTextContent("€650.00")
+    expect(card().getByText("the last 2 complete months, Aug–Sep")).toBeInTheDocument()
+    // October so far: €300 rent, 20 of 31 days; not in the €650.
+    expect(card().getByText("October So Far").nextSibling).toHaveTextContent("€300.00")
+    expect(card().getByText("20 of 31 days")).toBeInTheDocument()
+    expect(card().getByText("Fixed").nextSibling).toHaveTextContent("€300.00")
+    expect(card().getByText("One-off").nextSibling).toHaveTextContent("€350.00")
+    // September's bar is the rent and the laptop: no F24 in it. The F24 is on its own line.
+    expect(card().getByText("September: €1,000.00")).toBeInTheDocument()
+    expect(card().getByText("October: €300.00 (so far)")).toBeInTheDocument()
+    expect(card().getByText("Taxes and pay")).toBeInTheDocument()
+    expect(card().getByTitle("Taxes €3,000.00, director's pay €0.00")).toHaveTextContent("3K")
+  })
+
+  it("switches the table between category and cost centre", async () => {
+    render2()
+    await pick("Period", "This Year (2026)")
+    const first = () => within(card().getByRole("table")).getAllByRole("columnheader")[0]
+    expect(first()).toHaveTextContent("Category")
+    expect(within(card().getByRole("table")).getAllByRole("row")[1]).toHaveTextContent("Rent / Office")
+    fireEvent.click(card().getByRole("button", { name: "By Cost Centre" }))
+    expect(first()).toHaveTextContent("Cost Centre")
+    expect(card().getByRole("row", { name: /No cost centre/ })).toBeInTheDocument()
+    expect(card().getByRole("row", { name: /Flat Rental/ })).toHaveTextContent("€700.00")
+    expect(card().getByRole("row", { name: /Total Costs/ })).toHaveTextContent("€650.00")
+  })
+})

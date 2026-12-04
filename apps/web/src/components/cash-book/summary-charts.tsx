@@ -159,6 +159,94 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
   )
 }
 
+const plain = new Intl.NumberFormat("en-IE", { notation: "compact", maximumFractionDigits: 1 })
+
+/**
+ * One bar per month of costs; the running month hatched and left out of the dashed average line.
+ * Taxes and pay sit on a line under the columns, never in a bar.
+ */
+export function CostsChart({
+  months,
+  average,
+  runningYm,
+}: {
+  months: { ym: string; total: number; taxes: number; pay: number }[]
+  /** The average month's total, or null: no line. */
+  average: number | null
+  runningYm: string | null
+}) {
+  const id = useId()
+  const hatch = `${id.replace(/:/g, "")}-hatch`
+  const s = scale([...months.map((m) => m.total), ...(average === null ? [] : [average])])
+  const width = months.length * COLUMN
+  const crosses = months.length > 0 && months[0].ym.slice(0, 4) !== months[months.length - 1].ym.slice(0, 4)
+  const name = (ym: string) => formatYearMonth(ym, crosses ? "MMMM yyyy" : "MMMM")
+  const titleOf = (m: { ym: string; total: number }) => `${name(m.ym)}: ${eurCents(m.total)}${m.ym === runningYm ? " (so far)" : ""}`
+  const hasTaxPay = months.some((m) => m.taxes !== 0 || m.pay !== 0)
+  return (
+    <figure className="space-y-3">
+      <Legend
+        items={[
+          { label: "Costs", swatch: "bg-foreground" },
+          ...(runningYm ? [{ label: "So far", swatch: "border border-foreground text-foreground bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
+          ...(average === null ? [] : [{ label: "Average, last 3 months", swatch: "border-foreground", line: true }]),
+        ]}
+      />
+      <div className="space-y-2" style={maxWidth(months.length)}>
+        <div className="flex h-48 gap-2 pt-2">
+          <Axis {...s} />
+          <svg role="img" aria-labelledby={`${id}-t ${id}-d`} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" className="h-full min-w-0 flex-1 overflow-visible">
+            <title id={`${id}-t`}>Costs by month</title>
+            <desc id={`${id}-d`}>{months.map(titleOf).join(". ")}.</desc>
+            <defs>
+              <pattern id={hatch} patternUnits="userSpaceOnUse" width={0.9} height={100}>
+                <rect width={0.4} height={100} className="fill-foreground" />
+              </pattern>
+            </defs>
+            <line x1={0} x2={width} y1={s.y(0)} y2={s.y(0)} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
+            {months.map((m, i) => {
+              const x = i * COLUMN + 1.5
+              const bar = { x, width: COLUMN - 3, y: Math.min(s.y(m.total), s.y(0)), height: Math.abs(s.y(0) - s.y(m.total)) }
+              return (
+                <g key={m.ym}>
+                  {m.ym === runningYm ? (
+                    <rect {...bar} fill={`url(#${hatch})`} vectorEffect="non-scaling-stroke" className="stroke-foreground" />
+                  ) : (
+                    <rect {...bar} className="fill-foreground" />
+                  )}
+                  <rect x={i * COLUMN} width={COLUMN} y={0} height={100} fill="transparent">
+                    <title>{titleOf(m)}</title>
+                  </rect>
+                </g>
+              )
+            })}
+            {average !== null &&
+              [
+                { width: 5, className: "stroke-background", dash: undefined },
+                { width: 2, className: "stroke-foreground", dash: "4 3" },
+              ].map((l) => (
+                <line key={l.width} x1={0} x2={width} y1={s.y(average)} y2={s.y(average)} strokeWidth={l.width} strokeDasharray={l.dash} vectorEffect="non-scaling-stroke" className={l.className} />
+              ))}
+          </svg>
+        </div>
+        <ColumnLabels labels={shortMonths(months.map((m) => m.ym)).map((l, i) => (months[i].ym === runningYm ? `${l}*` : l))} />
+        {hasTaxPay && (
+          <div className="space-y-1 border-t border-hairline pt-2">
+            <p className="ml-16 text-meta text-subtle-foreground">Taxes and pay</p>
+            <div className="ml-16 grid text-center text-[11px] text-muted-foreground tabular-nums" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }}>
+              {months.map((m) => (
+                <span key={m.ym} title={`Taxes ${eurCents(m.taxes)}, director's pay ${eurCents(m.pay)}`}>
+                  {m.taxes + m.pay !== 0 ? plain.format(m.taxes + m.pay) : "–"}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </figure>
+  )
+}
+
 export type BalancePoint = {
   key: string
   /** Under the axis: "Start", "Sep". */

@@ -760,6 +760,9 @@ export function supplierDocuments(expenses: CompanyExpense[], movements: Company
   return { docs, owed: sum(docs.map((d) => d.owed)), dangling: payments.filter((m) => !m.expenseId || !ids.has(m.expenseId)) }
 }
 
+/** A one-off cost: not a recurring estimate. With an account, only what was paid from it. */
+const isCostOn = (e: CompanyExpense, accountId: string | null) => !e.isRecurring && (accountId === null || e.accountId === accountId)
+
 export type CostCentreTotal = {
   name: string
   /** Rent and other income, client payments without invoice, and paid invoices net of VAT (Consulting). */
@@ -805,7 +808,7 @@ export function costCentreTotals(
     if (i.paidDate && within(i.paidDate) && (accountId === null || invoicePaidInto(i) === accountId)) add(INVOICE_PROJECT, "income", i.amount)
   }
   for (const e of data.expenses) {
-    if (!e.isRecurring && within(e.date) && onAccount(e.accountId)) add(e.project, "costs", e.amount)
+    if (isCostOn(e, accountId) && within(e.date)) add(e.project, "costs", e.amount)
   }
   for (const m of data.movements) {
     if (!within(m.date) || !onAccount(m.accountId)) continue
@@ -833,6 +836,94 @@ export function costCentreTotals(
       repaid: sum(loans.filter((l) => l.direction === "from_company").map((l) => l.amount)),
     },
   }
+}
+
+export type CostsMonth = {
+  ym: string
+  /** Every cost on its date, VAT included; a refund subtracts. */
+  total: number
+  /** The part linked to a recurring cost (recurringExpenseId). */
+  fixed: number
+  oneOff: number
+  byCategory: Partial<Record<CompanyExpenseCategory, number>>
+  /** By cost centre; no centre = UNTAGGED. */
+  byCentre: Record<string, number>
+  /** F24 and other tax movements paid, net of refunds: never in total. */
+  taxes: number
+  /** The director's pay (compensation movements): never in total. */
+  pay: number
+}
+
+/**
+ * The company's costs month by month between `from` and `to` ("yyyy-MM-dd"),
+ * on the cost's own date and VAT included: paid from an account, with the
+ * owner's card, or still owed (the supplier's payment adds nothing). Recurring
+ * estimates are no costs. Tax and compensation movements are returned apart,
+ * never inside a total; VAT payments, loans, capital, deposits and transfers
+ * are in neither. With an account, only costs paid from it and its own tax and
+ * pay. Months run from the first with a figure to today's month or `to`.
+ * `average` is the mean of the last 3 complete months (a month wholly inside
+ * the period, before today's); `running` is today's month when the period holds it.
+ */
+export function costsByMonth(
+  data: { expenses: CompanyExpense[]; movements: CompanyMovement[] },
+  from: string,
+  to: string,
+  accountId: string | null,
+  today: string,
+) {
+  const byYm = new Map<string, CostsMonth>()
+  const month = (ym: string) => {
+    const m = byYm.get(ym) ?? { ym, total: 0, fixed: 0, oneOff: 0, byCategory: {}, byCentre: {}, taxes: 0, pay: 0 }
+    byYm.set(ym, m)
+    return m
+  }
+  const inside = (day: string) => day >= from && day <= to
+  for (const e of data.expenses) {
+    const day = isoDate(e.date)
+    if (!isCostOn(e, accountId) || !inside(day)) continue
+    const m = month(day.slice(0, 7))
+    const cost = round2(e.amount + (e.vat ?? 0))
+    const centre = e.project?.trim() || UNTAGGED
+    m.total = round2(m.total + cost)
+    m[e.recurringExpenseId ? "fixed" : "oneOff"] = round2(m[e.recurringExpenseId ? "fixed" : "oneOff"] + cost)
+    m.byCategory[e.category] = round2((m.byCategory[e.category] ?? 0) + cost)
+    m.byCentre[centre] = round2((m.byCentre[centre] ?? 0) + cost)
+  }
+  for (const mv of data.movements) {
+    const day = isoDate(mv.date)
+    if ((mv.kind !== "tax" && mv.kind !== "compensation") || !inside(day) || (accountId !== null && mv.accountId !== accountId)) continue
+    const m = month(day.slice(0, 7))
+    const field = mv.kind === "tax" ? "taxes" : "pay"
+    m[field] = round2(m[field] + (mv.direction === "out" ? mv.amount : -mv.amount))
+  }
+  const thisMonth = today.slice(0, 7)
+  const last = to.slice(0, 7) < thisMonth ? to.slice(0, 7) : thisMonth
+  const all: CostsMonth[] = []
+  for (let ym = from.slice(0, 7); ym <= last && all.length < 240; ym = format(addMonths(toDay(`${ym}-01`), 1), "yyyy-MM")) {
+    all.push(byYm.get(ym) ?? month(ym))
+  }
+  // Leading months with nothing in them are no columns: the data starts when it starts.
+  const months = all.slice(Math.max(0, all.findIndex((m) => m.total !== 0 || m.taxes !== 0 || m.pay !== 0)))
+  const complete = months.filter((m) => m.ym < thisMonth && `${m.ym}-01` >= from && monthEnd(m.ym) <= to).slice(-3)
+  const mean = (get: (m: CostsMonth) => number) => round2(complete.reduce((t, m) => t + get(m), 0) / complete.length)
+  const keys = (get: (m: CostsMonth) => object) => [...new Set(complete.flatMap((m) => Object.keys(get(m))))]
+  const average =
+    complete.length === 0
+      ? null
+      : {
+          yms: complete.map((m) => m.ym),
+          total: mean((m) => m.total),
+          fixed: mean((m) => m.fixed),
+          oneOff: mean((m) => m.oneOff),
+          byCategory: Object.fromEntries(keys((m) => m.byCategory).map((k) => [k, mean((m) => m.byCategory[k as CompanyExpenseCategory] ?? 0)])),
+          byCentre: Object.fromEntries(keys((m) => m.byCentre).map((k) => [k, mean((m) => m.byCentre[k] ?? 0)])),
+        }
+  const now = months.find((m) => m.ym === thisMonth && inside(today))
+  const running = now
+    ? { ym: now.ym, total: now.total, day: Number(today.slice(8)), days: Number(monthEnd(now.ym).slice(8)) }
+    : null
+  return { months, average, running }
 }
 
 /** "Gain €1,240.00", "Loss €3,100.00", or the amount alone at 0: a result that says which. */

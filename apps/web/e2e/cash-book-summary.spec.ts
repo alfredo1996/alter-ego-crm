@@ -76,6 +76,26 @@ test.describe("Cash Book summary", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 
+  test("Costs by Month: last month's costs and the average month, on a phone without sideways scroll", async ({ page }) => {
+    await navigateTo(page, "Cash Book", "/cash-book")
+    await page.getByRole("tab", { name: "Summary" }).click()
+    // A date range from last month's 1st: two months in every month of the year, January included.
+    await panel(page, "Summary").getByRole("combobox", { name: "Period" }).click()
+    await page.getByRole("option", { name: "A Date Range", exact: true }).click()
+    await panel(page, "Summary").getByRole("textbox", { name: "From" }).fill(format(lastMonth, "yyyy-MM-dd"))
+
+    const costs = region(page, "Costs by Month")
+    await expect(costs.getByRole("heading", { name: "Costs by Month" })).toBeVisible()
+    // Last month: rent 1,200 + Renovation 4,000 + fridge 480 + Google 14.64; the VAT payment and the INV 40 payment are no costs.
+    await expect(costs.getByText("Average Month").locator("xpath=following-sibling::*[1]")).toHaveText("€5,694.64")
+    await expect(costs.getByRole("row", { name: /^Rent \/ Office/ })).toContainText("€1,200.00")
+    await expect(costs.getByText(`${format(now, "MMMM")} So Far`)).toBeVisible()
+
+    await page.setViewportSize({ width: 375, height: 812 })
+    await expect(costs).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+
   test("the ledger fits a 1024 px laptop and an iPad with the sidebar open, and a wide screen keeps its columns", async ({ page }) => {
     await navigateTo(page, "Cash Book", "/cash-book")
     const sheet = panel(page, "Movements")
