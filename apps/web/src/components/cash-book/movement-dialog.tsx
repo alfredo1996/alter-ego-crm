@@ -87,8 +87,20 @@ export type MovementPreset =
       counterparty: string
       project: string | null
     }
+  | {
+      /** A bank statement's line (Check Balance): the type is left to pick. */
+      direction: "in" | "out"
+      bankLine: true
+      amount: number
+      date: string
+      description: string
+      accountId: string
+    }
 
 const NONE = "none"
+
+const presetKey = (p: MovementPreset) =>
+  "bankLine" in p ? `bank-${p.accountId}-${p.date}-${p.direction}-${p.amount}-${p.description}` : `pay-${"expenseId" in p ? p.expenseId : p.leaseId}`
 
 type TypeOption = { value: TypeValue; label: string; help: string }
 
@@ -205,8 +217,11 @@ function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: 
       date: today, description: "", counterparty: "", project: "", documentRef: "", notes: "", ...costFields,
       ...(preset && {
         direction: preset.direction,
-        type: preset.type,
+        type: "bankLine" in preset ? (preset.direction === "in" ? "income" : "cost") : preset.type,
         amount: String(preset.amount),
+        ...("bankLine" in preset
+          ? { date: preset.date, description: preset.description, accountId: preset.accountId }
+          : {
         project: preset.project ?? "",
         ...("expenseId" in preset
           ? { expenseId: preset.expenseId, documentRef: preset.documentRef ?? "" }
@@ -215,6 +230,7 @@ function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: 
               counterparty: preset.counterparty,
               ...(preset.accountId && accounts.some((a) => a.id === preset.accountId) && { accountId: preset.accountId }),
             }),
+        }),
       }),
     }
   }
@@ -281,7 +297,7 @@ export function MovementDialog({
         {/* Keyed: each opening starts from its movement, or from today. */}
         {open && (
           <MovementForm
-            key={movement?.id ?? (preset ? `pay-${"expenseId" in preset ? preset.expenseId : preset.leaseId}` : "new")}
+            key={movement?.id ?? (preset ? presetKey(preset) : "new")}
             userId={userId}
             movement={movement}
             preset={preset}

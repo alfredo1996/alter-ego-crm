@@ -14,6 +14,7 @@ import {
   checkAgainst,
   checkDetail,
   clientsOwe,
+  compareStatement,
   CSV_NOTICE,
   costCentreTotals,
   deposits,
@@ -795,5 +796,74 @@ describe("exportCsv", () => {
     expect(exportCsv(input, october).csv).toContain("05/10/2026;Main Bank;Credit Note;Credit note NC 1/2026;NC 1/2026;Consulting;;;122,00;-22,00;;")
     const lines = linesOf(exportCsv(input, { ...october, costCentre: "Untagged" }).csv)
     expect(lines.slice(1, 3)).toEqual(["01/10/2026;Main Bank;Share Capital;Capital;;;;50,00;;;;", ""])
+  })
+})
+
+describe("compareStatement", () => {
+  /** Book rows as [day, signed amount]: in = Rent & Other Income, out = VAT. */
+  const bookOf = (...lines: [string, number][]) =>
+    splitRows(
+      [MAIN],
+      rowsOf({
+        movements: lines.map(([day, n]) =>
+          movement({ kind: n > 0 ? "income" : "vat", direction: n > 0 ? "in" : "out", amount: Math.abs(n), date: d(day), description: `Book ${n}` }),
+        ),
+      }),
+    ).counted
+  /** A November statement opening at the book's 1000.00 on 31/10. */
+  const stmt = (...lines: [string, number][]) => ({
+    from: "2026-11-01",
+    to: "2026-11-30",
+    opening: 1000,
+    closing: lines.reduce((s, [, n]) => s + n, 1000),
+    entries: lines.map(([day, amount]) => ({ day, amount, description: `Bank ${amount}` })),
+  })
+  const days = (c: ReturnType<typeof compareStatement>) => c.days.map((x) => x.day)
+
+  it("gives no days for a statement that agrees", () => {
+    const lines: [string, number][] = [["2026-11-03", 300], ["2026-11-10", -45.5]]
+    expect(compareStatement(MAIN, bookOf(...lines), stmt(...lines))).toEqual({ opening: null, days: [], onlyDayDiffers: [], count: 0 })
+  })
+
+  it("gives exactly the day of a line the book is missing, with both sides", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-03", 300]), stmt(["2026-11-03", 300], ["2026-11-10", -47.3]))
+    expect(c.count).toBe(1)
+    expect(c.days).toEqual([
+      { day: "2026-11-10", bank: -47.3, book: 0, bankLines: [{ amount: -47.3, description: "Bank -47.3", matched: false }], bookLines: [] },
+    ])
+  })
+
+  it("highlights only the fee on the day of a matched payment", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-03", 300]), stmt(["2026-11-03", 300], ["2026-11-03", -1.5]))
+    expect(c.days[0].bankLines.map((l) => [l.amount, l.matched])).toEqual([[300, true], [-1.5, false]])
+    expect(c.days[0].bookLines.map((l) => [l.delta, l.matched])).toEqual([[300, true]])
+  })
+
+  it("matches one bank line against two book rows of the same total", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-03", 290], ["2026-11-03", 10]), stmt(["2026-11-03", 300]))
+    expect(c.count).toBe(0)
+  })
+
+  it("pairs the same amount 2 days apart as only the day differs, and does not count it", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-05", -80]), stmt(["2026-11-07", -80]))
+    expect(c.count).toBe(0)
+    expect(c.days).toEqual([])
+    expect(c.onlyDayDiffers).toEqual([{ amount: -80, description: "Bank -80", bankDay: "2026-11-07", bookDay: "2026-11-05" }])
+  })
+
+  it("lists the same pair 5 days apart as two differing days", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-05", -80]), stmt(["2026-11-10", -80]))
+    expect([c.count, days(c), c.onlyDayDiffers]).toEqual([2, ["2026-11-05", "2026-11-10"], []])
+  })
+
+  it("shows an invoice paid short by a fee, booked on another day, as two differing days (pinned)", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-04", 300]), stmt(["2026-11-06", 298.5]))
+    expect([c.count, days(c)]).toEqual([2, ["2026-11-04", "2026-11-06"]])
+  })
+
+  it("reports an opening that disagrees on the day before the statement", () => {
+    const c = compareStatement(MAIN, bookOf(), { ...stmt(), opening: 1020, closing: 1020 })
+    expect(c.opening).toEqual({ day: "2026-10-31", bank: 1020, book: 1000, difference: 20 })
+    expect(c.count).toBe(1)
   })
 })
