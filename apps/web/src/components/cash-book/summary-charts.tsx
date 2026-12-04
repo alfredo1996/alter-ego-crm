@@ -59,18 +59,18 @@ export function shortMonths(yms: string[]): string[] {
 /** Room for one label ("Start", "Sep 26") and a gap, in px. */
 const LABEL_ROOM = 44
 
-function ColumnLabels({ labels }: { labels: string[] }) {
+function ColumnLabels({ labels, titles, className }: { labels: string[]; titles?: string[]; className?: string }) {
   const [ref, width] = useElementWidth<HTMLDivElement>()
   // As many labels as the width holds (twelve before it is measured), every k-th column.
   const step = Math.ceil(labels.length / (width > 0 ? Math.max(1, Math.floor(width / LABEL_ROOM)) : 12))
   return (
-    <div ref={ref} aria-hidden className="relative ml-16 h-4 text-[11px] text-muted-foreground">
+    <div ref={ref} aria-hidden className={cn("relative ml-16 h-4 text-[11px] text-muted-foreground", className)}>
       {labels.map((label, i) => {
         if (i % step !== 0) return null
         // At its column's centre, pulled in by as much of its own width as its place: never past either edge.
         const at = ((i + 0.5) / labels.length) * 100
         return (
-          <span key={i} className="absolute top-0 whitespace-nowrap" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>
+          <span key={i} title={titles?.[i]} className="absolute top-0 whitespace-nowrap" style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>
             {label}
           </span>
         )
@@ -159,7 +159,9 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
   )
 }
 
-const plain = new Intl.NumberFormat("en-IE", { notation: "compact", maximumFractionDigits: 1 })
+const whole = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 })
+/** The room the average's tag takes on the right of the plot on a desktop: w-20 and the gap. */
+const TAG_ROOM = "sm:mr-[88px]"
 
 /**
  * One bar per month of costs; the running month hatched and left out of the dashed average line.
@@ -168,11 +170,14 @@ const plain = new Intl.NumberFormat("en-IE", { notation: "compact", maximumFract
 export function CostsChart({
   months,
   average,
+  averageMonths,
   runningYm,
 }: {
   months: { ym: string; total: number; taxes: number; pay: number }[]
   /** The average month's total, or null: no line. */
   average: number | null
+  /** How many complete months it averages: 1 to 3. */
+  averageMonths: number
   runningYm: string | null
 }) {
   const id = useId()
@@ -183,13 +188,15 @@ export function CostsChart({
   const name = (ym: string) => formatYearMonth(ym, crosses ? "MMMM yyyy" : "MMMM")
   const titleOf = (m: { ym: string; total: number }) => `${name(m.ym)}: ${eurCents(m.total)}${m.ym === runningYm ? " (so far)" : ""}`
   const hasTaxPay = months.some((m) => m.taxes !== 0 || m.pay !== 0)
+  const taxTitle = (m: { taxes: number; pay: number }) => `Taxes ${eurCents(m.taxes)}, director's pay ${eurCents(m.pay)}`
+  const taxPay = months.filter((m) => m.taxes !== 0 || m.pay !== 0).map((m) => `${name(m.ym)}: ${taxTitle(m)}`)
   return (
     <figure className="space-y-3">
       <Legend
         items={[
           { label: "Costs", swatch: "bg-foreground" },
           ...(runningYm ? [{ label: "So far", swatch: "border border-foreground text-foreground bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
-          ...(average === null ? [] : [{ label: "Average, last 3 months", swatch: "border-foreground", line: true }]),
+          ...(average === null ? [] : [{ label: averageMonths === 1 ? "Average, last month" : `Average, last ${averageMonths} months`, swatch: "border-foreground", line: true }]),
         ]}
       />
       <div className="space-y-2" style={maxWidth(months.length)}>
@@ -197,7 +204,9 @@ export function CostsChart({
           <Axis {...s} />
           <svg role="img" aria-labelledby={`${id}-t ${id}-d`} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" className="h-full min-w-0 flex-1 overflow-visible">
             <title id={`${id}-t`}>Costs by month</title>
-            <desc id={`${id}-d`}>{months.map(titleOf).join(". ")}.</desc>
+            <desc id={`${id}-d`}>
+              {[...months.map(titleOf), ...taxPay].join(". ")}.
+            </desc>
             <defs>
               <pattern id={hatch} patternUnits="userSpaceOnUse" width={0.9} height={100}>
                 <rect width={0.4} height={100} className="fill-foreground" />
@@ -228,18 +237,28 @@ export function CostsChart({
                 <line key={l.width} x1={0} x2={width} y1={s.y(average)} y2={s.y(average)} strokeWidth={l.width} strokeDasharray={l.dash} vectorEffect="non-scaling-stroke" className={l.className} />
               ))}
           </svg>
+          {average !== null && (
+            // The tag sits in HTML on the line: the stretched viewBox would distort SVG text. A phone has no room for it.
+            <div aria-hidden className="relative hidden w-20 shrink-0 sm:block">
+              <span className="absolute left-0 -translate-y-1/2 whitespace-nowrap text-[11px] font-medium text-foreground tabular-nums" style={{ top: `${s.y(average)}%` }}>
+                avg {whole.format(average)}
+              </span>
+            </div>
+          )}
         </div>
-        <ColumnLabels labels={shortMonths(months.map((m) => m.ym)).map((l, i) => (months[i].ym === runningYm ? `${l}*` : l))} />
+        <ColumnLabels
+          className={average !== null ? TAG_ROOM : undefined}
+          labels={shortMonths(months.map((m) => m.ym)).map((l, i) => (months[i].ym === runningYm ? `${l}*` : l))}
+        />
         {hasTaxPay && (
           <div className="space-y-1 border-t border-hairline pt-2">
             <p className="ml-16 text-meta text-subtle-foreground">Taxes and pay</p>
-            <div className="ml-16 grid text-center text-[11px] text-muted-foreground tabular-nums" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }}>
-              {months.map((m) => (
-                <span key={m.ym} title={`Taxes ${eurCents(m.taxes)}, director's pay ${eurCents(m.pay)}`}>
-                  {m.taxes + m.pay !== 0 ? plain.format(m.taxes + m.pay) : "–"}
-                </span>
-              ))}
-            </div>
+            {/* Whole euros, thinned like the month labels so twelve months never overlap on a phone. */}
+            <ColumnLabels
+              className={average !== null ? TAG_ROOM : undefined}
+              labels={months.map((m) => (m.taxes + m.pay !== 0 ? whole.format(m.taxes + m.pay) : "–"))}
+              titles={months.map(taxTitle)}
+            />
           </div>
         )}
       </div>

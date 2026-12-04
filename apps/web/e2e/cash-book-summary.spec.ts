@@ -92,7 +92,18 @@ test.describe("Cash Book summary", () => {
     await expect(costs.getByText(`${format(now, "MMMM")} So Far`)).toBeVisible()
 
     await page.setViewportSize({ width: 375, height: 812 })
-    await expect(costs).toBeVisible()
+    await expect(costs.getByRole("heading", { name: "Costs by Month" })).toBeVisible()
+    await expect(costs.getByRole("row", { name: /^Rent \/ Office/ })).toContainText("€1,200.00")
+    await expect(costs.getByText("Average Month").locator("xpath=following-sibling::*[1]")).toHaveText("€5,694.64")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    // The table scrolls inside its own wrapper and the first column stays put.
+    const table = costs.getByRole("table")
+    const first = table.getByRole("columnheader").first()
+    const wrapper = table.locator("xpath=..")
+    const before = (await first.boundingBox())!.x
+    await wrapper.evaluate((el) => el.scrollBy({ left: 400 }))
+    expect(await wrapper.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+    expect((await first.boundingBox())!.x).toBe(before)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 

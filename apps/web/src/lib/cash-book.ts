@@ -848,7 +848,7 @@ export type CostsMonth = {
   byCategory: Partial<Record<CompanyExpenseCategory, number>>
   /** By cost centre; no centre = UNTAGGED. */
   byCentre: Record<string, number>
-  /** F24 and other tax movements paid, net of refunds: never in total. */
+  /** F24 and VAT paid by F24, net of refunds: never in total. */
   taxes: number
   /** The director's pay (compensation movements): never in total. */
   pay: number
@@ -859,14 +859,14 @@ export type CostsMonth = {
  * on the cost's own date and VAT included: paid from an account, with the
  * owner's card, or still owed (the supplier's payment adds nothing). Recurring
  * estimates are no costs. Tax and compensation movements are returned apart,
- * never inside a total; VAT payments, loans, capital, deposits and transfers
+ * never inside a total (VAT paid by F24 counts as tax); loans, capital, deposits and transfers
  * are in neither. With an account, only costs paid from it and its own tax and
  * pay. Months run from the first with a figure to today's month or `to`.
  * `average` is the mean of the last 3 complete months (a month wholly inside
  * the period, before today's); `running` is today's month when the period holds it.
  */
 export function costsByMonth(
-  data: { expenses: CompanyExpense[]; movements: CompanyMovement[] },
+  data: { expenses: CompanyExpense[]; movements: CompanyMovement[]; accounts: Pick<CompanyAccount, "id" | "openingDate">[] },
   from: string,
   to: string,
   accountId: string | null,
@@ -879,11 +879,22 @@ export function costsByMonth(
     return m
   }
   const inside = (day: string) => day >= from && day <= to
+  // A supplier invoice has no account: under a filter it counts for the part paid from that account.
+  const paidFrom = (e: CompanyExpense) =>
+    sum(
+      data.movements
+        .filter((m) => m.kind === "supplier_payment" && m.expenseId === e.id && m.accountId === accountId)
+        .map((m) => (m.direction === "out" ? m.amount : -m.amount)),
+    )
+  const firstFigure: string[] = []
   for (const e of data.expenses) {
     const day = isoDate(e.date)
-    if (!isCostOn(e, accountId) || !inside(day)) continue
+    if (e.isRecurring || !inside(day)) continue
+    const full = round2(e.amount + (e.vat ?? 0))
+    const cost = accountId === null || e.accountId === accountId ? full : e.accountId == null && full > 0 ? Math.max(0, Math.min(full, paidFrom(e))) : 0
+    if (cost === 0) continue
+    firstFigure.push(day.slice(0, 7))
     const m = month(day.slice(0, 7))
-    const cost = round2(e.amount + (e.vat ?? 0))
     const centre = e.project?.trim() || UNTAGGED
     m.total = round2(m.total + cost)
     m[e.recurringExpenseId ? "fixed" : "oneOff"] = round2(m[e.recurringExpenseId ? "fixed" : "oneOff"] + cost)
@@ -892,9 +903,10 @@ export function costsByMonth(
   }
   for (const mv of data.movements) {
     const day = isoDate(mv.date)
-    if ((mv.kind !== "tax" && mv.kind !== "compensation") || !inside(day) || (accountId !== null && mv.accountId !== accountId)) continue
+    if ((mv.kind !== "tax" && mv.kind !== "vat" && mv.kind !== "compensation") || !inside(day) || (accountId !== null && mv.accountId !== accountId)) continue
+    firstFigure.push(day.slice(0, 7))
     const m = month(day.slice(0, 7))
-    const field = mv.kind === "tax" ? "taxes" : "pay"
+    const field = mv.kind === "compensation" ? "pay" : "taxes"
     m[field] = round2(m[field] + (mv.direction === "out" ? mv.amount : -mv.amount))
   }
   const thisMonth = today.slice(0, 7)
@@ -903,8 +915,11 @@ export function costsByMonth(
   for (let ym = from.slice(0, 7); ym <= last && all.length < 240; ym = format(addMonths(toDay(`${ym}-01`), 1), "yyyy-MM")) {
     all.push(byYm.get(ym) ?? month(ym))
   }
-  // Leading months with nothing in them are no columns: the data starts when it starts.
-  const months = all.slice(Math.max(0, all.findIndex((m) => m.total !== 0 || m.taxes !== 0 || m.pay !== 0)))
+  // The columns start at the later of `from` and the books' first month: the earliest opening of the
+  // accounts in scope or the earliest figure counted. Never at the first non-zero figure: that would
+  // drop quiet months from the average.
+  const books = [...data.accounts.filter((a) => accountId === null || a.id === accountId).map((a) => isoDate(a.openingDate).slice(0, 7)), ...firstFigure].sort()[0]
+  const months = books === undefined ? [] : all.filter((m) => m.ym >= books)
   const complete = months.filter((m) => m.ym < thisMonth && `${m.ym}-01` >= from && monthEnd(m.ym) <= to).slice(-3)
   const mean = (get: (m: CostsMonth) => number) => round2(complete.reduce((t, m) => t + get(m), 0) / complete.length)
   const keys = (get: (m: CostsMonth) => object) => [...new Set(complete.flatMap((m) => Object.keys(get(m))))]

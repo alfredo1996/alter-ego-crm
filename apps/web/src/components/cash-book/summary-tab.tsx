@@ -283,7 +283,7 @@ export function SummaryTab({
               }
             />
 
-            <CostsByMonthCard data={data} from={range.from} to={range.to} accountId={accountId} today={today} />
+            <CostsByMonthCard data={data} accounts={accounts} from={range.from} to={range.to} accountId={accountId} today={today} />
 
             <ChartCard
               title="Balances Over Time"

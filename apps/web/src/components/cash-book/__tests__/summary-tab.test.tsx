@@ -240,7 +240,9 @@ describe("Costs by Month", () => {
     expense({ id: "lap", description: "Laptop", category: "office_supplies", amount: 700, vat: 0, date: d("2026-09-09"), accountId: "main", project: "Flat Rental" }),
     expense({ id: "r10", description: "Rent", category: "rent", amount: 300, date: d("2026-10-03"), accountId: "main", recurringExpenseId: "r" }),
   ]
-  const f24 = [movement({ kind: "tax", direction: "out", amount: 3000, date: d("2026-09-16"), description: "F24" })]
+  const f24 = [movement({ kind: "tax", direction: "out", amount: 3000, date: d("2026-09-16"), description: "F24" }),
+    movement({ kind: "vat", direction: "out", amount: 200, date: d("2026-10-05"), description: "VAT Q3" }),
+  ]
   const own = { invoices: [], expenses: costs, loans: [], movements: f24 }
   const rows = bookRows({ accounts: books, ...own, clients: [], engagements: [] }).counted
   const render2 = (ym = "2026-10") =>
@@ -268,7 +270,36 @@ describe("Costs by Month", () => {
     expect(card().getByText("September: €1,000.00")).toBeInTheDocument()
     expect(card().getByText("October: €300.00 (so far)")).toBeInTheDocument()
     expect(card().getByText("Taxes and pay")).toBeInTheDocument()
-    expect(card().getByTitle("Taxes €3,000.00, director's pay €0.00")).toHaveTextContent("3K")
+    // Whole euros, not "3K"; the VAT paid by F24 sits in October's taxes.
+    expect(card().getByTitle("Taxes €3,000.00, director's pay €0.00")).toHaveTextContent("3,000")
+    expect(card().getByTitle("Taxes €200.00, director's pay €0.00")).toHaveTextContent("200")
+  })
+
+  it("names what it averages: 2 complete months, not 3", async () => {
+    render2()
+    await pick("Period", "This Year (2026)")
+    expect(within(card().getByRole("table")).getByRole("columnheader", { name: "Avg 2 Months" })).toBeInTheDocument()
+    expect(card().getByText("Average, last 2 months")).toBeInTheDocument()
+    // The tag on the dashed line, in whole euros.
+    expect(card().getByText("avg 650")).toBeInTheDocument()
+  })
+
+  it("shades the running month's column and mutes its zeros", async () => {
+    render2()
+    await pick("Period", "This Year (2026)")
+    const table = within(card().getByRole("table"))
+    expect(table.getByRole("columnheader", { name: "Oct*" })).toHaveClass("bg-muted/40")
+    expect(table.getByRole("columnheader", { name: "Sep" })).not.toHaveClass("bg-muted/40")
+    expect(table.getByRole("columnheader", { name: "Total" })).toHaveClass("border-l")
+    expect(table.getAllByText("–")[0]).toHaveClass("text-muted-foreground")
+  })
+
+  it("puts the toggle on the right of the title on a desktop, under it on a phone", async () => {
+    render2()
+    await pick("Period", "This Year (2026)")
+    const header = card().getByRole("heading", { name: "Costs by Month" }).parentElement!.parentElement!
+    expect(header).toHaveClass("sm:flex-row", "sm:justify-between")
+    expect(within(header).getByRole("button", { name: "By Cost Centre" })).toBeInTheDocument()
   })
 
   it("switches the table between category and cost centre", async () => {
@@ -279,7 +310,7 @@ describe("Costs by Month", () => {
     expect(within(card().getByRole("table")).getAllByRole("row")[1]).toHaveTextContent("Rent / Office")
     fireEvent.click(card().getByRole("button", { name: "By Cost Centre" }))
     expect(first()).toHaveTextContent("Cost Centre")
-    expect(card().getByRole("row", { name: /No cost centre/ })).toBeInTheDocument()
+    expect(card().getByRole("row", { name: /Untagged/ })).toBeInTheDocument()
     expect(card().getByRole("row", { name: /Flat Rental/ })).toHaveTextContent("€700.00")
     expect(card().getByRole("row", { name: /Total Costs/ })).toHaveTextContent("€650.00")
   })
