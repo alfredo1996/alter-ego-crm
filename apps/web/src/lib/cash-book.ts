@@ -483,7 +483,9 @@ export function compareStatement(account: CompanyAccount, counted: CashRow[], st
       }
     }
   }
-  const days = diffs.filter((x) => open(x.bankLines).length + open(x.bookLines).length > 0)
+  // A day stays while its open lines still differ in net: a paired line leaves the rest to agree.
+  const net = (lines: { amount?: number; delta?: number }[]) => round2(lines.reduce((t, l) => t + (l.amount ?? l.delta ?? 0), 0))
+  const days = diffs.filter((x) => net(open(x.bankLines)) !== net(open(x.bookLines)))
   return { opening, days, onlyDayDiffers, count: days.length + (opening ? 1 : 0) }
 }
 

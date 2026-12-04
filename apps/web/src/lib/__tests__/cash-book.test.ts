@@ -839,6 +839,12 @@ describe("compareStatement", () => {
     expect(c.days[0].bookLines.map((l) => [l.delta, l.matched])).toEqual([[300, true]])
   })
 
+  it("drops a day whose open lines net to zero once the day-slipped line is paired", () => {
+    const c = compareStatement(MAIN, bookOf(["2026-11-03", 290], ["2026-11-03", 10], ["2026-11-03", -80]), stmt(["2026-11-03", 300], ["2026-11-05", -80]))
+    expect(c.onlyDayDiffers.map((p) => [p.amount, p.bankDay, p.bookDay])).toEqual([[-80, "2026-11-05", "2026-11-03"]])
+    expect([c.count, days(c)]).toEqual([0, []])
+  })
+
   it("matches one bank line against two book rows of the same total", () => {
     const c = compareStatement(MAIN, bookOf(["2026-11-03", 290], ["2026-11-03", 10]), stmt(["2026-11-03", 300]))
     expect(c.count).toBe(0)

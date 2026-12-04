@@ -134,6 +134,7 @@ export function CashBookShell() {
   const [bankLine, setBankLine] = useState<MovementPreset | null>(null)
   // No DialogTrigger on these dialogs: focus goes back to what opened one, else to Add Movement.
   const opener = useRef<HTMLElement | null>(null)
+  const checkContent = useRef<HTMLDivElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const movementsTab = useRef<HTMLButtonElement>(null)
@@ -199,7 +200,12 @@ export function CashBookShell() {
         userId={user?.id}
         open={dialog?.kind === "movement" || bankLine !== null}
         onOpenChange={(open) => !open && (bankLine ? setBankLine(null) : setDialog(null))}
-        onCloseAutoFocus={bankLine ? undefined : restoreFocus}
+        onCloseAutoFocus={(event) => {
+          // Opened over Check Balance (still open): focus goes back into it, not to what opened that.
+          if (dialog?.kind !== "check") return restoreFocus(event)
+          event.preventDefault()
+          checkContent.current?.focus()
+        }}
         movement={dialog?.kind === "movement" ? dialog.movement : null}
         preset={bankLine ?? (dialog?.kind === "movement" ? dialog.preset : null)}
         accounts={accounts}
@@ -226,6 +232,7 @@ export function CashBookShell() {
         accounts={accounts}
         counted={counted}
         onAddLine={setBankLine}
+        contentRef={checkContent}
       />
       <CompanyExpenseFormDialog
         userId={user?.id}

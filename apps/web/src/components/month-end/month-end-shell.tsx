@@ -133,6 +133,7 @@ export function MonthEndShell() {
   /** A bank line sent to Add Movement, which opens over Check Balance so the statement stays loaded. */
   const [bankLine, setBankLine] = useState<MovementPreset | null>(null)
   /** Where a dialog hands focus back: what opened it, or its step once the fix took the item away. */
+  const checkContent = useRef<HTMLDivElement>(null)
   const back = useRef<{ el: Element | null; step: StepKey }>({ el: null, step: "hours" })
 
   const data = useMemo(
@@ -536,6 +537,7 @@ export function MonthEndShell() {
         counted={book.counted}
         day={checklist.end}
         onAddLine={setBankLine}
+        contentRef={checkContent}
       />
       <MovementDialog
         userId={user?.id}
@@ -543,6 +545,11 @@ export function MonthEndShell() {
         onOpenChange={(open) => !open && setBankLine(null)}
         movement={null}
         preset={bankLine}
+        onCloseAutoFocus={(event) => {
+          // Check Balance is still open under it: focus goes back into that.
+          event.preventDefault()
+          checkContent.current?.focus()
+        }}
         accounts={accounts}
         movements={movements}
         expenses={expenses}

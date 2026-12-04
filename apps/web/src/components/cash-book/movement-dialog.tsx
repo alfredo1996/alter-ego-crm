@@ -66,7 +66,7 @@ type Direction = "out" | "in" | "transfer"
  */
 type TypeValue = CompanyMovementKind | "invoice" | "cost" | "refund" | "loan"
 
-/** What Add Movement opens on, besides a blank form: Pay on Owed & Held. */
+/** What Add Movement opens on, besides a blank form: Pay on Owed & Held, and a bank statement's line in Check Balance. */
 export type MovementPreset =
   | {
       direction: "out"

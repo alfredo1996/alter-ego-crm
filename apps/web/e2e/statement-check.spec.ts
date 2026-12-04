@@ -5,6 +5,7 @@ import { seedMonthEndExample } from "./helpers/month-end-seed"
 import { signIn, navigateTo } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Locator, Page } from "@playwright/test"
 
 /**
  * Check Balance with a bank statement (CAMT.053), synthetic: Main Bank, made-up lines. The Cash Book
@@ -28,6 +29,16 @@ const statement = (opening: number, closing: number, lines: [number, number, str
   ),
 })
 
+/** A file dropped on `target`, as a browser sends it. */
+async function drop(page: Page, target: Locator, file: { name: string; buffer: Buffer }) {
+  const dataTransfer = await page.evaluateHandle(({ name, xml }) => {
+    const dt = new DataTransfer()
+    dt.items.add(new File([xml], name, { type: "application/xml" }))
+    return dt
+  }, { name: file.name, xml: file.buffer.toString() })
+  await target.dispatchEvent("drop", { dataTransfer })
+}
+
 test.describe("Check Balance with a bank statement", () => {
   test("Cash Book: fills in the balance, lists two days, adds a line and keeps the statement", async ({ page }) => {
     await signIn(page)
@@ -47,23 +58,30 @@ test.describe("Check Balance with a bank statement", () => {
 
     await page.getByRole("button", { name: "Check Balance" }).first().click()
     const check = page.getByRole("dialog", { name: "Check Balance" })
-    await check.getByLabel("Bank Statement").setInputFiles(
-      statement(1000, 1277.7, [[3, 300, "Rent in"], [10, -47.3, "Card payment"], [20, 25, "Refund"]]),
-    )
+    await drop(page, check.getByRole("region", { name: "Main Bank" }), statement(1000, 1277.7, [[3, 300, "Rent in"], [10, -47.3, "Card payment"], [20, 25, "Refund"]]))
     await expect(check.getByLabel("Bank Balance")).toHaveValue("1277.7")
     await expect(check.getByLabel("On", { exact: true })).toHaveValue(format(endOfMonth(last), "yyyy-MM-dd"))
     await expect(check.getByText("2 days differ")).toBeVisible()
 
-    await check.getByRole("list", { name: `Bank lines on ${dmy(10)}` }).getByRole("button", { name: "Add to Cash Book" }).click()
+    await check.getByRole("list", { name: `Bank lines, ${dmy(10)}` }).getByRole("button", { name: "Add to Cash Book" }).click()
     const add = page.getByRole("dialog", { name: /Add Movement/ })
     await expect(add.getByLabel("Amount")).toHaveValue("47.3")
     await expect(add.getByLabel("Date")).toHaveValue(ymd(10))
     await expect(add.getByLabel("Description")).toHaveValue("Card payment")
     await add.getByRole("button", { name: "Save", exact: true }).click()
     await expect(add).toBeHidden()
+    await expect(check).toBeFocused()
 
     await expect(check.getByText("1 day differs")).toBeVisible()
     await expect(check.getByRole("list", { name: "Added" })).toContainText("Card payment")
+
+    // An incoming line opens as Rent & Other Income.
+    await check.getByRole("list", { name: `Bank lines, ${dmy(20)}` }).getByRole("button", { name: "Add to Cash Book" }).click()
+    await expect(add.getByRole("combobox", { name: "Type" })).toHaveText("Rent & Other Income")
+    await add.getByRole("button", { name: "Cancel" }).click()
+    await expect(add).toBeHidden()
+    await expect(check).toBeFocused()
+    await expect(check.getByText("1 day differs")).toBeVisible()
   })
 
   test("Month End: the same from the Bank step", async ({ page }) => {
@@ -72,15 +90,16 @@ test.describe("Check Balance with a bank statement", () => {
     await navigateTo(page, "Month End", "/month-end")
     await page.getByRole("region", { name: "Bank" }).getByRole("button", { name: "Check Balance" }).click()
     const check = page.getByRole("dialog", { name: "Check Balance" })
-    await check.getByLabel("Bank Statement").setInputFiles(statement(1000, 3196, [[10, -47.3, "Card payment"]]))
-    await expect(check.getByLabel("Bank Balance")).toHaveValue("3196")
-    await expect(check.getByText(/days? differs?/)).toBeVisible()
+    await check.getByLabel("Bank Statement").setInputFiles(statement(1000, 3148.7, [[10, -47.3, "Card payment"], [15, 2196, "Invoice 13"]]))
+    await expect(check.getByLabel("Bank Balance")).toHaveValue("3148.7")
+    await expect(check.getByText("1 day differs", { exact: true })).toBeVisible()
 
-    await check.getByRole("list", { name: `Bank lines on ${dmy(10)}` }).getByRole("button", { name: "Add to Cash Book" }).click()
+    await check.getByRole("list", { name: `Bank lines, ${dmy(10)}` }).getByRole("button", { name: "Add to Cash Book" }).click()
     const add = page.getByRole("dialog", { name: /Add Movement/ })
     await expect(add.getByLabel("Amount")).toHaveValue("47.3")
     await add.getByRole("button", { name: "Save", exact: true }).click()
     await expect(add).toBeHidden()
+    await expect(check).toBeFocused()
     await expect(check.getByRole("list", { name: "Added" })).toContainText("Card payment")
   })
 })

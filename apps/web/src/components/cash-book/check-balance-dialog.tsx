@@ -14,7 +14,7 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
-import { useState, type DragEvent } from "react"
+import { useRef, useState, type DragEvent, type Ref } from "react"
 
 import { useUpdateCompanyAccount } from "@/hooks/use-company-accounts"
 import { parseCamt053, type BankStatement } from "@/lib/bank-statement"
@@ -27,8 +27,8 @@ import type { CashRow, StatementCheck, StatementComparison } from "@/lib/cash-bo
 import type { CompanyAccount } from "@/types"
 
 type Typed = { bank: string; day: string }
-/** A bank line the owner sent to Add Movement: it reads Added once the Cash Book has it. */
-const lineKey = (accountId: string, day: string, amount: number, description: string) => `${accountId}|${day}|${amount}|${description}`
+/** What makes two bank lines the same line. */
+const sig = (e: { day: string; amount: number; description: string }) => `${e.day}|${e.amount}|${e.description}`
 
 /** "matches" green, a difference amber, the rest muted: the one look of a check. */
 export function checkTone(check: StatementCheck): string {
@@ -53,6 +53,7 @@ export function CheckBalanceDialog({
   counted,
   day,
   onAddLine,
+  contentRef,
 }: {
   userId: string | undefined
   open: boolean
@@ -66,10 +67,19 @@ export function CheckBalanceDialog({
   day?: string
   /** Add to Cash Book on a bank line: the caller opens Add Movement over this dialog, which keeps the statement. */
   onAddLine?: (preset: MovementPreset) => void
+  /** The dialog itself: Add Movement, closed over it, hands focus back here. */
+  contentRef?: Ref<HTMLDivElement>
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        ref={contentRef}
+        size="lg"
+        onCloseAutoFocus={onCloseAutoFocus}
+        // A file dropped outside an account's section would open in the browser, away from this window.
+        onDragOver={(e: DragEvent) => e.preventDefault()}
+        onDrop={(e: DragEvent) => e.preventDefault()}
+      >
         {open && <CheckForm userId={userId} accounts={accounts} counted={counted} day={day} onAddLine={onAddLine} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -100,7 +110,9 @@ function CheckForm({
   // The statements stay in this form (nothing is stored), and the form stays mounted under Add Movement.
   const [statements, setStatements] = useState<Record<string, BankStatement>>({})
   const [fileErrors, setFileErrors] = useState<Record<string, string>>({})
-  const [sent, setSent] = useState<Set<string>>(new Set())
+  // `${accountId}|${index in statement.entries}` -> how many identical lines were open when it was sent.
+  const [sent, setSent] = useState<Record<string, number>>({})
+  const inputs = useRef<Record<string, HTMLInputElement>>({})
   const set = (id: string, patch: Partial<Typed>) => setTyped((t) => ({ ...t, [id]: { ...t[id], ...patch } }))
   const parsed = (t: Typed) => (t.bank.trim() !== "" && Number.isFinite(Number(t.bank)) && t.day ? round2(Number(t.bank)) : null)
   // The account's last check is on a later day: this one is compared only.
@@ -115,6 +127,8 @@ function CheckForm({
       setError(null)
       set(a.id, { bank: String(statement.closing), day: statement.to })
     } catch (e) {
+      // The old statement's comparison would sit beside the new error.
+      setStatements(({ [a.id]: _, ...rest }) => rest)
       setFileErrors((f) => ({ ...f, [a.id]: e instanceof Error ? e.message : "This file can't be read." }))
     }
   }
@@ -182,17 +196,24 @@ function CheckForm({
                 <p className={cn("text-xs", checkTone(last))}>Last check: {statementLabel(last, eurCents)}</p>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={`file-${a.id}`}>Bank Statement</Label>
-                <Input
-                  id={`file-${a.id}`}
+                <p className="text-sm font-medium leading-none">Bank Statement</p>
+                <input
+                  ref={(el) => {
+                    if (el) inputs.current[a.id] = el
+                  }}
                   type="file"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-label="Bank Statement"
                   accept=".xml,application/xml,text/xml"
-                  aria-describedby={`file-hint-${a.id}`}
                   onChange={(e) => {
                     void load(a, e.target.files?.[0])
                     e.target.value = "" // The same file can be chosen again.
                   }}
                 />
+                <Button type="button" variant="outline" size="sm" aria-describedby={`file-hint-${a.id}`} onClick={() => inputs.current[a.id]?.click()}>
+                  Choose Statement
+                </Button>
                 <p id={`file-hint-${a.id}`} className="text-xs text-muted-foreground">
                   Drop or choose the statement as CAMT.053 (XML). It stays in this window and fills in the balance and the day.
                 </p>
@@ -254,8 +275,8 @@ function CheckForm({
                   sent={sent}
                   onAdd={
                     onAddLine &&
-                    ((line, lineDay) => {
-                      setSent((s) => new Set(s).add(lineKey(a.id, lineDay, line.amount, line.description)))
+                    ((line, lineDay, index, openNow) => {
+                      setSent((s) => ({ ...s, [`${a.id}|${index}`]: openNow }))
                       onAddLine({
                         direction: line.amount > 0 ? "in" : "out",
                         bankLine: true,
@@ -317,15 +338,18 @@ function StatementDays({
   accountId: string
   comparison: StatementComparison
   statement: BankStatement
-  sent: Set<string>
-  onAdd: ((line: { amount: number; description: string }, day: string) => void) | undefined
+  sent: Record<string, number>
+  onAdd: ((line: { amount: number; description: string }, day: string, index: number, openNow: number) => void) | undefined
 }) {
   const { opening, days, onlyDayDiffers, count } = comparison
-  // A line sent to Add Movement that the Cash Book has by now.
-  const open = new Set(days.flatMap((d) => d.bankLines.filter((l) => !l.matched).map((l) => lineKey(accountId, d.day, l.amount, l.description))))
-  const added = statement.entries.filter((e) => {
-    const k = lineKey(accountId, e.day, e.amount, e.description)
-    return sent.has(k) && !open.has(k)
+  // Open bank lines per identical line, and the statement index of a day's n-th line.
+  const open = new Map<string, number>()
+  for (const d of days) for (const l of d.bankLines) if (!l.matched) open.set(sig({ ...l, day: d.day }), (open.get(sig({ ...l, day: d.day })) ?? 0) + 1)
+  const indexOf = (day: string, n: number) => statement.entries.flatMap((e, i) => (e.day === day ? [i] : []))[n]
+  // A line sent to Add Movement that the Cash Book has by now: fewer identical lines are open than when it was sent.
+  const added = statement.entries.filter((e, i) => {
+    const was = sent[`${accountId}|${i}`]
+    return was !== undefined && (open.get(sig(e)) ?? 0) < was
   })
   return (
     <div className="space-y-3 text-sm">
@@ -343,17 +367,17 @@ function StatementDays({
           <h4 className="font-medium">
             {dayLabel(d.day)} · Bank {eurCents(d.bank)} · Cash Book {eurCents(d.book)}
           </h4>
-          <ul className="space-y-1" aria-label={`Bank lines on ${dayLabel(d.day)}`}>
+          <ul className="space-y-1" aria-label={`Bank lines, ${dayLabel(d.day)}`}>
             {d.bankLines.map((l, i) => (
-              <li key={i} className={cn("flex items-center justify-between gap-3", l.matched && "text-muted-foreground")}>
-                <span className="min-w-0 truncate">
+              <li key={i} className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1", l.matched && "text-muted-foreground")}>
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   Bank · {l.description}
                   {l.matched && " (matched)"}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums">{eurCents(l.amount)}</span>
                   {!l.matched && onAdd && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => onAdd(l, d.day)}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => onAdd(l, d.day, indexOf(d.day, i), open.get(sig({ ...l, day: d.day })) ?? 0)}>
                       Add to Cash Book
                     </Button>
                   )}
@@ -361,7 +385,7 @@ function StatementDays({
               </li>
             ))}
           </ul>
-          <ul className="space-y-1" aria-label={`Cash Book rows on ${dayLabel(d.day)}`}>
+          <ul className="space-y-1" aria-label={`Cash Book rows, ${dayLabel(d.day)}`}>
             {d.bookLines.map((l) => (
               <li key={l.key} className={cn("flex justify-between gap-3", l.matched && "text-muted-foreground")}>
                 <span className="min-w-0 truncate">
