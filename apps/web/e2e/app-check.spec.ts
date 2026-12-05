@@ -39,7 +39,7 @@ test("sign-in sends the App Check token on a build with the debug provider", asy
   await page.getByLabel("Email").fill("owner@example.com")
   await page.getByLabel("Password").fill("not-a-real-password")
   await page.getByRole("button", { name: "Sign In" }).click()
-  await expect(page.getByText("Firebase: Error (auth/invalid-credential).")).toBeVisible()
+  await expect(page.getByText("Invalid email or password")).toBeVisible()
   expect(signIns).toHaveLength(1)
   expect(signIns[0].appCheck).toBe("synthetic-app-check-token")
 })
