@@ -12,7 +12,6 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { addDays, addMonths, differenceInCalendarDays, format, parse } from "date-fns"
 
-import { CSV_BOM, escapeCsvValue } from "@/lib/export"
 import { invoiceClientId, invoiceTotal, outstanding } from "@/lib/invoices"
 
 import type { BankStatement } from "@/lib/bank-statement"
@@ -77,6 +76,11 @@ export const COST_CATEGORY_LABELS: Record<CompanyExpenseCategory, string> = {
   collaborators: "Collaborators",
   other: "Other",
 }
+
+/** The description the dialog saves when the owner types none: one source for it and for the workbook that recognises it. */
+export const costDescription = (category: CompanyExpenseCategory, refund: boolean) =>
+  refund ? `Refund: ${COST_CATEGORY_LABELS[category]}` : COST_CATEGORY_LABELS[category]
+export const transferDescription = (toAccount: string) => `Transfer to ${toAccount}`
 
 /** Mark Paid books a shortfall up to this as a bank fee; more is a partial payment. */
 export const MAX_BANK_FEE = 50
@@ -954,186 +958,10 @@ export function rowTypeLabel(row: CashRow): string {
   return kindLabel(row.kind, row.delta > 0 ? "in" : "out")
 }
 
-/** The CSV's closing line: what the file is, and is not. */
-export const CSV_NOTICE =
-  "Management record kept by the company: not a statutory accounting book or VAT register."
-
-/** Decimal comma, no thousands separator: what Italian Excel reads as a number. */
-const csvNumber = (n: number) => (n === 0 ? "" : n.toFixed(2).replace(".", ","))
-
-/** A text cell. Numbers and dates go as they are: "-22,00" must stay a number. */
-const csvCell = escapeCsvValue
-
 export type ExportSelection = {
   /** "yyyy-MM-dd", both included. */
   from: string
   to: string
   /** One account, or null for every account. */
   accountId: string | null
-  /** One cost centre (UNTAGGED for rows with none), or null for all. */
-  costCentre: string | null
 }
-
-const slug = (s: string) => s.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-").replaceAll(/^-|-$/g, "")
-
-/** "cash-book_2026-10_main-bank_flat-rental.csv": the file says what it holds. */
-export function exportFileName(sel: ExportSelection, accounts: CompanyAccount[]): string {
-  const wholeYear = sel.from.slice(5) === "01-01" && sel.to.slice(5) === "12-31" && sel.from.slice(0, 4) === sel.to.slice(0, 4)
-  const wholeMonth = sel.from.slice(8) === "01" && sel.to === monthEnd(sel.from.slice(0, 7))
-  const period = wholeYear ? sel.from.slice(0, 4) : wholeMonth ? sel.from.slice(0, 7) : `${sel.from}_${sel.to}`
-  const account = accounts.find((a) => a.id === sel.accountId)
-  return ["cash-book", period, account ? slug(account.name) : "all-accounts", sel.costCentre ? slug(sel.costCentre) : "all-cost-centres"].join("_") + ".csv"
-}
-
-/**
- * The prima nota for the accountant, opened by Italian Excel as is: UTF-8 BOM,
- * ";", decimal comma, dd/mm/yyyy, formula-safe text. The selected period's rows
- * (a transfer, one line per account), then summary blocks: per account the
- * balance at the start, In, Out (transfers included) and the balance at the end;
- * per cost centre income, costs and the gain or loss; and the costs that moved
- * no company account (the owner's card, supplier invoices). The notice last.
- */
-export function exportCsv(
-  data: {
-    accounts: CompanyAccount[]
-    rows: CashRow[]
-    invoices: Invoice[]
-    expenses: CompanyExpense[]
-    loans: CompanyLoan[]
-    movements: CompanyMovement[]
-  },
-  sel: ExportSelection,
-): { csv: string; rows: number } {
-  const { accounts, rows } = data
-  const name = new Map(accounts.map((a) => [a.id, a.name]))
-  const { counted, beforeOpening, unassigned } = splitRows(accounts, rows)
-  const early = new Set(beforeOpening.map((r) => r.key))
-  const unknown = new Set(unassigned.map((r) => r.key))
-  const inCentre = (project: string | null) =>
-    sel.costCentre === null || (project?.trim() || UNTAGGED) === sel.costCentre
-  const picked = rows.filter(
-    (r) =>
-      r.day >= sel.from &&
-      r.day <= sel.to &&
-      (sel.accountId === null || r.accountId === sel.accountId) &&
-      // A transfer belongs to no cost centre.
-      (sel.costCentre === null || (r.kind !== "transfer" && inCentre(r.project))),
-  )
-  const line = (cells: string[]) => cells.join(";")
-  const header = ["Date", "Account", "Type", "Description", "Document", "Cost Centre", "Counterparty", "In", "Out", "VAT", "Notes", "Flags"]
-  const body = picked.map((r) => {
-    const flags = [
-      r.dateEstimated && "Date estimated",
-      early.has(r.key) && "Before the account opened",
-      unknown.has(r.key) && "Unknown account",
-    ].filter(Boolean)
-    const other = r.kind === "transfer" && r.otherAccountId ? (name.get(r.otherAccountId) ?? "unknown account") : null
-    // "Transfer to Second Bank" already says where: no "(to Second Bank)" after it.
-    const description = other && !r.description.includes(other) ? `${r.description} (${r.delta < 0 ? "to" : "from"} ${other})` : r.description
-    return line([
-      dayLabel(r.day),
-      csvCell(name.get(r.accountId) ?? "Unknown account"),
-      csvCell(rowTypeLabel(r)),
-      csvCell(description),
-      csvCell(r.documentRef ?? ""),
-      csvCell(r.project ?? ""),
-      csvCell(r.counterparty ?? ""),
-      csvNumber(r.delta > 0 ? r.delta : 0),
-      csvNumber(r.delta < 0 ? -r.delta : 0),
-      csvNumber(r.vat),
-      csvCell(r.notes ?? ""),
-      csvCell(flags.join(", ")),
-    ])
-  })
-
-  // Every account in scope, whatever the cost centre: a bank balance has none.
-  const scope = accounts.filter((a) => sel.accountId === null || a.id === sel.accountId)
-  const startOf = (a: CompanyAccount) => {
-    const opening = isoDate(a.openingDate)
-    return opening >= sel.from ? a.openingBalance : (balancesAt([a], counted, prevDay(sel.from)).get(a.id) ?? a.openingBalance)
-  }
-  const accountLines = scope
-    .filter((a) => isoDate(a.openingDate) <= sel.to)
-    .map((a) => {
-      const mine = counted.filter((r) => r.accountId === a.id && r.day >= sel.from && r.day <= sel.to)
-      const start = startOf(a)
-      const inTotal = sum(mine.filter((r) => r.delta > 0).map((r) => r.delta))
-      const outTotal = sum(mine.filter((r) => r.delta < 0).map((r) => -r.delta))
-      return line([csvCell(a.name), csvAmount(start), csvAmount(inTotal), csvAmount(outTotal), csvAmount(round2(start + inTotal - outTotal))])
-    })
-
-  const totals = costCentreTotals(data, sel.from, sel.to, sel.accountId)
-  const centres = totals.centres.filter((c) => sel.costCentre === null || c.name === sel.costCentre)
-  const centreLine = (c: CostCentreTotal) =>
-    line([csvCell(c.name), csvAmount(c.income), csvAmount(c.costs), csvAmount(c.result), c.result > 0 ? "Gain" : c.result < 0 ? "Loss" : "", csvAmount(c.depositsHeld), csvAmount(c.depositsPaid)])
-
-  // Costs with no cash row: only under every account, where they belong.
-  // A supplier invoice says what was paid on it by the period's last day, and what was still owed.
-  const bills = new Map(
-    supplierDocuments(data.expenses, data.movements.filter((m) => isoDate(m.date) <= sel.to)).docs.map((d) => [d.expense.id, d]),
-  )
-  const offBank =
-    sel.accountId === null
-      ? data.expenses
-          .filter((e) => !e.isRecurring && e.accountId === null && within(e.date, sel) && inCentre(e.project))
-          .sort((a, b) => a.date.getTime() - b.date.getTime())
-          .map((e) => {
-            const bill = bills.get(e.id)
-            return line([
-              dayLabel(isoDate(e.date)),
-              e.paidByOwner ? "Owner's personal card" : bill ? "Supplier invoice" : "Not paid from an account",
-              csvCell(COST_CATEGORY_LABELS[e.category]),
-              csvCell(e.description),
-              csvCell(e.documentRef ?? ""),
-              csvCell(e.project ?? ""),
-              csvAmount(e.amount),
-              csvNumber(e.vat ?? 0),
-              bill ? csvAmount(bill.paid) : "",
-              bill ? csvAmount(bill.owed) : "",
-              csvCell(e.notes ?? ""),
-              e.dateEstimated ? "Date estimated" : "",
-            ])
-          })
-      : []
-  const through = name.get(sel.accountId ?? "")
-
-  const blocks = [
-    line(header),
-    ...body,
-    "",
-    csvCell(`Accounts from ${dayLabel(sel.from)} to ${dayLabel(sel.to)}: every row whatever the cost centre, transfers included in In and Out`),
-    line(["Account", "Balance at Start", "In", "Out", "Balance at End"]),
-    ...accountLines,
-    "",
-    csvCell(
-      "Cost Centres, net of VAT: income less costs is the result, a gain or a loss. Deposits are apart and never in it. Loans, transfers, VAT and taxes paid, administrator pay and supplier invoice payments are in none." +
-        (through
-          ? ` Through ${through} only: supplier invoices and costs paid with the owner's card went through no account, so they are left out. Export All Accounts to see them.`
-          : ""),
-    ),
-    line(["Cost Centre", "Income", "Costs", "Result", "Gain or Loss", "Tenant Deposits, Net (apart)", "Deposits Paid, Net (apart)"]),
-    ...centres.map(centreLine),
-    ...(sel.costCentre === null && centres.length > 1 ? [centreLine(totals.total)] : []),
-    ...(offBank.length > 0
-      ? [
-          "",
-          csvCell(
-            "Costs Paid by No Company Account, at their document date and counted in the cost centres above: the owner's card, and supplier invoices, whose payments are Supplier Invoice Payment rows",
-          ),
-          line(["Date", "Paid By", "Category", "Description", "Document", "Cost Centre", "Amount", "VAT", `Paid by ${dayLabel(sel.to)}`, `Owed on ${dayLabel(sel.to)}`, "Notes", "Flags"]),
-          ...offBank,
-        ]
-      : []),
-    "",
-    csvCell(CSV_NOTICE),
-  ]
-  return { csv: `${CSV_BOM}${blocks.join("\r\n")}\r\n`, rows: picked.length }
-}
-
-const within = (d: Date, sel: ExportSelection) => {
-  const day = isoDate(d)
-  return day >= sel.from && day <= sel.to
-}
-
-/** A summary amount: 0 written out, so an empty cell never reads as missing. */
-const csvAmount = (n: number) => csvNumber(n) || "0,00"

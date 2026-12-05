@@ -27,7 +27,6 @@ const owedHeld = (page: Page, label: string) => page.getByRole("region", { name:
 
 const now = new Date()
 const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-const lastMonthDay = (n: number) => format(new Date(lastMonth.getFullYear(), lastMonth.getMonth(), n), "dd/MM/yyyy")
 
 test.describe("Cash Book costs and loans", () => {
   test.beforeEach(async ({ page }) => {
@@ -204,7 +203,7 @@ test.describe("Cash Book costs and loans", () => {
     await expect(panel.getByText(/Supplier invoices and costs paid with your own card went through no account/)).toBeVisible()
   })
 
-  test("Export picks a month, an account and a cost centre, rows and summaries", async ({ page }) => {
+  test("Export picks a month and an account and saves the prima nota workbook", async ({ page }) => {
     await seedCashBook(page)
     await navigateTo(page, "Cash Book", "/cash-book")
     await page.getByRole("button", { name: "More" }).click()
@@ -213,29 +212,21 @@ test.describe("Cash Book costs and loans", () => {
     await pick(page, dialog, "Period", "A Month")
     await pick(page, dialog, "Month", format(lastMonth, "MMMM yyyy"))
     await pick(page, dialog, "Account", "Second Bank")
-    await pick(page, dialog, "Cost Centre", "Flat Rental")
-    await expect(dialog.getByRole("status")).toContainText("4 rows")
+    await expect(dialog.getByRole("status")).toContainText(`File: Prime Note ${format(lastMonth, "yyyy-MM")}.xlsx`)
     const download = page.waitForEvent("download")
-    await dialog.getByRole("button", { name: "Download CSV" }).click()
+    await dialog.getByRole("button", { name: "Download Excel" }).click()
     const file = await download
-    expect(file.suggestedFilename()).toBe(`cash-book_${format(lastMonth, "yyyy-MM")}_second-bank_flat-rental.csv`)
-    const lines = (await readFile((await file.path())!, "utf8")).slice(1).trimEnd().split("\r\n")
-    expect(lines.slice(0, 5)).toEqual([
-      "Date;Account;Type;Description;Document;Cost Centre;Counterparty;In;Out;VAT;Notes;Flags",
-      `${lastMonthDay(4)};Second Bank;Cost: Rent / Office;Flat rent;Rent receipt 4;Flat Rental;;;1200,00;;;`,
-      `${lastMonthDay(5)};Second Bank;Rent & Other Income;Rent Room 2;;Flat Rental;Room 2;650,00;;;;`,
-      `${lastMonthDay(5)};Second Bank;Rent & Other Income;Expense contribution Room 2;;Flat Rental;Room 2;100,00;;;;`,
-      `${lastMonthDay(5)};Second Bank;Deposit Received;Deposit Room 2;;Flat Rental;Room 2;700,00;;;;`,
-    ])
-    // The account whole, transfer included; the cost centre on that account.
-    expect(lines).toContain("Second Bank;0,00;2950,00;1200,00;1750,00")
-    expect(lines).toContain("Flat Rental;750,00;1200,00;-450,00;Loss;700,00;0,00")
-    // A note containing commas is quoted, like every cell that holds a separator (#376).
-    expect(lines.find((l) => l.startsWith(`"Cost Centres`))).toContain("Through Second Bank only: supplier invoices and costs paid with the owner's card")
-    expect(lines.at(-1)).toMatch(/^Management record/)
+    expect(file.suggestedFilename()).toBe(`Prime Note ${format(lastMonth, "yyyy-MM")}.xlsx`)
+    const zip = unzipSync(new Uint8Array(await readFile((await file.path())!)))
+    const strings = strFromU8(zip["xl/sharedStrings.xml"])
+    // One account: only its columns, and the cost centre as a column of X.
+    expect(strings).toContain("Entrata Second Bank")
+    expect(strings).not.toContain("Entrata Main Bank")
+    expect(strings).toContain("Spesa per Flat Rental")
+    expect(strings).toContain("Flat rent")
   })
 
-  test("Export Package for a quarter saves a zip with the prima nota, the payments and the files", async ({ page }) => {
+  test("Export Package for a quarter saves a zip with the prima nota workbook and the files", async ({ page }) => {
     await seedCashBook(page)
     // The laptop (FT 12, paid from Main Bank on the 1st of this month) gets its supplier invoice.
     await page.evaluate(async () => {
@@ -249,7 +240,7 @@ test.describe("Cash Book costs and loans", () => {
     await page.getByRole("button", { name: "More" }).click()
     await page.getByRole("menuitem", { name: "Export", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Export" })
-    await expect(dialog.getByRole("radiogroup", { name: "What to export" }).getByRole("radio", { name: "Prima Nota CSV" })).toBeChecked()
+    await expect(dialog.getByRole("radiogroup", { name: "What to export" }).getByRole("radio", { name: "Prima Nota (Excel)" })).toBeChecked()
     await dialog.getByRole("radio", { name: "Accountant's Package" }).click()
     await expect(dialog.getByLabel("Cost Centre")).toHaveCount(0)
     await pick(page, dialog, "Period", "A Quarter")
@@ -262,10 +253,11 @@ test.describe("Cash Book costs and loans", () => {
     expect(saved.suggestedFilename()).toBe(`${period}-accountant-package.zip`)
     const zip = unzipSync(new Uint8Array(await readFile((await saved.path())!)))
     const first = `${format(now, "yyyy-MM")}-01`
-    expect(Object.keys(zip).sort()).toEqual([`costs/${first} Laptop (FT 12).xml`, `payments-${period}.csv`, `prima-nota-${period}.csv`])
+    expect(Object.keys(zip).sort()).toEqual([`Prime Note ${now.getFullYear()}.xlsx`, `costs/${first} Laptop (FT 12).xml`])
     expect(strFromU8(zip[`costs/${first} Laptop (FT 12).xml`])).toBe("<FatturaElettronica/>")
-    const payments = strFromU8(zip[`payments-${period}.csv`]).replace("\uFEFF", "").split("\r\n")
-    expect(payments[0]).toBe("Date;Account;Paid To;Description;Amount;VAT;Pays;File")
-    expect(payments).toContain(`${format(now, "01/MM/yyyy")};Main Bank;;Laptop;976,00;176,00;Cost FT 12;Yes`)
+    const book = unzipSync(zip[`Prime Note ${now.getFullYear()}.xlsx`])
+    // The Documento cell opens the file that sits in the zip.
+    const sheets = Object.keys(book).filter((k) => k.startsWith("xl/worksheets/"))
+    expect(sheets.map((k) => strFromU8(book[k])).join("")).toContain(`HYPERLINK("costs/${first} Laptop (FT 12).xml","FT12.xml")`)
   })
 })

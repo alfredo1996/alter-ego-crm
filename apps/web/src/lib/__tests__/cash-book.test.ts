@@ -15,11 +15,8 @@ import {
   checkDetail,
   clientsOwe,
   compareStatement,
-  CSV_NOTICE,
   costCentreTotals,
   deposits,
-  exportCsv,
-  exportFileName,
   importOrder,
   monthEnds,
   monthSheet,
@@ -687,115 +684,6 @@ describe("pickEstimate", () => {
     const other = { ...google, id: "o", description: "Other tools" }
     expect(pickEstimate({ category: "software", description: "Google" }, [google, other]).picked).toBeNull()
     expect(pickEstimate({ category: "travel", description: "Google" }, [google, rent])).toEqual({ picked: null, candidates: [] })
-  })
-})
-
-describe("exportCsv", () => {
-  const data = () => {
-    const invoices = [invoice({ id: "i", number: "15/2026", amount: 1000, vat: 220, paidDate: d("2026-10-05"), paidAccountId: "main" })]
-    const expenses = [
-      expense({ id: "laptop", description: "Laptop", category: "office_supplies", amount: 800, vat: 176, accountId: "main", documentRef: "FT 12", project: "Consulting", notes: "Work laptop", date: d("2026-10-06") }),
-      expense({ id: "fridge", description: "Fridge", category: "office_supplies", amount: 480, paidByOwner: true, project: "Flat Rental", date: d("2026-10-07") }),
-    ]
-    const movements = [
-      movement({ kind: "income", direction: "in", amount: 100, date: d("2026-09-15"), description: "September rent" }),
-      movement({ kind: "transfer", direction: "out", amount: 300, toAccountId: "second", description: "Transfer", date: d("2026-10-02") }),
-      movement({ kind: "income", direction: "in", amount: 650, accountId: "second", description: "Rent; October", project: "Flat Rental", counterparty: "Room 2", date: d("2026-10-03"), dateEstimated: true }),
-      movement({ kind: "deposit_held", direction: "in", amount: 700, accountId: "second", description: "=Deposit", project: "Flat Rental", counterparty: "Room 2", date: d("2026-10-03") }),
-    ]
-    const loans: CompanyLoan[] = []
-    return { accounts: [MAIN, SECOND], rows: rowsOf({ invoices, expenses, loans, movements }), invoices, expenses, loans, movements }
-  }
-  const october = { from: "2026-10-01", to: "2026-10-31", accountId: null, costCentre: null }
-  const linesOf = (csv: string) => csv.slice(1).trimEnd().split("\r\n")
-
-  it("writes the month's rows, then each account and each cost centre, for Italian Excel", () => {
-    const { csv, rows } = exportCsv(data(), october)
-    expect(csv.startsWith("﻿Date;Account;Type;Description;Document;Cost Centre;Counterparty;In;Out;VAT;Notes;Flags\r\n")).toBe(true)
-    expect(rows).toBe(6)
-    expect(linesOf(csv).slice(1)).toEqual([
-      "02/10/2026;Main Bank;Transfer;Transfer (to Second Bank);;;;;300,00;;;",
-      "02/10/2026;Second Bank;Transfer;Transfer (from Main Bank);;;;300,00;;;;",
-      `03/10/2026;Second Bank;Rent & Other Income;"Rent; October";;Flat Rental;Room 2;650,00;;;;Date estimated`,
-      "03/10/2026;Second Bank;Deposit Received;'=Deposit;;Flat Rental;Room 2;700,00;;;;",
-      "05/10/2026;Main Bank;Client Invoice Payment;Invoice 15/2026;15/2026;Consulting;;1220,00;;220,00;;",
-      "06/10/2026;Main Bank;Cost: Office Supplies;Laptop;FT 12;Consulting;;;976,00;176,00;Work laptop;",
-      "",
-      '"Accounts from 01/10/2026 to 31/10/2026: every row whatever the cost centre, transfers included in In and Out"',
-      "Account;Balance at Start;In;Out;Balance at End",
-      // 1,000 opening + 100 September rent; 1,100 + 1,220 − 300 − 976.
-      "Main Bank;1100,00;1220,00;1276,00;1044,00",
-      "Second Bank;0,00;1650,00;0,00;1650,00",
-      "",
-      '"Cost Centres, net of VAT: income less costs is the result, a gain or a loss. Deposits are apart and never in it. Loans, transfers, VAT and taxes paid, administrator pay and supplier invoice payments are in none."',
-      "Cost Centre;Income;Costs;Result;Gain or Loss;Tenant Deposits, Net (apart);Deposits Paid, Net (apart)",
-      "Consulting;1000,00;800,00;200,00;Gain;0,00;0,00",
-      "Flat Rental;650,00;480,00;170,00;Gain;700,00;0,00",
-      "Total;1650,00;1280,00;370,00;Gain;700,00;0,00",
-      "",
-      `"Costs Paid by No Company Account, at their document date and counted in the cost centres above: the owner's card, and supplier invoices, whose payments are Supplier Invoice Payment rows"`,
-      "Date;Paid By;Category;Description;Document;Cost Centre;Amount;VAT;Paid by 31/10/2026;Owed on 31/10/2026;Notes;Flags",
-      "07/10/2026;Owner's personal card;Office Supplies;Fridge;;Flat Rental;480,00;;;;;",
-      "",
-      CSV_NOTICE,
-    ])
-  })
-
-  it("keeps to one account and one cost centre, and says so in the file name", () => {
-    const sel = { ...october, accountId: "second", costCentre: "Flat Rental" }
-    const { csv, rows } = exportCsv(data(), sel)
-    expect(rows).toBe(2)
-    const lines = linesOf(csv)
-    expect(lines.slice(1, 3)).toEqual([
-      `03/10/2026;Second Bank;Rent & Other Income;"Rent; October";;Flat Rental;Room 2;650,00;;;;Date estimated`,
-      "03/10/2026;Second Bank;Deposit Received;'=Deposit;;Flat Rental;Room 2;700,00;;;;",
-    ])
-    expect(lines).toContain("Second Bank;0,00;1650,00;0,00;1650,00")
-    expect(lines).not.toContain("Main Bank;1100,00;1220,00;1276,00;1044,00")
-    // Through Second Bank only: the card's fridge is in no account, and the header says so.
-    expect(lines).toContain("Flat Rental;650,00;0,00;650,00;Gain;700,00;0,00")
-    expect(lines.find((l) => l.startsWith(`"Cost Centres`))).toMatch(
-      /Through Second Bank only: supplier invoices and costs paid with the owner's card went through no account, so they are left out\. Export All Accounts to see them\."$/,
-    )
-    expect(lines.some((l) => l.startsWith("Total;"))).toBe(false)
-    expect(lines.some((l) => l.startsWith(`"Costs Not Paid From`))).toBe(false)
-
-    expect(exportFileName(sel, [MAIN, SECOND])).toBe("cash-book_2026-10_second-bank_flat-rental.csv")
-    expect(exportFileName({ ...october, from: "2026-01-01", to: "2026-12-31" }, [MAIN, SECOND])).toBe("cash-book_2026_all-accounts_all-cost-centres.csv")
-    expect(exportFileName({ ...october, from: "2026-10-03", to: "2026-10-09", accountId: "main" }, [MAIN, SECOND])).toBe(
-      "cash-book_2026-10-03_2026-10-09_main-bank_all-cost-centres.csv",
-    )
-  })
-
-  it("says what was paid and owed on a supplier invoice by the period's end, its payment a row above", () => {
-    const bill = expense({ id: "inv40", description: "Renovation", category: "other", amount: 4000, vat: 0, documentRef: "INV 40", project: "Flat Rental", date: d("2026-10-12") })
-    const movements = [
-      movement({ kind: "supplier_payment", direction: "out", amount: 1500, expenseId: "inv40", description: "INV 40, first part", documentRef: "INV 40", project: "Flat Rental", date: d("2026-10-20") }),
-      // After the period: not paid by its end.
-      movement({ kind: "supplier_payment", direction: "out", amount: 500, expenseId: "inv40", description: "INV 40, second part", documentRef: "INV 40", project: "Flat Rental", date: d("2026-11-03") }),
-    ]
-    const input = { accounts: [MAIN, SECOND], rows: rowsOf({ expenses: [bill], movements }), invoices: [], expenses: [bill], loans: [], movements }
-    const lines = linesOf(exportCsv(input, october).csv)
-    expect(lines).toContain('20/10/2026;Main Bank;Supplier Invoice Payment;"INV 40, first part";INV 40;Flat Rental;;;1500,00;;;')
-    expect(lines).toContain("12/10/2026;Supplier invoice;Other;Renovation;INV 40;Flat Rental;4000,00;;1500,00;2500,00;;")
-    // The invoice is the cost, once: the payment is in no result.
-    expect(lines).toContain("Flat Rental;0,00;4000,00;-4000,00;Loss;0,00;0,00")
-  })
-
-  it("quotes a comma so an English-locale Excel keeps a payload in one cell", () => {
-    const movements = [movement({ kind: "capital", direction: "in", amount: 50, description: "x,=1+1" })]
-    const input = { accounts: [MAIN, SECOND], rows: rowsOf({ movements }), invoices: [], expenses: [], loans: [], movements }
-    expect(linesOf(exportCsv(input, october).csv)).toContain('01/10/2026;Main Bank;Share Capital;"x,=1+1";;;;50,00;;;;')
-  })
-
-  it("keeps a credit note's VAT a number and lists the untagged rows under Untagged", () => {
-    const invoices = [invoice({ id: "nc", number: "NC 1/2026", amount: -100, vat: -22, paidDate: d("2026-10-05"), paidAccountId: "main" })]
-    const movements = [movement({ kind: "capital", direction: "in", amount: 50, description: "Capital" })]
-    const input = { accounts: [MAIN, SECOND], rows: rowsOf({ invoices, movements }), invoices, expenses: [], loans: [], movements }
-    // -22,00, never '-22,00: Excel would read the apostrophe as text and leave it out of a SUM.
-    expect(exportCsv(input, october).csv).toContain("05/10/2026;Main Bank;Credit Note;Credit note NC 1/2026;NC 1/2026;Consulting;;;122,00;-22,00;;")
-    const lines = linesOf(exportCsv(input, { ...october, costCentre: "Untagged" }).csv)
-    expect(lines.slice(1, 3)).toEqual(["01/10/2026;Main Bank;Share Capital;Capital;;;;50,00;;;;", ""])
   })
 })
 

@@ -1,10 +1,10 @@
 import { isoDate } from "@alter-ego/kernel/dates"
-import { strToU8 } from "fflate"
 
-import { dayLabel, exportCsv, monthEnd, rowTypeLabel } from "@/lib/cash-book"
-import { CSV_BOM, escapeCsvValue } from "@/lib/export"
+import { monthEnd } from "@/lib/cash-book"
 import { filesInPeriod } from "@/lib/invoice-files"
-import { zipInvoiceFiles } from "@/lib/invoice-files-zip"
+import { zipInvoiceFiles, zipPaths } from "@/lib/invoice-files-zip"
+import { buildWorkbook, workbookFileName } from "@/lib/prima-nota-workbook"
+import { workbookBytes } from "@/lib/prima-nota-workbook-write"
 
 import type { CashRow } from "@/lib/cash-book"
 import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice, InvoiceFile } from "@/types"
@@ -16,7 +16,6 @@ type Data = {
   expenses: CompanyExpense[]
   loans: CompanyLoan[]
   movements: CompanyMovement[]
-  /** Names for a cost's Paid To; without them it stays blank. */
   collaborators?: { id: string; name: string }[]
 }
 
@@ -41,57 +40,47 @@ export function packagePeriod(p: { from: string; to: string }): string {
 
 export const packageFileName = (p: { from: string; to: string }) => `${packagePeriod(p)}-accountant-package.zip`
 
-const line = (cells: string[]) => cells.join(";")
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-const amount = (n: number) => n.toFixed(2).replace(".", ",")
 
 /**
- * Every money-out row of the company accounts in the period, transfers between
- * them left out, with what it pays and whether that document's file is attached.
- * Same style as the prima nota: BOM, ";", decimal comma, formula-safe text.
+ * The workbook's months in a package: the year to date, from January (or the first month an
+ * account is open) to the selection's last month. The accountant's file grows month by month.
  */
-export function paymentsCsv(data: Data, sel: PackageSelection): { csv: string; payments: number } {
-  const name = new Map(data.accounts.map((a) => [a.id, a.name]))
-  const cost = new Map(data.expenses.map((e) => [e.id, e]))
-  const invoice = new Map(data.invoices.map((i) => [i.id, i]))
-  const movement = new Map(data.movements.map((m) => [m.id, m]))
-  const paid = data.rows.filter(
-    (r) => r.delta < 0 && r.kind !== "transfer" && r.day >= sel.from && r.day <= sel.to && (sel.accountId === null || r.accountId === sel.accountId),
-  )
-  const who = new Map((data.collaborators ?? []).map((c) => [c.id, c.name]))
-  // Where the document's file travels: a cost by its day, an invoice by its month, as filesInPeriod does.
-  const where = (day: string, whole: boolean): "this" | "earlier" | "later" => {
-    const [a, b, x] = whole ? [sel.from.slice(0, 7), sel.to.slice(0, 7), day.slice(0, 7)] : [sel.from, sel.to, day]
-    return x < a ? "earlier" : x > b ? "later" : "this"
-  }
-  const pays = (r: CashRow): { label: string; files: InvoiceFile[]; at: "this" | "earlier" | "later" } | null => {
-    const ref = (text: string, number: string | null) => (number ? `${text} ${number}` : text)
-    if (r.source === "expense") {
-      const e = cost.get(r.sourceId)
-      return e ? { label: ref("Cost", e.documentRef), files: e.files, at: where(isoDate(e.date), false) } : null
-    }
-    if (r.source === "invoice") {
-      const i = invoice.get(r.sourceId)
-      return i ? { label: ref("Credit note", i.number), files: i.files, at: where(i.yearMonth, true) } : null
-    }
-    const bill = r.source === "movement" && r.kind === "supplier_payment" ? cost.get(movement.get(r.sourceId)?.expenseId ?? "") : undefined
-    return bill ? { label: ref("Supplier invoice", bill.documentRef), files: bill.files, at: where(isoDate(bill.date), false) } : null
-  }
-  const body = paid.map((r) => {
-    const doc = pays(r)
-    return line([
-      dayLabel(r.day),
-      escapeCsvValue(name.get(r.accountId) ?? "Unknown account"),
-      escapeCsvValue(r.counterparty ?? (r.source === "expense" ? who.get(cost.get(r.sourceId)?.collaboratorId ?? "") : undefined) ?? ""),
-      escapeCsvValue(r.description),
-      amount(-r.delta),
-      r.source === "invoice" ? amount(-r.vat) : r.vat > 0 || r.source === "expense" ? amount(r.vat) : "",
-      escapeCsvValue(doc?.label ?? rowTypeLabel(r)),
-      doc ? (doc.files.length > 0 ? (doc.at === "this" ? "Yes" : `Yes (${doc.at} period)`) : "Missing") : "No document",
-    ])
-  })
-  const header = line(["Date", "Account", "Paid To", "Description", "Amount", "VAT", "Pays", "File"])
-  return { csv: `${CSV_BOM}${[header, ...body].join("\r\n")}\r\n`, payments: paid.length }
+export function packageWorkbookRange(
+  accounts: CompanyAccount[],
+  sel: PackageSelection,
+  /** Documents sit in the month they accrue or fall due, whatever the accounts' opening: the sheets start at the earliest. */
+  docs: Pick<Data, "invoices" | "expenses"> = { invoices: [], expenses: [] },
+): { from: string; to: string } {
+  const year = sel.to.slice(0, 4)
+  const last = sel.to.slice(0, 7)
+  const opened = accounts.map((a) => isoDate(a.openingDate).slice(0, 7)).sort()[0]
+  const documents = [...docs.invoices.map((i) => i.yearMonth), ...docs.expenses.flatMap((e) => (!e.isRecurring && e.accountId === null ? [isoDate(e.date).slice(0, 7)] : []))]
+  const first = [opened && opened.slice(0, 4) === year && opened > `${year}-01` ? opened : `${year}-01`, ...documents.filter((m) => m.slice(0, 4) === year)].sort()[0]
+  // Before every account opened there is no month to start from: the month asked for alone, never an inverted range.
+  const start = first > last ? last : first
+  return { from: `${start}-01`, to: sel.to }
+}
+
+const workbookOptions = (data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string, paths: Map<string, string[]> | null, today: string) => ({
+  ...packageWorkbookRange(data.accounts, sel, data),
+  accountId: sel.accountId,
+  customerOf,
+  paths,
+  today,
+})
+
+/** The workbook alone, for exactly `range` (the Export dialog's months, or Month End's year to date), with no zip. */
+export async function buildPrimaNota(
+  data: Data,
+  range: PackageSelection,
+  customerOf: (i: Invoice) => string,
+  today = isoDate(new Date()),
+  /** What the file is named for, when that is not `range` (Month End names its year to date by the year). */
+  named: { from: string; to: string } = range,
+) {
+  const book = buildWorkbook(data, { ...range, customerOf, paths: null, today })
+  return { bytes: await workbookBytes(book.sheets), name: workbookFileName(named), rows: book.rows }
 }
 
 /** What the dialog's status line counts, without loading a file. */
@@ -99,8 +88,7 @@ export function packageSummary(data: Data, sel: PackageSelection, customerOf: (i
   const docs = filesInPeriod(data, sel, customerOf)
   const bare = docs.filter((d) => d.files.length === 0)
   return {
-    rows: exportCsv(data, { ...sel, costCentre: null }).rows,
-    payments: paymentsCsv(data, sel).payments,
+    rows: buildWorkbook(data, workbookOptions(data, sel, customerOf, null, sel.to)).rows,
     // Files, not records: a cost can carry several.
     files: docs.reduce((n, d) => n + d.files.length, 0),
     costsWithout: bare.filter((d) => d.kind === "cost").length,
@@ -108,20 +96,20 @@ export function packageSummary(data: Data, sel: PackageSelection, customerOf: (i
   }
 }
 
-/** The zip: prima nota, payments, `costs/` and `invoices/`. `load` fetches one file's bytes. */
+/** The zip: the prima nota workbook, `costs/` and `invoices/`. `load` fetches one file's bytes. */
 export async function buildPackage(
   data: Data,
   sel: PackageSelection,
   customerOf: (i: Invoice) => string,
   load: (file: InvoiceFile) => Promise<Uint8Array>,
+  today = isoDate(new Date()),
 ) {
-  const period = packagePeriod(sel)
-  const nota = exportCsv(data, { ...sel, costCentre: null })
-  const pay = paymentsCsv(data, sel)
+  // The zip holds the selection's files; the workbook, the year to date. Earlier months' Documento
+  // cells name their file without a link: it went in an earlier package. One naming serves both: zipPaths.
   const docs = filesInPeriod(data, sel, customerOf)
-  const zip = await zipInvoiceFiles(docs, load, {
-    [`prima-nota-${period}.csv`]: strToU8(nota.csv),
-    [`payments-${period}.csv`]: strToU8(pay.csv),
-  })
-  return { ...zip, name: packageFileName(sel), rows: nota.rows, payments: pay.payments }
+  const book = buildWorkbook(data, workbookOptions(data, sel, customerOf, zipPaths(docs), today))
+  const year = sel.to.slice(0, 4)
+  const workbook = await workbookBytes(book.sheets)
+  const zip = await zipInvoiceFiles(docs, load, { [workbookFileName({ from: `${year}-01-01`, to: `${year}-12-31` })]: workbook })
+  return { ...zip, name: packageFileName(sel), rows: book.rows }
 }

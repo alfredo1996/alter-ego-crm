@@ -177,7 +177,9 @@ This rule is enforced, not just stated: the MCP tools once imported
   SRL; IVA is written VAT), user data, the prima nota import parser
   (`lib/prima-nota.ts`: the workbook's sheet names,
   headers and keywords, such as Maggio, Saldo, Incasso fattura, deposito
-  cauzionale), the `/it/docs` locale, and in MCP descriptions inside «…»:
+  cauzionale), the prima nota workbook the accountant gets
+  (`lib/prima-nota-workbook*.ts`: a fixed Italian document, its every word in
+  `prima-nota-workbook-labels.ts`, whatever the app's language), the `/it/docs` locale, and in MCP descriptions inside «…»:
   owner-phrasing routing hints (at most 3 per tool) and fiscal-term glosses.
   Money is `eur` (en-IE, EUR; `@alter-ego/kernel/currency`); dates use the date-fns default locale.
 

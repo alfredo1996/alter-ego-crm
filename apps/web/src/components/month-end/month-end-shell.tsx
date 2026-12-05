@@ -40,17 +40,16 @@ import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useTimecards } from "@/hooks/use-timecards"
-import { buildPackage, plural } from "@/lib/accountant-package"
-import { bookRows, costCentresOf, dayLabel, exportCsv, exportFileName, monthEnd } from "@/lib/cash-book"
+import { buildPackage, buildPrimaNota, packageWorkbookRange, plural } from "@/lib/accountant-package"
+import { bookRows, costCentresOf, dayLabel, monthEnd } from "@/lib/cash-book"
 import { contractUnit, countIn, engagementLabel, formatContractQuantity } from "@/lib/engagements"
-import { downloadCsv } from "@/lib/export"
 import { checkInvoiceFile } from "@/lib/invoice-files"
 import { invoiceClientId } from "@/lib/invoices"
 import { NOT_NEEDED, STEP_INFO, monthEndChecklist, monthEndFloor, openMonths, stepsOn } from "@/lib/month-end"
+import { XLSX_TYPE } from "@/lib/prima-nota-workbook-write"
 import { shiftDays, weekMonday } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
-import type { ExportSelection } from "@/lib/cash-book"
 import type { ItemStatus, MonthEndItem, MonthEndStep, StepKey, StepStatus } from "@/lib/month-end"
 import type { Invoice } from "@/types"
 
@@ -118,7 +117,7 @@ export function MonthEndShell() {
   const [today] = useState(() => isoDate(new Date()))
   const [exporting, setExporting] = useState(false)
   /** Download Package is building the zip. */
-  const [zipping, setZipping] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [attaching, setAttaching] = useState<string | null>(null)
   /** The Invoice Files item whose Attach File opened the chooser. */
   const attachTo = useRef<MonthEndItem | null>(null)
@@ -182,17 +181,25 @@ export function MonthEndShell() {
   const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown client"
   const exportData = { accounts, rows: book.rows, invoices, expenses, loans, movements, collaborators }
   const costCentres = costCentresOf(movements, expenses)
-  const download = () => {
-    const sel: ExportSelection = { from: `${month}-01`, to: monthEnd(month), accountId: null, costCentre: null }
-    const result = exportCsv(exportData, sel)
-    downloadCsv(result.csv, exportFileName(sel, accounts))
-    toast({
-      title: `Exported ${plural(result.rows, "row")}, ${dayLabel(sel.from)} to ${dayLabel(sel.to)}, every account, every cost centre.`,
-    })
+  // Month End's workbook is the year to date, as the package's: the accountant's file grows month by month.
+  const download = async () => {
+    setBusy(true)
+    try {
+      const sel = { from: `${month}-01`, to: monthEnd(month), accountId: null }
+      const range = packageWorkbookRange(accounts, sel, exportData)
+      const year = month.slice(0, 4)
+      const out = await buildPrimaNota(exportData, { ...range, accountId: null }, customerOf, undefined, { from: `${year}-01-01`, to: `${year}-12-31` })
+      saveBlob(new Blob([out.bytes as BlobPart], { type: XLSX_TYPE }), out.name)
+      toast({ title: `Exported ${plural(out.rows, "row")}, ${dayLabel(range.from)} to ${dayLabel(range.to)}, every account.` })
+    } catch (err) {
+      toast({ variant: "destructive", title: "The prima nota could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
+    } finally {
+      setBusy(false)
+    }
   }
 
   const downloadPackage = async () => {
-    setZipping(true)
+    setBusy(true)
     try {
       const out = await buildPackage(
         exportData,
@@ -202,11 +209,11 @@ export function MonthEndShell() {
       )
       const gap = out.missing > 0 ? ` ${plural(out.missing, "record")} ${out.missing === 1 ? "has" : "have"} no file yet.` : ""
       saveBlob(new Blob([out.bytes as BlobPart], { type: "application/zip" }), out.name)
-      toast({ title: `Saved ${out.name}`, description: `${plural(out.rows, "row")}, ${plural(out.payments, "payment")}, ${plural(out.files, "file")}.${gap}` })
+      toast({ title: `Saved ${out.name}`, description: `${plural(out.rows, "row")}, ${plural(out.files, "file")}.${gap}` })
     } catch (err) {
       toast({ variant: "destructive", title: "The package could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
     } finally {
-      setZipping(false)
+      setBusy(false)
     }
   }
 
@@ -224,11 +231,11 @@ export function MonthEndShell() {
         closable && (
           <>
             {canExport && (
-              <Button size="lg" variant="outline" className="max-sm:hidden" onClick={download}>
-                <Download aria-hidden /> Download CSV
+              <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void download()}>
+                <Download aria-hidden /> Download Excel
               </Button>
             )}
-            <Button size="lg" variant="outline" className="max-sm:hidden" disabled={zipping} onClick={() => void downloadPackage()}>
+            <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void downloadPackage()}>
               <FileArchive aria-hidden /> Download Package
             </Button>
             {canExport && (
@@ -249,8 +256,8 @@ export function MonthEndShell() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {canExport && <DropdownMenuItem onSelect={download}>Download CSV</DropdownMenuItem>}
-              <DropdownMenuItem disabled={zipping} onSelect={() => void downloadPackage()}>
+              {canExport && <DropdownMenuItem disabled={busy} onSelect={() => void download()}>Download Excel</DropdownMenuItem>}
+              <DropdownMenuItem disabled={busy} onSelect={() => void downloadPackage()}>
                 Download Package
               </DropdownMenuItem>
               {canExport && <DropdownMenuItem onSelect={() => openExport(moreButton.current)}>Other Periods</DropdownMenuItem>}
@@ -507,7 +514,6 @@ export function MonthEndShell() {
           exportOpener.current?.focus()
         }}
         data={exportData}
-        costCentres={costCentres}
         today={today}
         accountId={null}
         month={month}

@@ -10,6 +10,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 
+import { readXlsx } from "@/lib/xlsx"
+
 import { CashBookShell } from "../cash-book-shell"
 
 import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice } from "@/types"
@@ -94,10 +96,10 @@ vi.mock("@/lib/backend", () => ({
     db: new Proxy({}, { get: (_db, method) => WRITES[String(method)] ?? (() => Promise.resolve(DATA[String(method)] ?? [])) }),
   }),
 }))
-const downloadCsv = vi.fn()
-vi.mock("@/lib/export", async (actual) => ({
+const saveBlob = vi.fn()
+vi.mock("@/hooks/use-company-files", async (actual) => ({
   ...(await actual<Record<string, unknown>>()),
-  downloadCsv: (...a: unknown[]) => downloadCsv(...a),
+  saveBlob: (...a: unknown[]) => saveBlob(...a),
 }))
 
 // Date only: fake timers would stall TanStack and findBy.
@@ -114,7 +116,7 @@ beforeEach(() => {
   deleteCompanyAccount.mockReset().mockResolvedValue(undefined)
   createCompanyExpense.mockReset().mockResolvedValue({ id: "cost-new" })
   createCompanyLoan.mockReset().mockResolvedValue({ id: "loan-new" })
-  downloadCsv.mockReset()
+  saveBlob.mockReset()
 })
 
 async function show() {
@@ -520,33 +522,28 @@ describe("CashBookShell", () => {
     expect(await within(dialog).findByRole("status")).toHaveTextContent("Spare Bank deleted.")
   })
 
-  it("exports a month of one account and one cost centre, rows and summaries, for the accountant", async () => {
+  it("exports a month of one account as the prima nota workbook, for the accountant", async () => {
     await show()
     fireEvent.keyDown(screen.getByRole("button", { name: /More/ }), { key: "Enter" })
     fireEvent.click(await screen.findByRole("menuitem", { name: "Export" }))
     const dialog = await screen.findByRole("dialog", { name: "Export" })
-    // This month, every account and cost centre by default.
-    expect(within(dialog).getByRole("status")).toHaveTextContent(
-      "7 rows from 01/10/2026 to 31/10/2026, then the summaries. File: cash-book_2026-10_all-accounts_all-cost-centres.csv",
-    )
+    // This month, every account by default.
+    expect(within(dialog).getByRole("status")).toHaveTextContent(/^\d+ rows from 01\/10\/2026 to 31\/10\/2026, in the Cash Book's order\. File: Prime Note 2026-10\.xlsx$/)
     await pick(dialog, "Period", "A Month")
     await pick(dialog, "Month", "September 2026")
     await pick(dialog, "Account", "Main Bank")
-    await pick(dialog, "Cost Centre", "Consulting")
     expect(within(dialog).getByRole("status")).toHaveTextContent(
-      "1 row from 01/09/2026 to 30/09/2026, then the summaries. One account: its cost centres leave out supplier invoices and costs paid with your card.",
+      "3 rows from 01/09/2026 to 30/09/2026, in the Cash Book's order. One account: its sheets leave out invoices issued, supplier invoices and costs paid with your card, which no account holds. File: Prime Note 2026-09.xlsx",
     )
-    fireEvent.click(within(dialog).getByRole("button", { name: "Download CSV" }))
-    expect(downloadCsv).toHaveBeenCalledTimes(1)
-    const [csv, file] = downloadCsv.mock.calls[0] as [string, string]
-    expect(file).toBe("cash-book_2026-09_main-bank_consulting.csv")
-    const lines = csv.slice(1).trimEnd().split("\r\n")
-    expect(lines[1]).toBe("20/09/2026;Main Bank;Client Invoice Payment;Invoice 15/2026 · Beta Srl;15/2026;Consulting;;1220,00;;220,00;;")
-    // Main from 1,000: capital 2,000 and the invoice in, whatever the cost centre.
-    expect(lines).toContain("Main Bank;1000,00;3220,00;0,00;4220,00")
-    expect(lines).toContain("Consulting;1000,00;0,00;1000,00;Gain;0,00;0,00")
-    expect(lines.at(-1)).toMatch(/^Management record/)
-    expect(await screen.findByText("Exported 1 row, 01/09/2026 to 30/09/2026, Main Bank, Consulting.")).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Download Excel" }))
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1))
+    const [blob, file] = saveBlob.mock.calls[0] as [Blob, string]
+    expect(file).toBe("Prime Note 2026-09.xlsx")
+    const book = await readXlsx(new Uint8Array(await blob.arrayBuffer()))
+    expect(book.sheets.map((x) => x.name)).toEqual(["Saldo", "Settembre", "Verifica"])
+    // The balance carried in from before September, then capital and the invoice paid.
+    expect(book.sheets[1].rows.slice(1).map((r) => r[2])).toEqual(["Saldo iniziale Main Bank", "Share capital", "Incasso fattura 15/2026 – Beta Srl"])
+    expect(await screen.findByText("Exported 3 rows, 01/09/2026 to 30/09/2026, Main Bank.")).toBeInTheDocument()
   })
 
   it("starts with an empty book by asking for the first account, and keeps the dialog as the page fills in", async () => {

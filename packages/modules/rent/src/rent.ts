@@ -5,11 +5,18 @@
  * The package declares the few fields it reads of the cash book as its own structural
  * types; the app's records fit them without an import.
  */
+import { format, parseISO } from "date-fns"
+
+import { roomPart } from "./details"
 import { compareRooms } from "./lease"
 
 import type { AgreedMonth, Lease } from "./types"
 
 export type RentPart = "rent" | "contribution"
+
+/** What the payment dialog saves as a payment's description: "Rent July 2026, Room 3". The workbook recognises it by this. */
+export const paymentDescription = (part: RentPart, month: string, room?: string | null) =>
+  `${part === "rent" ? "Rent" : "Contribution"} ${format(parseISO(`${month}-01`), "MMMM yyyy")}${roomPart(room, ", ")}`
 
 /** An income movement of the cash book, as far as rent reads it. */
 export interface RentMovement {

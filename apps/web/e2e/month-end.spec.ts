@@ -53,7 +53,7 @@ test.describe("Month End", () => {
     await expect(page.getByRole("button", { name: "Previous month" })).toBeDisabled()
   })
 
-  test("goes to the older open month, and downloads the month's CSV without a dialog", async ({ page }) => {
+  test("goes to the older open month, and downloads the year's workbook without a dialog", async ({ page }) => {
     await navigateTo(page, "Month End", "/month-end")
     const verdict = page.getByRole("region", { name: "Verdict" })
     await expect(page.getByRole("button", { name: "Next month" })).toBeDisabled()
@@ -62,8 +62,8 @@ test.describe("Month End", () => {
     await expect(page).toHaveURL(new RegExp(`/month-end\\?month=${format(ago(2), "yyyy-MM")}$`))
 
     const download = page.waitForEvent("download")
-    await page.getByRole("button", { name: "Download CSV" }).click()
-    expect((await download).suggestedFilename()).toBe(`cash-book_${format(ago(2), "yyyy-MM")}_all-accounts_all-cost-centres.csv`)
+    await page.getByRole("button", { name: "Download Excel" }).click()
+    expect((await download).suggestedFilename()).toBe(`Prime Note ${format(ago(2), "yyyy")}.xlsx`)
     await page.getByRole("button", { name: "Other Periods" }).click()
     const dialog = page.getByRole("dialog", { name: "Export" })
     await expect(dialog.getByRole("radio", { name: "Accountant's Package" })).toBeChecked()

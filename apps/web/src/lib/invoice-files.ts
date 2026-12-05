@@ -92,7 +92,7 @@ export function filesInPeriod(
 
 /** `text` made safe as part of a file name on every OS, cut to `maxBytes` of UTF-8 (never mid-character). */
 function fileNamePart(text: string, maxBytes: number): string {
-  let out = text.replace(/[\\/:*?"<>|\x00-\x1f]/g, "-")
+  let out = text.replace(/[\\/:*?"<>|#\x00-\x1f]/g, "-")
   const enc = new TextEncoder()
   while (enc.encode(out).length > maxBytes) out = Array.from(out).slice(0, -1).join("")
   return out.replace(/[. ]+$/, "") // Windows drops a trailing dot or space.

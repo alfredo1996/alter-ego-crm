@@ -11,7 +11,7 @@ import { format, parseISO } from "date-fns"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
-import { runsIn, splitPayment } from "../rent"
+import { paymentDescription, runsIn, splitPayment } from "../rent"
 import { Field, toAmount, useSubmit } from "./form-kit"
 
 import type { RentCashBook } from "../adapter"
@@ -106,7 +106,7 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
             amount: p.amount,
             date,
             accountId: v.accountId,
-            description: `${p.part === "rent" ? "Rent" : "Contribution"} ${fullMonth(v.month)}${roomPart(lease.room, ", ")}`,
+            description: paymentDescription(p.part, v.month, lease.room),
             documentRef: invoice,
             project: lease.property,
             counterparty: lease.paidBy,
