@@ -1,5 +1,6 @@
 "use client"
 
+import { money } from "@alter-ego/kernel/currency"
 import { PageLoader } from "@alter-ego/ui/page/page-state"
 import { Button } from "@alter-ego/ui/ui/button"
 import { toast } from "@alter-ego/ui/use-toast"
@@ -36,14 +37,6 @@ const TD = "border-b border-neutral-200 py-2.5 pl-3 text-right first:pl-0 first:
 function date(iso: string) {
   const d = parseISO(iso)
   return Number.isNaN(d.getTime()) ? iso : format(d, "d MMM yyyy")
-}
-
-function moneyFormatter(currency: string) {
-  try {
-    return new Intl.NumberFormat("en-IE", { style: "currency", currency })
-  } catch {
-    return new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" })
-  }
 }
 
 /**
@@ -146,8 +139,7 @@ export function InvoiceFileView({
 
   const inv = read.data
   const [heading, italian] = DOC_TYPES[inv.docType] ?? ["Document", inv.docType]
-  const money = moneyFormatter(inv.currency)
-  const amount = (v: string) => (v === "" || Number.isNaN(Number(v)) ? v : money.format(Number(v)))
+  const amount = (v: string) => (v === "" || Number.isNaN(Number(v)) ? v : money(Number(v), inv.currency))
   const rate = (v: string, natura: string) => [v === "" ? "" : `${Number(v)}%`, natura].filter(Boolean).join(" · ")
   const signed = file.kind === "p7m"
   const percent = (v: string) => (v === "" ? "" : `${Number(v)}%`)

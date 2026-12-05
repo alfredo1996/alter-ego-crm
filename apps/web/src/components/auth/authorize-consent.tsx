@@ -51,6 +51,12 @@ export function AuthorizeConsent() {
     [SCOPE_WRITE]: t("consent.scopeWrite", { data: dataPhrase }),
   }
 
+  // The route's metadata title is static English (the route stays static); the tab follows the language.
+  const tabTitle = t("consent.title")
+  useEffect(() => {
+    document.title = tabTitle
+  }, [tabTitle])
+
   useEffect(() => {
     if (loading || user) return
     // Come back here after sign-in rather than dropping the request on the floor.

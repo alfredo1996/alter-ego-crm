@@ -1,7 +1,10 @@
 "use client"
 
+import { wholeNumber } from "@alter-ego/kernel/currency"
 import { useEffect, useId, useRef } from "react"
 
+
+import { useKitLabels } from "../labels"
 import { Button } from "../ui/button"
 import { Textarea } from "../ui/textarea"
 import { cn } from "../utils"
@@ -48,6 +51,7 @@ export function InlineEditor({
   id,
   className,
 }: InlineEditorProps) {
+  const labels = useKitLabels()
   const questionId = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   // autoFocus leaves the caret at the start: it goes after the text, where History's line for today waits.
@@ -78,17 +82,17 @@ export function InlineEditor({
         <p className="text-meta text-muted-foreground">
           {hint && <>{hint} </>}
           <span className="font-mono tabular-nums">
-            {value.length.toLocaleString("en")} / {maxLength.toLocaleString("en")}
+            {wholeNumber(value.length)} / {wholeNumber(maxLength)}
           </span>
         </p>
         {/* On the right, under the hint when the line is full. */}
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="outline" size="lg" onClick={onCancel}>
-            Cancel
+            {labels.cancel}
           </Button>
           {/* Named while it saves too. */}
           <Button size="lg" aria-label={saveLabel} disabled={saving} onClick={onSave}>
-            {saving ? "Saving…" : saveLabel}
+            {saving ? labels.saving : saveLabel}
           </Button>
         </div>
       </div>

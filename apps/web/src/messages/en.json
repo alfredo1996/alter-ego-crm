@@ -153,6 +153,10 @@
     "filtersCount": "Filters ({count})",
     "filtersHint": "Narrow the list. Changes apply at once.",
     "done": "Done",
+    "cancel": "Cancel",
+    "saving": "Saving…",
+    "olderEntry": "Show {count} older entry",
+    "olderEntries": "Show {count} older entries",
     "backTo": "Back to ",
     "more": " more",
     "movedFrom": "moved from",
@@ -227,11 +231,11 @@
     }
   },
   "errors": {
-    "title": "Something went wrong",
+    "title": "Something Went Wrong",
     "unexpected": "An unexpected error occurred.",
-    "notFoundTitle": "Page not found",
+    "notFoundTitle": "Page Not Found",
     "notFoundBody": "The page you're looking for doesn't exist.",
-    "goHome": "Go home"
+    "goHome": "Go Home"
   },
   "frame": {
     "refreshing": "Refreshing data",

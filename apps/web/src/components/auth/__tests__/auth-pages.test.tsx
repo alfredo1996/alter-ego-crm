@@ -237,6 +237,8 @@ describe.each([
     render(inLanguage(t.language, <AuthorizeConsent />))
     expect(await screen.findByRole("button", { name: t.approve })).toBeInTheDocument()
     expect(screen.getByRole("heading", { level: 1, name: t.consent })).toBeInTheDocument()
+    // The tab says it too: the route's own title is static English.
+    expect(document.title).toBe(t.consent)
     expect(screen.getByRole("button", { name: t.deny })).toBeInTheDocument()
     expect(screen.getByText(t.signedIn)).toBeInTheDocument()
     expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(t.read)

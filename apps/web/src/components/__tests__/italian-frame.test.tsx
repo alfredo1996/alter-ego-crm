@@ -24,7 +24,7 @@ const boom = Object.assign(new Error(""), { digest: undefined })
 
 describe.each([
   { language: "it" as const, title: "Qualcosa è andato storto", fallback: "Si è verificato un errore imprevisto.", retry: "Riprova", notFound: "Pagina non trovata", notFoundBody: "La pagina che cerchi non esiste.", home: "Vai alla home" },
-  { language: "en" as const, title: "Something went wrong", fallback: "An unexpected error occurred.", retry: "Try Again", notFound: "Page not found", notFoundBody: "The page you're looking for doesn't exist.", home: "Go home" },
+  { language: "en" as const, title: "Something Went Wrong", fallback: "An unexpected error occurred.", retry: "Try Again", notFound: "Page Not Found", notFoundBody: "The page you're looking for doesn't exist.", home: "Go Home" },
 ])("the error and not-found pages under $language", (t) => {
   it.each([
     ["the app's error page", AppError],

@@ -13,6 +13,9 @@ import { useSettingsStore } from "@/stores/settings-store"
 
 import { exposesBackend, Providers } from "../providers"
 
+// A failing assertion must not leave the next test in Italian.
+afterEach(() => useSettingsStore.setState({ language: "en" }))
+
 function FailingMutation() {
   const mutation = useMutation({
     mutationFn: async () => {
@@ -53,7 +56,6 @@ describe("Providers mutation error handling", () => {
     screen.getByText("salva").click()
     await waitFor(() => expect(screen.getByText("Modifica non salvata")).toBeInTheDocument())
     expect(screen.getByText("Missing or insufficient permissions.")).toBeInTheDocument()
-    useSettingsStore.setState({ language: "en" })
   })
 
   // A background write nobody clicked (an automatic one) must still fail, but not with a toast.

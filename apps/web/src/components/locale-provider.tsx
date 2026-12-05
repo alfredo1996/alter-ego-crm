@@ -25,14 +25,14 @@ function KitLabelsBridge({ children }: { children: ReactNode }) {
 }
 
 /**
- * The app's language. The server renders English (so the routes stay static); the first client render
- * matches it, and from the next one the stored setting is resolved against the browser. The app's pages
- * render only after sign-in, on the client, so none of them paints English first. A switch remounts the page
+ * The app's language. The server renders nothing outside the docs (so the routes stay static and never paint English
+ * to an Italian user); the first client render matches it, and from the next one the stored setting is resolved
+ * against the browser and the page appears. A switch remounts the page
  * under it, because the money and date formats are read from the kernel, not from context: every view formats again.
  */
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const setting = useSettingsStore((s) => s.language)
-  // False while hydrating (the server's language stands), true from the first client render after it.
+  // False while hydrating (nothing paints yet), true from the first client render after it.
   const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false)
   const language: AppLanguage = hydrated ? resolveLanguage(setting, navigator.language) : "en"
   // The docs choose their own <html lang> (/en/docs, /it/docs): the app language must not overwrite it.
@@ -49,7 +49,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   return (
     <NextIntlClientProvider locale={language} messages={catalogs[language]} timeZone="Europe/Rome">
       <KitLabelsBridge>
-        <Fragment key={language}>{children}</Fragment>
+        {/* Blank until the language is known, so an Italian user never reads English first (sign-in, sign-up and the not-found pages share this gate). The docs paint at once: they carry their own language. */}
+        <Fragment key={language}>{hydrated || inDocs ? children : null}</Fragment>
       </KitLabelsBridge>
     </NextIntlClientProvider>
   )

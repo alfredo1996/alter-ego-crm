@@ -73,11 +73,32 @@ test.describe("Italiano: sign-in, the shared kit and the app frame", () => {
     await form.getByRole("button", { name: /^create client$/i }).click()
     await expect(form).toBeHidden()
 
+    const rowActions = page.getByRole("button", { name: /^More actions for / })
+    await expect(rowActions.first()).toBeVisible()
+    const rows = await rowActions.count()
     await page.getByRole("button", { name: `More actions for ${name}` }).click()
     await page.getByRole("menuitem", { name: "Delete Client" }).click()
     const dialog = page.getByRole("alertdialog")
     await expect(dialog.getByRole("button", { name: "Annulla" })).toBeVisible()
     await dialog.getByRole("button", { name: "Elimina" }).click()
-    await expect(page.getByText(name)).not.toBeVisible()
+    // The list is one row shorter: a positive end state, not an absence.
+    await expect(rowActions).toHaveCount(rows - 1)
   })
+
+  test("the OAuth consent keeps no English literal once signed in", async ({ page }) => {
+    // The mock registers no connector, so the page ends on its refusal: the words the signed-in consent screen can show here.
+    const consent =
+      "/oauth/authorize?client_id=c1&response_type=code&code_challenge=abc&code_challenge_method=S256&state=s" +
+      `&redirect_uri=${encodeURIComponent("https://claude.ai/cb")}`
+    await page.goto(`/login?next=${encodeURIComponent(consent)}`)
+    await page.getByLabel("Email").fill("test@example.com")
+    await page.getByLabel("Password", { exact: true }).fill("password123")
+    await page.getByRole("button", { name: "Accedi" }).click()
+    await expect(page.getByText("L'indirizzo di ritorno di questo connettore non è registrato.")).toBeVisible()
+    await expect(page.getByRole("heading", { level: 1, name: "Autorizza il connettore" })).toBeVisible()
+    expect(await englishLeft(page)).toEqual([])
+  })
+
+  // The error pages ((app)/error.tsx, (auth)/error.tsx) need a render that throws, which no route does in the mock
+  // build: italian-frame.test.tsx renders both under each language instead.
 })
