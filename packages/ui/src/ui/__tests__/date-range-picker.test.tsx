@@ -1,3 +1,4 @@
+import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -8,7 +9,25 @@ function phone(on: boolean) {
     (query) => ({ matches: on && query === "(max-width: 639px)" }) as MediaQueryList,
   )
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  setAppLanguage("en")
+})
+
+describe("DateRangePicker follows the app's language", () => {
+  const value = { from: new Date(2026, 11, 4), to: new Date(2026, 11, 20) }
+  it.each([
+    ["en", "Dec 4, 2026 - Dec 20, 2026", "Go to the Previous Month"],
+    ["it", "4 dic 2026 - 20 dic 2026", "Vai al mese precedente"],
+  ] as const)("%s: the trigger's dates and the calendar's navigation", (language, trigger, previous) => {
+    setAppLanguage(language)
+    phone(false)
+    render(<DateRangePicker value={value} />)
+    const button = screen.getByRole("button", { name: trigger })
+    fireEvent.click(button)
+    expect(screen.getByRole("button", { name: previous })).toBeInTheDocument()
+  })
+})
 
 describe("DateRangePicker", () => {
   it("opens one month in a dialog on a phone, and gives focus back to its button", async () => {

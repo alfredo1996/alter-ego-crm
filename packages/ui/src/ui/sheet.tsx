@@ -3,6 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { X } from "lucide-react"
 import * as React from "react"
 
+import { KitLabel } from "../labels"
 import { cn } from "../utils"
 
 const Sheet = SheetPrimitive.Root
@@ -57,7 +58,7 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, closeLabel = "Close", ...props }, ref) => (
+>(({ side = "right", className, children, closeLabel, ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content
@@ -68,7 +69,7 @@ const SheetContent = React.forwardRef<
       {/* 44 px at every width, centred on a 56 px header row (the phone's nav sheet). */}
       <SheetPrimitive.Close className="absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
         <X className="h-4 w-4" />
-        <span className="sr-only">{closeLabel}</span>
+        <span className="sr-only">{closeLabel ?? <KitLabel name="close" />}</span>
       </SheetPrimitive.Close>
       {children}
     </SheetPrimitive.Content>

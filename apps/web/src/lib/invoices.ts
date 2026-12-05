@@ -39,10 +39,7 @@ export const invoiceClientId: (
  * is the exact figure on the paper, not a planning estimate, so this does not
  * reuse `eur` from the kernel (whole euros). Hours × rate can carry cents too.
  */
-export const eurCents = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-}).format
+export { eurCents } from "@alter-ego/kernel/currency"
 
 /**
  * What the client actually owes: imponibile plus the VAT as charged.

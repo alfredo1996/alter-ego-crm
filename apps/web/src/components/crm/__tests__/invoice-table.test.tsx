@@ -5,6 +5,7 @@
  * (lib/__tests__/invoices.test.ts); this checks the rows read it in the right
  * order and that Mark Paid writes, and Undo clears, every date it set.
  */
+import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -146,6 +147,18 @@ describe("InvoiceTable", () => {
     // Paid before the chart's first month: folded, one click away.
     fireEvent.click(screen.getByRole("button", { name: "Show 1 older invoice" }))
     expect(within(rows()[6]).getAllByText("Paid 1 Aug 2025")).not.toHaveLength(0)
+  })
+
+  it("writes the totals in the app's language", () => {
+    setAppLanguage("it")
+    try {
+      const { footer } = show()
+      const cells = within(footer()).getAllByRole("cell").map((c) => c.textContent!.replace(/\u00a0/g, " "))
+      expect(cells).toContain("29.870,00 €")
+      expect(cells).toContain("28.000,00 €")
+    } finally {
+      setAppLanguage("en")
+    }
   })
 
   it("totals the rows it shows, and what of them is unpaid per customer", () => {

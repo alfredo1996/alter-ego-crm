@@ -3,6 +3,7 @@
 import { Search } from "lucide-react"
 
 import { FiltersSheet } from "../filters-sheet"
+import { useKitLabels } from "../labels"
 import { Input } from "../ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { cn } from "../utils"
@@ -70,10 +71,11 @@ interface FilterSelectProps {
  * A Select whose trigger reads "Client: All": still a combobox named by its label,
  * with option roles, so the tests' locators keep working.
  */
-export function FilterSelect({ label, value, options, onValueChange, allLabel, noneLabel = "All", className }: FilterSelectProps) {
+export function FilterSelect({ label, value, options, onValueChange, allLabel, noneLabel, className }: FilterSelectProps) {
+  const labels = useKitLabels()
   // A value missing from the options (a stale deep link) still shows as set, so "All" can clear it:
   // mapped to ALL, picking All changed nothing and Radix never called back.
-  const shown = value === null ? noneLabel : (options.find((o) => o.value === value)?.label ?? value)
+  const shown = value === null ? (noneLabel ?? labels.all) : (options.find((o) => o.value === value)?.label ?? value)
   return (
     <Select value={value ?? ALL} onValueChange={(v) => onValueChange(v === ALL ? null : v)}>
       <SelectTrigger

@@ -27,11 +27,13 @@ import type {
 
 // ─── Auth Schemas ─────────────────────────────────────────────────────────────
 
-export const signInSchema = z.object({
-  email: z.string().email("Please enter a valid email"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-})
-export type SignInFormValues = z.infer<typeof signInSchema>
+/** The form's messages are the caller's: the form reads them from the catalog, in the app's language. */
+export const signInSchema = (messages: { email: string; password: string }) =>
+  z.object({
+    email: z.string().email(messages.email),
+    password: z.string().min(6, messages.password),
+  })
+export type SignInFormValues = z.infer<ReturnType<typeof signInSchema>>
 
 /** Zod schemas: the sign-in form and the company side's records. */
 

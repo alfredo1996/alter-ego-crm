@@ -39,6 +39,7 @@ export default defineConfig({
         "sign-out.spec.ts",
         "settings.spec.ts",
         "language.spec.ts",
+        "language-shell.spec.ts",
         "mobile.spec.ts",
         "dashboard.spec.ts",
         "transactions.spec.ts",

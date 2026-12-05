@@ -23,6 +23,6 @@ test("sign-in is sent within seconds when reCAPTCHA cannot be reached", async ({
 
   // The guard gives up after 5 s; 15 s is its bound plus the slowest CI.
   await expect.poll(() => signIns.length, { timeout: 15_000 }).toBe(1)
-  await expect(page.getByText("Firebase: Error (auth/invalid-credential).")).toBeVisible()
+  await expect(page.getByText("Invalid email or password")).toBeVisible()
   await expect(page.getByRole("button", { name: "Sign In" })).toBeEnabled()
 })

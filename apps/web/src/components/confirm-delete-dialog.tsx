@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@alter-ego/ui/ui/alert-dialog"
+import { useTranslations } from "next-intl"
 
 interface ConfirmDeleteDialogProps {
   open: boolean
@@ -34,11 +35,12 @@ export function ConfirmDeleteDialog({
   description,
   onConfirm,
   isPending,
-  confirmLabel = "Delete",
-  pendingLabel = "Deleting...",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  pendingLabel,
+  cancelLabel,
   onCloseAutoFocus,
 }: ConfirmDeleteDialogProps) {
+  const t = useTranslations("confirmDelete")
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
@@ -47,14 +49,14 @@ export function ConfirmDeleteDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel disabled={isPending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
           {onConfirm && (
             <AlertDialogAction
               onClick={onConfirm}
               disabled={isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isPending ? pendingLabel : confirmLabel}
+              {isPending ? (pendingLabel ?? t("deleting")) : (confirmLabel ?? t("delete"))}
             </AlertDialogAction>
           )}
         </AlertDialogFooter>

@@ -3,6 +3,7 @@
 import { SlidersHorizontal } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { fill, useKitLabels } from "./labels"
 import { Button } from "./ui/button"
 import {
   Sheet,
@@ -30,6 +31,7 @@ interface FiltersSheetProps {
  * hydration, and the sheet's copy mounts only while it is open.
  */
 export function FiltersSheet({ active, children, className }: FiltersSheetProps) {
+  const labels = useKitLabels()
   const [open, setOpen] = useState(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -37,7 +39,7 @@ export function FiltersSheet({ active, children, className }: FiltersSheetProps)
       <SheetTrigger asChild>
         <Button variant="outline" className={cn("shrink-0", className)}>
           <SlidersHorizontal />
-          {active > 0 ? `Filters (${active})` : "Filters"}
+          {active > 0 ? fill(labels.filtersCount, { count: active }) : labels.filters}
         </Button>
       </SheetTrigger>
       <SheetContent
@@ -52,14 +54,14 @@ export function FiltersSheet({ active, children, className }: FiltersSheetProps)
         className="flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-xl outline-none"
       >
         <SheetHeader className="text-left">
-          <SheetTitle>Filters</SheetTitle>
-          <SheetDescription className="sr-only">Narrow the list. Changes apply at once.</SheetDescription>
+          <SheetTitle>{labels.filters}</SheetTitle>
+          <SheetDescription className="sr-only">{labels.filtersHint}</SheetDescription>
         </SheetHeader>
         {children}
         {/* Pinned to the sheet's bottom, as a dialog's footer is: with Advanced open the controls outgrow the sheet. */}
         <div className="sticky -bottom-6 -mx-6 -mb-6 mt-auto border-t bg-background px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <Button className="w-full" onClick={() => setOpen(false)}>
-            Done
+            {labels.done}
           </Button>
         </div>
       </SheetContent>

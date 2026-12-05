@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { defaultLabels } from "@alter-ego/ui/labels"
 import { describe, expect, it } from "vitest"
+
 
 import { BOTTOM_ITEMS, NAV_GROUPS } from "@/lib/nav"
 import { MODULES } from "@/modules"
@@ -82,6 +84,9 @@ const dynamic: DynamicKeys = {
   "nav.group.*": NAV_GROUPS.flatMap((g) => (g.module ? [`nav.group.${g.module}`] : [])),
   "modules.*.label": MODULES.map((m) => `modules.${m.id}.label`),
   "modules.*.summary": MODULES.map((m) => `modules.${m.id}.summary`),
+  "consent.data.*": MODULES.map((m) => `consent.data.${m.id}`),
+  // The kit's words: the catalog's `kit` section has exactly the keys the kit asks for (KitLabels).
+  "kit.*": Object.keys(defaultLabels).map((k) => `kit.${k}`),
 }
 
 const allKeys = flatten(catalogs.en)

@@ -1,3 +1,6 @@
+"use client"
+
+import { useKitLabels } from "../labels"
 import { cn } from "../utils"
 
 import type { ReactNode } from "react"
@@ -64,9 +67,10 @@ interface StatStripProps {
 }
 
 /** A page's figures in one row of cards. */
-export function StatStrip({ hero, children, "aria-label": label = "Summary", phone = "rows", phoneDetail }: StatStripProps) {
+export function StatStrip({ hero, children, "aria-label": label, phone = "rows", phoneDetail }: StatStripProps) {
+  const labels = useKitLabels()
   return (
-    <section aria-label={label} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
+    <section aria-label={label ?? labels.summary} className="flex flex-col gap-4 sm:flex-row sm:flex-wrap">
       {hero}
       {/* `contents` from sm up: the cards sit in the strip's row. On a phone this is the one card. */}
       <div
