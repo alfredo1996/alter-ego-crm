@@ -23,7 +23,7 @@
         "description": "Classifica le transazioni senza farlo a mano.",
         "categories": "Categorie",
         "categoriesHint": "Rinominale, cambia i colori e raggruppale nella loro pagina.",
-        "openCategories": "Apri Categorie"
+        "openCategories": "Apri categorie"
       },
       "tags": {
         "label": "Tag",
@@ -32,11 +32,11 @@
         "delete": "Elimina il tag {name}",
         "nameLabel": "Nome del tag",
         "colorLabel": "Colore del tag",
-        "add": "Aggiungi Tag",
+        "add": "Aggiungi tag",
         "adding": "Aggiunta in corso...",
         "createFailed": "Impossibile creare il tag",
         "deleteFailed": "Impossibile eliminare il tag",
-        "deleteTitle": "Elimina Tag",
+        "deleteTitle": "Elimina tag",
         "deleteDescription": "Eliminare il tag “{name}”? L'operazione non si può annullare."
       },
       "rules": {
@@ -53,7 +53,7 @@
         "categoryPlaceholder": "Categoria",
         "displayAs": "Mostra come",
         "displayAsPlaceholder": "Mostra come (facoltativo, es. Amazon)",
-        "add": "Aggiungi Regola",
+        "add": "Aggiungi regola",
         "adding": "Aggiunta in corso...",
         "applyHint": "Le regole valgono per le nuove transazioni. Applicale {count, plural, one {a # transazione} other {alle # transazioni}} che hai già:",
         "applyHintLoading": "Le regole valgono per le nuove transazioni. Applicale alle transazioni che hai già:",
@@ -65,7 +65,7 @@
         "createFailed": "Impossibile creare la regola",
         "updateFailed": "Impossibile aggiornare la regola",
         "deleteFailed": "Impossibile eliminare la regola",
-        "deleteTitle": "Elimina Regola",
+        "deleteTitle": "Elimina regola",
         "deleteDescription": "Eliminare la regola per “{pattern}”? L'operazione non si può annullare."
       },
       "data": {

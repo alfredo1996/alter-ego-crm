@@ -31,7 +31,7 @@ describe("TagsSection", () => {
     )
     expect(screen.getByRole("heading", { name: "Tag" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Elimina il tag vacation" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Elimina Tag" })
+    const dialog = screen.getByRole("alertdialog", { name: "Elimina tag" })
     expect(dialog).toHaveTextContent("Eliminare il tag “vacation”? L'operazione non si può annullare.")
     expect(screen.getByRole("button", { name: "Annulla" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Elimina" })).toBeInTheDocument()
