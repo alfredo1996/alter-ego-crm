@@ -1,0 +1,146 @@
+{
+  "nav": {
+    "main": "Principale",
+    "openNavigation": "Apri la navigazione",
+    "close": "Chiudi",
+    "signOut": "Esci",
+    "user": "Utente",
+    "expandSidebar": "Espandi la barra laterale",
+    "collapseSidebar": "Comprimi la barra laterale",
+    "expand": "Espandi",
+    "collapse": "Comprimi",
+    "group": {
+      "finance": "Finanze personali",
+      "consulting": "Consulenza",
+      "accounting": "Contabilità",
+      "rent": "Affitti"
+    },
+    "item": {
+      "dashboard": "Dashboard",
+      "accounts": "Conti",
+      "transactions": "Transazioni",
+      "categories": "Categorie",
+      "budgets": "Budget",
+      "goals": "Obiettivi",
+      "recurring": "Ricorrenti",
+      "reports": "Report",
+      "pipeline": "Pipeline",
+      "clients": "Clienti",
+      "contracts": "Contratti",
+      "collaborators": "Collaboratori",
+      "solutions": "Soluzioni",
+      "tasks": "Attività",
+      "plan": "Piano",
+      "deadlines": "Scadenze",
+      "invoices": "Fatture",
+      "cash-book": "Prima nota",
+      "costs": "Costi",
+      "month-end": "Chiusura mese",
+      "rent": "Affitti",
+      "settings": "Impostazioni"
+    }
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "subtitle": "Il tuo profilo, le preferenze e i dati.",
+    "onThisPage": "In questa pagina",
+    "unknownError": "Errore sconosciuto",
+    "cancel": "Annulla",
+    "profile": {
+      "title": "Profilo",
+      "description": "Come appari nell'app.",
+      "edit": "Modifica",
+      "yourDetails": "I tuoi dati",
+      "displayName": "Nome visualizzato",
+      "namePlaceholder": "Il tuo nome",
+      "email": "Email",
+      "emailPlaceholder": "tuo@email.com",
+      "emailHint": "Accedi con questo indirizzo.",
+      "save": "Salva le modifiche",
+      "saving": "Salvataggio...",
+      "notSet": "Non impostato",
+      "notSignedIn": "Non connesso",
+      "updated": "Profilo aggiornato",
+      "updateFailed": "Impossibile aggiornare il profilo"
+    },
+    "preferences": {
+      "title": "Preferenze",
+      "description": "Come appare l'app e in che lingua parla.",
+      "theme": "Tema",
+      "themeHint": "Sistema segue il tuo dispositivo.",
+      "light": "Chiaro",
+      "dark": "Scuro",
+      "system": "Sistema",
+      "language": "Lingua",
+      "languageHint": "Browser segue la lingua del tuo browser. Importi e date seguono la lingua:",
+      "browser": "Browser",
+      "english": "English",
+      "italian": "Italiano"
+    },
+    "plugins": {
+      "title": "Plugin",
+      "description": "Cosa esegue questa installazione. Un plugin spento lascia la barra laterale, le sue pagine e il connettore; i suoi dati restano.",
+      "needs": "Richiede {name}",
+      "on": "Attivo",
+      "off": "Spento",
+      "listed": "Plugin elencati",
+      "listedHint": "Impostati da <chip>{variable}</chip> dove l'app è installata. Una modifica vale dal prossimo deploy."
+    },
+    "data": {
+      "title": "Dati",
+      "description": "Lascia che i tuoi strumenti leggano i tuoi dati."
+    },
+    "apiKeys": {
+      "title": "Chiavi API",
+      "signInHint": "Accedi per gestire le chiavi API.",
+      "hint": "Per script e per il server MCP. Una chiave si vede una sola volta, quando la crei.",
+      "created": "Chiave API creata",
+      "createdHint": "Copiala ora: non verrà mostrata di nuovo.",
+      "createFailed": "Impossibile creare la chiave API",
+      "copied": "Copiata negli appunti",
+      "revoked": "Chiave API revocata",
+      "revokeFailed": "Impossibile revocare la chiave",
+      "copyNow": "Copia ora la tua chiave API. Non verrà mostrata di nuovo.",
+      "copy": "Copia la chiave API",
+      "loading": "Caricamento...",
+      "createdOn": "Creata il <mono>{date}</mono>",
+      "revoke": "Revoca",
+      "revokeKey": "Revoca la chiave {prefix}",
+      "none": "Ancora nessuna chiave API.",
+      "generate": "Genera nuova chiave API",
+      "generating": "Creazione...",
+      "revokeTitle": "Revoca la chiave API",
+      "revokeDescription": "Tutto ciò che usa questa chiave perde l'accesso subito. L'operazione non si può annullare.",
+      "revoking": "Revoca..."
+    },
+    "connectors": {
+      "title": "Connettori",
+      "hint": "Le app a cui hai acceduto con Alter Ego, come Claude. Scollegarle le disconnette tutte; ognuna chiede di nuovo la tua approvazione.",
+      "disconnectAll": "Scollega tutti i connettori",
+      "disconnected": "Connettori scollegati",
+      "tokensRevoked": "{count, plural, one {# token revocato.} other {# token revocati.}}",
+      "disconnectFailed": "Impossibile scollegare i connettori",
+      "dialogDescription": "Ogni app collegata perde l'accesso subito. Potrai collegarle di nuovo più tardi.",
+      "disconnect": "Scollega",
+      "disconnecting": "Scollegamento..."
+    }
+  },
+  "modules": {
+    "finance": {
+      "label": "Finanze personali",
+      "summary": "Conti, transazioni, budget, obiettivi, pagamenti ricorrenti e report, separati dai conti dell'azienda."
+    },
+    "consulting": {
+      "label": "Consulenza",
+      "summary": "Pipeline, clienti e contratti, collaboratori, attività, il Piano, scadenze e il catalogo delle soluzioni."
+    },
+    "accounting": {
+      "label": "Contabilità",
+      "summary": "Fatture e i loro file, la prima nota, i costi, l'autonomia di cassa e la chiusura mese."
+    },
+    "rent": {
+      "label": "Affitti",
+      "summary": "Inquilini e contratti di locazione annuali."
+    }
+  }
+}

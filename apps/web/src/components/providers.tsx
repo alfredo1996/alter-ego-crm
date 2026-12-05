@@ -7,9 +7,12 @@ import { toast } from "@alter-ego/ui/use-toast"
 import { focusManager, MutationCache, QueryClient, QueryClientProvider, useIsFetching } from "@tanstack/react-query"
 import { useState, useEffect } from "react"
 
+import { LocaleProvider } from "@/components/locale-provider"
 import { getBackend } from "@/lib/backend"
 import { env } from "@/lib/env"
 import { useSettingsStore } from "@/stores/settings-store"
+
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 // Hands finance its backend and auth hook before any of its components render.
 import "@/lib/finance-host"
 
@@ -90,7 +93,7 @@ export function exposesBackend(e: Pick<typeof env, "NEXT_PUBLIC_BACKEND" | "NEXT
   return e.NEXT_PUBLIC_BACKEND === "mock" || e.NEXT_PUBLIC_USE_EMULATOR
 }
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children, initialLanguage = "en" }: { children: React.ReactNode; initialLanguage?: AppLanguage }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -134,7 +137,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <TooltipProvider>
         <ThemeApplier />
         <FetchingBar />
-        {children}
+        <LocaleProvider initialLanguage={initialLanguage}>{children}</LocaleProvider>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

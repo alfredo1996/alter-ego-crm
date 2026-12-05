@@ -1,6 +1,8 @@
 "use client"
 
 import { FinancePreferenceRows, FinanceSettings } from "@alter-ego/finance/settings"
+import { eurShort } from "@alter-ego/kernel/currency"
+import { formatNumericDate } from "@alter-ego/kernel/dates"
 import { OnThisPage } from "@alter-ego/ui/page/on-this-page"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -9,7 +11,8 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { useToast } from "@alter-ego/ui/use-toast"
-import { Sun, Moon, Monitor, Pencil } from "lucide-react"
+import { Sun, Moon, Monitor, Pencil, Globe } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ApiKeysSection } from "@/components/settings/api-keys-section"
@@ -22,14 +25,22 @@ import { isModuleOn } from "@/modules"
 import { useSettingsStore } from "@/stores/settings-store"
 
 const themeOptions = [
-  { value: "light" as const, label: "Light", icon: Sun },
-  { value: "dark" as const, label: "Dark", icon: Moon },
-  { value: "system" as const, label: "System", icon: Monitor },
+  { value: "light" as const, label: "settings.preferences.light", icon: Sun },
+  { value: "dark" as const, label: "settings.preferences.dark", icon: Moon },
+  { value: "system" as const, label: "settings.preferences.system", icon: Monitor },
+]
+
+// The names of the languages are the same in every language.
+const languageOptions = [
+  { value: "browser" as const, label: "settings.preferences.browser", icon: Globe },
+  { value: "en" as const, label: "settings.preferences.english" },
+  { value: "it" as const, label: "settings.preferences.italian" },
 ]
 
 export function SettingsShell() {
   const { user, loading: authLoading, refreshUser } = useAuth()
-  const { theme, setTheme } = useSettingsStore()
+  const { theme, setTheme, language, setLanguage } = useSettingsStore()
+  const t = useTranslations()
   const { toast } = useToast()
 
   const [editingProfile, setEditingProfile] = useState(false)
@@ -51,12 +62,12 @@ export function SettingsShell() {
         email: profileEmail || undefined,
       })
       await refreshUser()
-      toast({ title: "Profile updated" })
+      toast({ title: t("settings.profile.updated") })
       setEditingProfile(false)
     } catch (err) {
       toast({
-        title: "Failed to update profile",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("settings.profile.updateFailed"),
+        description: err instanceof Error ? err.message : t("settings.unknownError"),
         variant: "destructive",
       })
     } finally {
@@ -81,11 +92,11 @@ export function SettingsShell() {
   // rows go into its Data section as children, so there is one Data section either way.
   const finance = isModuleOn("finance")
   const sections = [
-    { id: "profile", label: "Profile" },
-    { id: "preferences", label: "Preferences" },
-    { id: "modules", label: "Plugins" },
+    { id: "profile", label: t("settings.profile.title") },
+    { id: "preferences", label: t("settings.preferences.title") },
+    { id: "modules", label: t("settings.plugins.title") },
     ...(finance ? [{ id: "sorting", label: "Categories & Tags" }] : []),
-    { id: "data", label: "Data" },
+    { id: "data", label: t("settings.data.title") },
     ...(finance ? [{ id: "danger", label: "Danger Zone" }] : []),
   ]
   const dataRows = (
@@ -97,76 +108,92 @@ export function SettingsShell() {
 
   return (
     <div>
-      <PageHeader className="mb-6" title="Settings" subtitle="Your profile, preferences and data." />
+      <PageHeader className="mb-6" title={t("settings.title")} subtitle={t("settings.subtitle")} />
 
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-12">
-        <OnThisPage items={sections} aria-label="On this page" />
+        <OnThisPage items={sections} aria-label={t("settings.onThisPage")} title={t("settings.onThisPage")} />
 
         <div className="flex min-w-0 max-w-[720px] flex-1 flex-col gap-11">
           <SettingsSection
             id="profile"
-            title="Profile"
-            description="How you appear in the app."
+            title={t("settings.profile.title")}
+            description={t("settings.profile.description")}
             actions={
               !editingProfile && (
                 <Button variant="outline" size="lg" onClick={startEditProfile}>
                   <Pencil />
-                  Edit
+                  {t("settings.profile.edit")}
                 </Button>
               )
             }
           >
             {editingProfile ? (
-              <SettingsRow label="Your details" stacked>
+              <SettingsRow label={t("settings.profile.yourDetails")} stacked>
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="profile-name">Display Name</Label>
+                    <Label htmlFor="profile-name">{t("settings.profile.displayName")}</Label>
                     <Input
                       id="profile-name"
                       value={profileDisplayName}
                       onChange={(e) => setProfileDisplayName(e.target.value)}
-                      placeholder="Your name"
+                      placeholder={t("settings.profile.namePlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="profile-email">Email</Label>
+                    <Label htmlFor="profile-email">{t("settings.profile.email")}</Label>
                     <Input
                       id="profile-email"
                       type="email"
                       value={profileEmail}
                       onChange={(e) => setProfileEmail(e.target.value)}
-                      placeholder="your@email.com"
+                      placeholder={t("settings.profile.emailPlaceholder")}
                     />
                   </div>
                   <div className="flex gap-2">
                     <Button onClick={saveProfile} disabled={savingProfile}>
-                      {savingProfile ? "Saving..." : "Save Changes"}
+                      {savingProfile ? t("settings.profile.saving") : t("settings.profile.save")}
                     </Button>
                     <Button variant="outline" onClick={() => setEditingProfile(false)}>
-                      Cancel
+                      {t("settings.cancel")}
                     </Button>
                   </div>
                 </div>
               </SettingsRow>
             ) : (
               <>
-                <SettingsRow label="Display Name">
-                  <span className="text-[15px] text-foreground">{user?.displayName ?? "Not set"}</span>
+                <SettingsRow label={t("settings.profile.displayName")}>
+                  <span className="text-[15px] text-foreground">{user?.displayName ?? t("settings.profile.notSet")}</span>
                 </SettingsRow>
-                <SettingsRow label="Email" hint="You sign in with this address.">
-                  <span className="min-w-0 break-all text-[15px] text-foreground">{user?.email ?? "Not signed in"}</span>
+                <SettingsRow label={t("settings.profile.email")} hint={t("settings.profile.emailHint")}>
+                  <span className="min-w-0 break-all text-[15px] text-foreground">{user?.email ?? t("settings.profile.notSignedIn")}</span>
                 </SettingsRow>
               </>
             )}
           </SettingsSection>
 
-          <SettingsSection id="preferences" title="Preferences" description="How the app looks.">
-            <SettingsRow label="Theme" labelId="theme-label" hint="System follows your device.">
+          <SettingsSection id="preferences" title={t("settings.preferences.title")} description={t("settings.preferences.description")}>
+            <SettingsRow label={t("settings.preferences.theme")} labelId="theme-label" hint={t("settings.preferences.themeHint")}>
               <SegmentedButtons
                 aria-labelledby="theme-label"
                 value={theme}
                 onChange={setTheme}
-                options={themeOptions.map(({ value, label, icon: Icon }) => ({ value, label, icon: <Icon aria-hidden className="size-[15px]" /> }))}
+                options={themeOptions.map(({ value, label, icon: Icon }) => ({ value, label: t(label), icon: <Icon aria-hidden className="size-[15px]" /> }))}
+              />
+            </SettingsRow>
+            <SettingsRow
+              label={t("settings.preferences.language")}
+              labelId="language-label"
+              hint={[t("settings.preferences.languageHint"), `${eurShort(2509.15)} · ${formatNumericDate(new Date(2026, 11, 4))}`].join(" ")}
+            >
+              <SegmentedButtons
+                aria-labelledby="language-label"
+                value={language}
+                onChange={(next) => {
+                  setLanguage(next)
+                  // The switch remounts the page, which drops focus; put it back on the pressed option.
+                  setTimeout(() => document.querySelector<HTMLElement>('[aria-labelledby="language-label"] [aria-pressed="true"]')?.focus())
+                }}
+                options={languageOptions.map(({ value, label, icon: Icon }) => ({ value, label: t(label), icon: Icon && <Icon aria-hidden className="size-[15px]" /> }))}
               />
             </SettingsRow>
             {finance && <FinancePreferenceRows />}
@@ -177,7 +204,7 @@ export function SettingsShell() {
           {finance ? (
             <FinanceSettings>{dataRows}</FinanceSettings>
           ) : (
-            <SettingsSection id="data" title="Data" description="Let your own tools read your data.">
+            <SettingsSection id="data" title={t("settings.data.title")} description={t("settings.data.description")}>
               {dataRows}
             </SettingsSection>
           )}

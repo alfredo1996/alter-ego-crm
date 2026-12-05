@@ -6,6 +6,7 @@
   "exports": {
     "./currency": "./src/currency.ts",
     "./dates": "./src/dates.ts",
+    "./locale": "./src/locale.ts",
     "./module": "./src/module.ts"
   },
   "dependencies": {

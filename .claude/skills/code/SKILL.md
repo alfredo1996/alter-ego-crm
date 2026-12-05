@@ -57,7 +57,7 @@ A test that still passes with the change reverted doesn't count; ask of every as
 - AI is optional: never gate functionality behind it.
 - The app never computes taxes (cash flow only).
 - The plugins (`NEXT_PUBLIC_PLUGINS`): a plugin left out leaves the rest building and running.
-- The whole app is English: Title Case for buttons, dialog titles and headings, sentence case for body text, hints, toasts and errors.
+- The app speaks Italian and English: every UI string is a key in `apps/web/src/messages/en.json` and `it.json`, never a literal; Title Case for buttons, dialog titles and headings, sentence case for body text, hints, toasts and errors, in both languages. The MCP layer stays English.
 - TypeScript strict. Any `any` gets a comment explaining why, because lint runs with `--max-warnings 0`.
 - kebab-case file names, named exports (pages excepted), `@/*` imports, zod at every external boundary, `cn()` for conditional classes, forwardRef and displayName on UI components.
 - Money is `eur` (en-IE), formatted through `@alter-ego/kernel/currency`, never a hardcoded `Intl.NumberFormat`.

@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { forwardRef, useId, useState } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
@@ -37,6 +38,15 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react"
 
 export function useNavGroups(): NavGroup[] {
   return visibleNavGroups()
+}
+
+/** The words for the nav, in the app's language. `label` on the table stays English: it identifies a group or a page. */
+export function useNavLabels() {
+  const t = useTranslations()
+  return {
+    group: (group: NavGroup) => (group.module ? t(`nav.group.${group.module}`) : group.label),
+    item: (item: NavItem) => t(`nav.item.${item.href.slice(1)}`),
+  }
 }
 
 export function getInitials(name: string | null): string {
@@ -82,6 +92,7 @@ interface NavGroupSectionProps {
 /** A group: its label (a button when there are several groups) and, while open, its links. */
 export function NavGroupSection({ group, disclosure, open, onToggle, children }: NavGroupSectionProps) {
   const id = useId()
+  const label = useNavLabels().group(group)
   return (
     <div className="flex flex-col gap-1">
       {disclosure ? (
@@ -96,11 +107,11 @@ export function NavGroupSection({ group, disclosure, open, onToggle, children }:
             "hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
           )}
         >
-          {group.label}
+          {label}
           <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
         </button>
       ) : (
-        <p className={NAV_GROUP_LABEL}>{group.label}</p>
+        <p className={NAV_GROUP_LABEL}>{label}</p>
       )}
       {open && (
         <div id={id} className="flex flex-col gap-1">
@@ -121,6 +132,7 @@ interface NavLinkProps extends Omit<ComponentPropsWithoutRef<typeof Link>, "href
 export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
   ({ item, active, collapsed = false, className, ...props }, ref) => {
     const Icon = item.icon
+    const label = useNavLabels().item(item)
     return (
       <Link
         ref={ref}
@@ -137,7 +149,7 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
       >
         <Icon aria-hidden className="size-4 shrink-0" />
         {/* Collapsed, the name moves to a tooltip on screen and stays the link's name. */}
-        <span className={cn(collapsed && "sr-only")}>{item.label}</span>
+        <span className={cn(collapsed && "sr-only")}>{label}</span>
       </Link>
     )
   },
@@ -150,6 +162,8 @@ export function AppSidebar() {
   const { user, loading, signOut } = useAuth()
   const navGroups = useNavGroups()
   const { open, toggle } = useOpenGroup(navGroups)
+  const t = useTranslations()
+  const labels = useNavLabels()
 
   const link = (item: NavItem, active: boolean) =>
     collapsed ? (
@@ -157,7 +171,7 @@ export function AppSidebar() {
         <TooltipTrigger asChild>
           <NavLink item={item} active={active} collapsed />
         </TooltipTrigger>
-        <TooltipContent side="right">{item.label}</TooltipContent>
+        <TooltipContent side="right">{labels.item(item)}</TooltipContent>
       </Tooltip>
     ) : (
       <NavLink key={item.href} item={item} active={active} />
@@ -178,7 +192,7 @@ export function AppSidebar() {
 
         {/* The links scroll; Settings and the user stay pinned below them, so a short
             screen never pushes them out of sight. */}
-        <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
+        <nav aria-label={t("nav.main")} className="flex min-h-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-0.5 pb-3">
             {navGroups.map((group) =>
               collapsed ? (
@@ -225,7 +239,7 @@ export function AppSidebar() {
                     <Avatar className="h-8 w-8">
                       <AvatarImage
                         src={user.photoURL ?? undefined}
-                        alt={user.displayName ?? "User"}
+                        alt={user.displayName ?? t("nav.user")}
                       />
                       <AvatarFallback className="text-xs font-semibold text-subtle-foreground">
                         {getInitials(user.displayName)}
@@ -246,7 +260,7 @@ export function AppSidebar() {
                   <DropdownMenuLabel className="font-normal">
                     <div className="flex flex-col space-y-1">
                       <p className="text-sm font-medium">
-                        {user.displayName ?? "User"}
+                        {user.displayName ?? t("nav.user")}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {user.email}
@@ -257,13 +271,13 @@ export function AppSidebar() {
                   <DropdownMenuItem asChild>
                     <Link href="/settings">
                       <Settings className="h-4 w-4" />
-                      Settings
+                      {t("nav.item.settings")}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => signOut()}>
                     <LogOut className="h-4 w-4" />
-                    Sign out
+                    {t("nav.signOut")}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -283,12 +297,12 @@ export function AppSidebar() {
                     <ChevronsLeft className="h-4 w-4" />
                   )}
                   <span className="sr-only">
-                    {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    {collapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
                   </span>
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="right">
-                {collapsed ? "Expand" : "Collapse"}
+                {collapsed ? t("nav.expand") : t("nav.collapse")}
               </TooltipContent>
             </Tooltip>
           </div>
