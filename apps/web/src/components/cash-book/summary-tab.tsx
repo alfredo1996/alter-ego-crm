@@ -16,6 +16,7 @@ import { addMonths, format } from "date-fns"
 import { ChevronRight } from "lucide-react"
 import { useId, useState } from "react"
 
+import { CostsByMonthCard } from "@/components/cash-book/costs-by-month-card"
 import { IN_TONE } from "@/components/cash-book/movements-tab"
 import { BalancesChart, InOutChart, seriesOf, shortMonths } from "@/components/cash-book/summary-charts"
 import { dayLabel, monthEnd, monthEnds, round2, UNTAGGED } from "@/lib/cash-book"
@@ -281,6 +282,8 @@ export function SummaryTab({
                 </Table>
               }
             />
+
+            <CostsByMonthCard data={data} accounts={accounts} from={range.from} to={range.to} accountId={accountId} today={today} />
 
             <ChartCard
               title="Balances Over Time"

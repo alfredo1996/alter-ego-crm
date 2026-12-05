@@ -16,6 +16,7 @@ import {
   clientsOwe,
   compareStatement,
   costCentreTotals,
+  costsByMonth,
   deposits,
   importOrder,
   monthEnds,
@@ -759,5 +760,138 @@ describe("compareStatement", () => {
     const c = compareStatement(MAIN, bookOf(), { ...stmt(), opening: 1020, closing: 1020 })
     expect(c.opening).toEqual({ day: "2026-10-31", bank: 1020, book: 1000, difference: 20 })
     expect(c.count).toBe(1)
+  })
+})
+
+describe("costsByMonth", () => {
+  const dec = "2026-12-04"
+  const exp = (id: string, day: string, amount: number, o: Partial<CompanyExpense> = {}) =>
+    expense({ id, date: d(day), amount, category: "other", accountId: "main", ...o })
+  const expenses = [
+    exp("a", "2026-06-03", 100, { category: "software", vat: 22, project: "Flat" }),
+    exp("b", "2026-06-10", 50, { category: "office_supplies", accountId: null, paidByOwner: true }),
+    exp("c", "2026-09-10", 1000, { accountId: null, documentRef: "INV 1", project: "Flat" }),
+    exp("d", "2026-08-05", -30, { category: "software" }),
+    exp("r1", "2026-09-01", 300, { category: "rent", recurringExpenseId: "r" }),
+    exp("r2", "2026-10-01", 300, { category: "rent", recurringExpenseId: "r" }),
+    exp("r3", "2026-11-01", 300, { category: "rent", recurringExpenseId: "r" }),
+    exp("t", "2026-10-02", 999, { isRecurring: true, category: "rent" }),
+    exp("e", "2026-10-20", 80),
+    exp("f", "2026-12-02", 40),
+    exp("s", "2026-11-20", 25, { accountId: "second" }),
+  ]
+  const mv = (kind: CompanyMovement["kind"], direction: "in" | "out", amount: number, o: Partial<CompanyMovement> = {}) =>
+    movement({ kind, direction, amount, date: d("2026-10-15"), ...o })
+  const movements = [
+    mv("supplier_payment", "out", 1000, { expenseId: "c" }),
+    mv("tax", "out", 400),
+    mv("compensation", "out", 500),
+    mv("vat", "out", 220),
+    mv("capital", "in", 5000),
+    mv("deposit_paid", "out", 700),
+    mv("transfer", "out", 250, { toAccountId: "second" }),
+    mv("client_income", "in", 900),
+    mv("tax", "out", 60, { accountId: "second", date: d("2026-11-03") }),
+  ]
+  const opened = [account({ id: "main", name: "Main Bank", openingDate: d("2026-06-01") }), account({ id: "second", name: "Second Bank", openingDate: d("2026-06-01") })]
+  const run = (from: string, to: string, accountId: string | null = null, today = dec, input = { expenses, movements, accounts: opened }) =>
+    costsByMonth(input, from, to, accountId, today)
+  const totals = (r: ReturnType<typeof run>) => r.months.map((m) => [m.ym, m.total])
+
+  it("counts every cost on its own date: account, owner's card, owed invoice; a refund subtracts; no payment adds", () => {
+    expect(totals(run("2026-01-01", "2026-12-31"))).toEqual([
+      ["2026-06", 172], ["2026-07", 0], ["2026-08", -30], ["2026-09", 1300], ["2026-10", 380], ["2026-11", 325], ["2026-12", 40],
+    ])
+  })
+
+  it("puts F24, VAT paid by F24 and director's pay out of the bars and into taxes and pay; capital, deposit, transfer and client income are neither", () => {
+    const oct = run("2026-01-01", "2026-12-31").months.find((m) => m.ym === "2026-10")!
+    expect([oct.total, oct.taxes, oct.pay]).toEqual([380, 620, 500])
+    // A VAT refund subtracts.
+    const refund = [...movements, mv("vat", "in", 100, { date: d("2026-10-20") })]
+    expect(run("2026-01-01", "2026-12-31", null, dec, { expenses, movements: refund, accounts: opened }).months.find((m) => m.ym === "2026-10")!.taxes).toBe(520)
+  })
+
+  it("splits fixed from one-off by recurringExpenseId", () => {
+    const sep = run("2026-01-01", "2026-12-31").months.find((m) => m.ym === "2026-09")!
+    expect([sep.fixed, sep.oneOff]).toEqual([300, 1000])
+  })
+
+  it("averages the last 3 complete months and leaves the running one out", () => {
+    const r = run("2026-01-01", "2026-12-31")
+    expect(r.average).toMatchObject({ yms: ["2026-09", "2026-10", "2026-11"], total: 668.33, fixed: 300, oneOff: 368.33 })
+    expect(r.running).toEqual({ ym: "2026-12", total: 40, day: 4, days: 31 })
+  })
+
+  it.each([
+    ["2 complete months", "2026-09-01", "2026-12-31", "2026-11-20", ["2026-09", "2026-10"], 840],
+    ["a range that ends before today's month", "2026-09-01", "2026-10-31", "2026-12-04", ["2026-09", "2026-10"], 840],
+  ])("with %s it averages what exists", (_n, from, to, today, yms, total) => {
+    expect(run(from, to, null, today).average).toMatchObject({ yms, total })
+  })
+
+  it("has no average with no complete month, and no running month in a past period", () => {
+    const r = run("2026-11-01", "2026-12-31", null, "2026-11-20")
+    expect(r.average).toBeNull()
+    expect(r.running?.ym).toBe("2026-11")
+    expect(run("2026-01-01", "2026-10-31").running).toBeNull()
+  })
+
+  it("keeps to one account: no owner's card, no unpaid rest of an invoice, other accounts' costs and payments out", () => {
+    const main = run("2026-01-01", "2026-12-31", "main")
+    // The €1,000 invoice was paid in full from main, so it counts on its own date.
+    expect(totals(main)).toEqual([["2026-06", 122], ["2026-07", 0], ["2026-08", -30], ["2026-09", 1300], ["2026-10", 380], ["2026-11", 300], ["2026-12", 40]])
+    expect(main.months.find((m) => m.ym === "2026-11")!.total).toBe(300)
+    expect(main.average?.total).toBe(660)
+    // Second Bank's own F24 sits under Second Bank only.
+    expect(main.months.find((m) => m.ym === "2026-11")!.taxes).toBe(0)
+    expect(run("2026-01-01", "2026-12-31", "second").months.find((m) => m.ym === "2026-11")!.taxes).toBe(60)
+  })
+
+  it("gives by category and by cost centre the same total each month", () => {
+    const r = run("2026-01-01", "2026-12-31")
+    const jun = r.months[0]
+    expect(jun.byCategory).toEqual({ software: 122, office_supplies: 50 })
+    expect(jun.byCentre).toEqual({ Flat: 122, Untagged: 50 })
+    for (const m of r.months) {
+      const sum = (o: Record<string, number>) => Math.round(Object.values(o).reduce((t, v) => t + v, 0) * 100) / 100
+      expect([sum(m.byCategory), sum(m.byCentre)]).toEqual([m.total, m.total])
+    }
+  })
+  it("starts the columns at the later of from and the books' first month, not at the first figure", () => {
+    const one = { expenses: [exp("x", "2026-11-10", 900)], movements: [], accounts: [account({ id: "main", name: "Main Bank", openingDate: d("2026-01-01") })] }
+    const r = run("2026-01-01", "2026-12-31", null, dec, one)
+    expect(r.months[0].ym).toBe("2026-01")
+    expect(r.average).toMatchObject({ yms: ["2026-09", "2026-10", "2026-11"], total: 300 })
+    // An account opened in May with one cost in November: May is the first column.
+    const may = { ...one, accounts: [account({ id: "main", name: "Main Bank", openingDate: d("2026-05-01") })] }
+    expect(run("2026-01-01", "2026-12-31", null, dec, may).months[0].ym).toBe("2026-05")
+    // A cost dated before every account opened still starts the columns.
+    const early = { ...may, expenses: [exp("y", "2026-03-10", 10), ...one.expenses] }
+    expect(run("2026-01-01", "2026-12-31", null, dec, early).months[0].ym).toBe("2026-03")
+    // Only the filtered account's opening counts.
+    const two = { ...one, accounts: [...one.accounts, account({ id: "second", name: "Second Bank", openingDate: d("2026-08-01") })] }
+    expect(run("2026-01-01", "2026-12-31", "second", dec, two).months[0].ym).toBe("2026-08")
+  })
+
+  it("counts a supplier invoice under an account for the part paid from it, on the invoice's date", () => {
+    const inv = exp("i", "2026-10-05", 800, { accountId: null, vat: 200, documentRef: "INV 9" })
+    const pay = (accountId: string, amount: number, o: Partial<CompanyMovement> = {}) =>
+      mv("supplier_payment", "out", amount, { accountId, expenseId: "i", date: d("2026-11-15"), ...o })
+    const at = (mvs: CompanyMovement[], accountId: string | null) =>
+      run("2026-09-01", "2026-12-31", accountId, dec, { expenses: [inv], movements: mvs, accounts: opened }).months.find((m) => m.ym === "2026-10")?.total
+    expect(at([pay("main", 1000)], "main")).toBe(1000)
+    expect(at([pay("main", 600), pay("second", 400)], "main")).toBe(600)
+    expect(at([pay("main", 600), pay("second", 400)], "second")).toBe(400)
+    // A refund of the payment takes its part back; an overpayment is capped at the invoice.
+    expect(at([pay("main", 1200), pay("main", 100, { direction: "in" })], "main")).toBe(1000)
+    // Unpaid: owed, so only under all accounts.
+    expect(at([], "main")).toBe(0)
+    expect(at([], null)).toBe(1000)
+  })
+
+  it("counts only the months wholly inside the period in the average", () => {
+    const r = run("2026-09-15", "2026-11-15", null, dec)
+    expect(r.average?.yms).toEqual(["2026-10"])
   })
 })
