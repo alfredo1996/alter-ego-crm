@@ -6,6 +6,8 @@ import { useSettingsStore } from "@/stores/settings-store"
 
 import { LocaleProvider } from "../locale-provider"
 
+const { pathname } = vi.hoisted(() => ({ pathname: { current: "/settings" } }))
+vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }))
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "u1", email: "a@example.com", displayName: "Dana" }, loading: false, refreshUser: vi.fn() }),
 }))
@@ -13,9 +15,9 @@ vi.mock("@/components/settings/api-keys-section", () => ({ ApiKeysSection: () =>
 vi.mock("@/components/settings/connectors-section", () => ({ ConnectorsSection: () => null }))
 vi.mock("@alter-ego/finance/settings", () => ({ FinancePreferenceRows: () => null, FinanceSettings: () => null }))
 
-function page(initial: "en" | "it" = "en") {
+function page() {
   return (
-    <LocaleProvider initialLanguage={initial}>
+    <LocaleProvider>
       <SettingsShell />
     </LocaleProvider>
   )
@@ -31,7 +33,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  document.cookie = "ae-lang=; max-age=0; path=/"
+  pathname.current = "/settings"
+  document.documentElement.lang = "en"
 })
 
 describe("the Language setting", () => {
@@ -63,28 +66,34 @@ describe("the Language setting", () => {
     expect(screen.getByText(/2\.509,15 € · 04\/12\/2026$/)).toBeInTheDocument()
   })
 
-  it("survives a remount: the stored choice wins over what the server guessed", () => {
+  it("keeps the sample in one piece on a narrow screen", () => {
+    render(page())
+    expect(screen.getByText(/€2,509\.15 · 04\/12\/2026$/)).toHaveClass("whitespace-nowrap", "tabular-nums")
+  })
+
+  it("survives a remount: the stored choice wins over the English the server rendered", () => {
     const first = render(page())
     fireEvent.click(screen.getByRole("button", { name: "Italiano" }))
     first.unmount()
-    render(page("en"))
+    render(page())
     expect(screen.getByRole("heading", { level: 1, name: "Impostazioni" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Italiano" })).toHaveAttribute("aria-pressed", "true")
   })
 
   it("follows an Italian browser while it is on Browser, and an English one otherwise", () => {
     browserLanguage("it-IT")
-    const italian = render(page("it"))
+    const italian = render(page())
     expect(screen.getByRole("heading", { level: 1, name: "Impostazioni" })).toBeInTheDocument()
     italian.unmount()
     browserLanguage("de-DE")
-    render(page("it"))
+    render(page())
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument()
   })
 
-  it("mirrors the language it shows in a cookie, for the next server render", () => {
+  it.each(["/en/docs", "/it/docs/guide/settings"])("leaves <html lang> to the docs on %s", (path) => {
+    pathname.current = path
     render(page())
     fireEvent.click(screen.getByRole("button", { name: "Italiano" }))
-    expect(document.cookie).toContain("ae-lang=it")
+    expect(document.documentElement.lang).toBe("en")
   })
 })

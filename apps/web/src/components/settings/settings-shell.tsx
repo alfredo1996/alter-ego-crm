@@ -28,14 +28,14 @@ const themeOptions = [
   { value: "light" as const, label: "settings.preferences.light", icon: Sun },
   { value: "dark" as const, label: "settings.preferences.dark", icon: Moon },
   { value: "system" as const, label: "settings.preferences.system", icon: Monitor },
-]
+] as const
 
 // The names of the languages are the same in every language.
 const languageOptions = [
   { value: "browser" as const, label: "settings.preferences.browser", icon: Globe },
-  { value: "en" as const, label: "settings.preferences.english" },
-  { value: "it" as const, label: "settings.preferences.italian" },
-]
+  { value: "en" as const, label: "settings.preferences.english", icon: undefined },
+  { value: "it" as const, label: "settings.preferences.italian", icon: undefined },
+] as const
 
 export function SettingsShell() {
   const { user, loading: authLoading, refreshUser } = useAuth()
@@ -95,9 +95,9 @@ export function SettingsShell() {
     { id: "profile", label: t("settings.profile.title") },
     { id: "preferences", label: t("settings.preferences.title") },
     { id: "modules", label: t("settings.plugins.title") },
-    ...(finance ? [{ id: "sorting", label: "Categories & Tags" }] : []),
+    ...(finance ? [{ id: "sorting", label: t("finance.settings.sorting.title") }] : []),
     { id: "data", label: t("settings.data.title") },
-    ...(finance ? [{ id: "danger", label: "Danger Zone" }] : []),
+    ...(finance ? [{ id: "danger", label: t("finance.settings.danger.title") }] : []),
   ]
   const dataRows = (
     <>
@@ -183,7 +183,12 @@ export function SettingsShell() {
             <SettingsRow
               label={t("settings.preferences.language")}
               labelId="language-label"
-              hint={[t("settings.preferences.languageHint"), `${eurShort(2509.15)} · ${formatNumericDate(new Date(2026, 11, 4))}`].join(" ")}
+              hint={
+                <>
+                  {t("settings.preferences.languageHint")}{" "}
+                  <span className="whitespace-nowrap tabular-nums text-foreground">{`${eurShort(2509.15)} · ${formatNumericDate(new Date(2026, 11, 4))}`}</span>
+                </>
+              }
             >
               <SegmentedButtons
                 aria-labelledby="language-label"

@@ -25,6 +25,12 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "alter-ego-settings",
+      // A stored language outside en/it/browser (an old build, a hand-edited store) reads as Browser.
+      merge: (persisted, current) => {
+        const stored = persisted as Partial<SettingsState> | undefined
+        const language = stored?.language === "en" || stored?.language === "it" ? stored.language : "browser"
+        return { ...current, ...stored, language }
+      },
     }
   )
 )

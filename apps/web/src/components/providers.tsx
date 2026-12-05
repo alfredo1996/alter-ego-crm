@@ -12,7 +12,6 @@ import { getBackend } from "@/lib/backend"
 import { env } from "@/lib/env"
 import { useSettingsStore } from "@/stores/settings-store"
 
-import type { AppLanguage } from "@alter-ego/kernel/locale"
 // Hands finance its backend and auth hook before any of its components render.
 import "@/lib/finance-host"
 
@@ -93,7 +92,7 @@ export function exposesBackend(e: Pick<typeof env, "NEXT_PUBLIC_BACKEND" | "NEXT
   return e.NEXT_PUBLIC_BACKEND === "mock" || e.NEXT_PUBLIC_USE_EMULATOR
 }
 
-export function Providers({ children, initialLanguage = "en" }: { children: React.ReactNode; initialLanguage?: AppLanguage }) {
+export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -137,7 +136,7 @@ export function Providers({ children, initialLanguage = "en" }: { children: Reac
       <TooltipProvider>
         <ThemeApplier />
         <FetchingBar />
-        <LocaleProvider initialLanguage={initialLanguage}>{children}</LocaleProvider>
+        <LocaleProvider>{children}</LocaleProvider>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

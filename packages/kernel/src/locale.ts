@@ -16,8 +16,9 @@ export function getAppLanguage(): AppLanguage {
 }
 
 /** Browser follows the browser's language: Italian when it starts with "it", English otherwise. */
-export function resolveLanguage(setting: LanguageSetting, browserLanguage?: string): AppLanguage {
-  if (setting !== "browser") return setting
+export function resolveLanguage(setting: LanguageSetting | null | undefined, browserLanguage?: string): AppLanguage {
+  if (setting === "en" || setting === "it") return setting
+  // "browser", and anything else a stored value could hold (an old build, a hand-edited store).
   return browserLanguage?.toLowerCase().startsWith("it") ? "it" : "en"
 }
 

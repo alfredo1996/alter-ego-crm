@@ -173,7 +173,13 @@ This rule is enforced, not just stated: the MCP tools once imported
   the browser; stored on the device; no locale in any URL). Every string in the UI
   (copy, zod messages, errors, toasts, dialogs) is a **key** in
   `apps/web/src/messages/en.json` and `it.json`, read with next-intl's
-  `useTranslations()` (`t("settings.profile.title")`, the full key, no namespace).
+  `useTranslations()` (`t("settings.profile.title")`, the full key, no namespace). A plugin
+  package owns its own catalogs, `packages/modules/<id>/src/messages/{en,it}.json`, under one
+  top-level namespace named for it (`finance.*`, read with `useTranslations("finance.settings")`);
+  it declares `next-intl` as a peer dependency, and `apps/web/src/messages/index.ts` is the one
+  place that merges the packages' catalogs into what the app hands next-intl. Pages not yet
+  translated (#92 to #96) keep their literals until their sub-issue: a change on such a page is
+  not asked to move them.
   Never a literal, and never a key in one catalog only: `messages/__tests__/catalogs.test.ts`
   fails on a key missing from either language and on a key no source uses. Title Case for
   buttons, dialog titles and headings ("New Task", "Delete Client"; "Nuova attività" in

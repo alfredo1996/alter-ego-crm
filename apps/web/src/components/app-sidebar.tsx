@@ -34,7 +34,10 @@ import { forwardRef, useId, useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import { visibleNavGroups, BOTTOM_ITEMS, groupOf, isOnRoute, type NavGroup, type NavItem } from "@/lib/nav"
 
+import type { catalogs } from "@/messages"
 import type { ComponentPropsWithoutRef, ReactNode } from "react"
+
+type NavItemSlug = keyof (typeof catalogs)["en"]["nav"]["item"]
 
 export function useNavGroups(): NavGroup[] {
   return visibleNavGroups()
@@ -45,7 +48,8 @@ export function useNavLabels() {
   const t = useTranslations()
   return {
     group: (group: NavGroup) => (group.module ? t(`nav.group.${group.module}`) : group.label),
-    item: (item: NavItem) => t(`nav.item.${item.href.slice(1)}`),
+    // The slug is the route; a test checks every nav href has its key, and every key a href.
+    item: (item: NavItem) => t(`nav.item.${item.href.slice(1) as NavItemSlug}`),
   }
 }
 

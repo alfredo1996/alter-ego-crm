@@ -16,14 +16,14 @@ afterAll(cancelWindowTimers)
 // before the real hook touches a second hook, so the call order stays the same on every render.
 vi.mock("next-intl", async (importOriginal) => {
   const actual = await importOriginal<typeof NextIntl>()
-  const { default: en } = await import("./src/messages/en.json")
+  const { catalogs } = await import("./src/messages")
   return {
     ...actual,
     useTranslations: (namespace?: string) => {
       try {
         return actual.useTranslations(namespace as never)
       } catch {
-        return actual.createTranslator({ locale: "en", messages: en, namespace: namespace as never })
+        return actual.createTranslator({ locale: "en", messages: catalogs.en, namespace: namespace as never })
       }
     },
   }

@@ -59,7 +59,7 @@
       "save": "Salva le modifiche",
       "saving": "Salvataggio...",
       "notSet": "Non impostato",
-      "notSignedIn": "Non connesso",
+      "notSignedIn": "Accesso non effettuato",
       "updated": "Profilo aggiornato",
       "updateFailed": "Impossibile aggiornare il profilo"
     },
@@ -111,7 +111,7 @@
       "generating": "Creazione...",
       "revokeTitle": "Revoca la chiave API",
       "revokeDescription": "Tutto ciò che usa questa chiave perde l'accesso subito. L'operazione non si può annullare.",
-      "revoking": "Revoca..."
+      "revoking": "Revoca in corso…"
     },
     "connectors": {
       "title": "Connettori",

@@ -1,0 +1,115 @@
+{
+  "finance": {
+    "settings": {
+      "common": {
+        "unknownError": "Errore sconosciuto",
+        "loading": "Caricamento...",
+        "delete": "Elimina",
+        "deleting": "Eliminazione...",
+        "cancel": "Annulla"
+      },
+      "currency": {
+        "label": "Valuta",
+        "hint": "Per i totali e i nuovi conti. Ogni conto mantiene la sua.",
+        "other": "Altra valuta",
+        "otherPlaceholder": "Altra"
+      },
+      "format": {
+        "label": "Lingua e formato",
+        "hint": "Le date si leggono {date}; gli importi {amount}."
+      },
+      "sorting": {
+        "title": "Categorie e tag",
+        "description": "Classifica le transazioni senza farlo a mano.",
+        "categories": "Categorie",
+        "categoriesHint": "Rinominale, cambia i colori e raggruppale nella loro pagina.",
+        "openCategories": "Apri Categorie"
+      },
+      "tags": {
+        "label": "Tag",
+        "hint": "Etichette trasversali alle categorie, come un viaggio o una spesa condivisa.",
+        "empty": "Nessun tag.",
+        "delete": "Elimina il tag {name}",
+        "nameLabel": "Nome del tag",
+        "colorLabel": "Colore del tag",
+        "add": "Aggiungi Tag",
+        "adding": "Aggiunta in corso...",
+        "createFailed": "Impossibile creare il tag",
+        "deleteFailed": "Impossibile eliminare il tag",
+        "deleteTitle": "Elimina Tag",
+        "deleteDescription": "Eliminare il tag “{name}”? L'operazione non si può annullare."
+      },
+      "rules": {
+        "label": "Regole di categorizzazione automatica",
+        "hint": "Quando una descrizione contiene lo schema, la transazione prende quella categoria.",
+        "empty": "Nessuna regola.",
+        "shownAs": "· mostrata come {name}",
+        "toggle": "Attiva o disattiva la regola per {pattern}",
+        "delete": "Elimina la regola per {pattern}",
+        "newRule": "Nuova regola",
+        "pattern": "Schema",
+        "patternPlaceholder": "Schema (es. Netflix)",
+        "category": "Categoria della regola",
+        "categoryPlaceholder": "Categoria",
+        "displayAs": "Mostra come",
+        "displayAsPlaceholder": "Mostra come (facoltativo, es. Amazon)",
+        "add": "Aggiungi Regola",
+        "adding": "Aggiunta in corso...",
+        "applyHint": "Le regole valgono per le nuove transazioni. Applicale {count, plural, one {a # transazione} other {alle # transazioni}} che hai già:",
+        "applyHintLoading": "Le regole valgono per le nuove transazioni. Applicale alle transazioni che hai già:",
+        "renormalize": "Rinormalizza tutte le transazioni",
+        "renormalizing": "Rinormalizzazione in corso...",
+        "renormalized": "Rinormalizzazione completata",
+        "renormalizedCount": "{count, plural, one {# transazione aggiornata.} other {# transazioni aggiornate.}}",
+        "renormalizeFailed": "Rinormalizzazione non riuscita",
+        "createFailed": "Impossibile creare la regola",
+        "updateFailed": "Impossibile aggiornare la regola",
+        "deleteFailed": "Impossibile eliminare la regola",
+        "deleteTitle": "Elimina Regola",
+        "deleteDescription": "Eliminare la regola per “{pattern}”? L'operazione non si può annullare."
+      },
+      "data": {
+        "title": "Dati",
+        "description": "Porta i tuoi dati con te, o lascia che i tuoi strumenti li leggano.",
+        "backup": "Backup",
+        "backupHint": "Un file JSON con conti, transazioni, budget, obiettivi, tag e regole.",
+        "export": "Esporta tutti i dati (JSON)",
+        "preparing": "Preparazione…",
+        "downloaded": "Backup scaricato",
+        "downloadedHint": "Un'esportazione JSON completa dei tuoi dati è stata salvata.",
+        "exportFailed": "Esportazione non riuscita"
+      },
+      "danger": {
+        "title": "Zona pericolosa",
+        "description": "Ogni azione chiede conferma e nessuna si può annullare.",
+        "transactions": {
+          "label": "Elimina tutte le transazioni",
+          "hint": "Rimuove {count, plural, one {# transazione} other {tutte le # transazioni}}. Conti, categorie, budget e regole restano.",
+          "hintLoading": "Rimuove tutte le transazioni. Conti, categorie, budget e regole restano.",
+          "nothing": "Niente da eliminare",
+          "button": "Elimina tutte le transazioni",
+          "buttonCount": "Elimina tutte le transazioni ({count})",
+          "description": "Sei sicuro di voler eliminare {count, plural, one {# transazione} other {tutte le # transazioni}}? L'operazione non si può annullare. I saldi dei conti verranno azzerati.",
+          "deleted": "Tutte le transazioni eliminate"
+        },
+        "wipe": {
+          "label": "Ricomincia da zero",
+          "hint": "Elimina ogni conto e transazione, con regole ricorrenti e storico dei saldi. Categorie, tag, budget e regole restano. Procede in background.",
+          "button": "Elimina tutti i conti e le transazioni",
+          "title": "Elimina tutti i conti e le transazioni",
+          "description": "Ogni conto, transazione, transazione ricorrente e voce dello storico dei saldi verrà eliminata, riportando tutti i saldi a zero. L'operazione non si può annullare.",
+          "confirm": "Elimina tutto"
+        },
+        "categories": {
+          "label": "Ripristina le categorie",
+          "hint": "Elimina le categorie che hai creato, annulla le tue modifiche a quelle predefinite e ripristina l'insieme predefinito.",
+          "nothing": "Niente da ripristinare",
+          "button": "Ripristina le categorie predefinite",
+          "buttonCount": "Ripristina le categorie predefinite ({count})",
+          "description": "Sei sicuro di voler eliminare {count, plural, one {# categoria personalizzata o modificata} other {tutte le # categorie personalizzate o modificate}}? Le categorie predefinite resteranno, com'erano prima delle tue modifiche. Le transazioni conservano i dati ma perdono l'assegnazione a una categoria personalizzata. L'operazione non si può annullare.",
+          "reset": "Categorie ripristinate"
+        }
+      }
+    }
+  }
+}
