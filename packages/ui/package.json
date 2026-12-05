@@ -8,6 +8,7 @@
     "./ui/*": "./src/ui/*.tsx",
     "./page/*": "./src/page/*.tsx",
     "./filters-sheet": "./src/filters-sheet.tsx",
+    "./labels": "./src/labels.tsx",
     "./use-toast": "./src/use-toast.ts",
     "./utils": "./src/utils.ts",
     "./tokens.css": "./src/tokens.css"

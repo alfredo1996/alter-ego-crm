@@ -96,7 +96,7 @@ export async function revealLink(scope: Locator, name: string, exact = false): P
   const link = scope.getByRole("link", { name, exact })
   if (await link.isVisible()) return link
   // Opening one group closes the other, so work from the headings' names, not their positions.
-  const headings = scope.getByRole("navigation", { name: "Main" }).getByRole("button", { expanded: false })
+  const headings = scope.getByRole("navigation", { name: /^(Main|Principale)$/ }).getByRole("button", { expanded: false })
   for (const heading of await headings.allInnerTexts()) {
     await scope.getByRole("button", { name: heading, expanded: false }).click()
     if (await link.isVisible()) break

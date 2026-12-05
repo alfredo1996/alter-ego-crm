@@ -1,6 +1,9 @@
+"use client"
+
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 
+import { useKitLabels } from "../labels"
 import { Button } from "../ui/button"
 import { cn } from "../utils"
 
@@ -26,7 +29,8 @@ interface MonthStepperProps {
  * `prevHref`/`nextHref` step by URL (Plan's week): a link instead of a button, and `groupLabel` renames the group.
  * A step with neither is a disabled button.
  */
-export function MonthStepper({ label, prev, next, prevHref, nextHref, prevLabel = "Previous month", nextLabel = "Next month", groupLabel = "Month", className }: MonthStepperProps) {
+export function MonthStepper({ label, prev, next, prevHref, nextHref, prevLabel, nextLabel, groupLabel, className }: MonthStepperProps) {
+  const labels = useKitLabels()
   // 42 px inside the 44 px border, on a touch screen too: the box is the target.
   const step = "size-[42px] rounded-[9px] text-subtle-foreground hover:bg-muted pointer-coarse:min-h-0 pointer-coarse:min-w-0"
   const button = (href: string | undefined, onClick: (() => void) | undefined, label: string, icon: ReactNode) =>
@@ -42,12 +46,12 @@ export function MonthStepper({ label, prev, next, prevHref, nextHref, prevLabel 
       </Button>
     )
   return (
-    <div role="group" aria-label={groupLabel} className={cn("inline-flex h-11 items-center justify-between rounded-[10px] border bg-background", className)}>
-      {button(prevHref, prev, prevLabel, <ChevronLeft aria-hidden />)}
+    <div role="group" aria-label={groupLabel ?? labels.month} className={cn("inline-flex h-11 items-center justify-between rounded-[10px] border bg-background", className)}>
+      {button(prevHref, prev, prevLabel ?? labels.previousMonth, <ChevronLeft aria-hidden />)}
       <span aria-live="polite" className="min-w-32 px-1 text-center text-[15px] font-medium sm:text-sm">
         {label}
       </span>
-      {button(nextHref, next, nextLabel, <ChevronRight aria-hidden />)}
+      {button(nextHref, next, nextLabel ?? labels.nextMonth, <ChevronRight aria-hidden />)}
     </div>
   )
 }

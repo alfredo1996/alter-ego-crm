@@ -1,7 +1,7 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import {
-  format,
   subDays,
   startOfMonth,
   endOfMonth,
@@ -19,6 +19,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "./popover"
+import { useKitLabels, type KitLabels } from "../labels"
 import { cn } from "../utils"
 
 import type { DateRange } from "react-day-picker"
@@ -31,58 +32,59 @@ export interface DateRangePickerProps {
   align?: "start" | "center" | "end"
 }
 
-const presets = [
+// `label` names a word of the kit (KitLabels), so the presets read in the app's language.
+const presets: { label: keyof KitLabels; getValue: () => DateRange }[] = [
   {
-    label: "Today",
+    label: "today" as const,
     getValue: () => {
       const today = new Date()
       return { from: today, to: today }
     },
   },
   {
-    label: "Yesterday",
+    label: "yesterday" as const,
     getValue: () => {
       const yesterday = subDays(new Date(), 1)
       return { from: yesterday, to: yesterday }
     },
   },
   {
-    label: "Last 7 days",
+    label: "last7Days" as const,
     getValue: () => ({
       from: subDays(new Date(), 6),
       to: new Date(),
     }),
   },
   {
-    label: "Last 30 days",
+    label: "last30Days" as const,
     getValue: () => ({
       from: subDays(new Date(), 29),
       to: new Date(),
     }),
   },
   {
-    label: "This month",
+    label: "thisMonth" as const,
     getValue: () => ({
       from: startOfMonth(new Date()),
       to: endOfMonth(new Date()),
     }),
   },
   {
-    label: "Last month",
+    label: "lastMonth" as const,
     getValue: () => {
       const d = subMonths(new Date(), 1)
       return { from: startOfMonth(d), to: endOfMonth(d) }
     },
   },
   {
-    label: "Last 3 months",
+    label: "last3Months" as const,
     getValue: () => ({
       from: startOfMonth(subMonths(new Date(), 2)),
       to: endOfMonth(new Date()),
     }),
   },
   {
-    label: "This year",
+    label: "thisYear" as const,
     getValue: () => ({
       from: startOfYear(new Date()),
       to: new Date(),
@@ -93,10 +95,11 @@ const presets = [
 function DateRangePicker({
   value,
   onChange,
-  placeholder = "Pick a date range",
+  placeholder,
   className,
   align = "start",
 }: DateRangePickerProps) {
+  const labels = useKitLabels()
   const [open, setOpen] = React.useState(false)
   // A phone gets one month in a dialog (the Mark Paid pattern): beside the trigger,
   // 44 px days ran past the room above or below and hid the month's last weeks in
@@ -117,13 +120,13 @@ function DateRangePicker({
       <div className="flex flex-wrap gap-1 border-b p-2 sm:w-36 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:border-b-0 sm:border-r">
         {presets.map((preset) => (
           <Button
-            key={preset.label}
+            key={labels[preset.label]}
             variant="ghost"
             size="sm"
             className="justify-start text-sm"
             onClick={() => handlePresetClick(preset)}
           >
-            {preset.label}
+            {labels[preset.label]}
           </Button>
         ))}
       </div>
@@ -165,14 +168,14 @@ function DateRangePicker({
             {value?.from ? (
               value.to ? (
                 <>
-                  {format(value.from, "LLL dd, y")} -{" "}
-                  {format(value.to, "LLL dd, y")}
+                  {formatDate(value.from)} -{" "}
+                  {formatDate(value.to)}
                 </>
               ) : (
-                format(value.from, "LLL dd, y")
+                formatDate(value.from)
               )
             ) : (
-              <span>{placeholder}</span>
+              <span>{placeholder ?? labels.pickDateRange}</span>
             )}
           </Button>
         </PopoverTrigger>
@@ -197,7 +200,7 @@ function DateRangePicker({
             trigger.current?.focus()
           }}
         >
-          <DialogTitle className="p-4 pr-12">Date Range</DialogTitle>
+          <DialogTitle className="p-4 pr-12">{labels.dateRange}</DialogTitle>
           {body}
         </DialogContent>
       </Dialog>

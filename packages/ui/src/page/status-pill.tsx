@@ -1,3 +1,4 @@
+import { KitLabel } from "../labels"
 import { badgeVariants } from "../ui/badge"
 import { cn } from "../utils"
 
@@ -48,7 +49,7 @@ export function TagList({ items, max = items.length, className }: { items: strin
       {rest > 0 && (
         <span className="px-1 text-xs text-muted-foreground">
           +{rest}
-          <span className="sr-only"> more</span>
+          <span className="sr-only"><KitLabel name="more" /></span>
         </span>
       )}
     </div>

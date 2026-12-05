@@ -1,5 +1,7 @@
 "use client"
 
+import { dateLocale } from "@alter-ego/kernel/dates"
+import { getAppLanguage, INTL_LOCALE } from "@alter-ego/kernel/locale"
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -35,9 +37,10 @@ function Calendar({
         className
       )}
       captionLayout={captionLayout}
+      locale={dateLocale()}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString("default", { month: "short" }),
+          date.toLocaleString(INTL_LOCALE[getAppLanguage()], { month: "short" }),
         ...formatters,
       }}
       classNames={{

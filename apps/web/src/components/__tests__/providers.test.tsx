@@ -9,6 +9,8 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, it, expect, vi } from "vitest"
 
+import { useSettingsStore } from "@/stores/settings-store"
+
 import { exposesBackend, Providers } from "../providers"
 
 function FailingMutation() {
@@ -39,6 +41,19 @@ describe("Providers mutation error handling", () => {
     await waitFor(() => expect(screen.getByText("Change not saved")).toBeInTheDocument())
     // The Firestore message is what tells you WHICH rule refused the write.
     expect(screen.getByText("Missing or insufficient permissions.")).toBeInTheDocument()
+  })
+
+  it("words the toast in the app's language", async () => {
+    useSettingsStore.setState({ language: "it" })
+    render(
+      <Providers>
+        <FailingMutation />
+      </Providers>,
+    )
+    screen.getByText("salva").click()
+    await waitFor(() => expect(screen.getByText("Modifica non salvata")).toBeInTheDocument())
+    expect(screen.getByText("Missing or insufficient permissions.")).toBeInTheDocument()
+    useSettingsStore.setState({ language: "en" })
   })
 
   // A background write nobody clicked (an automatic one) must still fail, but not with a toast.

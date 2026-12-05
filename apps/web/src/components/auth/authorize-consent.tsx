@@ -3,22 +3,13 @@
 import { Button } from "@alter-ego/ui/ui/button"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
 import { AuthAlert, AuthCard } from "@/components/auth/auth-shell"
 import { useAuth } from "@/hooks/use-auth"
-import { enabledDataPhrase } from "@/lib/app-description"
 import { parseScopes, SCOPE_READ, SCOPE_WRITE } from "@/lib/oauth/scopes"
-
-// Built at render: it reads what this build runs, so the screen cannot name data the build lacks.
-// "Alter Ego data" is only the guard for an empty plugin set, which resolveModules never yields.
-const scopeLabels = (): Record<string, string> => {
-  const data = enabledDataPhrase() || "Alter Ego data"
-  return {
-    [SCOPE_READ]: `Read your ${data}`,
-    [SCOPE_WRITE]: `Create, update and delete your ${data} on your behalf`,
-  }
-}
+import { isModuleOn, MODULES } from "@/modules"
 
 /** Appends parameters to the client's redirect_uri and leaves the app. */
 function redirectBack(base: string, params: Record<string, string>) {
@@ -28,6 +19,7 @@ function redirectBack(base: string, params: Record<string, string>) {
 }
 
 export function AuthorizeConsent() {
+  const t = useTranslations()
   const params = useSearchParams()
   const router = useRouter()
   const { user, loading, getIdToken } = useAuth()
@@ -49,7 +41,15 @@ export function AuthorizeConsent() {
   // What the client will be able to do, which is wider than `scopes`: the server never checks
   // data:read, so a write-only token reads too. Shown only; never added to the grant.
   const shown = scopes.includes(SCOPE_WRITE) && !scopes.includes(SCOPE_READ) ? [SCOPE_READ, ...scopes] : scopes
-  const labels = scopeLabels()
+  // Built at render: it reads what this build runs, so the screen cannot name data the build lacks.
+  // The fallback is only the guard for an empty plugin set, which resolveModules never yields.
+  const dataPhrase = MODULES.filter((m) => isModuleOn(m.id))
+    .map((m) => t(`consent.data.${m.id}`))
+    .join("; ") || t("consent.dataFallback")
+  const labels: Record<string, string> = {
+    [SCOPE_READ]: t("consent.scopeRead", { data: dataPhrase }),
+    [SCOPE_WRITE]: t("consent.scopeWrite", { data: dataPhrase }),
+  }
 
   useEffect(() => {
     if (loading || user) return
@@ -80,15 +80,15 @@ export function AuthorizeConsent() {
 
   // Validated again server-side; this is only to fail early with a readable message.
   const invalid = !clientId || !redirectUri
-    ? "This authorization link is missing client_id or redirect_uri."
+    ? t("consent.error.missingParams")
     : responseType !== "code"
-      ? "Only the authorization code flow is supported."
+      ? t("consent.error.codeFlow")
       : !codeChallenge || codeChallengeMethod !== "S256"
-        ? "This client did not send a PKCE challenge, which is required."
+        ? t("consent.error.pkce")
         : scopes.length === 0
-          ? "This request asks for no access that can be granted."
+          ? t("consent.error.noScopes")
           : clientName === false
-          ? "This connector's return address isn't registered."
+          ? t("consent.error.unregistered")
           : null
 
   async function approve() {
@@ -96,7 +96,7 @@ export function AuthorizeConsent() {
     setPending(true)
     try {
       const idToken = await getIdToken()
-      if (!idToken) throw new Error("Your session expired. Sign in again.")
+      if (!idToken) throw new Error(t("consent.error.sessionExpired"))
 
       const res = await fetch("/api/oauth/authorize", {
         method: "POST",
@@ -111,11 +111,11 @@ export function AuthorizeConsent() {
         }),
       })
       const data = (await res.json()) as { code?: string; error_description?: string }
-      if (!res.ok || !data.code) throw new Error(data.error_description ?? "Authorization failed")
+      if (!res.ok || !data.code) throw new Error(data.error_description ?? t("consent.error.failed"))
 
       redirectBack(verdict!.redirectUri, { code: data.code, ...(state ? { state } : {}) })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authorization failed")
+      setError(err instanceof Error ? err.message : t("consent.error.failed"))
       setPending(false)
     }
   }
@@ -127,8 +127,8 @@ export function AuthorizeConsent() {
 
   return (
     <AuthCard
-      title="Authorize Connector"
-      subtitle={invalid ? "This request cannot be completed." : `Signed in as ${user.email}`}
+      title={t("consent.title")}
+      subtitle={invalid ? t("consent.cannotComplete") : t("consent.signedInAs", { email: user.email })}
     >
       {invalid ? (
         <AuthAlert>{invalid}</AuthAlert>
@@ -137,7 +137,7 @@ export function AuthorizeConsent() {
       ) : (
         <div className="space-y-4">
           <p className="text-sm text-subtle-foreground">
-            An application is asking to connect to your Alter Ego data. It will be able to:
+            {t("consent.intro")}
           </p>
           <ul className="space-y-2 text-sm">
             {shown.map((s) => (
@@ -150,16 +150,18 @@ export function AuthorizeConsent() {
           {/* The registered name is client-supplied, so show the redirect host —
               that is the part an attacker cannot fake. */}
           <p className="text-meta text-muted-foreground">
-            You will be sent to <strong className="font-semibold text-foreground">{new URL(verdict!.redirectUri).host}</strong> after approving.
-            Only continue if you started this from there.
+            {t.rich("consent.redirect", {
+              host: new URL(verdict!.redirectUri).host,
+              strong: (chunks) => <strong className="font-semibold text-foreground">{chunks}</strong>,
+            })}
           </p>
           {error && <AuthAlert>{error}</AuthAlert>}
           <div className="flex gap-2 pt-2">
             <Button size="lg" className="flex-1" onClick={approve} disabled={pending}>
-              {pending ? "Authorizing…" : "Approve"}
+              {pending ? t("consent.authorizing") : t("consent.approve")}
             </Button>
             <Button size="lg" variant="outline" className="flex-1" onClick={deny} disabled={pending}>
-              Deny
+              {t("consent.deny")}
             </Button>
           </div>
         </div>

@@ -8,10 +8,12 @@ import {
   ToastTitle,
   ToastViewport,
 } from "./toast"
+import { useKitLabels } from "../labels"
 import { useToast } from "../use-toast"
 
 export function Toaster() {
   const { toasts } = useToast()
+  const labels = useKitLabels()
 
   return (
     <ToastProvider>
@@ -32,7 +34,8 @@ export function Toaster() {
           </Toast>
         )
       })}
-      <ToastViewport />
+      {/* Radix fills {hotkey} in itself. */}
+      <ToastViewport label={labels.notifications} />
     </ToastProvider>
   )
 }

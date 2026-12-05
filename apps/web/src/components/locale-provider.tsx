@@ -1,14 +1,28 @@
 "use client"
 
 import { resolveLanguage, setAppLanguage, type AppLanguage } from "@alter-ego/kernel/locale"
+import { defaultLabels, KitLabelsProvider, type KitLabels } from "@alter-ego/ui/labels"
 import { usePathname } from "next/navigation"
-import { NextIntlClientProvider } from "next-intl"
-import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from "react"
+import { NextIntlClientProvider, useTranslations } from "next-intl"
+import { Fragment, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react"
 
 import { catalogs } from "@/messages"
 import { useSettingsStore } from "@/stores/settings-store"
 
 const subscribeNever = () => () => {}
+
+/**
+ * The words the UI kit owns (a close button's name, "Filters", the date presets), from the catalog's `kit` section,
+ * handed to every kit component on every page (raw, because the kit fills its own {count} and {label}): a page not translated yet still has an Italian kit.
+ */
+function KitLabelsBridge({ children }: { children: ReactNode }) {
+  const t = useTranslations()
+  const labels = useMemo(
+    () => Object.fromEntries((Object.keys(defaultLabels) as (keyof KitLabels)[]).map((key) => [key, t.raw(`kit.${key}`)])) as KitLabels,
+    [t],
+  )
+  return <KitLabelsProvider labels={labels}>{children}</KitLabelsProvider>
+}
 
 /**
  * The app's language. The server renders English (so the routes stay static); the first client render
@@ -34,7 +48,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   return (
     <NextIntlClientProvider locale={language} messages={catalogs[language]} timeZone="Europe/Rome">
-      <Fragment key={language}>{children}</Fragment>
+      <KitLabelsBridge>
+        <Fragment key={language}>{children}</Fragment>
+      </KitLabelsBridge>
     </NextIntlClientProvider>
   )
 }

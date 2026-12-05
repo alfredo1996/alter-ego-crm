@@ -184,8 +184,12 @@ This rule is enforced, not just stated: the MCP tools once imported
   fails on a key missing from either language and on a key no source uses. Title Case for
   buttons, dialog titles and headings ("New Task", "Delete Client"; "Nuova attività" in
   Italian: first word only), sentence case for body text, hints, toasts and errors, in both
-  languages. A kit component (`packages/ui`) never imports next-intl: it takes its words as
-  props. Money and dates go through `@alter-ego/kernel/currency` and `dates`, which read the
+  languages. A kit component (`packages/ui`) never imports next-intl: the words it owns (a close
+  button's name, "Filters", a loader's, the date presets) are `defaultLabels` in
+  `packages/ui/src/labels.tsx`, English by default, and `LocaleProvider` fills them once from
+  the catalog's `kit` section, so they read in the app's language on every page, translated
+  or not. A prop on a component still wins over its label. A word a page passes in (a title, a
+  confirm label) belongs to that page, not the kit. Money and dates go through `@alter-ego/kernel/currency` and `dates`, which read the
   language the app sets (`@alter-ego/kernel/locale`): `eur` is en-IE or it-IT. A bare date-fns
   `format()` stays English until its page is translated. Italian only, in both languages:
   tax acronyms (IRPEF, IRES, IRAP, INPS, F24, SRL; IVA is written VAT in English),

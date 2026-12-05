@@ -142,5 +142,104 @@
       "label": "Rent",
       "summary": "Tenants and yearly leases."
     }
+  },
+  "kit": {
+    "close": "Close",
+    "notifications": "Notifications ({hotkey})",
+    "loading": "Loading",
+    "loadFailed": "Failed to load data",
+    "tryAgain": "Try Again",
+    "filters": "Filters",
+    "filtersCount": "Filters ({count})",
+    "filtersHint": "Narrow the list. Changes apply at once.",
+    "done": "Done",
+    "backTo": "Back to ",
+    "more": " more",
+    "movedFrom": "moved from",
+    "movedTo": "moved to",
+    "onThisPage": "On this page",
+    "emptySection": "{label} (empty)",
+    "summary": "Summary",
+    "month": "Month",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "all": "All",
+    "dateRange": "Date Range",
+    "pickDateRange": "Pick a date range",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last7Days": "Last 7 days",
+    "last30Days": "Last 30 days",
+    "thisMonth": "This month",
+    "lastMonth": "Last month",
+    "last3Months": "Last 3 months",
+    "thisYear": "This year"
+  },
+  "auth": {
+    "email": "Email",
+    "emailPlaceholder": "you@example.com",
+    "password": "Password",
+    "validEmail": "Please enter a valid email",
+    "passwordMin": "Password must be at least 6 characters",
+    "signIn": {
+      "title": "Sign In",
+      "subtitle": "Enter your email and password to continue.",
+      "submit": "Sign In",
+      "submitting": "Signing in...",
+      "failed": "Failed to sign in",
+      "invalidCredentials": "Invalid email or password",
+      "tooManyRequests": "Too many attempts. Try again later.",
+      "network": "Network error. Check your connection and try again."
+    },
+    "register": {
+      "title": "Sign-Up Is Closed",
+      "subtitle": "This app is private, so new accounts can't be created.",
+      "haveAccount": "Already have an account?",
+      "signInLink": "Sign in"
+    }
+  },
+  "consent": {
+    "title": "Authorize Connector",
+    "cannotComplete": "This request cannot be completed.",
+    "signedInAs": "Signed in as {email}",
+    "intro": "An application is asking to connect to your Alter Ego data. It will be able to:",
+    "redirect": "You will be sent to <strong>{host}</strong> after approving. Only continue if you started this from there.",
+    "approve": "Approve",
+    "authorizing": "Authorizing…",
+    "deny": "Deny",
+    "scopeRead": "Read your {data}",
+    "scopeWrite": "Create, update and delete your {data} on your behalf",
+    "dataFallback": "Alter Ego data",
+    "data": {
+      "finance": "personal accounts, budgets and reports",
+      "consulting": "pipeline, clients and contracts",
+      "accounting": "invoices, costs and the cash book",
+      "rent": "tenants and leases"
+    },
+    "error": {
+      "missingParams": "This authorization link is missing client_id or redirect_uri.",
+      "codeFlow": "Only the authorization code flow is supported.",
+      "pkce": "This client did not send a PKCE challenge, which is required.",
+      "noScopes": "This request asks for no access that can be granted.",
+      "unregistered": "This connector's return address isn't registered.",
+      "sessionExpired": "Your session expired. Sign in again.",
+      "failed": "Authorization failed"
+    }
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "unexpected": "An unexpected error occurred.",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The page you're looking for doesn't exist.",
+    "goHome": "Go home"
+  },
+  "frame": {
+    "refreshing": "Refreshing data",
+    "changeNotSaved": "Change not saved"
+  },
+  "confirmDelete": {
+    "delete": "Delete",
+    "deleting": "Deleting...",
+    "cancel": "Cancel"
   }
 }

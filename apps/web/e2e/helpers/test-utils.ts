@@ -16,7 +16,8 @@ export async function signIn(page: Page, next = "/settings") {
   await page.goto(`/login?next=${encodeURIComponent(next)}`)
   await page.getByLabel("Email").fill("test@example.com")
   await page.getByLabel("Password", { exact: true }).fill("password123")
-  await page.getByRole("button", { name: "Sign In" }).click()
+  // Accedi: a device whose language is Italiano (or a browser that is) signs in in Italian.
+  await page.getByRole("button", { name: /^(Sign In|Accedi)$/ }).click()
   await page.waitForURL(next)
 }
 
@@ -24,7 +25,7 @@ export async function navigateTo(page: Page, linkName: string, url: string) {
   // The sidebar's link: a page may link the same name too (a client page's "Invoices" section, "All Invoices").
   const sidebar = page.locator("aside")
   const sidebarLink = sidebar.getByRole("link", { name: linkName })
-  const sidebarHeading = sidebar.getByRole("navigation", { name: "Main" }).getByRole("button", { expanded: false })
+  const sidebarHeading = sidebar.getByRole("navigation", { name: /^(Main|Principale)$/ }).getByRole("button", { expanded: false })
   const mobileMenuButton = page.getByRole("button", { name: /open navigation/i })
 
   // Wait for either sidebar or mobile nav button to be visible

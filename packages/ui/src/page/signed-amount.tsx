@@ -1,3 +1,4 @@
+import { KitLabel } from "../labels"
 import { cn } from "../utils"
 
 interface SignedAmountProps {
@@ -28,7 +29,7 @@ export function SignedAmount({ amount, kind = amount < 0 ? "out" : "in", format,
             {" "}
             <span className="text-[12.5px]">
               <span aria-hidden>{from ? "← " : "→ "}</span>
-              <span className="sr-only">{from ? "moved from" : "moved to"} </span>
+              <span className="sr-only"><KitLabel name={from ? "movedFrom" : "movedTo"} /> </span>
               {counterpart}
             </span>
           </>
