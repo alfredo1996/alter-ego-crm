@@ -20,7 +20,9 @@
     "./components/*": "./src/components/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
     "./lib/*": "./src/lib/*.ts",
-    "./stores/*": "./src/stores/*.ts"
+    "./stores/*": "./src/stores/*.ts",
+    "./messages/en.json": "./src/messages/en.json",
+    "./messages/it.json": "./src/messages/it.json"
   },
   "dependencies": {
     "@alter-ego/kernel": "workspace:*",
@@ -39,6 +41,7 @@
     "firebase": "^12.10.0",
     "firebase-admin": "13.6.1",
     "next": "16.4.6",
+    "next-intl": "4.16.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-hook-form": "^7.71.2"
@@ -53,6 +56,7 @@
     "firebase": "^12.10.0",
     "firebase-admin": "13.6.1",
     "next": "16.4.6",
+    "next-intl": "4.16.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-hook-form": "^7.71.2",

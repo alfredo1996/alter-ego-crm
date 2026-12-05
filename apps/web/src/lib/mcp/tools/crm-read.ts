@@ -1,4 +1,4 @@
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { isoDate } from "@alter-ego/kernel/dates"
 import { endOfISOWeek, format, startOfISOWeek } from "date-fns"
 
 
@@ -37,6 +37,7 @@ import {
 } from "@/lib/invoices"
 import { IVA_RATE } from "@/lib/italian-tax"
 import { monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
+import { formatYearMonth } from "@/lib/mcp/tools/english"
 import {
   ToolInputError,
   monthShift,

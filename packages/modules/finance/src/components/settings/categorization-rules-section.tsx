@@ -14,6 +14,7 @@ import {
 import { Switch } from "@alter-ego/ui/ui/switch"
 import { useToast } from "@alter-ego/ui/use-toast"
 import { ArrowRight, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { useCategories } from "../../hooks/use-categories"
@@ -38,6 +39,7 @@ interface CategorizationRulesSectionProps {
 }
 
 export function CategorizationRulesSection({ userId, transactionCount }: CategorizationRulesSectionProps) {
+  const t = useTranslations("finance.settings")
   const { data: rules, isLoading: rulesLoading } = useCategorizationRules(userId)
   const { data: categories, isLoading: categoriesLoading } = useCategories(userId)
   const createRule = useCreateCategorizationRule(userId)
@@ -66,8 +68,8 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
       setDisplayAs("")
     } catch (err) {
       toast({
-        title: "Failed to create rule",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("rules.createFailed"),
+        description: err instanceof Error ? err.message : t("common.unknownError"),
         variant: "destructive",
       })
     }
@@ -78,8 +80,8 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
       await updateRule.mutateAsync({ id: ruleId, input: { isActive: !currentValue } })
     } catch (err) {
       toast({
-        title: "Failed to update rule",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("rules.updateFailed"),
+        description: err instanceof Error ? err.message : t("common.unknownError"),
         variant: "destructive",
       })
     }
@@ -91,8 +93,8 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
       setDeleting(null)
     } catch (err) {
       toast({
-        title: "Failed to delete rule",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("rules.deleteFailed"),
+        description: err instanceof Error ? err.message : t("common.unknownError"),
         variant: "destructive",
       })
     }
@@ -101,13 +103,13 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
   const categoryOf = (catId: string) => categories?.find((c) => c.id === catId)
 
   if (categoriesLoading) {
-    return <p className="py-4 text-sm text-muted-foreground">Loading...</p>
+    return <p className="py-4 text-sm text-muted-foreground">{t("common.loading")}</p>
   }
 
   return (
-    <SettingsRow label="Auto-categorization Rules" heading stacked hint="When a description contains the pattern, the transaction gets that category.">
+    <SettingsRow label={t("rules.label")} heading stacked hint={t("rules.hint")}>
       {rulesLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : rules && rules.length > 0 ? (
         <ul className="flex flex-col divide-y divide-hairline rounded-xl border border-hairline">
           {rules.map((rule) => (
@@ -119,21 +121,21 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
               <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-sm">
                 <CategoryChip plain category={categoryOf(rule.categoryId) ?? { name: rule.categoryId, color: "#a3a3a3" }} />
-                {rule.displayAs && <span className="text-[13px] text-muted-foreground">· shown as {rule.displayAs}</span>}
+                {rule.displayAs && <span className="text-[13px] text-muted-foreground">{t("rules.shownAs", { name: rule.displayAs })}</span>}
               </span>
               <div className="ml-auto flex shrink-0 items-center gap-1">
                 <Switch
                   checked={rule.isActive}
                   onCheckedChange={() => handleToggleActive(rule.id, rule.isActive)}
                   disabled={updateRule.isPending}
-                  aria-label={`Toggle rule for ${rule.pattern}`}
+                  aria-label={t("rules.toggle", { pattern: rule.pattern })}
                 />
                 <button
                   type="button"
                   onClick={() => setDeleting(rule)}
                   disabled={deleteRule.isPending}
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-                  aria-label={`Delete rule for ${rule.pattern}`}
+                  aria-label={t("rules.delete", { pattern: rule.pattern })}
                 >
                   <Trash2 className="size-4" />
                 </button>
@@ -142,17 +144,17 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
           ))}
         </ul>
       ) : (
-        <EmptyPrompt variant="inline" title="No rules yet." />
+        <EmptyPrompt variant="inline" title={t("rules.empty")} />
       )}
 
       {/* The add form: the pattern and the category are siblings. On a phone the pattern gets the
           full width (beside the category and Add it was 56 px), with the category under it. */}
       <div className="flex flex-col gap-2 rounded-xl bg-surface-subtle p-3.5">
-        <span className="text-[13px] font-medium text-subtle-foreground">New rule</span>
+        <span className="text-[13px] font-medium text-subtle-foreground">{t("rules.newRule")}</span>
         <div className="flex flex-wrap gap-2">
           <Input
-            aria-label="Pattern"
-            placeholder="Pattern (e.g. Netflix)"
+            aria-label={t("rules.pattern")}
+            placeholder={t("rules.patternPlaceholder")}
             value={pattern}
             onChange={(e) => setPattern(e.target.value)}
             onKeyDown={(e) => {
@@ -161,8 +163,8 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
             className="min-w-0 flex-[2_1_200px]"
           />
           <Select value={categoryId} onValueChange={setCategoryId}>
-            <SelectTrigger aria-label="Rule category" className="min-w-0 flex-[1_1_160px]">
-              <SelectValue placeholder="Category" />
+            <SelectTrigger aria-label={t("rules.category")} className="min-w-0 flex-[1_1_160px]">
+              <SelectValue placeholder={t("rules.categoryPlaceholder")} />
             </SelectTrigger>
             <SelectContent>
               {(categories ?? []).map((cat) => (
@@ -175,22 +177,22 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
         </div>
         <div className="flex gap-2">
           <Input
-            aria-label="Display as"
-            placeholder="Display as (optional, e.g. Amazon)"
+            aria-label={t("rules.displayAs")}
+            placeholder={t("rules.displayAsPlaceholder")}
             value={displayAs}
             onChange={(e) => setDisplayAs(e.target.value)}
             className="min-w-0 flex-1"
           />
           <Button type="button" onClick={handleAdd} disabled={!pattern.trim() || !categoryId || createRule.isPending}>
             <Plus />
-            {createRule.isPending ? "Adding..." : "Add Rule"}
+            {createRule.isPending ? t("rules.adding") : t("rules.add")}
           </Button>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
         <span className="text-[13px] text-muted-foreground">
-          Rules apply to new transactions. Run them on the {transactionCount === undefined ? "transactions" : transactionCount} you already have:
+          {transactionCount === undefined ? t("rules.applyHintLoading") : t("rules.applyHint", { count: transactionCount })}
         </span>
         <Button
           type="button"
@@ -199,14 +201,14 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
             renormalize.mutate(undefined, {
               onSuccess: (count) => {
                 toast({
-                  title: "Re-normalization complete",
-                  description: `Updated ${count} transaction${count !== 1 ? "s" : ""}.`,
+                  title: t("rules.renormalized"),
+                  description: t("rules.renormalizedCount", { count }),
                 })
               },
               onError: (err) => {
                 toast({
-                  title: "Re-normalization failed",
-                  description: err instanceof Error ? err.message : "Unknown error",
+                  title: t("rules.renormalizeFailed"),
+                  description: err instanceof Error ? err.message : t("common.unknownError"),
                   variant: "destructive",
                 })
               },
@@ -215,15 +217,18 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
           disabled={renormalize.isPending}
         >
           <RefreshCw className={renormalize.isPending ? "animate-spin" : ""} />
-          {renormalize.isPending ? "Re-normalizing..." : "Re-normalize All Transactions"}
+          {renormalize.isPending ? t("rules.renormalizing") : t("rules.renormalize")}
         </Button>
       </div>
 
       <ConfirmDeleteDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete Rule"
-        description={`Delete the rule for \u201c${deleting?.pattern}\u201d? This cannot be undone.`}
+        title={t("rules.deleteTitle")}
+        description={t("rules.deleteDescription", { pattern: deleting?.pattern ?? "" })}
+        confirmLabel={t("common.delete")}
+        pendingLabel={t("common.deleting")}
+        cancelLabel={t("common.cancel")}
         onConfirm={() => deleting && handleDelete(deleting.id)}
         isPending={deleteRule.isPending}
       />

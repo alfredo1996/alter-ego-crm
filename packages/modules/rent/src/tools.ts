@@ -7,7 +7,7 @@
  * Privacy: `get_rent` answers with names only. A tenant's tax ID and address leave through
  * `get_tenant` and nowhere else.
  */
-import { eurShort } from "@alter-ego/kernel/currency"
+import { eurShort as eurShortIn } from "@alter-ego/kernel/currency"
 
 import { roomPart, tenantNotSet } from "./details"
 import { canonicalProperty, compareRooms, groupByProperty, renewalOf } from "./lease"
@@ -18,6 +18,8 @@ import { createLeaseSchema, createTenantSchema } from "./schemas"
 import type { RentAdapter } from "./adapter"
 import type { CellStatus, GridRow, RentCost, RentMovement } from "./rent"
 import type { Lease, Tenant } from "./types"
+
+const eurShort = (amount: number) => eurShortIn(amount, "en") // MCP replies stay English whatever the app shows (#88)
 
 /** The rent slice plus the two cash-book reads the figures need; the app's server db has both. */
 export interface RentToolDb extends RentAdapter {

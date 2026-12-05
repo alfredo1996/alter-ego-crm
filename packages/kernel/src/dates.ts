@@ -6,6 +6,14 @@ import {
   startOfDay,
   endOfDay,
 } from "date-fns"
+import { enUS, it as itLocale } from "date-fns/locale"
+
+import { getAppLanguage, INTL_LOCALE, type AppLanguage } from "./locale"
+
+/** Month and day names follow the app's language. Only the helpers below pass it: a bare `format()` stays English. */
+function dateLocale(language: AppLanguage) {
+  return language === "it" ? itLocale : enUS
+}
 
 export interface DateRange {
   from: Date
@@ -38,17 +46,22 @@ export function getDayRange(date: Date): DateRange {
   }
 }
 
-export function formatDate(date: Date, pattern: string = "MMM d, yyyy"): string {
-  return format(date, pattern)
+export function formatDate(date: Date, pattern?: string, language: AppLanguage = getAppLanguage()): string {
+  return format(date, pattern ?? (language === "it" ? "d MMM yyyy" : "MMM d, yyyy"), { locale: dateLocale(language) })
 }
 
-export function formatMonthYear(date: Date): string {
-  return format(date, "MMMM yyyy")
+/** "04/12/2026" in both languages (day first), the short numeric form. */
+export function formatNumericDate(date: Date, language: AppLanguage = getAppLanguage()): string {
+  return new Intl.DateTimeFormat(INTL_LOCALE[language], { day: "2-digit", month: "2-digit", year: "numeric" }).format(date)
+}
+
+export function formatMonthYear(date: Date, language: AppLanguage = getAppLanguage()): string {
+  return format(date, "MMMM yyyy", { locale: dateLocale(language) })
 }
 
 /** "13 Oct" this year, "13 Oct 2024" any other year. */
-export function formatShortDate(date: Date, now: Date = new Date()): string {
-  return format(date, date.getFullYear() === now.getFullYear() ? "d MMM" : "d MMM yyyy")
+export function formatShortDate(date: Date, now: Date = new Date(), language: AppLanguage = getAppLanguage()): string {
+  return format(date, date.getFullYear() === now.getFullYear() ? "d MMM" : "d MMM yyyy", { locale: dateLocale(language) })
 }
 
 /** Parse the "YYYY-MM" the company plan uses for months into a local Date. */
@@ -58,8 +71,8 @@ export function parseYearMonth(yearMonth: string): Date {
 }
 
 /** Render a "YYYY-MM" the company plan uses, "August 2026" by default. `formatMonthYear` takes a Date. */
-export function formatYearMonth(yearMonth: string, pattern = "MMMM yyyy"): string {
-  return format(parseYearMonth(yearMonth), pattern)
+export function formatYearMonth(yearMonth: string, pattern = "MMMM yyyy", language: AppLanguage = getAppLanguage()): string {
+  return format(parseYearMonth(yearMonth), pattern, { locale: dateLocale(language) })
 }
 
 /** Mon–Fri count for a month — the default working capacity when no doc overrides it. */

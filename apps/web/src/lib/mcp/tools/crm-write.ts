@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { eurShort } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate, isoDateInRome, weekdaysInMonth } from "@alter-ego/kernel/dates"
+import { isoDate, isoDateInRome, weekdaysInMonth } from "@alter-ego/kernel/dates"
 import { format } from "date-fns"
 
 
@@ -68,6 +67,7 @@ import {
 } from "@/lib/invoices"
 import { publicOrigin } from "@/lib/mcp/config"
 import { monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
+import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
 import {
   ToolInputError,
   monthShift,

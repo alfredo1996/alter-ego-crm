@@ -2,8 +2,9 @@
  * The company read tools in a deployment that leaves invoicing out: a left-out
  * module's parts are absent from what a tool says, not only from what it lists.
  */
+import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { subMonths, format } from "date-fns"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
 
@@ -50,5 +51,17 @@ describe("get_revenue without accounting", () => {
   it("still answers the contract basis", async () => {
     off.add("accounting")
     expect((await call("get_revenue", { from: last })).isError).toBeUndefined()
+  })
+})
+
+// The MCP layer answers in English whatever language the app shows (#88): the kernel's global language is
+// the app's, so the tools pass "en" themselves.
+describe("the replies stay English when the app is Italian", () => {
+  afterEach(() => setAppLanguage("en"))
+
+  it("names the month of get_month_end in English", async () => {
+    setAppLanguage("it")
+    const res = await call("get_month_end", { month: last })
+    expect(res.summary).toMatch(new RegExp(`^${format(subMonths(new Date(), 1), "MMMM yyyy")}`))
   })
 })

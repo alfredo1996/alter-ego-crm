@@ -41,6 +41,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // Always English: reading a cookie or a header here would make every route dynamic. The client resolves the
+  // language setting after hydration (LocaleProvider), and the app's pages render only then, behind sign-in.
   return (
     // The font variables go on <html>: the preflight sets html's font-family from
     // var(--font-geist-sans) at :root, and on <body> that variable did not exist there yet.

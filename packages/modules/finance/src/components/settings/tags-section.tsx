@@ -5,6 +5,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Input } from "@alter-ego/ui/ui/input"
 import { useToast } from "@alter-ego/ui/use-toast"
 import { Plus, X } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { useTags, useCreateTag, useDeleteTag } from "../../hooks/use-tags"
@@ -19,6 +20,7 @@ interface TagsSectionProps {
 }
 
 export function TagsSection({ userId }: TagsSectionProps) {
+  const t = useTranslations("finance.settings")
   const { data: tags, isLoading } = useTags(userId)
   const createTag = useCreateTag(userId)
   const deleteTag = useDeleteTag(userId)
@@ -38,8 +40,8 @@ export function TagsSection({ userId }: TagsSectionProps) {
       setColor(DEFAULT_COLOR)
     } catch (err) {
       toast({
-        title: "Failed to create tag",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("tags.createFailed"),
+        description: err instanceof Error ? err.message : t("common.unknownError"),
         variant: "destructive",
       })
     }
@@ -51,17 +53,17 @@ export function TagsSection({ userId }: TagsSectionProps) {
       setDeleting(null)
     } catch (err) {
       toast({
-        title: "Failed to delete tag",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("tags.deleteFailed"),
+        description: err instanceof Error ? err.message : t("common.unknownError"),
         variant: "destructive",
       })
     }
   }
 
   return (
-    <SettingsRow label="Tags" heading stacked hint="Labels that cut across categories, like a trip or a shared cost.">
+    <SettingsRow label={t("tags.label")} heading stacked hint={t("tags.hint")}>
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
       ) : tags && tags.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {tags.map((tag) => (
@@ -75,7 +77,7 @@ export function TagsSection({ userId }: TagsSectionProps) {
                 onClick={() => setDeleting(tag)}
                 disabled={deleteTag.isPending}
                 className="inline-flex size-8 items-center justify-center rounded-lg text-subtle-foreground transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:size-11"
-                aria-label={`Delete tag ${tag.name}`}
+                aria-label={t("tags.delete", { name: tag.name })}
               >
                 <X className="size-3.5" />
               </button>
@@ -83,13 +85,13 @@ export function TagsSection({ userId }: TagsSectionProps) {
           ))}
         </ul>
       ) : (
-        <EmptyPrompt variant="inline" title="No tags yet." />
+        <EmptyPrompt variant="inline" title={t("tags.empty")} />
       )}
 
       <div className="flex gap-2">
         <Input
-          aria-label="Tag name"
-          placeholder="Tag name"
+          aria-label={t("tags.nameLabel")}
+          placeholder={t("tags.nameLabel")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
@@ -102,19 +104,22 @@ export function TagsSection({ userId }: TagsSectionProps) {
           value={color}
           onChange={(e) => setColor(e.target.value)}
           className="h-10 w-10 shrink-0 cursor-pointer rounded-[10px] border border-input bg-transparent p-1 pointer-coarse:size-11"
-          aria-label="Tag color"
+          aria-label={t("tags.colorLabel")}
         />
         <Button type="button" variant="outline" onClick={handleAdd} disabled={!name.trim() || createTag.isPending}>
           <Plus />
-          {createTag.isPending ? "Adding..." : "Add Tag"}
+          {createTag.isPending ? t("tags.adding") : t("tags.add")}
         </Button>
       </div>
 
       <ConfirmDeleteDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete Tag"
-        description={`Delete the tag “${deleting?.name}”? This cannot be undone.`}
+        title={t("tags.deleteTitle")}
+        description={t("tags.deleteDescription", { name: deleting?.name ?? "" })}
+        confirmLabel={t("common.delete")}
+        pendingLabel={t("common.deleting")}
+        cancelLabel={t("common.cancel")}
         onConfirm={() => deleting && handleDelete(deleting.id)}
         isPending={deleteTag.isPending}
       />

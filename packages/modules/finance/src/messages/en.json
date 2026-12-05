@@ -1,0 +1,115 @@
+{
+  "finance": {
+    "settings": {
+      "common": {
+        "unknownError": "Unknown error",
+        "loading": "Loading...",
+        "delete": "Delete",
+        "deleting": "Deleting...",
+        "cancel": "Cancel"
+      },
+      "currency": {
+        "label": "Currency",
+        "hint": "For totals and new accounts. Each account keeps its own.",
+        "other": "Other currency",
+        "otherPlaceholder": "Other"
+      },
+      "format": {
+        "label": "Language and Format",
+        "hint": "Dates read {date}; amounts {amount}."
+      },
+      "sorting": {
+        "title": "Categories & Tags",
+        "description": "Sort transactions without doing it by hand.",
+        "categories": "Categories",
+        "categoriesHint": "Rename, recolour and group them on their own page.",
+        "openCategories": "Open Categories"
+      },
+      "tags": {
+        "label": "Tags",
+        "hint": "Labels that cut across categories, like a trip or a shared cost.",
+        "empty": "No tags yet.",
+        "delete": "Delete tag {name}",
+        "nameLabel": "Tag name",
+        "colorLabel": "Tag color",
+        "add": "Add Tag",
+        "adding": "Adding...",
+        "createFailed": "Failed to create tag",
+        "deleteFailed": "Failed to delete tag",
+        "deleteTitle": "Delete Tag",
+        "deleteDescription": "Delete the tag “{name}”? This cannot be undone."
+      },
+      "rules": {
+        "label": "Auto-categorization Rules",
+        "hint": "When a description contains the pattern, the transaction gets that category.",
+        "empty": "No rules yet.",
+        "shownAs": "· shown as {name}",
+        "toggle": "Toggle rule for {pattern}",
+        "delete": "Delete rule for {pattern}",
+        "newRule": "New rule",
+        "pattern": "Pattern",
+        "patternPlaceholder": "Pattern (e.g. Netflix)",
+        "category": "Rule category",
+        "categoryPlaceholder": "Category",
+        "displayAs": "Display as",
+        "displayAsPlaceholder": "Display as (optional, e.g. Amazon)",
+        "add": "Add Rule",
+        "adding": "Adding...",
+        "applyHint": "Rules apply to new transactions. Run them on the {count, plural, one {# transaction} other {# transactions}} you already have:",
+        "applyHintLoading": "Rules apply to new transactions. Run them on the transactions you already have:",
+        "renormalize": "Re-normalize All Transactions",
+        "renormalizing": "Re-normalizing...",
+        "renormalized": "Re-normalization complete",
+        "renormalizedCount": "{count, plural, one {Updated # transaction.} other {Updated # transactions.}}",
+        "renormalizeFailed": "Re-normalization failed",
+        "createFailed": "Failed to create rule",
+        "updateFailed": "Failed to update rule",
+        "deleteFailed": "Failed to delete rule",
+        "deleteTitle": "Delete Rule",
+        "deleteDescription": "Delete the rule for “{pattern}”? This cannot be undone."
+      },
+      "data": {
+        "title": "Data",
+        "description": "Take your data with you, or let your own tools read it.",
+        "backup": "Backup",
+        "backupHint": "One JSON file with accounts, transactions, budgets, goals, tags and rules.",
+        "export": "Export All Data (JSON)",
+        "preparing": "Preparing…",
+        "downloaded": "Backup downloaded",
+        "downloadedHint": "A full JSON export of your data was saved.",
+        "exportFailed": "Export failed"
+      },
+      "danger": {
+        "title": "Danger Zone",
+        "description": "Each action asks you to confirm, and none can be undone.",
+        "transactions": {
+          "label": "Delete All Transactions",
+          "hint": "Removes all {count, plural, one {# transaction} other {# transactions}}. Accounts, categories, budgets and rules stay.",
+          "hintLoading": "Removes all transactions. Accounts, categories, budgets and rules stay.",
+          "nothing": "Nothing to delete",
+          "button": "Delete All Transactions",
+          "buttonCount": "Delete All Transactions ({count})",
+          "description": "Are you sure you want to delete all {count, plural, one {# transaction} other {# transactions}}? This action cannot be undone. Account balances will be reset.",
+          "deleted": "All transactions deleted"
+        },
+        "wipe": {
+          "label": "Start from Zero",
+          "hint": "Deletes every account and transaction, with recurring rules and balance history. Categories, tags, budgets and rules stay. It runs in the background.",
+          "button": "Delete All Accounts & Transactions",
+          "title": "Delete All Accounts & Transactions",
+          "description": "Every account, transaction, recurring transaction and balance history entry will be deleted, bringing all balances to zero. This cannot be undone.",
+          "confirm": "Delete everything"
+        },
+        "categories": {
+          "label": "Reset Categories",
+          "hint": "Deletes the categories you made, undoes your edits to the defaults and brings back the default set.",
+          "nothing": "Nothing to reset",
+          "button": "Reset Categories to Default",
+          "buttonCount": "Reset Categories to Default ({count})",
+          "description": "Are you sure you want to delete all {count, plural, one {# custom or edited category} other {# custom or edited categories}}? The default categories will remain, as they were before you edited them. Transactions keep their data but lose any custom-category assignment. This cannot be undone.",
+          "reset": "Categories reset to default"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "nav": {
+    "main": "Main",
+    "openNavigation": "Open navigation",
+    "close": "Close",
+    "signOut": "Sign out",
+    "user": "User",
+    "expandSidebar": "Expand sidebar",
+    "collapseSidebar": "Collapse sidebar",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "group": {
+      "finance": "Personal Finance",
+      "consulting": "Consulting",
+      "accounting": "Accounting",
+      "rent": "Rent"
+    },
+    "item": {
+      "dashboard": "Dashboard",
+      "accounts": "Accounts",
+      "transactions": "Transactions",
+      "categories": "Categories",
+      "budgets": "Budgets",
+      "goals": "Goals",
+      "recurring": "Recurring",
+      "reports": "Reports",
+      "pipeline": "Pipeline",
+      "clients": "Clients",
+      "contracts": "Contracts",
+      "collaborators": "Collaborators",
+      "solutions": "Solutions",
+      "tasks": "Tasks",
+      "plan": "Plan",
+      "deadlines": "Deadlines",
+      "invoices": "Invoices",
+      "cash-book": "Cash Book",
+      "costs": "Costs",
+      "month-end": "Month End",
+      "rent": "Rent",
+      "settings": "Settings"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Your profile, preferences and data.",
+    "onThisPage": "On this page",
+    "unknownError": "Unknown error",
+    "cancel": "Cancel",
+    "profile": {
+      "title": "Profile",
+      "description": "How you appear in the app.",
+      "edit": "Edit",
+      "yourDetails": "Your details",
+      "displayName": "Display Name",
+      "namePlaceholder": "Your name",
+      "email": "Email",
+      "emailPlaceholder": "your@email.com",
+      "emailHint": "You sign in with this address.",
+      "save": "Save Changes",
+      "saving": "Saving...",
+      "notSet": "Not set",
+      "notSignedIn": "Not signed in",
+      "updated": "Profile updated",
+      "updateFailed": "Failed to update profile"
+    },
+    "preferences": {
+      "title": "Preferences",
+      "description": "How the app looks and which language it speaks.",
+      "theme": "Theme",
+      "themeHint": "System follows your device.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System",
+      "language": "Language",
+      "languageHint": "Browser follows your browser's language. Money and dates follow the language:",
+      "browser": "Browser",
+      "english": "English",
+      "italian": "Italiano"
+    },
+    "plugins": {
+      "title": "Plugins",
+      "description": "What this deployment runs. A plugin that is off leaves the sidebar, its pages and the connector; its data stays.",
+      "needs": "Needs {name}",
+      "on": "On",
+      "off": "Off",
+      "listed": "Plugins Listed",
+      "listedHint": "Set by <chip>{variable}</chip> where the app is deployed. A change applies on the next deploy."
+    },
+    "data": {
+      "title": "Data",
+      "description": "Let your own tools read your data."
+    },
+    "apiKeys": {
+      "title": "API Keys",
+      "signInHint": "Sign in to manage API keys.",
+      "hint": "For scripts and the MCP server. A key is shown once, when you create it.",
+      "created": "API key created",
+      "createdHint": "Copy it now — it won't be shown again.",
+      "createFailed": "Failed to create API key",
+      "copied": "Copied to clipboard",
+      "revoked": "API key revoked",
+      "revokeFailed": "Failed to revoke key",
+      "copyNow": "Copy your API key now. It won't be shown again.",
+      "copy": "Copy API key",
+      "loading": "Loading...",
+      "createdOn": "Created <mono>{date}</mono>",
+      "revoke": "Revoke",
+      "revokeKey": "Revoke key {prefix}",
+      "none": "No API keys yet.",
+      "generate": "Generate New API Key",
+      "generating": "Creating...",
+      "revokeTitle": "Revoke API Key",
+      "revokeDescription": "Anything using this key loses access at once. This cannot be undone.",
+      "revoking": "Revoking..."
+    },
+    "connectors": {
+      "title": "Connectors",
+      "hint": "Apps you signed in to with Alter Ego, such as Claude. Disconnecting signs all of them out; each asks you to approve again.",
+      "disconnectAll": "Disconnect All Connectors",
+      "disconnected": "Connectors disconnected",
+      "tokensRevoked": "{count, plural, one {# token revoked.} other {# tokens revoked.}}",
+      "disconnectFailed": "Failed to disconnect connectors",
+      "dialogDescription": "Every connected app loses access at once. You can connect them again later.",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting..."
+    }
+  },
+  "modules": {
+    "finance": {
+      "label": "Personal Finance",
+      "summary": "Accounts, transactions, budgets, goals, recurring payments and reports, apart from the company's books."
+    },
+    "consulting": {
+      "label": "Consulting",
+      "summary": "Pipeline, clients and contracts, collaborators, tasks, the Plan, deadlines and the solution catalog."
+    },
+    "accounting": {
+      "label": "Accounting",
+      "summary": "Invoices and their files, the cash book, costs, the runway and Month End."
+    },
+    "rent": {
+      "label": "Rent",
+      "summary": "Tenants and yearly leases."
+    }
+  }
+}

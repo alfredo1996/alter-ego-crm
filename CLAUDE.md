@@ -169,19 +169,33 @@ This rule is enforced, not just stated: the MCP tools once imported
 - **Validation**: Zod schemas for all external data boundaries
 - **Components**: forwardRef pattern, displayName for all UI components
 - **Types**: Colocate with usage or in `apps/web/src/types/` for shared types
-- **Language**: the whole app is English: UI copy, zod
-  messages, errors, and every MCP title, description and reply. Plain English
-  literals, no i18n layer. Title Case for buttons, dialog titles and headings
-  ("New Task", "Delete Client"); sentence case for body text, hints, toasts and
-  errors. Italian stays only for tax acronyms (IRPEF, IRES, IRAP, INPS, F24,
-  SRL; IVA is written VAT), user data, the prima nota import parser
-  (`lib/prima-nota.ts`: the workbook's sheet names,
-  headers and keywords, such as Maggio, Saldo, Incasso fattura, deposito
-  cauzionale), the prima nota workbook the accountant gets
-  (`lib/prima-nota-workbook*.ts`: a fixed Italian document, its every word in
-  `prima-nota-workbook-labels.ts`, whatever the app's language), the `/it/docs` locale, and in MCP descriptions inside «…»:
-  owner-phrasing routing hints (at most 3 per tool) and fiscal-term glosses.
-  Money is `eur` (en-IE, EUR; `@alter-ego/kernel/currency`); dates use the date-fns default locale.
+- **Language**: the app speaks Italian and English, chosen in Settings (Browser follows
+  the browser; stored on the device; no locale in any URL). Every string in the UI
+  (copy, zod messages, errors, toasts, dialogs) is a **key** in
+  `apps/web/src/messages/en.json` and `it.json`, read with next-intl's
+  `useTranslations()` (`t("settings.profile.title")`, the full key, no namespace). A plugin
+  package owns its own catalogs, `packages/modules/<id>/src/messages/{en,it}.json`, under one
+  top-level namespace named for it (`finance.*`, read with `useTranslations("finance.settings")`);
+  it declares `next-intl` as a peer dependency, and `apps/web/src/messages/index.ts` is the one
+  place that merges the packages' catalogs into what the app hands next-intl. Pages not yet
+  translated (#92 to #96) keep their literals until their sub-issue: a change on such a page is
+  not asked to move them.
+  Never a literal, and never a key in one catalog only: `messages/__tests__/catalogs.test.ts`
+  fails on a key missing from either language and on a key no source uses. Title Case for
+  buttons, dialog titles and headings ("New Task", "Delete Client"; "Nuova attività" in
+  Italian: first word only), sentence case for body text, hints, toasts and errors, in both
+  languages. A kit component (`packages/ui`) never imports next-intl: it takes its words as
+  props. Money and dates go through `@alter-ego/kernel/currency` and `dates`, which read the
+  language the app sets (`@alter-ego/kernel/locale`): `eur` is en-IE or it-IT. A bare date-fns
+  `format()` stays English until its page is translated. Italian only, in both languages:
+  tax acronyms (IRPEF, IRES, IRAP, INPS, F24, SRL; IVA is written VAT in English),
+  user data, the prima nota import parser (`lib/prima-nota.ts`: the workbook's sheet names,
+  headers and keywords, such as Maggio, Saldo, Incasso fattura, deposito cauzionale), the prima
+  nota workbook the accountant gets (`lib/prima-nota-workbook*.ts`: a fixed Italian document,
+  its every word in `prima-nota-workbook-labels.ts`, whatever the app's language), and the
+  `/it/docs` locale. The MCP layer stays English: every title, description and reply, with
+  owner-phrasing routing hints inside «…» (at most 3 per tool) and fiscal-term glosses.
+  Stored data is never translated. The language names always read "English" and "Italiano".
 
 ## Testing Strategy
 

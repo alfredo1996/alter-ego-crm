@@ -49,19 +49,30 @@ export function parseCurrencyInput(value: string): number | null {
 
 // ─── The company's euro (CRM and rent) ───────────────────────────────────────
 
+import { getAppLanguage, INTL_LOCALE, type AppLanguage } from "./locale"
+
+const euroFormats = new Map<string, Intl.NumberFormat>()
+
+/** One formatter per language and style. "always": Italian would otherwise leave four digits ungrouped ("2509,15"). */
+function euroFormat(key: string, language: AppLanguage, options: Intl.NumberFormatOptions): (amount: number) => string {
+  const id = `${language}:${key}`
+  let format = euroFormats.get(id)
+  if (!format) {
+    format = new Intl.NumberFormat(INTL_LOCALE[language], { style: "currency", currency: "EUR", useGrouping: "always", ...options })
+    euroFormats.set(id, format)
+  }
+  return format.format
+}
+
 /**
- * Whole euros, "€5,000". The company bills in one currency, so these are fixed
- * rather than driven by the user's currency setting.
+ * Whole euros, "€5,000" (en-IE) or "5.000 €" (it-IT). The company bills in one currency, so these are fixed
+ * rather than driven by the user's currency setting; the language comes from `setAppLanguage`.
  */
-export const eur = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-}).format
+export function eur(amount: number, language: AppLanguage = getAppLanguage()): string {
+  return euroFormat("whole", language, { maximumFractionDigits: 0 })(amount)
+}
 
 /** €8,000 when whole, €787.50 when not: a rate or an amendment's € in a sentence, never rounded away. */
-export const eurShort = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-  trailingZeroDisplay: "stripIfInteger",
-}).format
+export function eurShort(amount: number, language: AppLanguage = getAppLanguage()): string {
+  return euroFormat("short", language, { trailingZeroDisplay: "stripIfInteger" })(amount)
+}

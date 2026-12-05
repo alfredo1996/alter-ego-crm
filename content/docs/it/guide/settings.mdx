@@ -3,38 +3,47 @@ title: Impostazioni
 description: Profilo, preferenze, plugin e dati.
 ---
 
-La pagina **Settings** ti permette di personalizzare Alter Ego CRM. Le modifiche hanno effetto immediato.
+La pagina **Impostazioni** ti permette di personalizzare Alter Ego CRM. Le modifiche hanno effetto immediato.
 
 ## Profilo
 
 Modifica il tuo nome visualizzato e indirizzo email. Questi vengono mostrati nella barra laterale e utilizzati per l'identità del tuo account.
 
-- Tocca il pulsante **Edit** accanto ai dati del profilo.
+- Tocca il pulsante **Modifica** accanto ai dati del profilo.
 - Aggiorna il tuo nome o email.
-- Tocca **Save Changes** per confermare.
+- Tocca **Salva le modifiche** per confermare.
 
 ## Tema
 
 Scegli l'aspetto dell'app:
 
-- **Light** — sfondo bianco con testo scuro.
-- **Dark** — sfondo scuro con testo chiaro.
-- **System** — si adatta automaticamente all'impostazione di aspetto del dispositivo.
+- **Chiaro** — sfondo bianco con testo scuro.
+- **Scuro** — sfondo scuro con testo chiaro.
+- **Sistema** — si adatta automaticamente all'impostazione di aspetto del dispositivo.
+
+## Lingua
+
+Scegli la lingua dell'app, in **Preferenze**:
+
+- **Browser** — segue la lingua del tuo browser: italiano se è italiano, inglese altrimenti.
+- **English** e **Italiano** — sempre quella lingua.
+
+La modifica vale subito, senza ricaricare, ed è salvata su questo dispositivo come il tema. Importi e date seguono la lingua (€2,509.15 in inglese, 2.509,15 € in italiano). Le pagine diverse da Impostazioni e dalla barra laterale vengono tradotte nelle versioni successive.
 
 ## Plugin
 
-Elenca i plugin che questa installazione esegue (**Personal Finance**, **Consulting**, **Accounting**, **Rent**) e quali sono spenti. L'elenco si imposta dove l'app viene distribuita, con `NEXT_PUBLIC_PLUGINS`; una modifica si applica al prossimo deploy.
+Elenca i plugin che questa installazione esegue (**Finanze personali**, **Consulenza**, **Contabilità**, **Affitti**) e quali sono spenti. L'elenco si imposta dove l'app viene distribuita, con `NEXT_PUBLIC_PLUGINS`; una modifica si applica al prossimo deploy.
 
 ## Quando Personal Finance è attivo
 
 Alla pagina si aggiungono quattro cose, che con il plugin spento non compaiono:
 
-- **Preferences** aggiunge **Currency** (usata per i totali e i nuovi conti; ogni conto mantiene la propria) e **Language and Format** (come vengono scritti numeri e date).
-- **Categories & Tags**: **Open Categories** porta alla pagina [Categorie](/it/docs/guide/categories). I **Tags** sono etichette trasversali alle categorie. Le **Auto-categorization Rules** abbinano un **Pattern** alla **Category** da suggerire (e un nome **Display as** facoltativo); ogni regola ha un interruttore e **Re-normalize All Transactions** le applica a ciò che hai già.
-- **Data** aggiunge **Export All Data (JSON)**, un file con conti, transazioni, budget, obiettivi, tag e regole.
-- **Danger Zone**, ultima nella pagina; ogni azione chiede conferma e nessuna si può annullare: **Delete All Transactions**, **Delete All Accounts & Transactions** e **Reset Categories to Default**.
+- **Preferenze** aggiunge **Valuta** (usata per i totali e i nuovi conti; ogni conto mantiene la propria) e **Lingua e formato** (come vengono scritti numeri e date).
+- **Categorie e tag**: **Apri categorie** porta alla pagina [Categorie](/it/docs/guide/categories). I **Tag** sono etichette trasversali alle categorie. Le **Regole di categorizzazione automatica** abbinano uno **Schema** alla **Categoria** da suggerire (e un nome **Mostra come** facoltativo); ogni regola ha un interruttore e **Rinormalizza tutte le transazioni** le applica a ciò che hai già.
+- **Dati** aggiunge **Esporta tutti i dati (JSON)**, un file con conti, transazioni, budget, obiettivi, tag e regole.
+- **Zona pericolosa**, ultima nella pagina; ogni azione chiede conferma e nessuna si può annullare: **Elimina tutte le transazioni**, **Elimina tutti i conti e le transazioni** e **Ripristina le categorie predefinite**.
 
 ## Dati
 
-- **API Keys** — genera una chiave per i tuoi strumenti; viene mostrata una sola volta.
-- **Connectors** — un solo pulsante, **Disconnect All Connectors**, che disconnette ogni assistente AI collegato tramite OAuth.
+- **Chiavi API** — genera una chiave per i tuoi strumenti; viene mostrata una sola volta.
+- **Connettori** — un solo pulsante, **Scollega tutti i connettori**, che disconnette ogni assistente AI collegato tramite OAuth.

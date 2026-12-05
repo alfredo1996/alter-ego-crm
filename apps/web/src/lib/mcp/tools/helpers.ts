@@ -1,5 +1,4 @@
-import { eurShort } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { isoDate } from "@alter-ego/kernel/dates"
 import { addDays, format, parseISO } from "date-fns"
 
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
@@ -39,6 +38,7 @@ import {
   periodMonths,
   suggestedDueDate,
 } from "@/lib/invoices"
+import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
 import { healthByContract } from "@/lib/meetings"
 import { monthNotEnded } from "@/lib/month-end"
 import { buildProjection, costsFor, countedWhenPaid, nearestPaymentMonth, priceIn } from "@/lib/projection"
