@@ -1,6 +1,7 @@
 "use client"
 
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -16,8 +17,10 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { format } from "date-fns"
 import { AlertTriangle, ArrowRight, Plus } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
+import { categoryText } from "@/components/cash-book/cash-words"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useCollaborators } from "@/hooks/use-collaborators"
@@ -27,7 +30,7 @@ import { useCompanyLoans, useDeleteCompanyLoan } from "@/hooks/use-company-loans
 import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useOpenFromQuery } from "@/hooks/use-open-from-query"
-import { COST_CATEGORY_LABELS, costCentresOf, ownerLoanBalance, round2, supplierDocuments } from "@/lib/cash-book"
+import { costCentresOf, ownerLoanBalance, round2, supplierDocuments } from "@/lib/cash-book"
 import { invoiceLine } from "@/lib/collaborator-invoices"
 import { engagementLabel } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
@@ -47,6 +50,7 @@ const OWED = "owed"
 const LINK = "inline-flex items-center gap-1 text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 
 export function CompanyExpensesShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const expensesQuery = useCompanyExpenses(user?.id)
   const loansQuery = useCompanyLoans(user?.id)
@@ -116,24 +120,24 @@ export function CompanyExpensesShell() {
   }
   const estimateOf = (e: CompanyExpense) => expenses.find((x) => x.id === e.recurringExpenseId && x.isRecurring)
   const paidFrom = (e: CompanyExpense) => {
-    if (e.accountId) return { node: accountName(e.accountId) ?? "An account that no longer exists" }
-    if (e.paidByOwner) return { node: <StatusPill tone="info">Your card</StatusPill> }
+    if (e.accountId) return { node: accountName(e.accountId) ?? t("costs.shell.accountGone") }
+    if (e.paidByOwner) return { node: <StatusPill tone="info">{t("costs.loans.yourCard")}</StatusPill> }
     const doc = owed.docs.find((d) => d.expense.id === e.id)
-    if (!doc) return { node: <span className="text-muted-foreground">Not paid from an account</span> }
-    if (doc.owed <= 0) return { node: "Paid by Supplier Invoice Payments" }
+    if (!doc) return { node: <span className="text-muted-foreground">{t("costs.shell.notFromAccount")}</span> }
+    if (doc.owed <= 0) return { node: t("costs.shell.paidBySupplierPayments") }
     const last = movements
       .filter((m) => m.kind === "supplier_payment" && m.direction === "out" && m.expenseId === e.id)
       .sort((a, b) => b.date.getTime() - a.date.getTime())[0]
     return {
-      node: <StatusPill tone="warning">Owed {eurCents(doc.owed)}</StatusPill>,
-      sub: doc.paid > 0 && last ? `${eurCents(doc.paid)} paid on ${format(last.date, "dd/MM")}` : undefined,
+      node: <StatusPill tone="warning">{t("costs.shell.owed", { amount: eurCents(doc.owed) })}</StatusPill>,
+      sub: doc.paid > 0 && last ? t("costs.shell.paidOn", { amount: eurCents(doc.paid), day: format(last.date, "dd/MM") }) : undefined,
     }
   }
 
   const needle = search.trim().toLowerCase()
   const matching = oneOff.filter(
     (e) =>
-      (!needle || [e.description, e.documentRef, e.project].some((t) => t?.toLowerCase().includes(needle))) &&
+      (!needle || [e.description, e.documentRef, e.project].some((s) => s?.toLowerCase().includes(needle))) &&
       (category === null || e.category === category) &&
       (centre === null || e.project === centre) &&
       (paidFilter === null ||
@@ -149,20 +153,20 @@ export function CompanyExpensesShell() {
   const categories = [...new Set(oneOff.map((e) => e.category))]
   const centres = [...new Set(oneOff.map((e) => e.project).filter((p): p is string => !!p))].sort()
   const first = oneOff.length ? oneOff.reduce((a, b) => (a.date < b.date ? a : b)).date : null
-  const since = first ? format(first, first.getFullYear() === today.getFullYear() ? "MMMM" : "MMM yyyy") : null
+  const since = first ? formatDate(first, first.getFullYear() === today.getFullYear() ? "MMMM" : "MMM yyyy") : null
 
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Costs"
-        subtitle="What the company spends, one-off and recurring, and what it owes you."
+        title={t("costs.shell.title")}
+        subtitle={t("costs.shell.subtitle")}
         actions={
           <>
             <Button size="lg" variant="outline" onClick={(ev) => openCost({ kind: "recurring" }, ev.currentTarget)}>
-              <Plus aria-hidden /> Add Recurring Cost
+              <Plus aria-hidden /> {t("costs.form.submitRecurring")}
             </Button>
             <Button size="lg" onClick={(ev) => openCost({ kind: "new" }, ev.currentTarget)}>
-              <Plus aria-hidden /> Add Cost
+              <Plus aria-hidden /> {t("costs.form.submitNew")}
             </Button>
           </>
         }
@@ -191,37 +195,37 @@ export function CompanyExpensesShell() {
 
       <StatStrip>
         <StatCard
-          label="One-Off Costs"
+          label={t("costs.shell.oneOff")}
           value={eurCents(totalOneOff)}
-          detail={since ? `${oneOff.length} ${oneOff.length === 1 ? "cost" : "costs"} since ${since}, net of VAT` : "Net of the VAT you recover"}
+          detail={since ? t("costs.shell.oneOffSince", { count: oneOff.length, since }) : t("costs.shell.netOfVat")}
         />
-        <StatCard label="Annualized" value={eurCents(annualized)} detail="A year of recurring, plus the rest" />
+        <StatCard label={t("costs.shell.annualized")} value={eurCents(annualized)} detail={t("costs.shell.annualizedHint")} />
         <StatCard
-          label="You Owe Suppliers"
+          label={t("costs.shell.youOwe")}
           value={
             <>
               {eurCents(owed.owed)}
-              <Link href="/cash-book?tab=owed" className={`${LINK} sm:hidden`} aria-label="Open Owed & Held in the Cash Book">
+              <Link href="/cash-book?tab=owed" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.openOwed")}>
                 <ArrowRight aria-hidden className="size-4" />
               </Link>
             </>
           }
           detail={
             <>
-              {owedDocs.length > 0 ? `${owedDocs.length} ${owedDocs.length === 1 ? "invoice" : "invoices"} not paid in full, VAT incl.` : "Supplier invoices, VAT incl."}{" "}
+              {owedDocs.length > 0 ? t("costs.shell.unpaidInvoices", { count: owedDocs.length }) : t("costs.shell.supplierInvoices")}{" "}
               <Link href="/cash-book?tab=owed" className={LINK}>
-                Owed &amp; Held <ArrowRight aria-hidden className="size-3.5" />
+                {t("costs.shell.owedHeld")} <ArrowRight aria-hidden className="size-3.5" />
               </Link>
             </>
           }
         />
         <StatCard
-          label="SRL Owes You"
+          label={t("costs.loans.srlOwesTitle")}
           tone={owner.total < 0 ? "warning" : undefined}
           value={
             <>
               {eurCents(Math.max(0, owner.total))}
-              <a href="#shareholder-loan" className={`${LINK} sm:hidden`} aria-label="Go to the Shareholder Loan">
+              <a href="#shareholder-loan" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.goToLoan")}>
                 <ArrowRight aria-hidden className="size-4" />
               </a>
             </>
@@ -230,13 +234,13 @@ export function CompanyExpensesShell() {
             owner.total < 0 ? (
               <span className="flex gap-1">
                 <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                The SRL has paid you {eurCents(-owner.total)} more than it owed. Check the repayments.
+                {t("costs.loans.over", { amount: eurCents(-owner.total) })}
               </span>
             ) : (
               <>
-                Shareholder loan,{" "}
+                {t("costs.shell.loanComma")}{" "}
                 <a href="#shareholder-loan" className={LINK}>
-                  below <ArrowRight aria-hidden className="size-3.5 rotate-90" />
+                  {t("costs.shell.below")} <ArrowRight aria-hidden className="size-3.5 rotate-90" />
                 </a>
               </>
             )
@@ -247,7 +251,7 @@ export function CompanyExpensesShell() {
       {owner.total < 0 && (
         <p className="flex gap-1.5 text-meta text-warning-soft-foreground sm:hidden">
           <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          The SRL has paid you {eurCents(-owner.total)} more than it owed. Check the repayments.
+          {t("costs.loans.over", { amount: eurCents(-owner.total) })}
         </p>
       )}
 
@@ -263,46 +267,46 @@ export function CompanyExpensesShell() {
       )}
 
       <section aria-labelledby="one-off-title" className="flex flex-col gap-4">
-        <SectionHeader id="one-off-title" title="One-Off Costs" description="Every payment recorded once, recurring ones included" />
+        <SectionHeader id="one-off-title" title={t("costs.shell.oneOff")} description={t("costs.shell.oneOffHint")} />
         {oneOff.length === 0 ? (
           <EmptyPrompt
             variant="inline"
             title={
               expenses.length === 0
-                ? "No costs yet. Add a cost you paid, or a recurring cost the Plan should expect every month."
-                : "No one-off costs yet. Record Payment on a recurring cost, or Add Cost."
+                ? t("costs.shell.emptyNone")
+                : t("costs.shell.emptyNoOneOff")
             }
           />
         ) : (
           <>
             <FilterBar
-              search={{ label: "Search costs", placeholder: "Search costs and documents…", value: search, onChange: setSearch }}
+              search={{ label: t("costs.shell.search"), placeholder: t("costs.shell.searchPlaceholder"), value: search, onChange: setSearch }}
               sheet={{ active: filters }}
             >
               <FilterSelect
-                label="Category"
-                allLabel="All categories"
+                label={t("costs.form.category")}
+                allLabel={t("costs.shell.allCategories")}
                 value={category}
-                options={categories.map((c) => ({ value: c, label: COST_CATEGORY_LABELS[c as CompanyExpenseCategory] ?? c }))}
+                options={categories.map((c) => ({ value: c, label: categoryText(t, c as CompanyExpenseCategory) }))}
                 onValueChange={setCategory}
               />
               {centres.length > 0 && (
                 <FilterSelect
-                  label="Cost Centre"
-                  allLabel="All cost centres"
+                  label={t("costs.shell.centre")}
+                  allLabel={t("costs.shell.allCentres")}
                   value={centre}
                   options={centres.map((c) => ({ value: c, label: c }))}
                   onValueChange={setCentre}
                 />
               )}
               <FilterSelect
-                label="Paid From"
-                allLabel="Anywhere"
+                label={t("costs.form.paidFrom")}
+                allLabel={t("costs.shell.anywhere")}
                 value={paidFilter}
                 options={[
                   ...accounts.map((a) => ({ value: a.id, label: a.name })),
-                  ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: "Your card" }] : []),
-                  ...(owedDocs.length > 0 ? [{ value: OWED, label: "Owed to a supplier" }] : []),
+                  ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: t("costs.loans.yourCard") }] : []),
+                  ...(owedDocs.length > 0 ? [{ value: OWED, label: t("costs.shell.owedToSupplier") }] : []),
                 ]}
                 onValueChange={setPaidFilter}
               />
@@ -311,16 +315,16 @@ export function CompanyExpensesShell() {
               costs={matching}
               estimateOf={estimateOf}
               paidFrom={paidFrom}
-              linkOf={(e) => invoiceLine(e, collaborators, contractName)}
+              linkOf={(e) => invoiceLine(e, collaborators, contractName, t)}
               onEdit={(expense, from) => openCost({ kind: "edit", expense }, from)}
               onDelete={setDeleteTarget}
               empty={
                 <EmptyPrompt
                   variant="inline"
-                  title="No costs match these filters."
+                  title={t("costs.shell.noMatch")}
                   action={
                     <Button variant="outline" onClick={showAll}>
-                      Show All
+                      {t("costs.shell.showAll")}
                     </Button>
                   }
                 />
@@ -351,16 +355,16 @@ export function CompanyExpensesShell() {
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Cost</AlertDialogTitle>
+            <AlertDialogTitle>{t("costs.shell.deleteCost")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete &quot;{deleteTarget?.description}&quot;? It leaves the Plan{deleteTarget?.accountId ? " and the Cash Book balance" : ""}.
+              {t("costs.shell.deleteCostText", { name: deleteTarget?.description ?? "", account: deleteTarget?.accountId ? "yes" : "no" })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
               if (deleteTarget) deleteExpense.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })
-            }}>Delete</AlertDialogAction>
+            }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -368,17 +372,16 @@ export function CompanyExpensesShell() {
       <AlertDialog open={!!deleteLoanTarget} onOpenChange={(open) => { if (!open) setDeleteLoanTarget(null) }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Shareholder Loan</AlertDialogTitle>
+            <AlertDialogTitle>{t("costs.shell.deleteLoan")}</AlertDialogTitle>
             <AlertDialogDescription>
-              Delete &quot;{deleteLoanTarget?.description}&quot; ({eurCents(deleteLoanTarget?.amount ?? 0)})? What the SRL owes
-              you changes at once.
+              {t("costs.shell.deleteLoanText", { name: deleteLoanTarget?.description ?? "", amount: eurCents(deleteLoanTarget?.amount ?? 0) })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
               if (deleteLoanTarget) deleteLoan.mutate(deleteLoanTarget.id, { onSuccess: () => setDeleteLoanTarget(null) })
-            }}>Delete</AlertDialogAction>
+            }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

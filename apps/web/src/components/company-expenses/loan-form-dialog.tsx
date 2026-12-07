@@ -11,6 +11,7 @@ import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
@@ -20,6 +21,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { useCreateCompanyLoan, useDeleteCompanyLoan, useUpdateCompanyLoan } from "@/hooks/use-company-loans"
 import { dayLabel, ownerLoanBalance, round2 } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
+import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 
 import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyLoanDirection, CreateCompanyLoanInput } from "@/types"
@@ -27,11 +29,11 @@ import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyLoanDirection,
 /** A loan written before the cash book, or with no account set up yet. */
 const NO_ACCOUNT = "none"
 
-export const LOAN_ACTIONS: Record<CompanyLoanDirection, string> = {
-  to_company: "Lend to SRL",
-  from_company: "Repay Shareholder Loan",
-}
+/** The two actions' names (the dialog's direction buttons, and the section's). */
+export const loanActionText = (t: Translator, direction: CompanyLoanDirection): string =>
+  direction === "to_company" ? t("costs.loan.lend") : t("costs.loan.repay")
 
+// Saved when the description is left empty, so it stays the English stored data (the placeholder shows it).
 const DEFAULT_DESCRIPTION: Record<CompanyLoanDirection, string> = {
   to_company: "Shareholder loan",
   from_company: "Shareholder loan repayment",
@@ -101,6 +103,7 @@ function LoanForm({
   owedBefore: number
   onClose: () => void
 }) {
+  const t = useTranslations()
   const createLoan = useCreateCompanyLoan(userId)
   const updateLoan = useUpdateCompanyLoan(userId)
   const deleteLoan = useDeleteCompanyLoan(userId)
@@ -115,16 +118,16 @@ function LoanForm({
       amount: z.string(),
       date: z.string(),
       accountId: z.string(),
-      description: z.string().max(300, "Keep it under 300 characters."),
-      notes: z.string().max(500, "Keep it under 500 characters."),
+      description: z.string().max(300, t("costs.under", { n: 300 })),
+      notes: z.string().max(500, t("costs.under", { n: 500 })),
     })
     .superRefine((v, ctx) => {
       const amount = Number(v.amount)
       if (v.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) {
-        ctx.addIssue({ code: "custom", path: ["amount"], message: "Enter the amount, above 0." })
+        ctx.addIssue({ code: "custom", path: ["amount"], message: t("costs.enterAmount") })
       }
-      if (!v.date) ctx.addIssue({ code: "custom", path: ["date"], message: "Enter the day it went through the bank." })
-      if (!v.accountId) ctx.addIssue({ code: "custom", path: ["accountId"], message: "Pick the account." })
+      if (!v.date) ctx.addIssue({ code: "custom", path: ["date"], message: t("costs.loan.enterDay") })
+      if (!v.accountId) ctx.addIssue({ code: "custom", path: ["accountId"], message: t("costs.loan.pickAccount") })
     })
 
   const form = useForm<Values>({
@@ -174,7 +177,12 @@ function LoanForm({
     }
     if (input.accountId) rememberAccount(input.accountId)
     toast({
-      title: `${loan ? "Saved" : "Recorded"}: ${input.direction === "to_company" ? "loan to the SRL" : "repayment to you"} of ${eurCents(input.amount)}. The SRL owes you ${eurCents(Math.max(0, after))}.`,
+      title: t("costs.loan.savedToast", {
+        edited: loan ? "yes" : "no",
+        kind: input.direction === "to_company" ? "lend" : "repay",
+        amount: eurCents(input.amount),
+        owed: eurCents(Math.max(0, after)),
+      }),
     })
     onClose()
   })
@@ -185,16 +193,16 @@ function LoanForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{loan ? "Edit Shareholder Loan" : LOAN_ACTIONS[direction]}</DialogTitle>
+        <DialogTitle>{loan ? t("costs.loan.titleEdit") : loanActionText(t, direction)}</DialogTitle>
         <DialogDescription>
           {repay
-            ? "The company pays you back what it owes you: loans, and costs you paid with your own card. Not a cost, and never a withdrawal."
-            : "Money you lend the company. It owes it back to you: not income, and the Plan leaves it out."}
+            ? t("costs.loan.descRepay")
+            : t("costs.loan.descLend")}
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
         <form noValidate className="space-y-4" onSubmit={save}>
-          <div role="group" aria-label="Direction" className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+          <div role="group" aria-label={t("costs.loan.direction")} className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
             {(["to_company", "from_company"] as const).map((d) => (
               <button
                 key={d}
@@ -206,7 +214,7 @@ function LoanForm({
                   values.direction === d && "bg-background text-foreground shadow-sm",
                 )}
               >
-                {LOAN_ACTIONS[d]}
+                {loanActionText(t, d)}
               </button>
             ))}
           </div>
@@ -217,7 +225,7 @@ function LoanForm({
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Amount</FormLabel>
+                  <FormLabel>{t("costs.table.amount")}</FormLabel>
                   <FormControl>
                     <Input {...field} autoFocus type="number" min="0" step="0.01" inputMode="decimal" className="text-right tabular-nums" />
                   </FormControl>
@@ -230,7 +238,7 @@ function LoanForm({
               name="date"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Date</FormLabel>
+                  <FormLabel>{t("costs.form.date")}</FormLabel>
                   <FormControl>
                     <Input type="date" {...field} />
                   </FormControl>
@@ -245,11 +253,11 @@ function LoanForm({
             name="accountId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{repay ? "From Account" : "Into Account"}</FormLabel>
+                <FormLabel>{repay ? t("costs.loan.fromAccount") : t("costs.loan.intoAccount")}</FormLabel>
                 <Select value={field.value} onValueChange={(v) => v && field.onChange(v)}>
                   <FormControl>
                     <SelectTrigger ref={field.ref}>
-                      <SelectValue placeholder="Pick an account" />
+                      <SelectValue placeholder={t("costs.loan.pickPlaceholder")} />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
@@ -258,17 +266,17 @@ function LoanForm({
                         {a.name}
                       </SelectItem>
                     ))}
-                    {allowNone && <SelectItem value={NO_ACCOUNT}>No Company Account</SelectItem>}
+                    {allowNone && <SelectItem value={NO_ACCOUNT}>{t("costs.loan.noAccount")}</SelectItem>}
                   </SelectContent>
                 </Select>
                 <FormDescription>
                   {field.value === NO_ACCOUNT
                     ? accounts.length === 0
-                      ? "No company account yet: add them in the Cash Book, so loans show in its balances."
-                      : "Not in any balance of the Cash Book: pick the account the money went through."
+                      ? t("costs.loan.helpNoAccounts")
+                      : t("costs.loan.helpNotInBalance")
                     : accountName
-                      ? `In the Cash Book on ${accountName}${values.date ? `, ${dayLabel(values.date)}` : ""}.`
-                      : "The account the money went through: the loan shows in its Cash Book balance."}
+                      ? t("costs.loan.helpIn", { account: accountName, has: values.date ? "yes" : "no", day: values.date ? dayLabel(values.date) : "" })
+                      : t("costs.loan.helpAccount")}
                 </FormDescription>
                 <FormMessage />
               </FormItem>
@@ -280,8 +288,8 @@ function LoanForm({
             className={cn("rounded-md bg-muted px-3 py-2 text-sm", repay && after < 0 && "bg-amber-500/10 text-amber-800 dark:text-amber-300")}
           >
             {repay && after < 0
-              ? `More than the SRL owes you (${eurCents(Math.max(0, owedBefore))}): it would have paid you ${eurCents(-after)} with no reason, which an SRL can't. Check the amount.`
-              : `The SRL owes you ${eurCents(Math.max(0, owedBefore))} now${amount > 0 ? `, ${eurCents(after)} after this.` : "."}`}
+              ? t("costs.loan.over", { owed: eurCents(Math.max(0, owedBefore)), over: eurCents(-after) })
+              : t("costs.loan.owes", { has: amount > 0 ? "yes" : "no", owed: eurCents(Math.max(0, owedBefore)), after: eurCents(after) })}
           </p>
 
           <FormField
@@ -289,7 +297,7 @@ function LoanForm({
             name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Description (optional)</FormLabel>
+                <FormLabel>{t("costs.loan.descriptionOptional")}</FormLabel>
                 <FormControl>
                   <Input placeholder={DEFAULT_DESCRIPTION[values.direction]} {...field} />
                 </FormControl>
@@ -302,7 +310,7 @@ function LoanForm({
             name="notes"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Notes (optional)</FormLabel>
+                <FormLabel>{t("costs.form.notes")}</FormLabel>
                 <FormControl>
                   <Textarea rows={2} {...field} />
                 </FormControl>
@@ -315,15 +323,15 @@ function LoanForm({
             {loan && (
               <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="h-4 w-4 sm:mr-2" />
-                <span className="max-sm:sr-only">Delete</span>
+                <span className="max-sm:sr-only">{t("costs.loan.delete")}</span>
               </Button>
             )}
             <div className="ml-auto flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={onClose}>
-                Cancel
+                {t("kit.cancel")}
               </Button>
               <Button type="submit" disabled={pending}>
-                {pending ? "Saving…" : loan ? "Save Changes" : repay ? "Record Repayment" : "Record Loan"}
+                {pending ? t("kit.saving") : loan ? t("costs.form.submitEdit") : repay ? t("costs.loan.submitRepay") : t("costs.loan.submitLend")}
               </Button>
             </div>
           </DialogFooter>
@@ -333,16 +341,21 @@ function LoanForm({
         <ConfirmDeleteDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title="Delete Shareholder Loan?"
-          description={`${loan.description}, ${eurCents(loan.amount)} on ${dayLabel(isoDate(loan.date))}. What the SRL owes you${loan.accountId ? " and the account's balance" : ""} change at once.`}
-          confirmLabel="Delete Loan"
+          title={t("costs.loan.deleteTitle")}
+          description={t("costs.loan.deleteText", {
+            description: loan.description,
+            amount: eurCents(loan.amount),
+            day: dayLabel(isoDate(loan.date)),
+            account: loan.accountId ? "yes" : "no",
+          })}
+          confirmLabel={t("costs.loan.deleteConfirm")}
           isPending={deleteLoan.isPending}
           onConfirm={() =>
             deleteLoan.mutate(loan.id, {
               onSuccess: () => {
                 setConfirmDelete(false)
                 onClose()
-                toast({ title: `Deleted: ${loan.description}.` })
+                toast({ title: t("costs.loan.deleted", { name: loan.description }) })
               },
             })
           }

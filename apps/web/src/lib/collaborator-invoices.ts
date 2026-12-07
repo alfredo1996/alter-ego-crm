@@ -11,6 +11,7 @@ import { format } from "date-fns"
 import { loggedDays } from "./assignments"
 import { feeIn } from "./collaborators"
 import { isCollaboratorCost } from "./projection"
+import { english, type Translator } from "./translate"
 
 import type { Assignment, Collaborator, CompanyExpense, Timecard } from "@/types"
 
@@ -28,11 +29,16 @@ export interface InvoiceInputs {
 export const costMonth = (e: CompanyExpense) => e.forMonth ?? format(e.date, "yyyy-MM")
 
 /** The Costs row's line: "Studio Verdi · fixed fee for Sep 2026", or the contract's name in place of "fixed fee". */
-export function invoiceLine(e: CompanyExpense, collaborators: readonly Collaborator[], contractName: (engagementId: string) => string | null): string | null {
+export function invoiceLine(
+  e: CompanyExpense,
+  collaborators: readonly Collaborator[],
+  contractName: (engagementId: string) => string | null,
+  t: Translator = english,
+): string | null {
   if (!e.collaboratorId) return null
-  const who = collaborators.find((c) => c.id === e.collaboratorId)?.name ?? "A collaborator who no longer exists"
-  const what = e.engagementId ? (contractName(e.engagementId) ?? "a contract that no longer exists") : "fixed fee"
-  return `${who} · ${what} for ${formatYearMonth(costMonth(e), "MMM yyyy")}`
+  const who = collaborators.find((c) => c.id === e.collaboratorId)?.name ?? t("costs.invoiceLine.gone")
+  const what = e.engagementId ? (contractName(e.engagementId) ?? t("costs.invoiceLine.contractGone")) : t("costs.invoiceLine.fixedFee")
+  return t("costs.invoiceLine.line", { who, what, month: formatYearMonth(costMonth(e), "MMM yyyy") })
 }
 
 export interface CollaboratorMonth {
