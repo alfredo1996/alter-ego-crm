@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { StatusPill, type Tone } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -23,7 +23,7 @@ import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { format } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
@@ -41,6 +41,7 @@ import {
   openCredits,
   outstanding,
 } from "@/lib/invoices"
+import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 
 import type { InvoiceStatus } from "@/lib/invoices"
@@ -60,11 +61,21 @@ const STATUS_TONE: Record<InvoiceStatus["tone"], Tone> = {
  * Squeezed, it breaks after its "·" only: "Overdue ·" over "due 31 Aug".
  */
 export function StatusBadge({ status, className }: { status: InvoiceStatus; className?: string }) {
+  const t = useTranslations()
   return (
     <StatusPill tone={STATUS_TONE[status.tone]} className={className}>
-      {status.label.replaceAll(" ", "\u00a0").replaceAll("·\u00a0", "· ")}
+      {statusText(t, status).replaceAll(" ", "\u00a0").replaceAll("·\u00a0", "· ")}
     </StatusPill>
   )
+}
+
+/** invoiceStatus's state in the app's language (its `label` is the English the MCP and the exports use). */
+export function statusText(t: Translator, status: InvoiceStatus): string {
+  const date = status.at ? formatDate(status.at, status.thisYear ? "d MMM" : "d MMM yyyy") : ""
+  if (status.credit) return status.tone === "credit" ? t("invoices.status.creditOpen") : t("invoices.status.creditSettled", { date })
+  if (status.tone === "paid") return t("invoices.status.paid", { date })
+  if (status.tone === "unpaid") return t("invoices.status.unpaid")
+  return status.tone === "overdue" ? t("invoices.status.overdue", { date }) : t("invoices.status.due", { date })
 }
 
 const MONEY = "text-right tabular-nums whitespace-nowrap"
@@ -72,7 +83,6 @@ const MONEY = "text-right tabular-nums whitespace-nowrap"
 const ROW_HEADER = "text-left align-middle font-normal max-sm:block sm:h-12 sm:px-4"
 
 const sum = (values: number[]) => round2(values.reduce((total, v) => total + v, 0))
-const count = (n: number) => `${n} ${n === 1 ? "invoice" : "invoices"}`
 
 /**
  * Every invoice in one card, newest work month first: marking one paid changes
@@ -113,6 +123,7 @@ export function InvoiceTable({
   /** Shown instead of the card when no row is left. */
   empty?: ReactNode
 }) {
+  const t = useTranslations()
   const [showOlder, setShowOlder] = useState(false)
   // Fixed when the list opens, so a row never folds away under the click that paid it.
   const [folded] = useState(
@@ -131,7 +142,7 @@ export function InvoiceTable({
   if (rows.length === 0) return empty ?? null
 
   const customerName = (i: Invoice) =>
-    customers?.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown customer"
+    customers?.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? t("invoices.unknownCustomer")
   // Unpaid as the Unpaid figure counts it: per customer, a credit note netting within its own.
   // ponytail: no Map.groupBy, an older Safari lacks it.
   const byCustomer = new Map<string | null, Invoice[]>()
@@ -143,19 +154,19 @@ export function InvoiceTable({
     <DataTableCard>
       {/* Blocks on a phone: rows that stack their cells, the header row gone. */}
       <Table className="max-sm:block">
-        <caption className="sr-only">Invoices, newest month first</caption>
+        <caption className="sr-only">{t("invoices.table.caption")}</caption>
         <TableHeader className="max-sm:hidden">
           <TableRow className="hover:bg-transparent">
-            <TableHead>Number</TableHead>
-            {customers && <TableHead className="hidden sm:table-cell">Customer</TableHead>}
-            <TableHead className="hidden sm:table-cell">Period</TableHead>
-            <TableHead className="hidden text-right lg:table-cell">Net</TableHead>
-            <TableHead className="hidden text-right lg:table-cell">VAT</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">Total</TableHead>
-            <TableHead className="hidden sm:table-cell">Status</TableHead>
+            <TableHead>{t("invoices.table.number")}</TableHead>
+            {customers && <TableHead className="hidden sm:table-cell">{t("invoices.table.customer")}</TableHead>}
+            <TableHead className="hidden sm:table-cell">{t("invoices.table.period")}</TableHead>
+            <TableHead className="hidden text-right lg:table-cell">{t("invoices.table.net")}</TableHead>
+            <TableHead className="hidden text-right lg:table-cell">{t("invoices.table.vat")}</TableHead>
+            <TableHead className="hidden text-right sm:table-cell">{t("invoices.table.total")}</TableHead>
+            <TableHead className="hidden sm:table-cell">{t("invoices.table.status")}</TableHead>
             {/* A fixed column, so the Mark Paid buttons line up. */}
             <TableHead className="w-0">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("invoices.table.actions")}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -204,7 +215,7 @@ export function InvoiceTable({
                   {!invoice.paidDate && (
                     <MarkPaid userId={userId} invoice={invoice} invoices={invoices} engagements={engagements}>
                       <Button type="button" variant="outline" size="sm" className="max-sm:h-11 max-sm:w-full max-sm:text-sm">
-                        {credit ? "Settle" : "Mark Paid"}
+                        {credit ? t("invoices.settle") : t("invoices.markPaid")}
                       </Button>
                     </MarkPaid>
                   )}
@@ -219,17 +230,17 @@ export function InvoiceTable({
             <th scope="row" colSpan={2} className={cn(ROW_HEADER, "px-4 py-3")}>
               <span className="flex flex-wrap justify-between gap-x-3 text-meta">
                 <span>
-                  {count(rows.length)} · <span className="font-medium text-foreground">{eurCents(unpaid)}</span> unpaid
+                  {t("invoices.count.invoices", { count: rows.length })} · <span className="font-medium text-foreground">{eurCents(unpaid)}</span> {t("invoices.table.unpaid")}
                 </span>
                 <span>
-                  <span className="text-foreground">{eurCents(total)}</span> incl. VAT
+                  <span className="text-foreground">{eurCents(total)}</span> {t("invoices.inclVat")}
                 </span>
               </span>
             </th>
           </TableRow>
           <TableRow className="hidden hover:bg-transparent sm:table-row">
             <th scope="row" className={cn(ROW_HEADER, "p-2 font-medium text-foreground")}>
-              {count(rows.length)}
+              {t("invoices.count.invoices", { count: rows.length })}
             </th>
             {customers && <TableCell className="hidden sm:table-cell" />}
             <TableCell className="hidden sm:table-cell" />
@@ -237,7 +248,7 @@ export function InvoiceTable({
             <TableCell className={cn("hidden lg:table-cell", MONEY)}>{eurCents(sum(rows.map((i) => i.vat)))}</TableCell>
             <TableCell className={cn("hidden font-medium text-foreground sm:table-cell", MONEY)}>{eurCents(total)}</TableCell>
             <TableCell colSpan={2} className="hidden whitespace-nowrap sm:table-cell">
-              <span className="font-medium text-foreground">{eurCents(unpaid)}</span> unpaid
+              <span className="font-medium text-foreground">{eurCents(unpaid)}</span> {t("invoices.table.unpaid")}
             </TableCell>
           </TableRow>
         </TableFooter>
@@ -249,7 +260,7 @@ export function InvoiceTable({
             className="min-h-11 text-meta text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             onClick={() => setShowOlder(true)}
           >
-            Show {older} older {older === 1 ? "invoice" : "invoices"}
+            {t("invoices.table.older", { count: older })}
           </button>
         </div>
       )}
@@ -289,6 +300,7 @@ export function MarkPaid({
   /** The trigger: a button. */
   children: ReactNode
 }) {
+  const t = useTranslations()
   const [open, setOpen] = useState(false)
   const [phone, setPhone] = useState(false)
   const titleId = useId()
@@ -365,7 +377,7 @@ export function MarkPaid({
           }}
         >
           {/* The form's own heading is the visible one; Radix wants a DialogTitle. */}
-          <DialogTitle className="sr-only">{invoice.amount < 0 ? `Settle ${invoice.number}` : `Mark ${invoice.number} Paid`}</DialogTitle>
+          <DialogTitle className="sr-only">{invoice.amount < 0 ? t("invoices.markPaidForm.settleTitle", { number: invoice.number }) : t("invoices.markPaidForm.markTitle", { number: invoice.number })}</DialogTitle>
           {form}
         </DialogContent>
       </Dialog>
@@ -403,6 +415,7 @@ export function MarkPaidForm({
   defaultAccount?: string
   onDone: () => void
 }) {
+  const t = useTranslations()
   const updateInvoice = useUpdateInvoice(userId)
   const createExpense = useCreateCompanyExpense(userId)
   const deleteExpense = useDeleteCompanyExpense(userId)
@@ -417,8 +430,8 @@ export function MarkPaidForm({
         .object({
           paidDate: z
             .string()
-            .min(1, credit ? "Enter the day it was settled." : "Enter the day the money arrived.")
-            .refine((v) => v <= today, "The payment date can't be in the future."),
+            .min(1, credit ? t("invoices.markPaidForm.errors.settledDay") : t("invoices.markPaidForm.errors.paidDay"))
+            .refine((v) => v <= today, t("invoices.errors.futurePayment")),
           settle: z.array(z.string()),
           accountId: z.string(),
           received: z.string().nullable(),
@@ -430,7 +443,7 @@ export function MarkPaidForm({
             ctx.addIssue({
               code: "custom",
               path: ["accountId"],
-              message: credit ? "Pick the account it was refunded from, or Offset." : "Pick the account the money arrived on.",
+              message: credit ? t("invoices.markPaidForm.errors.refundAccount") : t("invoices.markPaidForm.errors.paidAccount"),
             })
             return
           }
@@ -439,11 +452,11 @@ export function MarkPaidForm({
           const short = round2(expected - received)
           const message =
             v.received !== null && (v.received.trim() === "" || !Number.isFinite(received))
-              ? "Enter the amount that arrived in the bank."
+              ? t("invoices.markPaidForm.errors.received")
               : short > MAX_BANK_FEE
-                ? "Partial payments aren't supported: record the payment when it is complete, or fix the invoice."
+                ? t("invoices.markPaidForm.errors.partial")
                 : short < 0
-                  ? `That is more than expected: mark it paid at ${eurCents(expected)} and add the extra in the Cash Book as a Client Payment Without Invoice.`
+                  ? t("invoices.markPaidForm.errors.tooMuch", { amount: eurCents(expected) })
                   : null
           if (message) ctx.addIssue({ code: "custom", path: ["received"], message })
         }),
@@ -497,26 +510,30 @@ export function MarkPaidForm({
     }
     if (into && into !== NON_CASH) rememberAccount(into)
     onDone()
-    const on = format(paid, "d MMM")
+    const on = formatDate(paid, "d MMM")
     const settled = marked.slice(1).map((c) => c.number)
     const where =
-      into === undefined ? "" : into === NON_CASH ? " as an offset, no money moved" : ` into ${accounts?.find((a) => a.id === into)?.name}`
+      into === undefined
+        ? ""
+        : into === NON_CASH
+          ? ` ${t("invoices.markPaidForm.toast.asOffset")}`
+          : ` ${t("invoices.markPaidForm.toast.into", { account: accounts?.find((a) => a.id === into)?.name ?? "" })}`
     toast({
       title: credit
-        ? `Credit note ${invoice.number} settled on ${on}${where}.`
-        : `Invoice ${invoice.number} marked paid on ${on}${where}.${settled.length ? ` ${settled.join(", ")} settled too.` : ""}${
-            feeId ? ` ${eurCents(fee)} booked as a bank fee.` : ""
-          }`,
+        ? t("invoices.markPaidForm.toast.creditSettled", { number: invoice.number, date: on, where })
+        : `${t("invoices.markPaidForm.toast.paid", { number: invoice.number, date: on, where })}${
+            settled.length ? ` ${t("invoices.markPaidForm.toast.settledToo", { numbers: settled.join(", ") })}` : ""
+          }${feeId ? ` ${t("invoices.markPaidForm.toast.feeBooked", { amount: eurCents(fee) })}` : ""}`,
       action: (
         <ToastAction
-          altText="Undo"
+          altText={t("accounting.undo")}
           onClick={() => {
             const undo = into === undefined ? { paidDate: null } : { paidDate: null, paidAccountId: null }
             marked.forEach((i) => updateInvoice.mutate({ id: i.id, input: undo }))
             if (feeId) deleteExpense.mutate(feeId)
           }}
         >
-          Undo
+          {t("accounting.undo")}
         </ToastAction>
       ),
     })
@@ -528,11 +545,11 @@ export function MarkPaidForm({
         {/* The fields scroll in a short popup; the outcome and the button below never do. */}
         <div ref={fields} className="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
           <div className="space-y-1">
-            <h4 id={titleId} className="font-medium leading-none">{credit ? `Settle ${invoice.number}` : `Mark ${invoice.number} Paid`}</h4>
+            <h4 id={titleId} className="font-medium leading-none">{credit ? t("invoices.markPaidForm.settleTitle", { number: invoice.number }) : t("invoices.markPaidForm.markTitle", { number: invoice.number })}</h4>
             <p className="text-sm text-muted-foreground">
               {credit
-                ? "When it was refunded, or deducted from a payment."
-                : `${eurCents(invoiceTotal(invoice))} incl. VAT.`}
+                ? t("invoices.markPaidForm.creditIntro")
+                : t("invoices.markPaidForm.totalIntro", { amount: eurCents(invoiceTotal(invoice)) })}
             </p>
           </div>
           <FormField
@@ -540,16 +557,16 @@ export function MarkPaidForm({
             name="paidDate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{credit ? "Settled on" : "Paid on"}</FormLabel>
+                <FormLabel>{credit ? t("invoices.settledOn") : t("invoices.paidOn")}</FormLabel>
                 <FormControl>
                   <Input type="date" max={today} {...field} />
                 </FormControl>
                 <FormDescription>
                   {defaultPaidDate && defaultPaidDate !== today
-                    ? "Change it if the money moved on another day."
+                    ? t("invoices.markPaidForm.changeDay")
                     : credit
-                      ? "Today, unless it was settled earlier."
-                      : "Today, unless the money arrived earlier."}
+                      ? t("invoices.markPaidForm.todaySettled")
+                      : t("invoices.markPaidForm.todayArrived")}
                 </FormDescription>
                 <FormMessage />
               </FormItem>
@@ -571,10 +588,9 @@ export function MarkPaidForm({
                     />
                   </FormControl>
                   <div className="space-y-1">
-                    <FormLabel>Also settle {c.number}</FormLabel>
+                    <FormLabel>{t("invoices.markPaidForm.alsoSettle", { number: c.number })}</FormLabel>
                     <FormDescription>
-                      {eurCents(invoiceTotal(c))}, usually deducted from this payment. Untick it if it is refunded
-                      separately.
+                      {t("invoices.markPaidForm.alsoSettleHint", { amount: eurCents(invoiceTotal(c)) })}
                     </FormDescription>
                   </div>
                 </FormItem>
@@ -583,14 +599,17 @@ export function MarkPaidForm({
           ))}
           {!credit && !offset && (
             <p className="text-sm">
-              Expected in the bank: <span className="font-medium tabular-nums">{eurCents(expected)}</span> incl. VAT
+              {t.rich("invoices.markPaidForm.expected", {
+                amount: eurCents(expected),
+                b: (chunks) => <span className="font-medium tabular-nums">{chunks}</span>,
+              })}
             </p>
           )}
           {asks && offset && (
             <p className="text-sm text-muted-foreground">
               {expected < 0
-                ? `The ticked credit notes are ${eurCents(-expected)} more than this invoice: that much is still owed back to the customer. It closes as an offset, no money moves.`
-                : "The ticked credit notes cover this invoice: it closes as an offset, no money moves."}
+                ? t("invoices.markPaidForm.creditsExceed", { amount: eurCents(-expected) })
+                : t("invoices.markPaidForm.creditsCover")}
             </p>
           )}
           {asks && !offset && (
@@ -599,11 +618,11 @@ export function MarkPaidForm({
               name="accountId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{credit ? "Refunded From" : "Into Account"}</FormLabel>
+                  <FormLabel>{credit ? t("invoices.refundedFrom") : t("invoices.intoAccount")}</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger ref={field.ref}>
-                        <SelectValue placeholder="Pick an account" />
+                        <SelectValue placeholder={t("invoices.markPaidForm.pickAccount")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -612,13 +631,13 @@ export function MarkPaidForm({
                           {a.name}
                         </SelectItem>
                       ))}
-                      <SelectItem value={NON_CASH}>Offset, No Bank Payment</SelectItem>
+                      <SelectItem value={NON_CASH}>{t("invoices.offset")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>
                     {credit
-                      ? "Where the refund left from. Offset: deducted from a payment, no money moved."
-                      : "Where the money arrived. Offset: closed against a credit note, no money moved."}
+                      ? t("invoices.markPaidForm.refundHint")
+                      : t("invoices.markPaidForm.arrivedHint")}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -631,7 +650,7 @@ export function MarkPaidForm({
               name="received"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Amount Received</FormLabel>
+                  <FormLabel>{t("invoices.markPaidForm.amountReceived")}</FormLabel>
                   <FormControl>
                     <Input
                       ref={field.ref}
@@ -645,7 +664,7 @@ export function MarkPaidForm({
                       onChange={(e) => field.onChange(e.target.value)}
                     />
                   </FormControl>
-                  <FormDescription>What the bank shows. Up to €50 short is booked as a bank fee.</FormDescription>
+                  <FormDescription>{t("invoices.markPaidForm.receivedHint")}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -655,10 +674,10 @@ export function MarkPaidForm({
         <div className="flex items-end justify-between gap-3 border-t pt-3">
           {/* Next to the button it confirms; mounted empty so the first figure is announced. */}
           <p aria-live="polite" className="min-w-0 text-sm">
-            {bookFee ? `${eurCents(fee)} short: booked as a bank fee, a cost on the same day and account.` : ""}
+            {bookFee ? t("invoices.markPaidForm.feeShort", { amount: eurCents(fee) }) : ""}
           </p>
           <Button type="submit" size="sm" className="shrink-0" disabled={updateInvoice.isPending || createExpense.isPending}>
-            {credit ? "Settle" : "Mark Paid"}
+            {credit ? t("invoices.settle") : t("invoices.markPaid")}
           </Button>
         </div>
       </form>

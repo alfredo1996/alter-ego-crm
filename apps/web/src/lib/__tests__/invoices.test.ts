@@ -958,6 +958,7 @@ describe("suggestedDueDate", () => {
     expect(suggestedDueDate(LUMON.invoices, "2026-09", "2026-10-01")).toEqual({
       date: "2026-11-30",
       basis: "Same terms as 17/2026 (due 31 Oct for Aug).",
+      terms: { number: "17/2026", due: d("2026-10-31"), yearMonth: "2026-08" },
     })
     expect(suggestedDueDate(NORDIC.invoices, "2026-09", "2026-10-01")?.date).toBe("2026-10-31")
   })
@@ -1004,7 +1005,10 @@ describe("invoiceNumberTaken", () => {
 
 describe("invoiceStatus", () => {
   const today = new Date("2026-10-01T12:00:00")
-  const label = (o: Partial<Invoice>) => invoiceStatus(linv("2026-08", 1000, o), today)
+  const label = (o: Partial<Invoice>) => {
+    const { tone, label } = invoiceStatus(linv("2026-08", 1000, o), today)
+    return { tone, label }
+  }
 
   it("says due, overdue, paid or unpaid, with the year only when it is not this one", () => {
     // Says unpaid first, as the overdue one says overdue: a due date alone read like a deadline met.
@@ -1016,9 +1020,24 @@ describe("invoiceStatus", () => {
   })
 
   it("says open or settled for a credit note, never overdue", () => {
-    const credit = (o: Partial<Invoice>) => invoiceStatus(linv("2026-07", -700, { dueDate: d("2026-08-01"), ...o }), today)
+    const credit = (o: Partial<Invoice>) => {
+      const { tone, label } = invoiceStatus(linv("2026-07", -700, { dueDate: d("2026-08-01"), ...o }), today)
+      return { tone, label }
+    }
     expect(credit({})).toEqual({ tone: "credit", label: "Credit note · open" })
     expect(credit({ paidDate: d("2026-09-03") })).toEqual({ tone: "paid", label: "Credit note · settled 3 Sep" })
+  })
+
+  it("hands a page what its label is made of: the day, whether it drops the year, and whether it is a credit note", () => {
+    const of = (o: Partial<Invoice>, amount = 1000) => {
+      const { credit, at, thisYear } = invoiceStatus(linv("2026-08", amount, o), today)
+      return { credit, at, thisYear }
+    }
+    expect(of({ dueDate: d("2026-10-31") })).toEqual({ credit: false, at: d("2026-10-31"), thisYear: true })
+    expect(of({ paidDate: d("2025-12-30") })).toEqual({ credit: false, at: d("2025-12-30"), thisYear: false })
+    expect(of({})).toEqual({ credit: false, at: null, thisYear: false })
+    expect(of({}, -700)).toEqual({ credit: true, at: null, thisYear: false })
+    expect(of({ paidDate: d("2026-09-03") }, -700)).toEqual({ credit: true, at: d("2026-09-03"), thisYear: true })
   })
 })
 

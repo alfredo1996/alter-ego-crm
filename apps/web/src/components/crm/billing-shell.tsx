@@ -17,6 +17,7 @@ import { format, subMonths } from "date-fns"
 import { ChevronRight, Plus } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
@@ -58,7 +59,7 @@ type ClientRow = {
 }
 
 /** The Status tabs; `?status=` holds all but All. Unpaid counts the overdue ones and open credit notes. */
-const TABS = { all: "All", unpaid: "Unpaid", overdue: "Overdue", paid: "Paid" } as const
+const TABS = { all: "invoices.tabs.all", unpaid: "invoices.tabs.unpaid", overdue: "invoices.tabs.overdue", paid: "invoices.tabs.paid" } as const
 type Tab = keyof typeof TABS
 const TAB_KEYS = Object.keys(TABS) as Tab[]
 const IN_TAB: Record<Tab, (invoice: Invoice) => boolean> = {
@@ -69,7 +70,6 @@ const IN_TAB: Record<Tab, (invoice: Invoice) => boolean> = {
 }
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 const LINK =
   "rounded-sm text-subtle-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
 
@@ -81,6 +81,7 @@ const LINK =
  * page (client-page.tsx, which reuses the chart) and get_unbilled agree to the cent.
  */
 export function BillingShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -143,7 +144,7 @@ export function BillingShell() {
     router.replace(query ? `/invoices?${query}` : "/invoices", { scroll: false })
   }
   const statusParam = params.get("status")
-  const tab = TAB_KEYS.find((t) => t !== "all" && t === statusParam) ?? "all"
+  const tab = TAB_KEYS.find((k) => k !== "all" && k === statusParam) ?? "all"
   const customer = params.get("customer")
 
   // Resolved to a live client, so an invoice whose customer is gone is never listed or counted overdue.
@@ -170,12 +171,12 @@ export function BillingShell() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Invoices"
-        subtitle="Record what you invoice and mark it paid when the money arrives."
+        title={t("invoices.title")}
+        subtitle={t("invoices.subtitle")}
         actions={
           <Button size="lg" aria-haspopup="dialog" onClick={() => setSheet({ kind: "record", clientId: null })}>
             <Plus aria-hidden />
-            Create Invoice
+            {t("invoices.create")}
           </Button>
         }
       />
@@ -191,17 +192,17 @@ export function BillingShell() {
       <section id="ready" aria-labelledby="ready-title" className="flex scroll-mt-20 flex-col gap-4">
         <SectionHeader
           id="ready-title"
-          title="Ready to Invoice"
+          title={t("invoices.readyTitle")}
           description={
             ready.from === "ended"
-              ? "Ended months, net · from your logged hours"
+              ? t("invoices.readyEnded")
               : ready.from === "month"
-                ? `${formatYearMonth(currentMonth, "MMMM")} so far, net · ended months are all invoiced`
+                ? t("invoices.readyMonth", { month: formatYearMonth(currentMonth, "MMMM") })
                 : undefined
           }
         />
         {ready.items.length === 0 ? (
-          <EmptyPrompt variant="inline" title="Nothing to invoice: every ended month with hours is invoiced." />
+          <EmptyPrompt variant="inline" title={t("invoices.readyEmpty")} />
         ) : (
           <ReadyCards items={ready.items} />
         )}
@@ -216,33 +217,33 @@ export function BillingShell() {
       >
         <SectionHeader
           id="invoices-title"
-          title="Invoices"
+          title={t("invoices.title")}
           description={
             <>
               {scopedInvoices.length}
-              <span className="max-sm:hidden"> · open one to edit it or issue a credit note</span>
-              <span className="sm:hidden"> · tap one to edit it</span>
+              <span className="max-sm:hidden"> · {t("invoices.listOpen")}</span>
+              <span className="sm:hidden"> · {t("invoices.listTap")}</span>
             </>
           }
         />
         {scopedInvoices.length === 0 ? (
-          <EmptyPrompt variant="inline" title="No invoices recorded yet." />
+          <EmptyPrompt variant="inline" title={t("invoices.empty")} />
         ) : (
           <StatusTabs
-            aria-label="Status"
+            aria-label={t("invoices.tabs.label")}
             value={tab}
-            onValueChange={(t) => go({ status: t === "all" ? null : t })}
-            items={TAB_KEYS.map((t) => ({ value: t, label: TABS[t], count: matching.filter(IN_TAB[t]).length }))}
+            onValueChange={(next) => go({ status: next === "all" ? null : next })}
+            items={TAB_KEYS.map((k) => ({ value: k, label: t(TABS[k]), count: matching.filter(IN_TAB[k]).length }))}
             toolbar={
               // On a phone the customer select folds into the Filters sheet; the search stays.
               <FilterBar
                 className="sm:ml-auto sm:flex-[0_1_28rem]"
-                search={{ label: "Search invoices", placeholder: "Number or customer…", value: search, onChange: setSearch }}
+                search={{ label: t("invoices.search.label"), placeholder: t("invoices.search.placeholder"), value: search, onChange: setSearch }}
                 sheet={{ active: customer ? 1 : 0 }}
               >
                 <FilterSelect
-                  label="Customer"
-                  allLabel="All customers"
+                  label={t("invoices.table.customer")}
+                  allLabel={t("invoices.allCustomers")}
                   value={customer}
                   options={customerOptions}
                   onValueChange={(c) => go({ customer: c })}
@@ -264,10 +265,10 @@ export function BillingShell() {
               empty={
                 <EmptyPrompt
                   variant="inline"
-                  title="No invoices match these filters."
+                  title={t("invoices.noMatch")}
                   action={
                     <Button variant="outline" onClick={showAll}>
-                      Show All
+                      {t("invoices.showAll")}
                     </Button>
                   }
                 />
@@ -317,6 +318,7 @@ function Summary({
   onOverdue: () => void
 }) {
   // Clients with hours logged: the only ones with a balance to speak of.
+  const t = useTranslations()
   const tracked = rows.map((r) => r.billing).filter((b) => b.toInvoice !== null)
   const toInvoice = sum(tracked.map((b) => Math.max(0, b.toInvoice ?? 0)))
   const hours = sum(tracked.map((b) => b.thisMonthHours ?? 0))
@@ -327,36 +329,36 @@ function Summary({
     <>
       {" · "}
       <a href="#ready" className={LINK}>
-        See below
+        {t("invoices.seeBelow")}
       </a>
     </>
   )
   // To the Overdue tab, whatever tab, customer or search the table was on.
   const overdueLink = (className?: string) => (
     <Link href="/invoices?status=overdue#invoices" onClick={onOverdue} className={cn(OVERDUE_PILL, className)}>
-      {overdue} overdue
+      {t("invoices.overdueCount", { count: overdue })}
     </Link>
   )
 
   return (
     <StatStrip>
       <StatCard
-        label="To invoice"
+        label={t("invoices.stat.toInvoice")}
         value={tracked.length ? eurCents(toInvoice) : "—"}
         detail={
           tracked.length === 0 ? (
-            "no hours logged yet"
+            t("invoices.stat.noHours")
           ) : !tracked.some((b) => (b.loggedSince ?? currentMonth) < currentMonth) ? (
-            "no ended month logged yet"
+            t("invoices.stat.noEndedMonth")
           ) : toInvoice > 0 ? (
-            <>net · from hours in ended months{readyFrom === "ended" && seeBelow}</>
+            <>{t("invoices.stat.netFromHours")}{readyFrom === "ended" && seeBelow}</>
           ) : (
-            "net · ended months are all invoiced"
+            t("invoices.stat.netAllInvoiced")
           )
         }
       />
       <StatCard
-        label={`Logged in ${formatYearMonth(currentMonth, "MMMM")}`}
+        label={t("invoices.stat.logged", { month: formatYearMonth(currentMonth, "MMMM") })}
         value={
           tracked.length ? (
             <>
@@ -371,16 +373,16 @@ function Summary({
         detail={
           hours > 0 ? (
             <>
-              net · {hours} h across {count(working, "customer")}
+              {t("invoices.stat.loggedDetail", { hours, customers: t("invoices.count.customers", { count: working }) })}
               {readyFrom === "month" && seeBelow}
             </>
           ) : (
-            "net · no hours yet"
+            t("invoices.stat.noHoursYet")
           )
         }
       />
       <StatCard
-        label="Unpaid"
+        label={t("invoices.stat.unpaid")}
         value={
           <span className="inline-flex items-center gap-2">
             {/* A phone's row has no detail line: the overdue pill moves beside the figure. */}
@@ -390,7 +392,7 @@ function Summary({
         }
         detail={
           <>
-            incl. VAT · {open === 0 ? "nothing owed" : count(open, "invoice")}
+            {t("invoices.stat.unpaidDetail", { what: open === 0 ? t("invoices.stat.nothingOwed") : t("invoices.count.invoices", { count: open }) })}
             {overdue > 0 && <> {overdueLink()}</>}
           </>
         }
@@ -493,6 +495,7 @@ function ReadyCards({ items }: { items: ReadyItem[] }) {
 }
 
 function ReadyCard({ item }: { item: ReadyItem }) {
+  const t = useTranslations()
   const id = useId()
   return (
     <ContentCard
@@ -505,7 +508,7 @@ function ReadyCard({ item }: { item: ReadyItem }) {
       </h3>
       <p className="col-start-2 row-span-2 row-start-1 text-[15px] font-semibold whitespace-nowrap tabular-nums sm:text-2xl sm:tracking-[-0.02em]">
         {eurCents(item.amount)}
-        {item.vat && <span className="text-meta font-normal tracking-normal text-muted-foreground max-sm:hidden"> + VAT</span>}
+        {item.vat && <span className="text-meta font-normal tracking-normal text-muted-foreground max-sm:hidden"> {t("invoices.plusVat")}</span>}
       </p>
       <p className="truncate text-meta text-muted-foreground tabular-nums sm:text-subtle-foreground">
         {[item.period, `${item.hours} h`, ...item.contracts].join(" · ")}
@@ -513,12 +516,12 @@ function ReadyCard({ item }: { item: ReadyItem }) {
       <Button
         variant="outline"
         aria-haspopup="dialog"
-        aria-label={`Create Invoice for ${item.name}, ${item.periodLong}`}
+        aria-label={t("invoices.readyCardLabel", { name: item.name, period: item.periodLong })}
         className="col-start-3 row-span-2 row-start-1 max-sm:size-auto max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none max-sm:after:absolute max-sm:after:inset-0 sm:mt-auto"
         onClick={item.open}
       >
         <Plus aria-hidden className="max-sm:hidden" />
-        <span className="max-sm:hidden">Create Invoice</span>
+        <span className="max-sm:hidden">{t("invoices.create")}</span>
         <ChevronRight aria-hidden className="text-muted-foreground sm:hidden" />
       </Button>
     </ContentCard>
@@ -559,6 +562,7 @@ export function InvoicedChart({
   compact?: boolean
   className?: string
 }) {
+  const t = useTranslations()
   const count = compact ? 6 : 12
   const months = monthsFrom(firstMonth, count)
   const bars = invoicedByMonth(invoiced, months)
@@ -577,14 +581,14 @@ export function InvoicedChart({
   const gap = compact ? "gap-2" : "gap-1.5 sm:gap-3"
 
   const body = empty ? (
-    <p className="text-sm text-muted-foreground">No invoices in the last {count} months.</p>
+    <p className="text-sm text-muted-foreground">{t("invoices.chart.empty", { count })}</p>
   ) : (
     <div>
       <div className={cn("flex border-b", gap, compact ? "h-24" : "h-36")}>
         {bars.map(({ yearMonth, amount }, i) => {
           const loggedHere = pending(yearMonth, amount)
           const label = loggedHere
-            ? `${formatYearMonth(yearMonth, "MMM yyyy")}: ${eurCents(loggedHere)} logged, not invoiced`
+            ? t("invoices.chart.labelLogged", { month: formatYearMonth(yearMonth, "MMM yyyy"), amount: eurCents(loggedHere) })
             : `${formatYearMonth(yearMonth, "MMM yyyy")}: ${eurCents(amount)}`
           const shown = loggedHere || amount
           return (
@@ -647,11 +651,11 @@ export function InvoicedChart({
         ))}
       </div>
       <p aria-hidden className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle-foreground">
-        <Key swatch="size-2.5 rounded-[2px] bg-primary">Invoiced</Key>
-        <Key swatch="size-2.5 rounded-[2px] bg-border-strong">Logged, not invoiced</Key>
+        <Key swatch="size-2.5 rounded-[2px] bg-primary">{t("invoices.chart.invoiced")}</Key>
+        <Key swatch="size-2.5 rounded-[2px] bg-border-strong">{t("invoices.chart.loggedNotInvoiced")}</Key>
         {!compact && (
           <Key swatch="h-0.5 w-3 rounded-full bg-muted-foreground/50" className="max-sm:hidden">
-            Nothing invoiced
+            {t("invoices.chart.nothingInvoiced")}
           </Key>
         )}
       </p>
@@ -664,16 +668,16 @@ export function InvoicedChart({
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex flex-col gap-1">
           <h2 id="chart-title" className="text-[17px] font-semibold tracking-tight">
-            Invoiced by Month
+            {t("invoices.chart.title")}
           </h2>
-          <p className="text-meta text-muted-foreground">Net, by the month you worked</p>
+          <p className="text-meta text-muted-foreground">{t("invoices.chart.subtitle")}</p>
         </div>
         {!empty && (
           // Three columns on a phone, as Invoices-phone.dc draws them; a wrapping row from sm up.
           <dl className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-x-8">
-            <Figure term="Last 12 months" value={eurCents(total)} />
-            <Figure term="Average a month" value={eurCents(total / 12)} />
-            <Figure term={`${year} so far`} value={eurCents(yearSoFar)} />
+            <Figure term={t("invoices.chart.last12")} value={eurCents(total)} />
+            <Figure term={t("invoices.chart.average")} value={eurCents(total / 12)} />
+            <Figure term={t("invoices.chart.soFar", { year })} value={eurCents(yearSoFar)} />
           </dl>
         )}
       </div>

@@ -116,9 +116,17 @@ export function periodMonths(i: Pick<Invoice, "fromMonth" | "yearMonth">): strin
  * cannot spread one invoice over a decade.
  */
 export function invoicePeriodError(fromMonth: string | null, yearMonth: string): string | null {
+  const problem = invoicePeriodProblem(fromMonth, yearMonth)
+  if (problem === "order") return "The first month comes after the last one."
+  if (problem === "span") return "An invoice covers at most 12 months."
+  return null
+}
+
+/** What is wrong with a period, as a code the form words in the app's language; the MCP reads the English of `invoicePeriodError`. */
+export function invoicePeriodProblem(fromMonth: string | null, yearMonth: string): "order" | "span" | null {
   if (!fromMonth) return null
-  if (fromMonth > yearMonth) return "The first month comes after the last one."
-  if (!monthsFrom(fromMonth, 12).includes(yearMonth)) return "An invoice covers at most 12 months."
+  if (fromMonth > yearMonth) return "order"
+  if (!monthsFrom(fromMonth, 12).includes(yearMonth)) return "span"
   return null
 }
 
@@ -784,7 +792,7 @@ export function suggestedDueDate(
   customerInvoices: Pick<Invoice, "number" | "amount" | "yearMonth" | "dueDate" | "createdAt">[],
   yearMonth: string,
   today: string,
-): { date: string; basis: string } | null {
+): { date: string; basis: string; terms: { number: string; due: Date; yearMonth: string } } | null {
   const prev = customerInvoices
     .filter((i) => i.amount > 0 && i.dueDate)
     .reduce<(typeof customerInvoices)[number] | null>(
@@ -807,23 +815,36 @@ export function suggestedDueDate(
   return {
     date,
     basis: `Same terms as ${prev.number} (due ${format(due, "d MMM")} for ${formatYearMonth(prev.yearMonth, "MMM")}).`,
+    // What `basis` is made of, for a form that words it in the app's language.
+    terms: { number: prev.number, due, yearMonth: prev.yearMonth },
   }
 }
 
-export type InvoiceStatus = { tone: "due" | "overdue" | "paid" | "credit" | "unpaid"; label: string }
+/**
+ * `label` is the English wording the MCP and the exports use; `credit`, `at` (the day it names) and `thisYear` (that day falls
+ * in the year of `today`, so it drops it) let a page word the same state in the app's language.
+ */
+export type InvoiceStatus = {
+  tone: "due" | "overdue" | "paid" | "credit" | "unpaid"
+  label: string
+  credit: boolean
+  at: Date | null
+  thisYear: boolean
+}
 
 /** The one wording for an invoice's state: the table, the sheet header and the month rows. */
 export function invoiceStatus(invoice: Invoice, today: Date = new Date()): InvoiceStatus {
   const day = (d: Date) => format(d, d.getFullYear() === today.getFullYear() ? "d MMM" : "d MMM yyyy")
+  const at = (d: Date | null) => ({ at: d, thisYear: d !== null && d.getFullYear() === today.getFullYear() })
   if (invoice.amount < 0) {
     return invoice.paidDate
-      ? { tone: "paid", label: `Credit note · settled ${day(invoice.paidDate)}` }
-      : { tone: "credit", label: "Credit note · open" }
+      ? { tone: "paid", label: `Credit note · settled ${day(invoice.paidDate)}`, credit: true, ...at(invoice.paidDate) }
+      : { tone: "credit", label: "Credit note · open", credit: true, ...at(null) }
   }
-  if (invoice.paidDate) return { tone: "paid", label: `Paid ${day(invoice.paidDate)}` }
-  if (!invoice.dueDate) return { tone: "unpaid", label: "Unpaid" }
-  if (isInvoiceOverdue(invoice, today)) return { tone: "overdue", label: `Overdue · due ${day(invoice.dueDate)}` }
-  return { tone: "due", label: `Unpaid · due ${day(invoice.dueDate)}` }
+  if (invoice.paidDate) return { tone: "paid", label: `Paid ${day(invoice.paidDate)}`, credit: false, ...at(invoice.paidDate) }
+  if (!invoice.dueDate) return { tone: "unpaid", label: "Unpaid", credit: false, ...at(null) }
+  if (isInvoiceOverdue(invoice, today)) return { tone: "overdue", label: `Overdue · due ${day(invoice.dueDate)}`, credit: false, ...at(invoice.dueDate) }
+  return { tone: "due", label: `Unpaid · due ${day(invoice.dueDate)}`, credit: false, ...at(invoice.dueDate) }
 }
 
 /**

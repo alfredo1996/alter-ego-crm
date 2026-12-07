@@ -115,11 +115,20 @@ export function formatFileSize(bytes: number): string {
 
 export type InvoiceFileCheck = { ok: true; kind: InvoiceFileKind } | { ok: false; reason: string }
 
-/** Why a picked file is refused, in the words the slot shows under it. */
+/** Why a picked file is refused, as a code: the web app words it in its language, `checkInvoiceFile` in English for the MCP. */
+export function invoiceFileProblem(file: { name: string; size: number }): "type" | "name" | "size" | null {
+  if (!invoiceFileKind(file.name)) return "type"
+  if (file.name.length > INVOICE_FILE_NAME_MAX) return "name"
+  if (file.size > INVOICE_FILE_MAX_BYTES) return "size"
+  return null
+}
+
+/** Why a picked file is refused, in English. */
 export function checkInvoiceFile(file: { name: string; size: number }): InvoiceFileCheck {
   const kind = invoiceFileKind(file.name)
-  if (!kind) return { ok: false, reason: `${file.name} can't be attached: use the XML, the signed .p7m, or a PDF.` }
-  if (file.name.length > INVOICE_FILE_NAME_MAX) return { ok: false, reason: `The file name is too long: use ${INVOICE_FILE_NAME_MAX} characters or fewer.` }
-  if (file.size > INVOICE_FILE_MAX_BYTES) return { ok: false, reason: `${file.name} is over the 10 MB limit.` }
+  const problem = invoiceFileProblem(file)
+  if (!kind || problem === "type") return { ok: false, reason: `${file.name} can't be attached: use the XML, the signed .p7m, or a PDF.` }
+  if (problem === "name") return { ok: false, reason: `The file name is too long: use ${INVOICE_FILE_NAME_MAX} characters or fewer.` }
+  if (problem === "size") return { ok: false, reason: `${file.name} is over the 10 MB limit.` }
   return { ok: true, kind }
 }

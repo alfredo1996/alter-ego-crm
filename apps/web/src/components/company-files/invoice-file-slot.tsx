@@ -1,24 +1,27 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@alter-ego/ui/ui/dropdown-menu"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
-import { format } from "date-fns"
 import { Download, Eye, MoreHorizontal, Upload } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useId, useRef, useState } from "react"
 
 
 import { downloadInvoiceFile, saveBlob, saveInvoiceFile, type FileDraft } from "@/hooks/use-company-files"
 import { rememberOpenedFromApp } from "@/lib/back-navigation"
-import { checkInvoiceFile, fileIdOf, formatFileSize, INVOICE_FILE_KIND_LABEL } from "@/lib/invoice-files"
+import { fileIdOf, formatFileSize, INVOICE_FILE_NAME_MAX, invoiceFileKind, invoiceFileProblem } from "@/lib/invoice-files"
 import { INVOICE_FILES_MAX } from "@/types/schemas"
 
 
 import type { InvoiceFile, InvoiceFileKind } from "@/types"
 
 const KIND_BADGE: Record<InvoiceFileKind, string> = { xml: "XML", p7m: "XML", pdf: "PDF" }
+const KIND_LABEL = { xml: "files.kind.xml", p7m: "files.kind.p7m", pdf: "files.kind.pdf" } as const
+const REFUSED = { type: "files.refused.type", name: "files.refused.name", size: "files.refused.size" } as const
 
 /**
  * The invoice files of a cost or an invoice: one row each, with a zone to add another (one file
@@ -52,6 +55,7 @@ export function InvoiceFileSlot({
   /** The form has changes not saved yet: the page View opens reads the saved record, so View waits for Save. */
   unsaved?: boolean
 }) {
+  const t = useTranslations()
   const waitId = useId()
   const input = useRef<HTMLInputElement>(null)
   /** The stored file Replace File… was chosen on: marked removed only once the new one is picked. */
@@ -62,15 +66,14 @@ export function InvoiceFileSlot({
   const kept = stored.filter((f) => !draft.removed.includes(f.path))
   const count = kept.length + draft.picked.length
   const full = count >= INVOICE_FILES_MAX
-  const An = noun === "cost" ? "A cost" : "An invoice"
 
   /** `replaced` is the stored file Replace File… was chosen on; a drop never replaces. */
   function pick(file: File | undefined, replaced: string | null) {
     if (!file) return
-    const check = checkInvoiceFile(file)
-    if (!check.ok) return setRefused(check.reason)
+    const problem = invoiceFileProblem(file)
+    if (problem) return setRefused(t(REFUSED[problem], { name: file.name, max: INVOICE_FILE_NAME_MAX }))
     // Replacing takes one file away as it adds one, so it never passes the cap.
-    if (!replaced && full) return setRefused(`${file.name} can't be attached: ${An.toLowerCase()} holds up to ${INVOICE_FILES_MAX} files.`)
+    if (!replaced && full) return setRefused(t("files.refused.full", { name: file.name, noun, max: INVOICE_FILES_MAX }))
     setRefused(null)
     onDraftChange({ picked: [...draft.picked, file], removed: replaced ? [...draft.removed, replaced] : draft.removed })
   }
@@ -100,8 +103,8 @@ export function InvoiceFileSlot({
   const failed = (file: InvoiceFile, err: unknown) =>
     toast({
       variant: "destructive",
-      title: `${file.name} could not be opened`,
-      description: err instanceof Error ? err.message : "Unknown error",
+      title: t("files.openFailed", { name: file.name }),
+      description: err instanceof Error ? err.message : t("settings.unknownError"),
     })
 
   const chooser = (
@@ -110,7 +113,7 @@ export function InvoiceFileSlot({
       type="file"
       className="sr-only"
       tabIndex={-1}
-      aria-label="Choose invoice file"
+      aria-label={t("files.chooseLabel")}
       accept=".xml,.p7m,.pdf,application/xml,text/xml,application/pdf"
       disabled={disabled}
       onChange={(e) => {
@@ -143,21 +146,21 @@ export function InvoiceFileSlot({
   }
 
   return (
-    <div role="group" aria-label="Invoice Files" className="space-y-2">
+    <div role="group" aria-label={t("files.group")} className="space-y-2">
       {chooser}
       {stored.map((file) =>
         draft.removed.includes(file.path) ? (
           <p key={file.path} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span>{file.name} is removed when you save.</span>
+            <span>{t("files.removedOnSave", { name: file.name })}</span>
             <Button
               type="button"
               variant="link"
               size="sm"
               className="h-auto p-0 text-xs"
-              aria-label={`Undo removing ${file.name}`}
+              aria-label={t("files.undoRemoving", { name: file.name })}
               onClick={() => onDraftChange({ ...draft, removed: draft.removed.filter((p) => p !== file.path) })}
             >
-              Undo
+              {t("accounting.undo")}
             </Button>
           </p>
         ) : (
@@ -165,25 +168,25 @@ export function InvoiceFileSlot({
             key={file.path}
             kind={file.kind}
             name={file.name}
-            meta={`${INVOICE_FILE_KIND_LABEL[file.kind]} · ${formatFileSize(file.size)} · added ${format(file.uploadedAt, "d MMM")}`}
+            meta={t("files.metaAdded", { kind: t(KIND_LABEL[file.kind]), size: formatFileSize(file.size), date: formatDate(file.uploadedAt, "d MMM") })}
           >
             {file.kind === "pdf" && (
-              <Button type="button" variant="outline" size="sm" aria-label={`View ${file.name}`} onClick={() => view(file)}>
+              <Button type="button" variant="outline" size="sm" aria-label={t("files.viewLabel", { name: file.name })} onClick={() => view(file)}>
                 <Eye aria-hidden className="size-4" />
-                View
+                {t("files.view")}
               </Button>
             )}
             {waits(file) && (
-              <Button type="button" variant="outline" size="sm" disabled aria-label={`View ${file.name}`} aria-describedby={waitId}>
+              <Button type="button" variant="outline" size="sm" disabled aria-label={t("files.viewLabel", { name: file.name })} aria-describedby={waitId}>
                 <Eye aria-hidden className="size-4" />
-                View
+                {t("files.view")}
               </Button>
             )}
             {file.kind !== "pdf" && viewHref && !disabled && !unsaved && (
               <Button asChild variant="outline" size="sm">
-                <Link href={`${viewHref}?file=${fileIdOf(file.path)}`} aria-label={`View ${file.name}`} onClick={rememberOpenedFromApp}>
+                <Link href={`${viewHref}?file=${fileIdOf(file.path)}`} aria-label={t("files.viewLabel", { name: file.name })} onClick={rememberOpenedFromApp}>
                   <Eye aria-hidden className="size-4" />
-                  View
+                  {t("files.view")}
                 </Link>
               </Button>
             )}
@@ -191,22 +194,22 @@ export function InvoiceFileSlot({
               type="button"
               variant="outline"
               size="icon"
-              aria-label={`Download ${file.name}`}
+              aria-label={t("files.downloadLabel", { name: file.name })}
               onClick={() => saveInvoiceFile(file).catch((err: unknown) => failed(file, err))}
             >
               <Download aria-hidden className="size-4" />
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label={`More actions for ${file.name}`} disabled={disabled}>
+                <Button type="button" variant="ghost" size="icon" aria-label={t("files.moreActions", { name: file.name })} disabled={disabled}>
                   <MoreHorizontal aria-hidden className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => choose(file.path)}>Replace File…</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => choose(file.path)}>{t("files.replace")}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => onDraftChange({ ...draft, removed: [...draft.removed, file.path] })}>
-                  Remove File
+                  {t("files.removeFile")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -218,23 +221,23 @@ export function InvoiceFileSlot({
           key={`${file.name}-${i}`}
           kind={checkedKind(file)}
           name={file.name}
-          meta={`${INVOICE_FILE_KIND_LABEL[checkedKind(file)]} · ${formatFileSize(file.size)} · saved with the ${noun}`}
+          meta={t("files.metaPicked", { kind: t(KIND_LABEL[checkedKind(file)]), size: formatFileSize(file.size), noun })}
         >
           <Button
             type="button"
             variant="ghost"
             size="sm"
             disabled={disabled}
-            aria-label={`Remove ${file.name}`}
+            aria-label={t("files.removeLabel", { name: file.name })}
             onClick={() => onDraftChange({ ...draft, picked: draft.picked.filter((_, n) => n !== i) })}
           >
-            Remove
+            {t("files.remove")}
           </Button>
         </FileRow>
       ))}
       {waiting && (
         <p id={waitId} className="text-xs text-muted-foreground">
-          Save first to view the invoice.
+          {t("files.saveFirst")}
         </p>
       )}
       {count === 0 && (
@@ -247,12 +250,12 @@ export function InvoiceFileSlot({
         >
           <Upload aria-hidden className="size-5 text-muted-foreground" />
           <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-            <span>Drop the invoice file here, or</span>
+            <span>{t("files.dropHere")}</span>
             <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => choose()}>
-              Choose File
+              {t("files.choose")}
             </Button>
           </div>
-          <span className="text-xs text-muted-foreground">XML, signed XML (.p7m) or PDF · up to 10 MB</span>
+          <span className="text-xs text-muted-foreground">{t("files.accepted")}</span>
         </div>
       )}
       {count > 0 && !full && (
@@ -265,17 +268,17 @@ export function InvoiceFileSlot({
             )}
           >
             <Upload aria-hidden className="size-4 text-muted-foreground" />
-            <span>Drop another file here, or</span>
+            <span>{t("files.dropAnother")}</span>
             <Button type="button" variant="outline" size="sm" className="max-sm:w-full" disabled={disabled} onClick={() => choose()}>
-              Add File
+              {t("files.add")}
             </Button>
           </div>
-          <span className="block text-xs text-muted-foreground">XML, signed XML (.p7m) or PDF · up to 10 MB</span>
+          <span className="block text-xs text-muted-foreground">{t("files.accepted")}</span>
         </>
       )}
       {full && (
         <p className="text-xs text-muted-foreground">
-          {An} holds up to {INVOICE_FILES_MAX} files: remove one to add another.
+          {t("files.full", { noun, max: INVOICE_FILES_MAX })}
         </p>
       )}
       {refused && (
@@ -290,8 +293,7 @@ export function InvoiceFileSlot({
 
 /** A picked file has passed checkInvoiceFile, so its kind is known. */
 function checkedKind(file: File): InvoiceFileKind {
-  const check = checkInvoiceFile(file)
-  return check.ok ? check.kind : "pdf"
+  return invoiceFileKind(file.name) ?? "pdf"
 }
 
 function FileRow({ kind, name, meta, children }: { kind: InvoiceFileKind; name: string; meta: string; children: React.ReactNode }) {

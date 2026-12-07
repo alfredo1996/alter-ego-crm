@@ -103,11 +103,11 @@ describe("parseFatturaPA", () => {
   })
 
   it.each([
-    ["not XML at all", "hello", "is not a valid XML file."],
-    ["XML that is not a FatturaPA", "<html><body/></html>", "is not a FatturaPA invoice."],
-    ["a FatturaPA with no body", "<FatturaElettronica versione=\"FPR12\"><FatturaElettronicaHeader/></FatturaElettronica>", "is not a FatturaPA invoice."],
-  ])("raises a readable error for %s", (_, input, reason) => {
-    expect(() => parseFatturaPA(input)).toThrow(new InvoiceReadError(reason))
+    ["not XML at all", "hello", "is not a valid XML file.", "notXml"],
+    ["XML that is not a FatturaPA", "<html><body/></html>", "is not a FatturaPA invoice.", "notInvoice"],
+    ["a FatturaPA with no body", "<FatturaElettronica versione=\"FPR12\"><FatturaElettronicaHeader/></FatturaElettronica>", "is not a FatturaPA invoice.", "notInvoice"],
+  ] as const)("raises a readable error for %s, with its code for the page to word", (_, input, reason, code) => {
+    expect(() => parseFatturaPA(input)).toThrow(new InvoiceReadError(reason, code))
   })
 })
 
@@ -151,7 +151,7 @@ describe("unwrapP7m", () => {
 
   it("raises a readable error when there is no envelope", () => {
     expect(() => unwrapP7m(new TextEncoder().encode("not a signature"))).toThrow(
-      new InvoiceReadError("has no FatturaPA XML inside the signature."),
+      new InvoiceReadError("has no FatturaPA XML inside the signature.", "noXml"),
     )
   })
 
@@ -162,7 +162,7 @@ describe("unwrapP7m", () => {
 
 describe("readInvoiceBytes", () => {
   it("refuses a PDF in words", () => {
-    expect(() => readInvoiceBytes(new Uint8Array(), "pdf")).toThrow(new InvoiceReadError("is a PDF, not a FatturaPA XML."))
+    expect(() => readInvoiceBytes(new Uint8Array(), "pdf")).toThrow(new InvoiceReadError("is a PDF, not a FatturaPA XML.", "pdf"))
   })
 
   const withText = (declared: string, text: string) =>
