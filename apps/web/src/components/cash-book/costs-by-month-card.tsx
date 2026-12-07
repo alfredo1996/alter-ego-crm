@@ -6,10 +6,12 @@ import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@alter-ego/ui/ui/table"
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 import { useId, useMemo, useState } from "react"
 
+import { categoryText, centreText } from "@/components/cash-book/cash-words"
 import { CostsChart, shortMonths } from "@/components/cash-book/summary-charts"
-import { COST_CATEGORY_LABELS, costsByMonth, round2 } from "@/lib/cash-book"
+import { costsByMonth, round2 } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
 
 import type { CostsMonth } from "@/lib/cash-book"
@@ -41,6 +43,7 @@ export function CostsByMonthCard({
   /** "yyyy-MM-dd". */
   today: string
 }) {
+  const t = useTranslations()
   const id = useId()
   const [by, setBy] = useState<By>("category")
   const { months, average, running } = useMemo(() => costsByMonth({ ...data, accounts }, from, to, accountId, today), [data, accounts, from, to, accountId, today])
@@ -50,7 +53,7 @@ export function CostsByMonthCard({
   const head = months.map((m, i) => (m.ym === running?.ym ? `${labels[i]}*` : labels[i]))
   const avgNames = average ? shortMonths(average.yms) : []
   const avgDetail = average
-    ? `the last ${average.yms.length === 1 ? "complete month" : `${average.yms.length} complete months`}, ${avgNames.length > 1 ? `${avgNames[0]}–${avgNames[avgNames.length - 1]}` : avgNames[0]}`
+    ? t("cashBook.byMonth.avgDetail", { n: average.yms.length, names: avgNames.length > 1 ? `${avgNames[0]}–${avgNames[avgNames.length - 1]}` : avgNames[0] })
     : null
 
   // One row per category or cost centre, biggest total first.
@@ -60,19 +63,19 @@ export function CostsByMonthCard({
   const rows = keys
     .map((key) => ({
       key,
-      label: by === "category" ? COST_CATEGORY_LABELS[key as CompanyExpenseCategory] : key,
+      label: by === "category" ? categoryText(t, key as CompanyExpenseCategory) : centreText(t, key),
       cells: months.map((m) => get(m, key)),
       total: total(key),
       avg: average ? ((by === "category" ? average.byCategory : average.byCentre) as Record<string, number>)[key] ?? 0 : null,
     }))
     .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
   const closing = [
-    { label: "Total Costs", cells: months.map((m) => m.total), avg: average?.total ?? null, strong: true },
-    { label: "of which fixed", cells: months.map((m) => m.fixed), avg: average?.fixed ?? null, strong: false },
-    { label: "of which one-off", cells: months.map((m) => m.oneOff), avg: average?.oneOff ?? null, strong: false },
+    { label: t("cashBook.byMonth.totalCosts"), cells: months.map((m) => m.total), avg: average?.total ?? null, strong: true },
+    { label: t("cashBook.byMonth.fixedRow"), cells: months.map((m) => m.fixed), avg: average?.fixed ?? null, strong: false },
+    { label: t("cashBook.byMonth.oneOffRow"), cells: months.map((m) => m.oneOff), avg: average?.oneOff ?? null, strong: false },
   ].map((r) => ({ ...r, total: round2(r.cells.reduce((t, v) => t + v, 0)) }))
   const cell = (v: number) => (v === 0 ? "–" : eurCents(v))
-  const avgHead = `Avg ${average?.yms.length ?? 3} ${average?.yms.length === 1 ? "Month" : "Months"}`
+  const avgHead = t("cashBook.byMonth.avgHead", { n: average?.yms.length ?? 3 })
   // The running month's column is shaded, the Total column has a rule on its left, zeros are muted.
   const SO = "bg-muted/40"
   const RULE = "border-l border-hairline"
@@ -83,47 +86,45 @@ export function CostsByMonthCard({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 id={id} className="text-[17px] font-semibold tracking-tight">
-            Costs by Month
+            {t("cashBook.byMonth.title")}
           </h2>
-          <p className="text-meta text-muted-foreground">
-            Every cost on its date, VAT included: paid from an account, with your personal card, or still owed. Taxes and pay sit apart.
-          </p>
+          <p className="text-meta text-muted-foreground">{t("cashBook.byMonth.description")}</p>
         </div>
         <SegmentedButtons
-          aria-label="Group costs by"
+          aria-label={t("cashBook.byMonth.groupBy")}
           value={by}
           onChange={setBy}
           options={[
-            { value: "category", label: "By Category" },
-            { value: "centre", label: "By Cost Centre" },
+            { value: "category", label: t("cashBook.byMonth.byCategory") },
+            { value: "centre", label: t("cashBook.byMonth.byCentre") },
           ]}
         />
       </div>
       {(average || running) && (
-        <StatStrip aria-label="Costs figures" phone="grid">
-          {average && <StatCard label="Average Month" value={eurCents(average.total)} detail={avgDetail} />}
+        <StatStrip aria-label={t("cashBook.byMonth.figures")} phone="grid">
+          {average && <StatCard label={t("cashBook.byMonth.average")} value={eurCents(average.total)} detail={avgDetail} />}
           {running && (
             <StatCard
-              label={`${formatYearMonth(running.ym, "MMMM")} So Far`}
+              label={t("cashBook.byMonth.soFarLabel", { month: formatYearMonth(running.ym, "MMMM") })}
               value={eurCents(running.total)}
-              detail={`${running.day} of ${running.days} days`}
+              detail={t("cashBook.byMonth.dayOf", { day: running.day, days: running.days })}
             />
           )}
-          {average && <StatCard label="Fixed" value={eurCents(average.fixed)} detail="a month, recurring costs" />}
-          {average && <StatCard label="One-off" value={eurCents(average.oneOff)} detail="a month, the rest" />}
+          {average && <StatCard label={t("cashBook.byMonth.fixed")} value={eurCents(average.fixed)} detail={t("cashBook.byMonth.fixedDetail")} />}
+          {average && <StatCard label={t("cashBook.byMonth.oneOff")} value={eurCents(average.oneOff)} detail={t("cashBook.byMonth.oneOffDetail")} />}
         </StatStrip>
       )}
       <CostsChart months={months} average={average?.total ?? null} averageMonths={average?.yms.length ?? 0} runningYm={running?.ym ?? null} />
-      <Table className="text-xs sm:text-sm" aria-label={`Costs by month, by ${by === "category" ? "category" : "cost centre"}`}>
+      <Table className="text-xs sm:text-sm" aria-label={t(by === "category" ? "cashBook.byMonth.tableByCategory" : "cashBook.byMonth.tableByCentre")}>
         <TableHeader>
           <TableRow>
-            <TableHead className={STICKY}>{by === "category" ? "Category" : "Cost Centre"}</TableHead>
+            <TableHead className={STICKY}>{t(by === "category" ? "cashBook.byMonth.category" : "cashBook.byMonth.centre")}</TableHead>
             {head.map((h, i) => (
               <TableHead key={h} className={cn("text-right whitespace-nowrap", months[i].ym === running?.ym && SO)}>
                 {h}
               </TableHead>
             ))}
-            <TableHead className={cn("text-right whitespace-nowrap", RULE)}>Total</TableHead>
+            <TableHead className={cn("text-right whitespace-nowrap", RULE)}>{t("cashBook.byMonth.total")}</TableHead>
             <TableHead className="text-right whitespace-nowrap">{avgHead}</TableHead>
           </TableRow>
         </TableHeader>
@@ -143,7 +144,8 @@ export function CostsByMonthCard({
         </TableBody>
       </Table>
       <p className="text-meta text-muted-foreground">
-        {running && "* so far. "}Left out: shareholder loan repayments, deposits paid and held, and transfers.
+        {running && `${t("cashBook.byMonth.soFar")} `}
+        {t("cashBook.byMonth.leftOut")}
       </p>
     </ContentCard>
   )

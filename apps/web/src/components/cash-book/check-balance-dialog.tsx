@@ -14,16 +14,19 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 import { useRef, useState, type DragEvent, type Ref } from "react"
 
+import { checkDetailText, sinceText, statementText } from "@/components/cash-book/cash-words"
 import { useUpdateCompanyAccount } from "@/hooks/use-company-accounts"
-import { parseCamt053, type BankStatement } from "@/lib/bank-statement"
-import { checkAgainst, checkDetail, compareStatement, dayLabel, round2, rowsSinceCheck, statementCheck, statementLabel } from "@/lib/cash-book"
+import { parseCamt053, StatementError, type BankStatement } from "@/lib/bank-statement"
+import { checkAgainst, compareStatement, dayLabel, round2, rowsSinceCheck, statementCheck } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
 
 
 import type { MovementPreset } from "@/components/cash-book/movement-dialog"
 import type { CashRow, StatementCheck, StatementComparison } from "@/lib/cash-book"
+import type { Translator } from "@/lib/translate"
 import type { CompanyAccount } from "@/types"
 
 type Typed = { bank: string; day: string }
@@ -101,6 +104,7 @@ function CheckForm({
   onAddLine: ((preset: MovementPreset) => void) | undefined
   onClose: () => void
 }) {
+  const t = useTranslations()
   const updateAccount = useUpdateCompanyAccount(userId)
   const [today] = useState(() => isoDate(new Date()))
   const [typed, setTyped] = useState<Record<string, Typed>>(() =>
@@ -113,8 +117,8 @@ function CheckForm({
   // `${accountId}|${index in statement.entries}` -> how many identical lines were open when it was sent.
   const [sent, setSent] = useState<Record<string, number>>({})
   const inputs = useRef<Record<string, HTMLInputElement>>({})
-  const set = (id: string, patch: Partial<Typed>) => setTyped((t) => ({ ...t, [id]: { ...t[id], ...patch } }))
-  const parsed = (t: Typed) => (t.bank.trim() !== "" && Number.isFinite(Number(t.bank)) && t.day ? round2(Number(t.bank)) : null)
+  const set = (id: string, patch: Partial<Typed>) => setTyped((all) => ({ ...all, [id]: { ...all[id], ...patch } }))
+  const parsed = (v: Typed) => (v.bank.trim() !== "" && Number.isFinite(Number(v.bank)) && v.day ? round2(Number(v.bank)) : null)
   // The account's last check is on a later day: this one is compared only.
   const newer = (a: CompanyAccount) => (a.statementDate && typed[a.id].day < isoDate(a.statementDate) ? isoDate(a.statementDate) : null)
 
@@ -129,14 +133,14 @@ function CheckForm({
     } catch (e) {
       // The old statement's comparison would sit beside the new error.
       setStatements(({ [a.id]: _, ...rest }) => rest)
-      setFileErrors((f) => ({ ...f, [a.id]: e instanceof Error ? e.message : "This file can't be read." }))
+      setFileErrors((f) => ({ ...f, [a.id]: e instanceof StatementError ? statementErrorText(t, e) : t("cashBook.check.file.unreadable") }))
     }
   }
 
   const save = async () => {
     const filled = accounts.filter((a) => parsed(typed[a.id]) !== null)
-    if (filled.length === 0) return setError("Type at least one bank balance.")
-    if (filled.some((a) => typed[a.id].day > today)) return setError("A statement can't be dated in the future.")
+    if (filled.length === 0) return setError(t("cashBook.check.errors.none"))
+    if (filled.some((a) => typed[a.id].day > today)) return setError(t("cashBook.check.errors.future"))
     try {
       await Promise.all(
         filled.filter((a) => !newer(a)).map((a) =>
@@ -153,9 +157,9 @@ function CheckForm({
     toast({
       title: filled
         .map((a) => {
-          const answer = `${a.name}: ${statementLabel(checkAgainst(a, counted, parsed(typed[a.id])!, typed[a.id].day), eurCents)}`
+          const answer = `${a.name}: ${statementText(t, checkAgainst(a, counted, parsed(typed[a.id])!, typed[a.id].day))}`
           const kept = newer(a)
-          return kept ? `${answer}, not saved: the ${dayLabel(kept)} check is newer.` : `${answer}.`
+          return kept ? t("cashBook.check.notSaved", { answer, date: dayLabel(kept) }) : `${answer}.`
         })
         .join(" "),
     })
@@ -164,20 +168,19 @@ function CheckForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Check Balance</DialogTitle>
-        <DialogDescription>
-          Type the balance on each bank statement. The app compares it with the Cash Book at the end of the same day.
-        </DialogDescription>
+        <DialogTitle>{t("cashBook.check.title")}</DialogTitle>
+        <DialogDescription>{t("cashBook.check.description")}</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
         {accounts.map((a) => {
-          const t = typed[a.id]
-          const bank = parsed(t)
-          const check = bank === null ? null : checkAgainst(a, counted, bank, t.day)
+          const v = typed[a.id]
+          const bank = parsed(v)
+          const check = bank === null ? null : checkAgainst(a, counted, bank, v.day)
           const last = statementCheck(a, counted)
           const kept = newer(a)
-          const { rows, since } = check && check.status !== "matches" ? rowsSinceCheck(a, counted, t.day) : { rows: [], since: "" }
-          const detail = check && checkDetail(check, eurCents)
+          const sinceRows = check && check.status !== "matches" ? rowsSinceCheck(a, counted, v.day) : null
+          const rows = sinceRows?.rows ?? []
+          const detail = check && checkDetailText(t, check)
           const statement = statements[a.id]
           const comparison = statement ? compareStatement(a, counted, statement) : null
           return (
@@ -193,10 +196,10 @@ function CheckForm({
             >
               <div>
                 <h3 className="font-medium">{a.name}</h3>
-                <p className={cn("text-xs", checkTone(last))}>Last check: {statementLabel(last, eurCents)}</p>
+                <p className={cn("text-xs", checkTone(last))}>{t("cashBook.check.last", { label: statementText(t, last) })}</p>
               </div>
               <div className="space-y-1.5">
-                <p className="text-sm font-medium leading-none">Bank Statement</p>
+                <p className="text-sm font-medium leading-none">{t("cashBook.check.statement")}</p>
                 <input
                   ref={(el) => {
                     if (el) inputs.current[a.id] = el
@@ -204,7 +207,7 @@ function CheckForm({
                   type="file"
                   className="sr-only"
                   tabIndex={-1}
-                  aria-label="Bank Statement"
+                  aria-label={t("cashBook.check.statement")}
                   accept=".xml,application/xml,text/xml"
                   onChange={(e) => {
                     void load(a, e.target.files?.[0])
@@ -212,10 +215,10 @@ function CheckForm({
                   }}
                 />
                 <Button type="button" variant="outline" size="sm" aria-describedby={`file-hint-${a.id}`} onClick={() => inputs.current[a.id]?.click()}>
-                  Choose Statement
+                  {t("cashBook.check.choose")}
                 </Button>
                 <p id={`file-hint-${a.id}`} className="text-xs text-muted-foreground">
-                  Drop or choose the statement as CAMT.053 (XML). It stays in this window and fills in the balance and the day.
+                  {t("cashBook.check.chooseHint")}
                 </p>
                 {fileErrors[a.id] && (
                   <p role="alert" className="text-sm font-medium text-destructive">
@@ -225,14 +228,14 @@ function CheckForm({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor={`bank-${a.id}`}>Bank Balance</Label>
+                  <Label htmlFor={`bank-${a.id}`}>{t("cashBook.check.bankBalance")}</Label>
                   <Input
                     id={`bank-${a.id}`}
                     type="number"
                     step="0.01"
                     inputMode="decimal"
                     className="text-right tabular-nums"
-                    value={t.bank}
+                    value={v.bank}
                     onChange={(e) => {
                       setError(null)
                       set(a.id, { bank: e.target.value })
@@ -240,12 +243,12 @@ function CheckForm({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`day-${a.id}`}>On</Label>
+                  <Label htmlFor={`day-${a.id}`}>{t("cashBook.check.on")}</Label>
                   <Input
                     id={`day-${a.id}`}
                     type="date"
                     max={today}
-                    value={t.day}
+                    value={v.day}
                     onChange={(e) => set(a.id, { day: e.target.value })}
                   />
                 </div>
@@ -254,14 +257,14 @@ function CheckForm({
               <div aria-live="polite" className="space-y-1 text-sm">
                 {check && (
                   <>
-                    <p className={cn("font-medium", checkTone(check))}>{statementLabel(check, eurCents)}</p>
+                    <p className={cn("font-medium", checkTone(check))}>{statementText(t, check)}</p>
                     <p className="text-muted-foreground">
-                      Cash Book at the end of {dayLabel(check.day)}: {eurCents(check.book)} · Bank: {eurCents(check.bank)}
+                      {t("cashBook.check.bookAt", { date: dayLabel(check.day), book: eurCents(check.book), bank: eurCents(check.bank) })}
                     </p>
                     {detail && <p className="text-muted-foreground">{detail}</p>}
                     {kept && (
                       <p className="text-muted-foreground">
-                        Earlier than the last check, on {dayLabel(kept)}: compared only. Save Check keeps that one.
+                        {t("cashBook.check.earlier", { date: dayLabel(kept) })}
                       </p>
                     )}
                   </>
@@ -289,10 +292,10 @@ function CheckForm({
                   }
                 />
               )}
-              {!comparison && rows.length > 0 && (
+              {!comparison && sinceRows && rows.length > 0 && (
                 <details className="text-sm">
                   <summary className="cursor-pointer text-muted-foreground pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-                    {rows.length} {rows.length === 1 ? "row" : "rows"} {since}
+                    {t("cashBook.check.rowsSince", { n: rows.length, since: sinceText(t, sinceRows, v.day) })}
                   </summary>
                   <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
                     {rows.map((r) => (
@@ -317,14 +320,28 @@ function CheckForm({
       </div>
       <DialogFooter className="gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
+          {t("kit.cancel")}
         </Button>
         <Button type="button" disabled={updateAccount.isPending} onClick={save}>
-          Save Check
+          {t("cashBook.check.save")}
         </Button>
       </DialogFooter>
     </>
   )
+}
+
+const FILE_ERRORS = {
+  notCamt: "cashBook.check.file.notCamt",
+  noAmount: "cashBook.check.file.noAmount",
+  several: "cashBook.check.file.several",
+  noBalance: "cashBook.check.file.noBalance",
+  notEur: "cashBook.check.file.notEur",
+  noSum: "cashBook.check.file.noSum",
+} as const
+
+function statementErrorText(t: Translator, e: StatementError): string {
+  const f = e.figures
+  return t(FILE_ERRORS[e.code], { opening: eurCents(f?.opening ?? 0), sum: eurCents(f?.sum ?? 0), closing: eurCents(f?.closing ?? 0) })
 }
 
 /** The days where the bank and the Cash Book differ, both sides' lines, matched ones greyed. */
@@ -341,6 +358,7 @@ function StatementDays({
   sent: Record<string, number>
   onAdd: ((line: { amount: number; description: string }, day: string, index: number, openNow: number) => void) | undefined
 }) {
+  const t = useTranslations()
   const { opening, days, onlyDayDiffers, count } = comparison
   // Open bank lines per identical line, and the statement index of a day's n-th line.
   const open = new Map<string, number>()
@@ -354,43 +372,42 @@ function StatementDays({
   return (
     <div className="space-y-3 text-sm">
       <p aria-live="polite" className={cn("font-medium", count === 0 ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
-        {count === 0 ? "The statement matches the Cash Book." : `${count} ${count === 1 ? "day differs" : "days differ"}`}
+        {t("cashBook.check.days", { n: count })}
       </p>
       {opening && (
         <p>
-          The statement opens at {eurCents(opening.bank)} and the Cash Book had {eurCents(opening.book)} on {dayLabel(opening.day)}, the day before it:
-          the gap is older than the statement.
+          {t("cashBook.check.opening", { bank: eurCents(opening.bank), book: eurCents(opening.book), date: dayLabel(opening.day) })}
         </p>
       )}
       {days.map((d) => (
         <div key={d.day} className="space-y-1 rounded-md border p-3">
           <h4 className="font-medium">
-            {dayLabel(d.day)} · Bank {eurCents(d.bank)} · Cash Book {eurCents(d.book)}
+            {t("cashBook.check.dayHead", { date: dayLabel(d.day), bank: eurCents(d.bank), book: eurCents(d.book) })}
           </h4>
-          <ul className="space-y-1" aria-label={`Bank lines, ${dayLabel(d.day)}`}>
+          <ul className="space-y-1" aria-label={t("cashBook.check.bankLines", { date: dayLabel(d.day) })}>
             {d.bankLines.map((l, i) => (
               <li key={i} className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1", l.matched && "text-muted-foreground")}>
                 <span className="min-w-0 flex-1 basis-48 break-words">
-                  Bank · {l.description}
-                  {l.matched && " (matched)"}
+                  {t("cashBook.check.bankLine", { description: l.description })}
+                  {l.matched && ` ${t("cashBook.check.matched")}`}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="tabular-nums">{eurCents(l.amount)}</span>
                   {!l.matched && onAdd && (
                     <Button type="button" size="sm" variant="outline" onClick={() => onAdd(l, d.day, indexOf(d.day, i), open.get(sig({ ...l, day: d.day })) ?? 0)}>
-                      Add to Cash Book
+                      {t("cashBook.check.add")}
                     </Button>
                   )}
                 </span>
               </li>
             ))}
           </ul>
-          <ul className="space-y-1" aria-label={`Cash Book rows, ${dayLabel(d.day)}`}>
+          <ul className="space-y-1" aria-label={t("cashBook.check.bookRows", { date: dayLabel(d.day) })}>
             {d.bookLines.map((l) => (
               <li key={l.key} className={cn("flex justify-between gap-3", l.matched && "text-muted-foreground")}>
                 <span className="min-w-0 truncate">
-                  Cash Book · {l.description}
-                  {l.matched && " (matched)"}
+                  {t("cashBook.check.bookLine", { description: l.description })}
+                  {l.matched && ` ${t("cashBook.check.matched")}`}
                 </span>
                 <span className="shrink-0 tabular-nums">{eurCents(l.delta)}</span>
               </li>
@@ -400,12 +417,12 @@ function StatementDays({
       ))}
       {onlyDayDiffers.length > 0 && (
         <div>
-          <p className="font-medium">Only the day differs (not counted)</p>
+          <p className="font-medium">{t("cashBook.check.onlyDay")}</p>
           <ul className="space-y-1 text-muted-foreground">
             {onlyDayDiffers.map((p, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span className="min-w-0 truncate">
-                  {p.description}: bank {dayLabel(p.bankDay)}, Cash Book {dayLabel(p.bookDay)}
+                  {t("cashBook.check.slip", { description: p.description, bank: dayLabel(p.bankDay), book: dayLabel(p.bookDay) })}
                 </span>
                 <span className="shrink-0 tabular-nums">{eurCents(p.amount)}</span>
               </li>
@@ -414,11 +431,11 @@ function StatementDays({
         </div>
       )}
       {added.length > 0 && (
-        <ul className="space-y-1 text-muted-foreground" aria-label="Added">
+        <ul className="space-y-1 text-muted-foreground" aria-label={t("cashBook.check.addedList")}>
           {added.map((e, i) => (
             <li key={i} className="flex justify-between gap-3">
               <span className="min-w-0 truncate">
-                Added · {dayLabel(e.day)} · {e.description}
+                {t("cashBook.check.added", { date: dayLabel(e.day), description: e.description })}
               </span>
               <span className="shrink-0 tabular-nums">{eurCents(e.amount)}</span>
             </li>

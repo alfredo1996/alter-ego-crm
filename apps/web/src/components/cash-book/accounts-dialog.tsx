@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@alter-ego/ui/ui/form"
 import { Input } from "@alter-ego/ui/ui/input"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 
@@ -47,6 +48,7 @@ export function AccountsDialog({
   /** Accounts a movement, cost or paid invoice names: they can't be deleted. */
   inUse: (accountId: string) => boolean
 }) {
+  const t = useTranslations()
   // null adds; an account edits it.
   const [editing, setEditing] = useState<CompanyAccount | null>(null)
   const [deleting, setDeleting] = useState<CompanyAccount | null>(null)
@@ -68,10 +70,8 @@ export function AccountsDialog({
     >
       <DialogContent ref={content} size="md" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>Company Accounts</DialogTitle>
-          <DialogDescription>
-            The company&apos;s bank accounts and cash box.
-          </DialogDescription>
+          <DialogTitle>{t("cashBook.accounts.title")}</DialogTitle>
+          <DialogDescription>{t("cashBook.accounts.description")}</DialogDescription>
         </DialogHeader>
         {/* Mounted empty, so the first message is announced too. */}
         <p role="status" className={status ? "rounded-md bg-muted px-3 py-2 text-sm" : "sr-only"}>
@@ -86,13 +86,13 @@ export function AccountsDialog({
                   <div className="min-w-0">
                     <p className="font-medium">{a.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      Opened {dayLabel(isoDate(a.openingDate))} with {eurCents(a.openingBalance)}
+                      {t("cashBook.accounts.opened", { date: dayLabel(isoDate(a.openingDate)), amount: eurCents(a.openingBalance) })}
                     </p>
-                    {used && <p className="text-xs text-muted-foreground">Has entries: it can&apos;t be deleted.</p>}
+                    {used && <p className="text-xs text-muted-foreground">{t("cashBook.accounts.hasEntries")}</p>}
                   </div>
                   <div className="flex gap-1">
                     <Button type="button" variant="outline" size="sm" onClick={() => setEditing(a)}>
-                      Edit
+                      {t("cashBook.accounts.edit")}
                     </Button>
                     <Button
                       type="button"
@@ -100,13 +100,13 @@ export function AccountsDialog({
                       size="sm"
                       className="text-destructive hover:text-destructive"
                       disabled={used || deleteAccount.isPending}
-                      aria-label={`Delete ${a.name}`}
+                      aria-label={t("cashBook.accounts.deleteNamed", { name: a.name })}
                       onClick={(e) => {
                         deleteButton.current = e.currentTarget
                         setDeleting(a)
                       }}
                     >
-                      Delete
+                      {t("cashBook.accounts.delete")}
                     </Button>
                   </div>
                 </li>
@@ -132,9 +132,9 @@ export function AccountsDialog({
             event.preventDefault()
             ;(deleteButton.current ?? content.current?.querySelector<HTMLInputElement>("input"))?.focus()
           }}
-          title={`Delete ${deleting?.name ?? "Account"}?`}
-          description="Its name, opening balance and last bank check go. Nothing is recorded on it, so no balance changes."
-          confirmLabel="Delete Account"
+          title={deleting ? t("cashBook.accounts.deleteTitle", { name: deleting.name }) : t("cashBook.accounts.deleteTitleBlank")}
+          description={t("cashBook.accounts.deleteDescription")}
+          confirmLabel={t("cashBook.accounts.deleteConfirm")}
           isPending={deleteAccount.isPending}
           onConfirm={() => {
             const a = deleting
@@ -144,7 +144,7 @@ export function AccountsDialog({
                 deleteButton.current = null
                 if (editing?.id === a.id) setEditing(null)
                 setDeleting(null)
-                setStatus(`${a.name} deleted.`)
+                setStatus(t("cashBook.accounts.deleted", { name: a.name }))
               },
             })
           }}
@@ -167,17 +167,18 @@ function AccountForm({
   /** Saved: what to say; cancelled: nothing. */
   onDone: (message?: string) => void
 }) {
+  const t = useTranslations()
   const createAccount = useCreateCompanyAccount(userId)
   const updateAccount = useUpdateCompanyAccount(userId)
   const [today] = useState(() => isoDate(new Date()))
   const form = useForm<Values>({
     resolver: zodResolver(
       z.object({
-        name: z.string().trim().min(1, "Name the account, e.g. Main Bank.").max(100, "Keep it under 100 characters."),
+        name: z.string().trim().min(1, t("cashBook.accounts.errors.name")).max(100, t("cashBook.accounts.errors.nameLong")),
         openingBalance: z
           .string()
-          .refine((v) => v.trim() !== "" && Number.isFinite(Number(v)), "Enter the balance, 0 if it was empty."),
-        openingDate: z.string().min(1, "Enter the day of that balance."),
+          .refine((v) => v.trim() !== "" && Number.isFinite(Number(v)), t("cashBook.accounts.errors.balance")),
+        openingDate: z.string().min(1, t("cashBook.accounts.errors.date")),
       }),
     ),
     defaultValues: account
@@ -199,7 +200,7 @@ function AccountForm({
       return
     }
     form.reset({ name: "", openingBalance: "", openingDate: today })
-    onDone(account ? `${input.name} saved.` : `${input.name} added. Add the next one, or close.`)
+    onDone(t(account ? "cashBook.accounts.saved" : "cashBook.accounts.added", { name: input.name }))
   })
 
   return (
@@ -212,15 +213,15 @@ function AccountForm({
         onSubmit={submit}
         className="space-y-4 rounded-md border p-4"
       >
-        <h3 className="font-medium">{account ? `Edit ${account.name}` : "Add Account"}</h3>
+        <h3 className="font-medium">{account ? t("cashBook.accounts.editNamed", { name: account.name }) : t("cashBook.accounts.add")}</h3>
         <FormField
           control={form.control}
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Name</FormLabel>
+              <FormLabel>{t("cashBook.accounts.name")}</FormLabel>
               <FormControl>
-                <Input placeholder="e.g. Main Bank" {...field} />
+                <Input placeholder={t("cashBook.accounts.namePlaceholder")} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -232,14 +233,11 @@ function AccountForm({
             name="openingBalance"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Opening Balance</FormLabel>
+                <FormLabel>{t("cashBook.accounts.openingBalance")}</FormLabel>
                 <FormControl>
                   <Input type="number" step="0.01" inputMode="decimal" className="text-right tabular-nums" {...field} />
                 </FormControl>
-                <FormDescription>
-                  At the start of the opening date, before its movements: the previous day&apos;s closing balance on
-                  the statement.
-                </FormDescription>
+                <FormDescription>{t("cashBook.accounts.openingBalanceHint")}</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -249,11 +247,11 @@ function AccountForm({
             name="openingDate"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Opening Date</FormLabel>
+                <FormLabel>{t("cashBook.accounts.openingDate")}</FormLabel>
                 <FormControl>
                   <Input type="date" {...field} />
                 </FormControl>
-                <FormDescription>Movements from this day on add to the balance; earlier ones stay out.</FormDescription>
+                <FormDescription>{t("cashBook.accounts.openingDateHint")}</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -262,11 +260,11 @@ function AccountForm({
         <div className="flex justify-end gap-2">
           {account && (
             <Button type="button" variant="outline" onClick={() => onDone()}>
-              Cancel
+              {t("kit.cancel")}
             </Button>
           )}
           <Button type="submit" disabled={pending}>
-            {account ? "Save Account" : "Add Account"}
+            {account ? t("cashBook.accounts.save") : t("cashBook.accounts.add")}
           </Button>
         </div>
       </form>

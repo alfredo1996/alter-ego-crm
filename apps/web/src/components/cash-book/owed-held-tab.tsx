@@ -6,6 +6,7 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusPill, TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { AlertTriangle } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 import { clientsOweBy, dayLabel, deposits, ownerLoanBalance, round2, supplierDocuments } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
@@ -39,6 +40,7 @@ export function OwedHeldTab({
   /** Pay on a supplier invoice: Add Movement, filled in. */
   onPay: (bill: SupplierDocument) => void
 }) {
+  const t = useTranslations()
   const owe = clientsOweBy(invoices, engagements)
   const bills = supplierDocuments(expenses, movements)
   const open = bills.docs.filter((b) => b.owed > 0)
@@ -46,17 +48,17 @@ export function OwedHeldTab({
   const toGiveBack = held.filter((d) => d.kind === "deposit_held")
   const toGetBack = held.filter((d) => d.kind === "deposit_paid")
   const owner = ownerLoanBalance(loans, expenses)
-  const clientName = (id: string | null) => clients.find((c) => c.id === id)?.name ?? "Unknown customer"
+  const clientName = (id: string | null) => clients.find((c) => c.id === id)?.name ?? t("cashBook.owed.unknownCustomer")
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
       <p className="text-meta text-muted-foreground">
-        Every account together: money owed to the company, money it owes, and deposits that are not its own.
+        {t("cashBook.owed.intro")}
       </p>
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
-        <Card title="Clients Owe You" total={sum(owe.map((c) => c.amount))} help="Unpaid invoices, VAT included, the same as Unpaid on the Invoices page.">
+        <Card title={t("cashBook.owed.clients.title")} total={sum(owe.map((c) => c.amount))} help={t("cashBook.owed.clients.help")}>
           {owe.length === 0 ? (
-            <EmptyPrompt variant="inline" title="No client owes anything." />
+            <EmptyPrompt variant="inline" title={t("cashBook.owed.clients.empty")} />
           ) : (
             <Lines>
               {owe.map((c) => (
@@ -67,12 +69,12 @@ export function OwedHeldTab({
         </Card>
 
         <Card
-          title="You Owe Suppliers"
+          title={t("cashBook.owed.suppliers.title")}
           total={bills.owed}
-          help="Supplier invoices recorded on Costs as Not Paid Yet, less the Supplier Invoice Payments made. The invoice is the cost; a payment is only money."
+          help={t("cashBook.owed.suppliers.help")}
         >
           {open.length === 0 ? (
-            <EmptyPrompt variant="inline" title="No supplier invoice is waiting." />
+            <EmptyPrompt variant="inline" title={t("cashBook.owed.suppliers.empty")} />
           ) : (
             <Lines>
               {open.map((b) => (
@@ -83,16 +85,16 @@ export function OwedHeldTab({
                       <span className="min-w-0 [overflow-wrap:anywhere]">{b.expense.description}</span>
                     </p>
                     <p className="text-meta text-muted-foreground tabular-nums">
-                      {dayLabel(isoDate(b.expense.date))}: {eurCents(b.total)} in all, {eurCents(b.paid)} paid
+                      {t("cashBook.owed.suppliers.line", { date: dayLabel(isoDate(b.expense.date)), total: eurCents(b.total), paid: eurCents(b.paid) })}
                       {b.expense.project ? ` · ${b.expense.project}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <StatusPill tone="warning" className="tabular-nums">
-                      {eurCents(b.owed)} owed
+                      {t("cashBook.owed.suppliers.owed", { amount: eurCents(b.owed) })}
                     </StatusPill>
-                    <Button size="sm" variant="outline" onClick={() => onPay(b)} aria-label={`Pay ${b.expense.documentRef}`}>
-                      Pay
+                    <Button size="sm" variant="outline" onClick={() => onPay(b)} aria-label={t("cashBook.owed.suppliers.payNamed", { ref: b.expense.documentRef ?? "" })}>
+                      {t("cashBook.owed.suppliers.pay")}
                     </Button>
                   </div>
                 </li>
@@ -101,15 +103,14 @@ export function OwedHeldTab({
           )}
           {bills.dangling.length > 0 && (
             <Warning>
-              {bills.dangling.length === 1 ? "1 Supplier Invoice Payment names" : `${bills.dangling.length} Supplier Invoice Payments name`}{" "}
-              an invoice that is no longer on Costs: {eurCents(sum(bills.dangling.map((m) => m.amount)))}. Open them in Movements to fix.
+              {t("cashBook.owed.suppliers.dangling", { n: bills.dangling.length, amount: eurCents(sum(bills.dangling.map((m) => m.amount))) })}
             </Warning>
           )}
         </Card>
 
-        <Card title="Deposits to Give Back" total={sum(toGiveBack.map((d) => d.amount))} help="Tenants' deposits held: money to return, not income.">
+        <Card title={t("cashBook.owed.deposits.title")} total={sum(toGiveBack.map((d) => d.amount))} help={t("cashBook.owed.deposits.help")}>
           {toGiveBack.length === 0 ? (
-            <EmptyPrompt variant="inline" title="No deposit held." />
+            <EmptyPrompt variant="inline" title={t("cashBook.owed.deposits.empty")} />
           ) : (
             <Lines>
               {toGiveBack.map((d) => (
@@ -119,7 +120,7 @@ export function OwedHeldTab({
           )}
           {toGetBack.length > 0 && (
             <>
-              <h3 className="border-t border-hairline pt-3 text-meta font-medium text-subtle-foreground">Deposits you paid, to get back</h3>
+              <h3 className="border-t border-hairline pt-3 text-meta font-medium text-subtle-foreground">{t("cashBook.owed.deposits.paid")}</h3>
               <Lines>
                 {toGetBack.map((d) => (
                   <Line key={`paid-${d.counterparty}`} label={d.counterparty} value={d.amount} />
@@ -130,19 +131,18 @@ export function OwedHeldTab({
         </Card>
 
         <Card
-          title="SRL Owes You"
+          title={t("cashBook.owed.owner.title")}
           total={Math.max(0, owner.total)}
-          help="What you lent and the costs you paid with your own card, less what the SRL paid you back."
+          help={t("cashBook.owed.owner.help")}
         >
           <Lines>
-            <Line label="Lent to the SRL" value={owner.lent} />
-            <Line label="Costs paid with your card" value={owner.card} />
-            <Line label="Paid back to you" value={-owner.repaid || 0} />
+            <Line label={t("cashBook.owed.owner.lent")} value={owner.lent} />
+            <Line label={t("cashBook.owed.owner.card")} value={owner.card} />
+            <Line label={t("cashBook.owed.owner.repaid")} value={-owner.repaid || 0} />
           </Lines>
           {owner.total < 0 && (
             <Warning>
-              The SRL has paid you {eurCents(-owner.total)} more than it owed. In an SRL that money has no reason: check the
-              repayments.
+              {t("cashBook.owed.owner.over", { amount: eurCents(-owner.total) })}
             </Warning>
           )}
         </Card>

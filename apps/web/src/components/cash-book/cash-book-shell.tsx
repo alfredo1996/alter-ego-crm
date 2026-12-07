@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { FiltersSheet } from "@alter-ego/ui/filters-sheet"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
@@ -22,9 +22,11 @@ import { cn } from "@alter-ego/ui/utils"
 import { addMonths, format, parseISO } from "date-fns"
 import { AlertTriangle, ArrowRight, CircleCheck, MoreHorizontal, Plus } from "lucide-react"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useId, useMemo, useRef, useState } from "react"
 
 import { AccountsDialog } from "@/components/cash-book/accounts-dialog"
+import { statementText } from "@/components/cash-book/cash-words"
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { CostCentresTab } from "@/components/cash-book/cost-centres-tab"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
@@ -67,7 +69,6 @@ import {
   round2,
   supplierDocuments,
   statementCheck,
-  statementLabel,
   toChase,
 } from "@/lib/cash-book"
 import { eurCents, invoiceClientId } from "@/lib/invoices"
@@ -99,6 +100,7 @@ const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
  * paid from one are read where they live, so every page agrees.
  */
 export function CashBookShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const accountsQuery = useCompanyAccounts(user?.id)
   const movementsQuery = useCompanyMovements(user?.id)
@@ -125,7 +127,7 @@ export function CashBookShell() {
     return asked && YEAR_MONTH.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7)
   })
   const [accountId, setAccountId] = useState<string | null>(null)
-  const [tab, setTab] = useState(() => TABS.find((t) => t === params.get("tab")) ?? "movements")
+  const [tab, setTab] = useState(() => TABS.find((name) => name === params.get("tab")) ?? "movements")
   const [filters, setFilters] = useState<MovementFilters>(NO_FILTERS)
   const ids = useId()
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -287,7 +289,7 @@ export function CashBookShell() {
 
   // Hidden on a phone, where the first movement must show on the first screen (CashBook-phone.dc has none).
   // PageHeader's meta slot, not its subtitle: display none there, so no gap is left for it either.
-  const intro = <p className="hidden text-sm text-muted-foreground sm:block sm:text-[15px]">The company&apos;s bank accounts, day by day.</p>
+  const intro = <p className="hidden text-sm text-muted-foreground sm:block sm:text-[15px]">{t("cashBook.shell.intro")}</p>
 
   // The dialogs come first in both branches: adding the first account swaps the
   // branch, and a dialog that moved in the tree would remount, losing focus.
@@ -295,24 +297,22 @@ export function CashBookShell() {
     return (
       <div className="space-y-6">
         {dialogs}
-        <PageHeader title="Cash Book" meta={intro} />
+        <PageHeader title={t("cashBook.title")} meta={intro} />
         <section className="space-y-3 rounded-lg border p-6">
-          <h2 className="font-medium">Start With Your Accounts</h2>
+          <h2 className="font-medium">{t("cashBook.shell.startTitle")}</h2>
           <p className="text-sm text-muted-foreground">
-            Add each company bank account, and a cash box if you keep one, with its balance on a day. From then on the
-            movements you add here and the invoices you mark paid into an account add up to the balance the bank shows.
+            {t("cashBook.shell.startText")}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => openDialog({ kind: "accounts" })}>
-              <Plus className="mr-1 h-4 w-4" /> Add Your First Account
+              <Plus className="mr-1 h-4 w-4" /> {t("cashBook.shell.addFirst")}
             </Button>
             <Button variant="outline" onClick={() => openDialog({ kind: "import" })}>
-              Import Excel
+              {t("cashBook.shell.import")}
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">
-            Kept the prima nota in Excel until now? Import Excel brings it in once, accounts included, and checks every
-            balance against its Saldo sheet before writing anything.
+            {t("cashBook.shell.importHint")}
           </p>
         </section>
       </div>
@@ -331,17 +331,17 @@ export function CashBookShell() {
   const sinceFirst = ym === today.slice(0, 7) && scope === null ? ledger.net : monthSheet(accounts, counted, today.slice(0, 7), null).net
 
   const figures = [
-    { key: "clients", label: "Clients owe you", value: owed },
-    { key: "suppliers", label: "You owe suppliers", value: suppliersOwed },
+    { key: "clients", label: t("cashBook.shell.clientsOwe"), value: owed },
+    { key: "suppliers", label: t("cashBook.shell.suppliersOwed"), value: suppliersOwed },
     // Below zero the SRL has paid you more than it owed: €0.00, and the warning under the line says why.
-    { key: "srl", label: "SRL owes you", value: Math.max(owner.total, 0) },
-    { key: "deposits", label: "Deposits to give back", value: toGiveBack },
+    { key: "srl", label: t("cashBook.shell.srlOwes"), value: Math.max(owner.total, 0) },
+    { key: "deposits", label: t("cashBook.shell.deposits"), value: toGiveBack },
   ]
   const searching = filters.query.trim() !== ""
   const accountFilter = (
     <FilterSelect
-      label="Account"
-      allLabel="All accounts"
+      label={t("cashBook.shell.account")}
+      allLabel={t("cashBook.shell.allAccounts")}
       value={scope}
       options={accounts.map((a) => ({ value: a.id, label: a.name }))}
       onValueChange={setAccountId}
@@ -354,8 +354,8 @@ export function CashBookShell() {
       search={{
         value: filters.query,
         onChange: (query) => setFilters({ ...filters, query }),
-        label: "Search movements",
-        placeholder: "Search movements…",
+        label: t("cashBook.shell.search"),
+        placeholder: t("cashBook.shell.searchPlaceholder"),
       }}
     />
   )
@@ -364,7 +364,7 @@ export function CashBookShell() {
     <div className="flex flex-col gap-3 sm:gap-7">
       {dialogs}
       <PageHeader
-        title="Cash Book"
+        title={t("cashBook.title")}
         meta={intro}
         actions={
           <>
@@ -372,26 +372,26 @@ export function CashBookShell() {
             <Button
               ref={addButton}
               size="lg"
-              aria-label="Add Movement"
+              aria-label={t("cashBook.movement.addTitle")}
               className="max-sm:w-11 max-sm:px-0"
               onClick={() => openDialog({ kind: "movement", movement: null })}
             >
               <Plus aria-hidden />
-              <span className="hidden sm:inline">Add Movement</span>
+              <span className="hidden sm:inline">{t("cashBook.movement.addTitle")}</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button ref={moreButton} size="icon-lg" variant="outline" aria-label="More" title="Check Balance, Accounts, Export, Import">
+                <Button ref={moreButton} size="icon-lg" variant="outline" aria-label={t("cashBook.shell.more")} title={t("cashBook.shell.moreTitle")}>
                   <MoreHorizontal aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => openDialog({ kind: "check" }, moreButton.current)}>Check Balance</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => openDialog({ kind: "accounts" }, moreButton.current)}>Accounts</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => openDialog({ kind: "export" }, moreButton.current)}>Export</DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => openDialog({ kind: "import" }, moreButton.current)}>Import Excel</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openDialog({ kind: "check" }, moreButton.current)}>{t("cashBook.check.title")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openDialog({ kind: "accounts" }, moreButton.current)}>{t("cashBook.shell.accounts")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openDialog({ kind: "export" }, moreButton.current)}>{t("cashBook.export.title")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openDialog({ kind: "import" }, moreButton.current)}>{t("cashBook.shell.import")}</DropdownMenuItem>
                 {imported && (
-                  <DropdownMenuItem onSelect={() => openDialog({ kind: "undo" }, moreButton.current)}>Undo Import</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => openDialog({ kind: "undo" }, moreButton.current)}>{t("cashBook.undo.title")}</DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -413,10 +413,10 @@ export function CashBookShell() {
 
         {/* Owed & Held in one line: the figures that are not the company's money, or not yet. Their detail is the tab. */}
         <section
-          aria-label="Summary"
+          aria-label={t("cashBook.shell.summary")}
           className="grid grid-cols-2 gap-x-4 gap-y-0.5 rounded-xl border border-hairline bg-sidebar px-4 py-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-10 sm:gap-y-3.5 sm:px-[22px] sm:py-3.5"
         >
-          <h2 className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase max-sm:sr-only">Owed &amp; held</h2>
+          <h2 className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase max-sm:sr-only">{t("cashBook.shell.owedHeld")}</h2>
           {figures.map((f) => (
             <article key={f.key} aria-labelledby={`${ids}-${f.key}`} className="flex min-h-[46px] flex-col justify-center gap-px sm:min-h-0 sm:gap-0.5">
               <p id={`${ids}-${f.key}`} className="text-[12.5px] text-muted-foreground sm:text-meta">
@@ -426,12 +426,12 @@ export function CashBookShell() {
             </article>
           ))}
           <Button variant="ghost" size="lg" className="ml-auto px-2 font-normal text-subtle-foreground max-sm:hidden" onClick={() => show("owed")}>
-            See Owed &amp; Held <ArrowRight aria-hidden />
+            {t("cashBook.shell.seeOwed")} <ArrowRight aria-hidden />
           </Button>
           {owner.total < 0 && (
             <p className="col-span-2 flex gap-1.5 py-2 text-meta text-warning-soft-foreground sm:basis-full sm:py-0">
               <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              The SRL has paid you {eurCents(-owner.total)} more than it owed. Check the repayments.
+              {t("cashBook.shell.overpaid", { amount: eurCents(-owner.total) })}
             </p>
           )}
         </section>
@@ -468,23 +468,23 @@ export function CashBookShell() {
           </div>
           {/* A segmented track from sm up; on a phone a row of pills that scrolls sideways, the page never does. */}
           <TabsList
-            aria-label="Cash book views"
+            aria-label={t("cashBook.shell.views")}
             className="max-w-full justify-start overflow-x-auto sm:ml-auto max-sm:-mx-4 max-sm:-my-1 max-sm:flex max-sm:max-w-none max-sm:gap-2 max-sm:rounded-none max-sm:bg-transparent max-sm:px-4 max-sm:py-1 max-sm:[scrollbar-width:none]"
           >
             <TabsTrigger ref={movementsTab} value="movements" className={VIEW}>
-              Movements
+              {t("cashBook.movements.title")}
             </TabsTrigger>
             <TabsTrigger value="summary" className={VIEW}>
-              Summary
+              {t("cashBook.shell.summary")}
             </TabsTrigger>
             <TabsTrigger value="centres" className={VIEW}>
-              Cost Centres
+              {t("cashBook.shell.centres")}
             </TabsTrigger>
             <TabsTrigger ref={owedTab} value="owed" className={VIEW}>
-              Owed &amp; Held
+              {t("cashBook.shell.owedTab")}
             </TabsTrigger>
             <TabsTrigger value="chase" className={cn(VIEW, "group gap-1.5")}>
-              To Chase
+              {t("cashBook.shell.chase")}
               {chase.length > 0 && (
                 <>
                   {" "}
@@ -577,15 +577,15 @@ const VIEW =
 /** Each account's share of the total, in neutral swatches: the board's #171717 and #d4d4d4 first. */
 const SHARE = ["bg-foreground", "bg-border-strong", "bg-muted-foreground", "bg-hairline"]
 
-const CHECK_PILL: Record<StatementCheck["status"], { tone: Tone; label: string }> = {
-  matches: { tone: "success", label: "Matches" },
-  missing_in: { tone: "warning", label: "Doesn't match" },
-  missing_out: { tone: "warning", label: "Doesn't match" },
-  not_checked: { tone: "neutral", label: "Not checked" },
-}
+const CHECK_PILL = {
+  matches: { tone: "success", label: "cashBook.shell.pill.matches" },
+  missing_in: { tone: "warning", label: "cashBook.shell.pill.differs" },
+  missing_out: { tone: "warning", label: "cashBook.shell.pill.differs" },
+  not_checked: { tone: "neutral", label: "cashBook.check.notChecked" },
+} as const satisfies Record<StatementCheck["status"], { tone: Tone; label: string }>
 
 /** "14 Oct", with the year when it is not this one. */
-const shortDay = (day: string, today: string) => format(parseISO(day), day.slice(0, 4) === today.slice(0, 4) ? "d MMM" : "d MMM yyyy")
+const shortDay = (day: string, today: string) => formatDate(parseISO(day), day.slice(0, 4) === today.slice(0, 4) ? "d MMM" : "d MMM yyyy")
 
 /**
  * The balance today (CashBook.dc): the total, what it moved since the 1st, each account's share
@@ -611,25 +611,24 @@ function BalanceHero({
   negative: (account: CompanyAccount) => string | null
   onCheck: (from: HTMLElement) => void
 }) {
+  const t = useTranslations()
   const share = (a: CompanyAccount) => Math.max(balances.get(a.id) ?? 0, 0)
   const positive = sum(accounts.map(share))
   return (
     <ContentCard
       as="section"
-      aria-label="Accounts"
+      aria-label={t("cashBook.shell.accounts")}
       padding="none"
       className="flex flex-col gap-2 px-[18px] py-3.5 sm:gap-6 sm:p-6 lg:flex-row lg:gap-10"
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 [grid-template-areas:'title_since'_'total_total'_'bar_bar'] sm:grid-cols-1 sm:gap-y-2.5 sm:[grid-template-areas:'title'_'total'_'since'_'bar'] lg:flex-[1_1_300px] lg:content-center">
-        <h2 className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase [grid-area:title]">Balance today</h2>
+        <h2 className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase [grid-area:title]">{t("cashBook.shell.balanceToday")}</h2>
         <p className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em] tabular-nums [grid-area:total] sm:text-[44px] sm:leading-[1.05]">
           {eurCents(total)}
         </p>
         <p className="text-meta text-subtle-foreground [grid-area:since] sm:text-sm">
-          <SignedAmount amount={sinceFirst} format={eurCents} /> since {shortDay(`${today.slice(0, 7)}-01`, today)}
-          <span className="max-sm:hidden">
-            , {accounts.length === 1 ? "in your one company account" : `across ${accounts.length} company accounts`}
-          </span>
+          <SignedAmount amount={sinceFirst} format={eurCents} /> {t("cashBook.shell.since", { date: shortDay(`${today.slice(0, 7)}-01`, today) })}
+          <span className="max-sm:hidden">, {t("cashBook.shell.accountCount", { n: accounts.length })}</span>
         </p>
         {accounts.length > 1 && positive > 0 && (
           <div aria-hidden className="my-0.5 flex h-1.5 gap-[3px] [grid-area:bar] sm:mt-1.5 sm:mb-0">
@@ -655,15 +654,15 @@ function BalanceHero({
                 {a.name}
               </p>
               <StatusPill tone={pill.tone} className="justify-self-start [grid-area:pill]">
-                {pill.label}
+                {t(pill.label)}
               </StatusPill>
               <div className="min-w-0 text-meta text-muted-foreground [grid-area:detail]">
                 <p>
                   {c.status === "matches"
-                    ? `Checked against the bank on ${shortDay(c.day, today)}`
+                    ? t("cashBook.shell.checked", { date: shortDay(c.day, today) })
                     : c.status === "not_checked"
-                      ? "No bank balance typed yet"
-                      : statementLabel(c, eurCents)}
+                      ? t("cashBook.shell.noBalance")
+                      : statementText(t, c)}
                   {c.status !== "matches" && (
                     <span className="max-sm:hidden">
                       {" · "}
@@ -672,12 +671,12 @@ function BalanceHero({
                         className="rounded-sm text-foreground underline underline-offset-4 hover:text-subtle-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         onClick={(e) => onCheck(e.currentTarget)}
                       >
-                        Check Balance
+                        {t("cashBook.check.title")}
                       </button>
                     </span>
                   )}
                 </p>
-                {below && <p className="text-danger-soft-foreground">Below zero on {dayLabel(below)}: see To Chase.</p>}
+                {below && <p className="text-danger-soft-foreground">{t("cashBook.shell.below", { date: dayLabel(below) })}</p>}
               </div>
               <p className="text-right text-base font-semibold tracking-[-0.01em] whitespace-nowrap tabular-nums [grid-area:amt] sm:text-lg">
                 {eurCents(balances.get(a.id) ?? 0)}
@@ -691,14 +690,14 @@ function BalanceHero({
 }
 
 /** What each To Chase item is, in a word: the sentence under it says why. */
-const CHASE_PILL: Record<ChaseItem["kind"], { tone: Tone; label: string }> = {
-  negative: { tone: "danger", label: "Below zero" },
-  no_account: { tone: "warning", label: "No account" },
-  no_document: { tone: "warning", label: "No document" },
-  estimated: { tone: "warning", label: "Date estimated" },
-  before_opening: { tone: "warning", label: "Before opening" },
-  unassigned: { tone: "danger", label: "Account deleted" },
-}
+const CHASE_PILL = {
+  negative: { tone: "danger", label: "cashBook.chase.pill.negative" },
+  no_account: { tone: "warning", label: "cashBook.chase.pill.noAccount" },
+  no_document: { tone: "warning", label: "cashBook.movements.noDocument" },
+  estimated: { tone: "warning", label: "cashBook.movements.dateEstimatedShort" },
+  before_opening: { tone: "warning", label: "cashBook.chase.pill.beforeOpening" },
+  unassigned: { tone: "danger", label: "cashBook.chase.pill.unassigned" },
+} as const satisfies Record<ChaseItem["kind"], { tone: Tone; label: string }>
 
 /** What to fix before the book can be trusted, each with where to fix it. */
 function ChaseTab({
@@ -716,62 +715,63 @@ function ChaseTab({
   onCost: (expense: CompanyExpense) => void
   onMonth: (day: string) => void
 }) {
+  const t = useTranslations()
   if (items.length === 0) {
     return (
       <EmptyPrompt
         title={
           <span className="flex items-center gap-2">
             <CircleCheck aria-hidden className="size-5 shrink-0 text-success" />
-            Nothing to chase
+            {t("cashBook.chase.nothing")}
           </span>
         }
-        description="Every row has an account and a real date, and no balance goes below zero."
+        description={t("cashBook.chase.nothingHint")}
       />
     )
   }
-  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? "an account that no longer exists"
+  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? t("cashBook.chase.goneAccount")
   const describe = (item: ChaseItem): { what: string; why: string; action: string; go: () => void } => {
     switch (item.kind) {
       case "negative":
         return {
-          what: `${name(item.accountId)} ends ${dayLabel(item.day)} at ${eurCents(item.balance)}`,
-          why: "A bank account can't go below zero: a row is missing, or has the wrong date or account.",
-          action: "Show Month",
+          what: t("cashBook.chase.negative.what", { name: name(item.accountId), date: dayLabel(item.day), balance: eurCents(item.balance) }),
+          why: t("cashBook.chase.negative.why"),
+          action: t("cashBook.chase.negative.action"),
           go: () => onMonth(item.day),
         }
       case "no_account":
         return {
-          what: `Invoice ${item.invoice.number} paid on ${dayLabel(isoDate(item.invoice.paidDate!))}, no account`,
-          why: "Paid since the Cash Book began, but not into an account: it is missing from the balances.",
-          action: "Open Invoice",
+          what: t("cashBook.chase.noAccount.what", { number: item.invoice.number, date: dayLabel(isoDate(item.invoice.paidDate!)) }),
+          why: t("cashBook.chase.noAccount.why"),
+          action: t("cashBook.chase.noAccount.action"),
           go: () => onInvoice(item.invoice.id),
         }
       case "no_document":
         return {
-          what: `${item.expense.description}, ${dayLabel(isoDate(item.expense.date))}, no document`,
-          why: "A cost paid with no invoice or receipt number: ask the supplier for it, then add it to the cost.",
-          action: "Add Document",
+          what: t("cashBook.chase.noDocument.what", { description: item.expense.description, date: dayLabel(isoDate(item.expense.date)) }),
+          why: t("cashBook.chase.noDocument.why"),
+          action: t("cashBook.chase.noDocument.action"),
           go: () => onCost(item.expense),
         }
       case "estimated":
         return {
-          what: `${item.row.description}, ~${dayLabel(item.row.day)}`,
-          why: "The date is a guess. Set the real day from the bank: the ~ goes away.",
-          action: "Fix Date",
+          what: t("cashBook.chase.estimated.what", { description: item.row.description, date: dayLabel(item.row.day) }),
+          why: t("cashBook.chase.estimated.why"),
+          action: t("cashBook.chase.estimated.action"),
           go: () => onRow(item.row),
         }
       case "before_opening":
         return {
           what: `${item.row.description}, ${dayLabel(item.row.day)}`,
-          why: `Dated before ${name(item.row.accountId)} opened, so it is left out of the balance. Fix the date, or the account's opening date.`,
-          action: "Open",
+          why: t("cashBook.chase.beforeOpening.why", { name: name(item.row.accountId) }),
+          action: t("cashBook.chase.open"),
           go: () => onRow(item.row),
         }
       case "unassigned":
         return {
           what: `${item.row.description}, ${dayLabel(item.row.day)}`,
-          why: "Its account no longer exists, so it is left out of every balance. Pick another account.",
-          action: "Open",
+          why: t("cashBook.chase.unassigned.why"),
+          action: t("cashBook.chase.open"),
           go: () => onRow(item.row),
         }
     }
@@ -787,7 +787,7 @@ function ChaseTab({
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <p className="font-medium [overflow-wrap:anywhere]">{d.what}</p>
-                  <StatusPill tone={pill.tone}>{pill.label}</StatusPill>
+                  <StatusPill tone={pill.tone}>{t(pill.label)}</StatusPill>
                 </div>
                 <p className="text-meta text-muted-foreground">{d.why}</p>
               </div>
