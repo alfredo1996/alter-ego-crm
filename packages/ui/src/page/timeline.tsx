@@ -3,6 +3,7 @@
 import { useState } from "react"
 
 import { DOT } from "./meta-row"
+import { fill, useKitLabels } from "../labels"
 import { Button } from "../ui/button"
 import { cn } from "../utils"
 
@@ -32,6 +33,7 @@ interface TimelineProps {
 
 /** Dated entries down a line (Solution.dc's History): a dot, the date in mono, the text beside it (under it on a phone). */
 export function Timeline({ items, phoneLimit, className }: TimelineProps) {
+  const labels = useKitLabels()
   const [all, setAll] = useState(false)
   const shown = all || phoneLimit === undefined ? items.length : Math.min(phoneLimit, items.length)
   const older = items.length - shown
@@ -72,7 +74,7 @@ export function Timeline({ items, phoneLimit, className }: TimelineProps) {
       </ol>
       {older > 0 && (
         <Button variant="link" className="h-11 px-0 text-subtle-foreground sm:hidden" onClick={() => setAll(true)}>
-          Show {older} older {older === 1 ? "entry" : "entries"}
+          {fill(older === 1 ? labels.olderEntry : labels.olderEntries, { count: older })}
         </Button>
       )}
     </div>

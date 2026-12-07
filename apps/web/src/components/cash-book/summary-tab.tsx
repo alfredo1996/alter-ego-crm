@@ -1,5 +1,6 @@
 "use client"
 
+import { percent } from "@alter-ego/kernel/currency"
 import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
@@ -38,8 +39,7 @@ const PERIODS: { value: Period; label: string }[] = [
   { value: "range", label: "A Date Range" },
 ]
 const MONEY = "text-right tabular-nums whitespace-nowrap"
-const percent = new Intl.NumberFormat("en-IE", { style: "percent", maximumFractionDigits: 0 })
-const share = (n: number) => (n > 0 && n < 0.005 ? "<1%" : percent.format(n))
+const share = (n: number) => (n > 0 && n < 0.005 ? "<1%" : percent(n))
 const sumOf = (balances: Map<string, number | null>) => round2([...balances.values()].reduce<number>((t, v) => t + (v ?? 0), 0))
 const shift = (ym: string, months: number) => format(addMonths(parseYearMonth(ym), months), "yyyy-MM")
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

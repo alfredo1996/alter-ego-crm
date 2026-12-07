@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 
+import { fill, useKitLabels } from "../labels"
 import { cn } from "../utils"
 
 export interface OnThisPageItem {
@@ -85,7 +86,8 @@ function StatusMark({ tone }: { tone: StatusTone }) {
  * aria-current="location". Plain anchors, no smooth scroll (plan §1.7): sections take `scroll-mt-20`.
  * It finds the sections by id once: a page that remounts them under the same ids keys the index with them.
  */
-export function OnThisPage({ items, "aria-label": label, title = "On this page", footer, className }: OnThisPageProps) {
+export function OnThisPage({ items, "aria-label": label, title, footer, className }: OnThisPageProps) {
+  const labels = useKitLabels()
   const [current, setCurrent] = useState(items[0]?.id)
   const ids = items.map((i) => i.id).join(" ")
   useEffect(() => {
@@ -120,7 +122,7 @@ export function OnThisPage({ items, "aria-label": label, title = "On this page",
       )}
     >
       <p className="hidden px-2.5 pb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground lg:block">
-        {title}
+        {title ?? labels.onThisPage}
       </p>
       <ul className="flex w-max gap-2 lg:w-auto lg:flex-col lg:gap-0.5">
         {items.map((item) => (
@@ -128,7 +130,7 @@ export function OnThisPage({ items, "aria-label": label, title = "On this page",
             <a
               href={`#${item.id}`}
               // One name at every width, whichever label shows.
-              aria-label={item.status ? `${item.label}, ${item.status.label}` : item.state === "empty" ? `${item.label} (empty)` : item.label}
+              aria-label={item.status ? `${item.label}, ${item.status.label}` : item.state === "empty" ? fill(labels.emptySection, { label: item.label }) : item.label}
               aria-current={item.id === current ? "location" : undefined}
               onClick={() => setCurrent(item.id)}
               className={cn(

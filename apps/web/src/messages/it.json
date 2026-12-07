@@ -142,5 +142,108 @@
       "label": "Affitti",
       "summary": "Inquilini e contratti di locazione annuali."
     }
+  },
+  "kit": {
+    "close": "Chiudi",
+    "notifications": "Notifiche ({hotkey})",
+    "loading": "Caricamento",
+    "loadFailed": "Impossibile caricare i dati",
+    "tryAgain": "Riprova",
+    "filters": "Filtri",
+    "filtersCount": "Filtri ({count})",
+    "filtersHint": "Restringi l'elenco. Le modifiche si applicano subito.",
+    "done": "Fatto",
+    "cancel": "Annulla",
+    "saving": "Salvataggio…",
+    "olderEntry": "Mostra {count} voce precedente",
+    "olderEntries": "Mostra {count} voci precedenti",
+    "backTo": "Torna a ",
+    "more": " in più",
+    "movedFrom": "spostato da",
+    "movedTo": "spostato a",
+    "onThisPage": "In questa pagina",
+    "emptySection": "{label} (nessun dato)",
+    "summary": "Riepilogo",
+    "month": "Mese",
+    "previousMonth": "Mese precedente",
+    "nextMonth": "Mese successivo",
+    "all": "Qualsiasi",
+    "dateRange": "Intervallo di date",
+    "pickDateRange": "Scegli un intervallo di date",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "last7Days": "Ultimi 7 giorni",
+    "last30Days": "Ultimi 30 giorni",
+    "thisMonth": "Questo mese",
+    "lastMonth": "Mese scorso",
+    "last3Months": "Ultimi 3 mesi",
+    "thisYear": "Quest'anno"
+  },
+  "auth": {
+    "email": "Email",
+    "emailPlaceholder": "nome@esempio.it",
+    "password": "Password",
+    "validEmail": "Inserisci un indirizzo email valido",
+    "passwordMin": "La password deve avere almeno 6 caratteri",
+    "signIn": {
+      "title": "Accedi",
+      "subtitle": "Inserisci email e password per continuare.",
+      "submit": "Accedi",
+      "submitting": "Accesso in corso...",
+      "failed": "Accesso non riuscito",
+      "invalidCredentials": "Email o password non corrette",
+      "tooManyRequests": "Troppi tentativi. Riprova più tardi.",
+      "network": "Errore di rete. Controlla la connessione e riprova."
+    },
+    "register": {
+      "title": "Registrazione chiusa",
+      "subtitle": "Questa app è privata, quindi non si possono creare nuovi account.",
+      "haveAccount": "Hai già un account?",
+      "signInLink": "Accedi"
+    }
+  },
+  "consent": {
+    "title": "Autorizza il connettore",
+    "cannotComplete": "Non è possibile completare questa richiesta.",
+    "signedInAs": "Accesso eseguito come {email}",
+    "intro": "Un'applicazione chiede di collegarsi ai tuoi dati di Alter Ego. Potrà:",
+    "redirect": "Dopo l'approvazione si aprirà <strong>{host}</strong>. Continua solo se hai avviato la procedura da lì.",
+    "approve": "Approva",
+    "authorizing": "Autorizzazione in corso…",
+    "deny": "Rifiuta",
+    "scopeRead": "Leggere i tuoi dati: {data}",
+    "scopeWrite": "Creare, modificare ed eliminare i tuoi dati ({data}) per tuo conto",
+    "dataFallback": "Alter Ego",
+    "data": {
+      "finance": "conti personali, budget e report",
+      "consulting": "pipeline, clienti e contratti",
+      "accounting": "fatture, costi e prima nota",
+      "rent": "inquilini e contratti di locazione"
+    },
+    "error": {
+      "missingParams": "Nel link di autorizzazione mancano client_id o redirect_uri.",
+      "codeFlow": "È supportato solo il flusso con codice di autorizzazione.",
+      "pkce": "Questo client non ha inviato la sfida PKCE, che è obbligatoria.",
+      "noScopes": "Questa richiesta non chiede nessun accesso che si possa concedere.",
+      "unregistered": "L'indirizzo di ritorno di questo connettore non è registrato.",
+      "sessionExpired": "La sessione è scaduta. Accedi di nuovo.",
+      "failed": "Autorizzazione non riuscita"
+    }
+  },
+  "errors": {
+    "title": "Qualcosa è andato storto",
+    "unexpected": "Si è verificato un errore imprevisto.",
+    "notFoundTitle": "Pagina non trovata",
+    "notFoundBody": "La pagina che cerchi non esiste.",
+    "goHome": "Vai alla home"
+  },
+  "frame": {
+    "refreshing": "Aggiornamento dei dati",
+    "changeNotSaved": "Modifica non salvata"
+  },
+  "confirmDelete": {
+    "delete": "Elimina",
+    "deleting": "Eliminazione...",
+    "cancel": "Annulla"
   }
 }

@@ -7,6 +7,7 @@ const lookup = vi.hoisted(() => vi.fn())
 const assigned = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/login",
   useSearchParams: () => new URLSearchParams(query.value),
 }))
 // One stable object: a fresh `user` each render re-runs the consent's lookup effect, which sets state, which
@@ -19,6 +20,9 @@ const auth = vi.hoisted(() => ({
   getIdToken: vi.fn(),
 }))
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }))
+
+import { LocaleProvider } from "@/components/locale-provider"
+import { useSettingsStore } from "@/stores/settings-store"
 
 import { AuthShell } from "../auth-shell"
 import { AuthorizeConsent } from "../authorize-consent"
@@ -42,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  useSettingsStore.setState({ language: "en" })
   vi.unstubAllGlobals()
   assigned.mockReset()
   query.value = ""
@@ -154,5 +159,88 @@ describe("the OAuth consent", () => {
     render(<AuthorizeConsent />)
     await screen.findByRole("button", { name: "Approve" })
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
+  })
+})
+
+// The language is the stored setting, resolved by LocaleProvider after hydration.
+function inLanguage(language: "en" | "it", node: React.ReactNode) {
+  useSettingsStore.setState({ language })
+  return <LocaleProvider>{node}</LocaleProvider>
+}
+
+describe.each([
+  {
+    language: "it" as const,
+    heading: "Accedi",
+    submit: "Accedi",
+    emailError: "Inserisci un indirizzo email valido",
+    passwordError: "La password deve avere almeno 6 caratteri",
+    closed: "Registrazione chiusa",
+    closedBody: "Questa app è privata, quindi non si possono creare nuovi account.",
+    link: "Accedi",
+    consent: "Autorizza il connettore",
+    approve: "Approva",
+    deny: "Rifiuta",
+    read: /^•Leggere i tuoi dati: pipeline, clienti e contratti; fatture, costi e prima nota/,
+    signedIn: "Accesso eseguito come marta@nordwind.example",
+    badCredentials: "Email o password non corrette",
+    tooMany: "Troppi tentativi. Riprova più tardi.",
+  },
+  {
+    language: "en" as const,
+    heading: "Sign In",
+    submit: "Sign In",
+    emailError: "Please enter a valid email",
+    passwordError: "Password must be at least 6 characters",
+    closed: "Sign-Up Is Closed",
+    closedBody: "This app is private, so new accounts can't be created.",
+    link: "Sign in",
+    consent: "Authorize Connector",
+    approve: "Approve",
+    deny: "Deny",
+    read: /^•Read your pipeline, clients and contracts; invoices/,
+    signedIn: "Signed in as marta@nordwind.example",
+    badCredentials: "Invalid email or password",
+    tooMany: "Too many attempts. Try again later.",
+  },
+])("the sign-in pages under $language", (t) => {
+  it("sign-in has its heading, its button and its form errors in the language", async () => {
+    render(inLanguage(t.language, <AuthShell><LoginForm /></AuthShell>))
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([t.heading])
+    fireEvent.click(screen.getByRole("button", { name: t.submit }))
+    expect(await screen.findByText(t.emailError)).toBeInTheDocument()
+    expect(screen.getByText(t.passwordError)).toBeInTheDocument()
+  })
+
+  it.each([
+    ["auth/invalid-credential", "badCredentials"],
+    ["auth/wrong-password", "badCredentials"],
+    ["auth/too-many-requests", "tooMany"],
+  ] as const)("sign-in words the failure %s in the language", async (code, key) => {
+    signIn.mockRejectedValueOnce(Object.assign(new Error(`Firebase: Error (${code}).`), { code }))
+    render(inLanguage(t.language, <AuthShell><LoginForm /></AuthShell>))
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "marta@nordwind.example" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } })
+    fireEvent.click(screen.getByRole("button", { name: t.submit }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(new RegExp(`^${t[key]}$`))
+  })
+
+  it("sign-up is closed in the language, with the way back", () => {
+    render(inLanguage(t.language, <RegisterForm />))
+    expect(screen.getByRole("heading", { level: 1, name: t.closed })).toBeInTheDocument()
+    expect(screen.getByText(t.closedBody)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: t.link })).toHaveAttribute("href", "/login")
+  })
+
+  it("the consent asks in the language, and names the data in it", async () => {
+    query.value = "client_id=c1&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&response_type=code&code_challenge=x&code_challenge_method=S256&scope=data%3Aread"
+    render(inLanguage(t.language, <AuthorizeConsent />))
+    expect(await screen.findByRole("button", { name: t.approve })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: t.consent })).toBeInTheDocument()
+    // The tab says it too: the route's own title is static English.
+    expect(document.title).toBe(t.consent)
+    expect(screen.getByRole("button", { name: t.deny })).toBeInTheDocument()
+    expect(screen.getByText(t.signedIn)).toBeInTheDocument()
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(t.read)
   })
 })

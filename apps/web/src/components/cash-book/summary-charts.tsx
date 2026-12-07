@@ -1,5 +1,6 @@
 "use client"
 
+import { eurCompact, wholeNumber } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { cn } from "@alter-ego/ui/utils"
 import { useId } from "react"
@@ -23,7 +24,6 @@ export const SERIES = [
 // ponytail: four lines; a fifth account reuses the first, the legend and the table still name it.
 export const seriesOf = (index: number) => SERIES[Math.max(0, index) % SERIES.length]
 
-const compact = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 1 })
 /** Each month is 10 units wide; the marks stretch, the text stays HTML so it never shrinks on a phone. */
 const COLUMN = 10
 /** A plot widens with its columns, up to the page: a single month is not two giant bars. */
@@ -43,7 +43,7 @@ function Axis({ max, min, y }: ReturnType<typeof scale>) {
     <div aria-hidden className="relative w-14 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">
       {ticks.map((v) => (
         <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>
-          {compact.format(v)}
+          {eurCompact(v, undefined, 1)}
         </span>
       ))}
     </div>
@@ -159,7 +159,6 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
   )
 }
 
-const whole = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 })
 /** The room the average's tag takes on the right of the plot on a desktop: w-20 and the gap. */
 const TAG_ROOM = "sm:mr-[88px]"
 
@@ -241,7 +240,7 @@ export function CostsChart({
             // The tag sits in HTML on the line: the stretched viewBox would distort SVG text. A phone has no room for it.
             <div aria-hidden className="relative hidden w-20 shrink-0 sm:block">
               <span className="absolute left-0 -translate-y-1/2 whitespace-nowrap text-[11px] font-medium text-foreground tabular-nums" style={{ top: `${s.y(average)}%` }}>
-                avg {whole.format(average)}
+                avg {wholeNumber(average)}
               </span>
             </div>
           )}
@@ -256,7 +255,7 @@ export function CostsChart({
             {/* Whole euros, thinned like the month labels so twelve months never overlap on a phone. */}
             <ColumnLabels
               className={average !== null ? TAG_ROOM : undefined}
-              labels={months.map((m) => (m.taxes + m.pay !== 0 ? whole.format(m.taxes + m.pay) : "–"))}
+              labels={months.map((m) => (m.taxes + m.pay !== 0 ? wholeNumber(m.taxes + m.pay) : "–"))}
               titles={months.map(taxTitle)}
             />
           </div>

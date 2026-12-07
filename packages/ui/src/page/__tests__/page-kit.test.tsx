@@ -745,10 +745,10 @@ describe("BrandMark", () => {
 
 describe("the kit's imports", () => {
   // Plan §0.1: the kit is shared by both products, so it builds only on the UI library.
-  const ALLOWED = /^(react|next\/link|lucide-react|\.\.\/utils|\.\.\/ui\/[\w-]+|\.\.\/filters-sheet|\.\/[\w-]+)$/
+  const ALLOWED = /^(react|next\/link|lucide-react|\.\.\/utils|\.\.\/ui\/[\w-]+|\.\.\/filters-sheet|\.\.\/labels|@alter-ego\/kernel\/[\w-]+|\.\/[\w-]+)$/
   const dir = join(__dirname, "..")
 
-  it("imports only react, next/link, lucide-react, the UI library, utils, FiltersSheet and itself", () => {
+  it("imports only react, next/link, lucide-react, the UI library, utils, FiltersSheet, the labels, the kernel and itself", () => {
     const outside = readdirSync(dir)
       .filter((f) => f.endsWith(".tsx"))
       .flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/from "([^"]+)"/g)].map((m) => `${f}: ${m[1]}`))

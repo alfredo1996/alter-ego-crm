@@ -1,5 +1,6 @@
 "use client"
 
+import { getAppLanguage, INTL_LOCALE } from "@alter-ego/kernel/locale"
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -7,6 +8,7 @@ import {
 } from "lucide-react"
 import * as React from "react"
 import { type DayButton, DayPicker, getDefaultClassNames } from "react-day-picker"
+import { enUS, it as itLocale } from "react-day-picker/locale"
 
 import { Button, buttonVariants } from "./button"
 import { cn } from "../utils"
@@ -35,9 +37,11 @@ function Calendar({
         className
       )}
       captionLayout={captionLayout}
+      // react-day-picker's own locales carry the nav and day labels, not only the month names.
+      locale={getAppLanguage() === "it" ? itLocale : enUS}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString("default", { month: "short" }),
+          date.toLocaleString(INTL_LOCALE[getAppLanguage()], { month: "short" }),
         ...formatters,
       }}
       classNames={{

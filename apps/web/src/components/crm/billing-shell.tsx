@@ -1,6 +1,6 @@
 "use client"
 
-import { eur } from "@alter-ego/kernel/currency"
+import { eur, eurCompact } from "@alter-ego/kernel/currency"
 import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
@@ -49,12 +49,6 @@ import type { ReactNode } from "react"
  * Bar labels between md and lg: "€11K". Twelve columns beside the sidebar are too narrow for
  * "€10,580" (eur), which every other width and the client page's six take.
  */
-const eurCompact = new Intl.NumberFormat("en-IE", {
-  style: "currency",
-  currency: "EUR",
-  notation: "compact",
-}).format
-
 /** Invoices bill the customer: the balance, and what it owes, are the client's. */
 type ClientRow = {
   client: Client

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { formatCurrency, parseCurrencyInput } from "../currency"
+import { eurCents, eurCompact, formatCurrency, money, parseCurrencyInput, percent, wholeNumber } from "../currency"
 
 describe("formatCurrency", () => {
   it("formats USD correctly", () => {
@@ -61,5 +61,22 @@ describe("parseCurrencyInput", () => {
 
   it("parses negative numbers", () => {
     expect(parseCurrencyInput("-50.00")).toBe(-50)
+  })
+})
+
+describe("the company's money follows the language", () => {
+  const nb = (s: string) => s.replace(/ /g, " ")
+  it.each([
+    ["eurCents", (l: "en" | "it") => eurCents(2509.15, l), "€2,509.15", "2.509,15 €"],
+    ["eurCents zero", (l: "en" | "it") => eurCents(0, l), "€0.00", "0,00 €"],
+    ["eurCompact", (l: "en" | "it") => eurCompact(10580, l), "€11K", "11K €"],
+    ["eurCompact one decimal", (l: "en" | "it") => eurCompact(14500, l, 1), "€14.5K", "14,5K €"],
+    ["wholeNumber", (l: "en" | "it") => wholeNumber(5000, l), "5,000", "5.000"],
+    ["percent", (l: "en" | "it") => percent(0.25, l), "25%", "25%"],
+    ["money in USD", (l: "en" | "it") => money(1234.5, "USD", l), "US$1,234.50", "1.234,50 USD"],
+    ["money, unknown code", (l: "en" | "it") => money(1234.5, "??", l), "€1,234.50", "1.234,50 €"],
+  ])("%s", (_n, f, en, it_) => {
+    expect(nb(f("en"))).toBe(en)
+    expect(nb(f("it"))).toBe(it_)
   })
 })

@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react"
 import Link from "next/link"
 
+import { KitLabel } from "../labels"
 import { cn } from "../utils"
 
 import type { ReactNode } from "react"
@@ -43,7 +44,7 @@ export function PageHeader({ title, subtitle, actions, back, pills, meta, more, 
             className="-my-3 inline-flex shrink-0 items-center gap-1.5 rounded-md py-3 text-subtle-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
           >
             <ChevronLeft aria-hidden className="size-4" />
-            <span className="sr-only">Back to </span>
+            <span className="sr-only"><KitLabel name="backTo" /></span>
             {back.label}
           </Link>
           {back.current && (

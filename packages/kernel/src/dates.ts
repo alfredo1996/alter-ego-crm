@@ -11,7 +11,7 @@ import { enUS, it as itLocale } from "date-fns/locale"
 import { getAppLanguage, INTL_LOCALE, type AppLanguage } from "./locale"
 
 /** Month and day names follow the app's language. Only the helpers below pass it: a bare `format()` stays English. */
-function dateLocale(language: AppLanguage) {
+export function dateLocale(language: AppLanguage = getAppLanguage()) {
   return language === "it" ? itLocale : enUS
 }
 

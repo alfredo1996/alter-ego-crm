@@ -1,15 +1,18 @@
 "use client"
 
 
+import { getAppLanguage } from "@alter-ego/kernel/locale"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { TooltipProvider } from "@alter-ego/ui/ui/tooltip"
 import { toast } from "@alter-ego/ui/use-toast"
 import { focusManager, MutationCache, QueryClient, QueryClientProvider, useIsFetching } from "@tanstack/react-query"
+import { createTranslator, useTranslations } from "next-intl"
 import { useState, useEffect } from "react"
 
 import { LocaleProvider } from "@/components/locale-provider"
 import { getBackend } from "@/lib/backend"
 import { env } from "@/lib/env"
+import { catalogs } from "@/messages"
 import { useSettingsStore } from "@/stores/settings-store"
 
 // Hands finance its backend and auth hook before any of its components render.
@@ -38,6 +41,7 @@ if (typeof window !== "undefined") {
  * 300 ms, so fast fetches never flash it, and is fixed, so nothing shifts.
  */
 function FetchingBar() {
+  const t = useTranslations()
   const fetching = useIsFetching() > 0
   const [shown, setShown] = useState(false)
 
@@ -54,7 +58,7 @@ function FetchingBar() {
   return (
     <div
       role="progressbar"
-      aria-label="Refreshing data"
+      aria-label={t("frame.refreshing")}
       className="bg-primary pointer-events-none fixed inset-x-0 top-0 z-[100] h-0.5 motion-safe:animate-pulse"
     />
   )
@@ -110,10 +114,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
         mutationCache: new MutationCache({
           onError: (error, _variables, _onMutateResult, mutation) => {
             if (mutation.meta?.silent) return
+            // Outside React, so no hook: the translator for the language the app speaks now.
+            const language = getAppLanguage()
+            const t = createTranslator({ locale: language, messages: catalogs[language] })
             toast({
               variant: "destructive",
-              title: "Change not saved",
-              description: error instanceof Error ? error.message : "Unknown error",
+              title: t("frame.changeNotSaved"),
+              description: error instanceof Error ? error.message : t("settings.unknownError"),
             })
           },
         }),
@@ -135,9 +142,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <ThemeApplier />
-        <FetchingBar />
-        <LocaleProvider>{children}</LocaleProvider>
-        <Toaster />
+        {/* Inside the language: the loader's name and the toasts' close buttons are words too. */}
+        <LocaleProvider>
+          <FetchingBar />
+          {children}
+          <Toaster />
+        </LocaleProvider>
       </TooltipProvider>
     </QueryClientProvider>
   )
