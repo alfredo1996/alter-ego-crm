@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusDot } from "@alter-ego/ui/page/meta-row"
@@ -19,14 +19,17 @@ import { addMonths, format, parseISO, startOfMonth } from "date-fns"
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, Download, FileArchive, MoreHorizontal, Paperclip } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
+import { sinceText, statementText } from "@/components/cash-book/cash-words"
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
 import { MovementDialog, type MovementPreset } from "@/components/cash-book/movement-dialog"
 import { CompanyExpenseFormDialog, type CostDialogState } from "@/components/company-expenses/company-expense-form-dialog"
+import { uploadErrorText } from "@/components/company-files/upload-error"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
-import { MarkPaid } from "@/components/crm/invoice-table"
+import { MarkPaid, statusText } from "@/components/crm/invoice-table"
 import { useAllocations, useApplyHours } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
@@ -40,17 +43,17 @@ import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useTimecards } from "@/hooks/use-timecards"
-import { buildPackage, buildPrimaNota, packageWorkbookRange, plural } from "@/lib/accountant-package"
+import { buildPackage, buildPrimaNota, packageWorkbookRange } from "@/lib/accountant-package"
 import { bookRows, costCentresOf, dayLabel, monthEnd } from "@/lib/cash-book"
-import { contractUnit, countIn, engagementLabel, formatContractQuantity } from "@/lib/engagements"
-import { checkInvoiceFile } from "@/lib/invoice-files"
+import { contractUnit, engagementLabel, formatContractQuantity } from "@/lib/engagements"
+import { INVOICE_FILE_NAME_MAX, invoiceFileProblem } from "@/lib/invoice-files"
 import { invoiceClientId } from "@/lib/invoices"
-import { NOT_NEEDED, STEP_INFO, monthEndChecklist, monthEndFloor, openMonths, stepsOn } from "@/lib/month-end"
+import { monthEndChecklist, monthEndFloor, notNeededText, openMonths, stepInfo, stepsOn } from "@/lib/month-end"
 import { XLSX_TYPE } from "@/lib/prima-nota-workbook-write"
 import { shiftDays, weekMonday } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
-import type { ItemStatus, MonthEndItem, MonthEndStep, StepKey, StepStatus } from "@/lib/month-end"
+import type { ItemStatus, MonthEndItem, MonthEndStep, MonthEndWords, StepKey, StepStatus } from "@/lib/month-end"
 import type { Invoice } from "@/types"
 
 const shift = (ym: string, n: number) => format(addMonths(parseYearMonth(ym), n), "yyyy-MM")
@@ -60,20 +63,22 @@ const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const firstMonday = (ym: string) => weekMonday(shiftDays(`${ym}-01`, 6), new Date())
 
 /** A step's state: its pill, its tone (the pill, the index mark, the progress segment) and its word for a screen reader. */
-const STATUS: Record<StepStatus, { label: string; tone: "success" | "danger" | "warning" | "neutral"; word: string }> = {
-  done: { label: "Done", tone: "success", word: "done" },
-  todo: { label: "To Do", tone: "danger", word: "to do" },
-  check: { label: "Check", tone: "warning", word: "to check" },
-  na: { label: "Not Needed", tone: "neutral", word: "not needed" },
-}
+const STATUS = {
+  done: { label: "monthEnd.status.done", tone: "success", word: "monthEnd.status.doneWord" },
+  todo: { label: "monthEnd.status.todo", tone: "danger", word: "monthEnd.status.todoWord" },
+  check: { label: "monthEnd.status.check", tone: "warning", word: "monthEnd.status.checkWord" },
+  na: { label: "monthEnd.status.na", tone: "neutral", word: "monthEnd.status.naWord" },
+} as const satisfies Record<StepStatus, { label: string; tone: "success" | "danger" | "warning" | "neutral"; word: string }>
 
-const ITEM_ICON: Record<ItemStatus, { Icon: typeof AlertCircle; className: string; label: string }> = {
-  todo: { Icon: AlertCircle, className: "text-danger", label: "To do: " },
-  check: { Icon: AlertTriangle, className: "text-amber-600 dark:text-amber-400", label: "To check: " },
-  done: { Icon: CheckCircle2, className: "text-success", label: "Done: " },
-}
+/** A refused file's words, as the invoice file slot has them. */
+const REFUSED = { type: "files.refused.type", name: "files.refused.name", size: "files.refused.size" } as const
 
-const ORDER_NOTE = "Top to bottom is the closing order. Reminders never block the close."
+const ITEM_ICON = {
+  todo: { Icon: AlertCircle, className: "text-danger", label: "monthEnd.item.srTodo" },
+  check: { Icon: AlertTriangle, className: "text-amber-600 dark:text-amber-400", label: "monthEnd.item.srCheck" },
+  done: { Icon: CheckCircle2, className: "text-success", label: "monthEnd.item.srDone" },
+} as const satisfies Record<ItemStatus, { Icon: typeof AlertCircle; className: string; label: string }>
+
 
 /**
  * Month End: one place to close the month just ended, instead of going round
@@ -85,6 +90,7 @@ const ORDER_NOTE = "Top to bottom is the closing order. Reminders never block th
  * window of its own links to the screen that fixes it.
  */
 export function MonthEndShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const engagementsQuery = useEngagements(user?.id)
   const clientsQuery = useClients(user?.id)
@@ -147,9 +153,14 @@ export function MonthEndShell() {
   const wanted = asked && YEAR_MONTH.test(asked) && asked < lastMonth ? asked : lastMonth
   const month = wanted < first ? first : wanted
 
+  // The sentences the other pages word (a bank check, an invoice's state, the rows since a check), in this page's language.
+  const words = useMemo<MonthEndWords>(
+    () => ({ t, statement: (c) => statementText(t, c), status: (s) => statusText(t, s), since: (s, day) => sinceText(t, s, day) }),
+    [t],
+  )
   const view = useMemo(
-    () => (closable ? { checklist: monthEndChecklist(data, month, today, isModuleOn), open: openMonths(data, today, isModuleOn) } : null),
-    [closable, data, month, today],
+    () => (closable ? { checklist: monthEndChecklist(data, month, today, isModuleOn, words), open: openMonths(data, today, isModuleOn, words) } : null),
+    [closable, data, month, today, words],
   )
   const book = useMemo(() => bookRows(data), [data])
   // A fix whose window closes on its own (Mark Paid), or whose list lands after the window closed (a new
@@ -178,7 +189,7 @@ export function MonthEndShell() {
 
   // The month lives in the URL only: Month End in the sidebar (bare /month-end) shows last month again.
   const go = (ym: string) => router.replace(`/month-end?month=${ym}`, { scroll: false })
-  const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown client"
+  const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? t("monthEnd.unknownClient")
   const exportData = { accounts, rows: book.rows, invoices, expenses, loans, movements, collaborators }
   const costCentres = costCentresOf(movements, expenses)
   // Month End's workbook is the year to date, as the package's: the accountant's file grows month by month.
@@ -190,9 +201,9 @@ export function MonthEndShell() {
       const year = month.slice(0, 4)
       const out = await buildPrimaNota(exportData, { ...range, accountId: null }, customerOf, undefined, { from: `${year}-01-01`, to: `${year}-12-31` })
       saveBlob(new Blob([out.bytes as BlobPart], { type: XLSX_TYPE }), out.name)
-      toast({ title: `Exported ${plural(out.rows, "row")}, ${dayLabel(range.from)} to ${dayLabel(range.to)}, every account.` })
+      toast({ title: t("monthEnd.exported", { rows: out.rows, from: dayLabel(range.from), to: dayLabel(range.to) }) })
     } catch (err) {
-      toast({ variant: "destructive", title: "The prima nota could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
+      toast({ variant: "destructive", title: t("monthEnd.primaNotaFailed"), description: err instanceof Error ? err.message : t("monthEnd.unknownError") })
     } finally {
       setBusy(false)
     }
@@ -207,11 +218,11 @@ export function MonthEndShell() {
         customerOf,
         async (f) => new Uint8Array(await (await downloadInvoiceFile(f)).arrayBuffer()),
       )
-      const gap = out.missing > 0 ? ` ${plural(out.missing, "record")} ${out.missing === 1 ? "has" : "have"} no file yet.` : ""
+      const gap = out.missing > 0 ? t("monthEnd.packageGap", { missing: out.missing }) : ""
       saveBlob(new Blob([out.bytes as BlobPart], { type: "application/zip" }), out.name)
-      toast({ title: `Saved ${out.name}`, description: `${plural(out.rows, "row")}, ${plural(out.files, "file")}.${gap}` })
+      toast({ title: t("monthEnd.packageSaved", { name: out.name }), description: t("monthEnd.packageDescription", { rows: out.rows, files: out.files, gap }) })
     } catch (err) {
-      toast({ variant: "destructive", title: "The package could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
+      toast({ variant: "destructive", title: t("monthEnd.packageFailed"), description: err instanceof Error ? err.message : t("monthEnd.unknownError") })
     } finally {
       setBusy(false)
     }
@@ -224,23 +235,23 @@ export function MonthEndShell() {
   const canExport = closable && accounts.length > 0
   const header = (meta?: ReactNode) => (
     <PageHeader
-      title="Month End"
-      subtitle="Close last month step by step. Every step reads your data; nothing is saved here."
+      title={t("monthEnd.title")}
+      subtitle={t("monthEnd.subtitle")}
       meta={meta}
       actions={
         closable && (
           <>
             {canExport && (
               <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void download()}>
-                <Download aria-hidden /> Download Excel
+                <Download aria-hidden /> {t("monthEnd.downloadExcel")}
               </Button>
             )}
             <Button size="lg" variant="outline" className="max-sm:hidden" disabled={busy} onClick={() => void downloadPackage()}>
-              <FileArchive aria-hidden /> Download Package
+              <FileArchive aria-hidden /> {t("monthEnd.downloadPackage")}
             </Button>
             {canExport && (
               <Button size="lg" variant="outline" className="max-sm:hidden" aria-haspopup="dialog" onClick={(e) => openExport(e.currentTarget)}>
-                Other Periods
+                {t("monthEnd.otherPeriods")}
               </Button>
             )}
           </>
@@ -251,16 +262,16 @@ export function MonthEndShell() {
         closable && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button ref={moreButton} variant="ghost" size="icon-lg" aria-label="More" className="sm:hidden">
+              <Button ref={moreButton} variant="ghost" size="icon-lg" aria-label={t("monthEnd.more")} className="sm:hidden">
                 <MoreHorizontal aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {canExport && <DropdownMenuItem disabled={busy} onSelect={() => void download()}>Download Excel</DropdownMenuItem>}
+              {canExport && <DropdownMenuItem disabled={busy} onSelect={() => void download()}>{t("monthEnd.downloadExcel")}</DropdownMenuItem>}
               <DropdownMenuItem disabled={busy} onSelect={() => void downloadPackage()}>
-                Download Package
+                {t("monthEnd.downloadPackage")}
               </DropdownMenuItem>
-              {canExport && <DropdownMenuItem onSelect={() => openExport(moreButton.current)}>Other Periods</DropdownMenuItem>}
+              {canExport && <DropdownMenuItem onSelect={() => openExport(moreButton.current)}>{t("monthEnd.otherPeriods")}</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         )
@@ -276,8 +287,8 @@ export function MonthEndShell() {
           variant="inline"
           title={
             floor === null
-              ? "Nothing to close yet. A month can be closed once it has hours on the Plan or a company account in the Cash Book."
-              : `Nothing to close yet: ${formatYearMonth(floor)}, the first month with data, can be closed from ${format(parseYearMonth(shift(floor, 1)), "d MMMM yyyy")}.`
+              ? t("monthEnd.nothingToClose")
+              : t("monthEnd.nothingYet", { month: formatYearMonth(floor), date: formatDate(parseYearMonth(shift(floor, 1)), "d MMMM yyyy") })
           }
         />
       </div>
@@ -293,11 +304,11 @@ export function MonthEndShell() {
   /** A pill to each step the legend counts as a reminder: Invoices too, when all it holds is to check. */
   const reminders = (
     [
-      ["invoices", `${plural(count("invoices"), "invoice")} to check`],
-      ["waiting", `${plural(count("waiting"), "invoice")} waiting for payment`],
-      ["suppliers", `${plural(count("suppliers"), "supplier invoice")} still owed`],
-      ["recurring", `${plural(count("recurring"), "recurring cost")} not paid`],
-      ["files", `${plural(count("files"), "invoice file")} missing`],
+      ["invoices", t("monthEnd.reminder.invoices", { count: count("invoices") })],
+      ["waiting", t("monthEnd.reminder.waiting", { count: count("waiting") })],
+      ["suppliers", t("monthEnd.reminder.suppliers", { count: count("suppliers") })],
+      ["recurring", t("monthEnd.reminder.recurring", { count: count("recurring") })],
+      ["files", t("monthEnd.reminder.files", { count: count("files") })],
     ] as [StepKey, string][]
   ).filter(([key]) => STEPS.includes(key) && checklist.steps[key].status === "check")
   const statuses = STEPS.map((key) => checklist.steps[key].status)
@@ -315,7 +326,7 @@ export function MonthEndShell() {
   }
   const contract = (id: string | null) => {
     const e = engagements.find((x) => x.id === id)
-    return e ? `${clients.find((c) => c.id === e.clientId)?.name ?? "Unknown client"} · ${engagementLabel(e)}` : "Contract"
+    return e ? `${clients.find((c) => c.id === e.clientId)?.name ?? t("monthEnd.unknownClient")} · ${engagementLabel(e)}` : t("monthEnd.contract")
   }
   const use = (writes: { engagementId: string; yearMonth: string; days: number }[], title: string) =>
     void applyHours(writes, title).then((written) => written && settle("hours"))
@@ -324,8 +335,10 @@ export function MonthEndShell() {
   )
   /** Attach File in place: the slot's own upload-then-point order, for the chosen item (one file a pick). */
   const attach = async (item: MonthEndItem, file: File) => {
-    const check = checkInvoiceFile(file)
-    if (!check.ok) return toast({ variant: "destructive", title: "File not attached", description: check.reason })
+    const problem = invoiceFileProblem(file)
+    if (problem) {
+      return toast({ variant: "destructive", title: t("monthEnd.fileNotAttached"), description: t(REFUSED[problem], { name: file.name, max: INVOICE_FILE_NAME_MAX }) })
+    }
     setAttaching(item.ref!)
     try {
       await writeWithInvoiceFiles({
@@ -339,12 +352,12 @@ export function MonthEndShell() {
       })
     } catch (err) {
       // A rejected write has its app-wide error toast; a failed upload is said here.
-      if (err instanceof FileUploadError) toast({ variant: "destructive", title: "File not attached", description: err.message })
+      if (err instanceof FileUploadError) toast({ variant: "destructive", title: t("monthEnd.fileNotAttached"), description: uploadErrorText(t, err) })
       return
     } finally {
       setAttaching(null)
     }
-    toast({ title: `Attached ${file.name}.` })
+    toast({ title: t("monthEnd.attached", { name: file.name }) })
     settle("files")
   }
   const markDone = async (id: string) => {
@@ -356,10 +369,10 @@ export function MonthEndShell() {
     }
     settle("deadlines")
     toast({
-      title: `Done: ${title}.`,
+      title: t("monthEnd.deadlineDone", { title: title ?? "" }),
       action: (
-        <ToastAction altText="Undo" onClick={() => updateDeadline.mutate({ id, input: { isDone: false } })}>
-          Undo
+        <ToastAction altText={t("monthEnd.undo")} onClick={() => updateDeadline.mutate({ id, input: { isDone: false } })}>
+          {t("monthEnd.undo")}
         </ToastAction>
       ),
     })
@@ -423,34 +436,38 @@ export function MonthEndShell() {
       case "hours_use": {
         const days = item.days ?? 0
         const amount = formatContractQuantity(engagements.find((x) => x.id === item.ref) ?? {}, days)
-        const title = `${amount} used: ${contract(item.ref)}, ${name}`
-        return button(`Use ${amount}`, () => use([{ engagementId: item.ref!, yearMonth: month, days }], title), pending)
+        const title = t("monthEnd.usedTitle", { amount, contract: contract(item.ref), name })
+        return button(t("monthEnd.useAmount", { amount }), () => use([{ engagementId: item.ref!, yearMonth: month, days }], title), pending)
       }
       case "hours_missing": {
-        const title = `No work: ${contract(item.ref)}, ${name}, set to ${countIn(0, contractUnit(engagements.find((x) => x.id === item.ref) ?? {}))}.`
+        const title = t("monthEnd.noWorkTitle", {
+          contract: contract(item.ref),
+          name,
+          zero: t("monthEnd.item.zero", { unit: contractUnit(engagements.find((x) => x.id === item.ref) ?? {}) }),
+        })
         return (
           <>
-            {link("Log Hours", week)}
-            {button("No Work", () => use([{ engagementId: item.ref!, yearMonth: month, days: 0 }], title), pending)}
+            {link(t("monthEnd.logHours"), week)}
+            {button(t("monthEnd.noWork"), () => use([{ engagementId: item.ref!, yearMonth: month, days: 0 }], title), pending)}
           </>
         )
       }
       case "hours_over":
-        return link("Fix Hours", week)
+        return link(t("monthEnd.fixHours"), week)
       case "hours_outside":
-        return link("Set Start Month", `/clients/${item.ref}`)
+        return link(t("monthEnd.setStartMonth"), `/clients/${item.ref}`)
       case "invoice_open":
-        return item.period && dialog("Record Invoice", () => setSheet({ kind: "record", clientId: item.ref, ...item.period }))
+        return item.period && dialog(t("monthEnd.recordInvoice"), () => setSheet({ kind: "record", clientId: item.ref, ...item.period }))
       case "invoice_misdated":
-        return item.invoiceId && dialog("Edit Period", () => setSheet({ kind: "edit", invoiceId: item.invoiceId! }))
+        return item.invoiceId && dialog(t("monthEnd.editPeriod"), () => setSheet({ kind: "edit", invoiceId: item.invoiceId! }))
       case "invoice_provisional":
       case "invoice_credited":
-        return link("Open Client", `/clients/${item.ref}#billing`)
+        return link(t("monthEnd.openClient"), `/clients/${item.ref}#billing`)
       case "waiting":
-        return markPaid(item.ref!, (_, credit) => (credit ? "Settle" : "Mark Paid"))
+        return markPaid(item.ref!, (_, credit) => (credit ? t("monthEnd.settle") : t("monthEnd.markPaid")))
       case "supplier":
         // With no company account the Cash Book shows only its first-run screen.
-        return accounts.length > 0 ? link("Open Owed & Held", "/cash-book?tab=owed") : link("Open Costs", "/costs")
+        return accounts.length > 0 ? link(t("monthEnd.openOwed"), "/cash-book?tab=owed") : link(t("monthEnd.openCosts"), "/costs")
       case "recurring": {
         const estimate = expenses.find((e) => e.id === item.ref)
         const unlinked = expenses.find((e) => e.id === item.link)
@@ -458,9 +475,9 @@ export function MonthEndShell() {
         return (
           estimate && (
             <>
-              {unlinked && dialog("Link", () => setCost({ kind: "edit", expense: unlinked, estimateId: estimate.id }))}
-              {late && dialog("Edit Date", () => setCost({ kind: "edit", expense: late }))}
-              {dialog("Record Payment", () => setCost({ kind: "pay", estimate, date: checklist.end }))}
+              {unlinked && dialog(t("monthEnd.link"), () => setCost({ kind: "edit", expense: unlinked, estimateId: estimate.id }))}
+              {late && dialog(t("monthEnd.editDate"), () => setCost({ kind: "edit", expense: late }))}
+              {dialog(t("costs.recordPayment"), () => setCost({ kind: "pay", estimate, date: checklist.end }))}
             </>
           )
         )
@@ -470,9 +487,9 @@ export function MonthEndShell() {
           <>
             {/* A later check that doesn't match is fixed in its rows: a check on the month end would not be saved over it. */}
             {item.month
-              ? link("Open Cash Book", `/cash-book?tab=movements&month=${item.month}`)
-              : dialog("Check Balance", () => setChecking(item.ref))}
-            {item.suspects?.invoiceIds.map((id) => markPaid(id, (number) => `Mark ${number} Paid`))}
+              ? link(t("monthEnd.openCashBook"), `/cash-book?tab=movements&month=${item.month}`)
+              : dialog(t("monthEnd.checkBalance"), () => setChecking(item.ref))}
+            {item.suspects?.invoiceIds.map((id) => markPaid(id, (number) => t("monthEnd.markNumberPaid", { number })))}
           </>
         )
       case "file_cost":
@@ -491,14 +508,14 @@ export function MonthEndShell() {
                 chooser.current?.click()
               }}
             >
-              <Paperclip aria-hidden className="size-4" /> {attaching === item.ref ? "Attaching…" : "Attach File"}
+              <Paperclip aria-hidden className="size-4" /> {attaching === item.ref ? t("monthEnd.attaching") : t("monthEnd.attachFile")}
             </Button>
           )
         )
       case "chase":
-        return link("Open To Chase", "/cash-book?tab=chase")
+        return link(t("monthEnd.openToChase"), "/cash-book?tab=chase")
       case "deadline":
-        return button("Mark Done", () => void markDone(item.ref!), updateDeadline.isPending)
+        return button(t("monthEnd.markDone"), () => void markDone(item.ref!), updateDeadline.isPending)
       default:
         return null
     }
@@ -525,7 +542,7 @@ export function MonthEndShell() {
         type="file"
         className="sr-only"
         tabIndex={-1}
-        aria-label="Choose invoice file"
+        aria-label={t("monthEnd.chooseFile")}
         accept=".xml,.p7m,.pdf,application/xml,text/xml,application/pdf"
         onChange={(e) => {
           const file = e.target.files?.[0]
@@ -582,9 +599,9 @@ export function MonthEndShell() {
             prev={month > first ? () => go(shift(month, -1)) : undefined}
             next={month < lastMonth ? () => go(shift(month, 1)) : undefined}
           />
-          <StatusPill tone={checklist.closed ? "success" : "warning"}>{checklist.closed ? "Closed" : "Open"}</StatusPill>
+          <StatusPill tone={checklist.closed ? "success" : "warning"}>{checklist.closed ? t("monthEnd.closed") : t("monthEnd.open")}</StatusPill>
           <span className="text-meta text-muted-foreground max-sm:hidden">
-            Ended {format(parseISO(checklist.end), "d MMM")} · {format(now, "MMMM")} closes from {format(addMonths(startOfMonth(now), 1), "d MMM")}
+            {t("monthEnd.ended", { end: formatDate(parseISO(checklist.end), "d MMM"), month: formatDate(now, "MMMM"), from: formatDate(addMonths(startOfMonth(now), 1), "d MMM") })}
           </span>
         </div>,
       )}
@@ -593,39 +610,39 @@ export function MonthEndShell() {
       <ContentCard as="section" labelledBy="verdict" className="flex flex-col gap-3.5 sm:gap-[18px] sm:p-6">
         <div className="flex flex-col gap-1.5 sm:gap-2">
           <h2 id="verdict" className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-            Verdict
+            {t("monthEnd.verdict")}
           </h2>
           <p className="text-[17px] leading-[1.35] font-semibold tracking-[-0.01em] sm:text-[19px]">
             {checklist.closed
-              ? `${name} is closed: every required step is done.`
-              : `${name}: ${plural(checklist.todo.length, "step")} to do (${checklist.todo.map((k) => STEP_INFO[k].title).join(", ")})`}
+              ? t("monthEnd.verdictClosed", { name })
+              : t("monthEnd.verdictOpen", { name, count: checklist.todo.length, titles: checklist.todo.map((k) => stepInfo(t, k).title).join(", ") })}
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:gap-2.5">
           {/* A phone puts the legend under the segments. */}
           <div className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-2 max-sm:contents">
             <p className="text-[13.5px] font-medium sm:text-sm">
-              {REQUIRED.length - checklist.todo.length} of {REQUIRED.length} required steps done
+              {t("monthEnd.stepsDone", { done: REQUIRED.length - checklist.todo.length, total: REQUIRED.length })}
             </p>
             <p className="flex flex-wrap gap-x-3.5 gap-y-1 text-[12.5px] text-subtle-foreground max-sm:order-last sm:gap-x-4 sm:gap-y-1.5 sm:text-meta">
-              {tally("todo") > 0 && <StatusDot tone="danger">{tally("todo")} to do</StatusDot>}
+              {tally("todo") > 0 && <StatusDot tone="danger">{t("monthEnd.tallyTodo", { n: tally("todo") })}</StatusDot>}
               {tally("check") > 0 && (
                 <StatusDot tone="warning">
                   {/* One span: the dot's gap would split the words. */}
                   <span>
-                    {plural(tally("check"), "reminder")}
-                    <span className="max-sm:hidden"> to check</span>
+                    {t("monthEnd.tallyReminders", { count: tally("check") })}
+                    <span className="max-sm:hidden"> {t("monthEnd.toCheck")}</span>
                   </span>
                 </StatusDot>
               )}
-              {tally("done") > 0 && <StatusDot tone="success">{tally("done")} done</StatusDot>}
-              {tally("na") > 0 && <StatusDot outline>{tally("na")} not needed</StatusDot>}
+              {tally("done") > 0 && <StatusDot tone="success">{t("monthEnd.tallyDone", { n: tally("done") })}</StatusDot>}
+              {tally("na") > 0 && <StatusDot outline>{t("monthEnd.tallyNa", { n: tally("na") })}</StatusDot>}
             </p>
           </div>
           <SegmentedProgress
             size="bar"
             tones={statuses.map((status) => STATUS[status].tone)}
-            label={`Steps in order: ${STEPS.map((key, i) => `${STEP_INFO[key].title} ${STATUS[statuses[i]].word}`).join(", ")}.`}
+            label={t("monthEnd.stepsInOrder", { list: STEPS.map((key, i) => `${stepInfo(t, key).title} ${t(STATUS[statuses[i]].word)}`).join(", ") })}
           />
         </div>
         {(checklist.todo.length > 0 || reminders.length > 0 || earlier.length > 0) && (
@@ -635,7 +652,7 @@ export function MonthEndShell() {
               {checklist.todo.length > 0 && (
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="sm:min-w-[88px]">
-                    Still to do<span className="sm:hidden">:</span>
+                    {t("monthEnd.stillToDo")}<span className="sm:hidden">:</span>
                   </span>
                   {checklist.todo.map((key) => (
                     <a
@@ -643,14 +660,14 @@ export function MonthEndShell() {
                       href={`#${key}`}
                       className="rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      {STEP_INFO[key].title}
+                      {stepInfo(t, key).title}
                     </a>
                   ))}
                 </p>
               )}
               {reminders.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span className="max-sm:hidden sm:min-w-[92px]">Reminders</span>
+                  <span className="max-sm:hidden sm:min-w-[92px]">{t("monthEnd.reminders")}</span>
                   {reminders.map(([key, text]) => (
                     <a
                       key={key}
@@ -664,7 +681,7 @@ export function MonthEndShell() {
               )}
               {earlier.length > 0 && (
                 <p className="text-[13px] text-muted-foreground sm:text-[13.5px]">
-                  Also open: {plural(earlier.length, "earlier month")} (oldest:{" "}
+                  {t("monthEnd.alsoOpen", { count: earlier.length })}{" "}
                   <button
                     type="button"
                     className="font-medium text-foreground underline underline-offset-4 pointer-coarse:-my-3 pointer-coarse:py-3"
@@ -685,17 +702,17 @@ export function MonthEndShell() {
         {/* Keyed by month like the steps: it watches their sections, and starts again at the first. */}
         <OnThisPage
           key={month}
-          aria-label="Steps"
-          title="Steps"
-          footer={ORDER_NOTE}
+          aria-label={t("monthEnd.steps")}
+          title={t("monthEnd.steps")}
+          footer={t("monthEnd.orderNote")}
           items={STEPS.map((key, i) => ({
             id: key,
-            label: STEP_INFO[key].title,
-            short: key === "suppliers" ? "Supplier Invoices" : undefined,
-            status: { tone: STATUS[statuses[i]].tone, label: STATUS[statuses[i]].word },
+            label: stepInfo(t, key).title,
+            short: key === "suppliers" ? t("monthEnd.supplierShort") : undefined,
+            status: { tone: STATUS[statuses[i]].tone, label: t(STATUS[statuses[i]].word) },
           }))}
         />
-        <ol aria-label="Month-end steps" className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-3">
+        <ol aria-label={t("monthEnd.listLabel")} className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-3">
           {STEPS.map((key, i) => (
             // Keyed by month too: another month starts with what was checked folded again.
             <StepCard
@@ -713,9 +730,9 @@ export function MonthEndShell() {
                     size="sm"
                     className="ml-auto"
                     disabled={setMonthDays.isPending}
-                    onClick={() => use(uses, `Hours used on ${uses.length} contracts, ${name}`)}
+                    onClick={() => use(uses, t("monthEnd.hoursUsedOn", { count: uses.length, name }))}
                   >
-                    Use All ({uses.length})
+                    {t("monthEnd.useAll", { count: uses.length })}
                   </Button>
                 )
               }
@@ -723,7 +740,7 @@ export function MonthEndShell() {
           ))}
         </ol>
       </div>
-      <p className="text-meta text-muted-foreground lg:hidden">{ORDER_NOTE}</p>
+      <p className="text-meta text-muted-foreground lg:hidden">{t("monthEnd.orderNote")}</p>
     </div>
   )
 }
@@ -748,7 +765,8 @@ function StepCard({
   /** Beside the pill: Hours' Use All. */
   extra?: ReactNode
 }) {
-  const info = STEP_INFO[stepKey]
+  const t = useTranslations()
+  const info = stepInfo(t, stepKey)
   const status = STATUS[step.status]
   const open = step.items.filter((i) => i.status !== "done")
   const checked = step.items.filter((i) => i.status === "done")
@@ -762,7 +780,7 @@ function StepCard({
       <h2 id={id} className={cn("font-semibold", open.length > 0 ? "text-base tracking-tight sm:text-[17px]" : "text-[15px]")}>
         {info.title}
       </h2>
-      <StatusPill tone={status.tone}>{status.label}</StatusPill>
+      <StatusPill tone={status.tone}>{t(status.label)}</StatusPill>
     </>
   )
   const section = { id: stepKey, tabIndex: -1, labelledBy: id }
@@ -783,17 +801,17 @@ function StepCard({
         >
           {head}
           {step.status === "na" ? (
-            <span className={count}>{NOT_NEEDED[stepKey] ?? info.done}</span>
+            <span className={count}>{notNeededText(t, stepKey) ?? info.done}</span>
           ) : checked.length > 0 ? (
             <>
-              <span className={cn(count, "max-sm:hidden")}>{checked.length} checked</span>
+              <span className={cn(count, "max-sm:hidden")}>{t("monthEnd.checkedN", { n: checked.length })}</span>
               {/* Opened, the fold takes the row's width, its summary still on the right. */}
               <Fold
                 className="ml-auto open:basis-full open:text-right"
                 summary={
                   <>
-                    <span className="sm:hidden">{checked.length} checked</span>
-                    <span className="max-sm:hidden">What was checked ({checked.length})</span>
+                    <span className="sm:hidden">{t("monthEnd.checkedN", { n: checked.length })}</span>
+                    <span className="max-sm:hidden">{t("monthEnd.whatWasChecked", { n: checked.length })}</span>
                   </>
                 }
               >
@@ -803,8 +821,8 @@ function StepCard({
             </>
           ) : (
             <>
-              <span className={cn(count, "max-sm:ml-auto")}>Nothing to do</span>
-              <Fold className="ml-auto open:basis-full open:text-right max-sm:hidden" summary="What it checks">
+              <span className={cn(count, "max-sm:ml-auto")}>{t("monthEnd.nothingToDo")}</span>
+              <Fold className="ml-auto open:basis-full open:text-right max-sm:hidden" summary={t("monthEnd.whatItChecks")}>
                 <p className="text-subtle-foreground">{info.done}</p>
               </Fold>
             </>
@@ -823,7 +841,7 @@ function StepCard({
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 sm:gap-x-3 sm:gap-y-2">
           {head}
           <span className="text-meta text-muted-foreground">
-            {[todo > 0 && `${todo} to do`, toCheck > 0 && `${toCheck} to check`].filter(Boolean).join(" · ")}
+            {[todo > 0 && t("monthEnd.tallyTodo", { n: todo }), toCheck > 0 && t("monthEnd.nToCheck", { n: toCheck })].filter(Boolean).join(" · ")}
           </span>
           {extra}
         </div>
@@ -834,7 +852,7 @@ function StepCard({
           ))}
         </ul>
         {checked.length > 0 && (
-          <Fold className="border-t border-hairline pt-2.5 sm:pt-3" summary={`What was checked (${checked.length})`}>
+          <Fold className="border-t border-hairline pt-2.5 sm:pt-3" summary={t("monthEnd.whatWasChecked", { n: checked.length })}>
             <Checked items={checked} />
           </Fold>
         )}
@@ -858,6 +876,7 @@ function Fold({ summary, className, children }: { summary: ReactNode; className?
 
 /** What was checked: one line each, done said in words too. */
 function Checked({ items }: { items: MonthEndItem[] }) {
+  const t = useTranslations()
   return (
     <ul className="flex flex-col gap-2 text-subtle-foreground">
       {items.map((item, k) => (
@@ -865,7 +884,7 @@ function Checked({ items }: { items: MonthEndItem[] }) {
           <CheckCircle2 aria-hidden className="mt-[3px] size-3.5 shrink-0 text-success" />
           <div className="min-w-0">
             <p className="break-words">
-              <span className="sr-only">Done: </span>
+              <span className="sr-only">{t("monthEnd.item.srDone")}</span>
               {item.text}
             </p>
             {item.detail && <p className="text-meta break-words text-muted-foreground">{item.detail}</p>}
@@ -878,6 +897,7 @@ function Checked({ items }: { items: MonthEndItem[] }) {
 
 /** An open item: its icon (said in words too), text and detail, then its actions, under them on a phone. */
 function ItemRow({ item, textId, actions }: { item: MonthEndItem; textId: string; actions: ReactNode }) {
+  const t = useTranslations()
   const { Icon, className, label } = ITEM_ICON[item.status]
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-hairline py-3 last:pb-0 sm:py-3.5">
@@ -885,7 +905,7 @@ function ItemRow({ item, textId, actions }: { item: MonthEndItem; textId: string
         <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", className)} />
         <div className="flex min-w-0 flex-col gap-[3px]">
           <p id={textId} className="text-[14.5px] font-medium break-words">
-            <span className="sr-only">{label}</span>
+            <span className="sr-only">{t(label)}</span>
             {item.text}
           </p>
           {item.detail && <p className="text-meta leading-normal break-words text-subtle-foreground">{item.detail}</p>}

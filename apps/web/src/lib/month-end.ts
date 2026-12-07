@@ -8,7 +8,7 @@
  * in amber (Waiting for Payment, Supplier Invoices Owed, Recurring Costs, Invoice Files).
  */
 
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { addDays, addMonths, format, parseISO } from "date-fns"
 
 import {
@@ -24,7 +24,7 @@ import {
   toChase,
 } from "@/lib/cash-book"
 import { toRevenueSources } from "@/lib/engagement-burndown"
-import { contractEndDate, contractUnit, countIn, engagementLabel, formatContractQuantity, inContractUnit } from "@/lib/engagements"
+import { contractEndDate, contractUnit, engagementLabel, formatContractQuantity, inContractUnit } from "@/lib/engagements"
 import { filesInPeriod } from "@/lib/invoice-files"
 import {
   clientBilling,
@@ -38,8 +38,10 @@ import {
 } from "@/lib/invoices"
 import { estimateCovered, estimateRuns, priceIn } from "@/lib/projection"
 import { hoursLine, monthHours, planCells } from "@/lib/timecards"
+import { english, type Translator } from "@/lib/translate"
 
-import type { ChaseItem } from "@/lib/cash-book"
+import type { ChaseItem, StatementCheck } from "@/lib/cash-book"
+import type { InvoiceStatus } from "@/lib/invoices"
 import type { ModuleId } from "@/modules"
 import type {
   Allocation,
@@ -86,56 +88,41 @@ export function stepsOn(isOn: (id: ModuleId) => boolean): { order: StepKey[]; bl
   return { order: STEP_ORDER.filter(keep), blocking: BLOCKING.filter(keep) }
 }
 
+/** Each step's name and what "done" means, as the catalog's whole keys. */
+const STEP_TEXT = {
+  hours: { title: "monthEnd.step.hours.title", done: "monthEnd.step.hours.done" },
+  invoices: { title: "monthEnd.step.invoices.title", done: "monthEnd.step.invoices.done" },
+  waiting: { title: "monthEnd.step.waiting.title", done: "monthEnd.step.waiting.done" },
+  suppliers: { title: "monthEnd.step.suppliers.title", done: "monthEnd.step.suppliers.done" },
+  recurring: { title: "monthEnd.step.recurring.title", done: "monthEnd.step.recurring.done" },
+  files: { title: "monthEnd.step.files.title", done: "monthEnd.step.files.done" },
+  bank: { title: "monthEnd.step.bank.title", done: "monthEnd.step.bank.done" },
+  chase: { title: "monthEnd.step.chase.title", done: "monthEnd.step.chase.done" },
+  deadlines: { title: "monthEnd.step.deadlines.title", done: "monthEnd.step.deadlines.done" },
+} as const
+
+/** Why a step has nothing to check (status na), shown in place of its done: only these three can say so. */
+const NOT_NEEDED_TEXT = {
+  hours: "monthEnd.notNeeded.hours",
+  bank: "monthEnd.notNeeded.bank",
+  chase: "monthEnd.notNeeded.chase",
+} as const
+
 /**
  * Each step's name and what "done" means, worded as the goal ("Done when …") or,
  * for the three that never block, as a reminder: the card shows it above items
  * that may say the opposite, so it must never read as a statement of fact.
  */
-export const STEP_INFO: Record<StepKey, { title: string; done: string }> = {
-  hours: {
-    title: "Hours",
-    done: "Done when every contract planned in the month has its hours and the plan holds them: no Use waiting, no month over 31 days, no hours outside a contract's months.",
-  },
-  invoices: {
-    title: "Invoices",
-    done: "Done when no client has hours left to invoice in this month or an earlier one. Each invoice shows the months it covers.",
-  },
-  waiting: {
-    title: "Waiting for Payment",
-    done: "Reminder as of today, never blocking: overdue invoices, invoices with no due date and open credit notes.",
-  },
-  suppliers: {
-    title: "Supplier Invoices Owed",
-    done: "Reminder, never blocking: supplier invoices dated up to the month end and not paid in full.",
-  },
-  recurring: {
-    title: "Recurring Costs",
-    done: "Reminder, never blocking: each recurring cost should have a payment linked to it that covers the month. A cost may skip a month.",
-  },
-  files: {
-    title: "Invoice Files",
-    done: "Reminder, never blocking: every one-off cost and issued invoice in the month should have its file, the XML or a PDF when the supplier sends no XML.",
-  },
-  bank: {
-    title: "Bank",
-    done: "Done when every account open by the month end matches the bank, checked on the month's last day or later.",
-  },
-  chase: {
-    title: "To Chase",
-    done: "Done when nothing to fix is dated up to the month end: no balance below zero, no payment without an account, no cost without a document, no estimated date.",
-  },
-  deadlines: {
-    title: "Deadlines",
-    done: "Done when no deadline of yours dated up to the month end is still open.",
-  },
-}
+export const stepInfo = (t: Translator, key: StepKey): { title: string; done: string } => ({ title: t(STEP_TEXT[key].title), done: t(STEP_TEXT[key].done) })
 
-/** Why a step has nothing to check (status na), shown in place of STEP_INFO's done: only these three can say so. */
-export const NOT_NEEDED: Partial<Record<StepKey, string>> = {
-  hours: "No hours were logged in this month or before it.",
-  bank: "No company account was open by the month end.",
-  chase: "No company accounts in the Cash Book yet.",
-}
+/** Why a step has nothing to check, in a language: only Hours, Bank and To Chase can say so. */
+export const notNeededText = (t: Translator, key: StepKey): string | undefined => (key in NOT_NEEDED_TEXT ? t(NOT_NEEDED_TEXT[key as keyof typeof NOT_NEEDED_TEXT]) : undefined)
+
+/** English, for the MCP: the same words the catalog has under `en`. */
+export const STEP_INFO = Object.fromEntries(STEP_ORDER.map((k) => [k, stepInfo(english, k)])) as Record<StepKey, { title: string; done: string }>
+export const NOT_NEEDED: Partial<Record<StepKey, string>> = Object.fromEntries(
+  (Object.keys(NOT_NEEDED_TEXT) as (keyof typeof NOT_NEEDED_TEXT)[]).map((k) => [k, notNeededText(english, k)]),
+)
 
 /** What an item is: it picks the item's one action. */
 export type ItemKind =
@@ -221,7 +208,17 @@ export interface MonthEndData {
 }
 
 const shiftMonth = (ym: string, n: number) => format(addMonths(parseYearMonth(ym), n), "yyyy-MM")
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/**
+ * The words an item borrows: the app's language through `t`, and the three sentences other pages already word
+ * (a bank check, an invoice's state, the rows since a check). English by default, which is what the MCP reads.
+ */
+export interface MonthEndWords {
+  t: Translator
+  statement: (check: StatementCheck) => string
+  status: (status: InvoiceStatus) => string
+  since: (since: ReturnType<typeof rowsSinceCheck>, day: string) => string
+}
+const ENGLISH_WORDS: MonthEndWords = { t: english, statement: (c) => statementLabel(c, eurCents), status: (s) => s.label, since: (s) => s.since }
 /** "12/09": a day inside the month being closed. */
 const shortDay = (day: string) => dayLabel(day).slice(0, 5)
 
@@ -238,14 +235,15 @@ export function monthEndFloor(data: Pick<MonthEndData, "timecards" | "accounts">
 }
 
 /** Everything that does not depend on the month: built once, read for each month. */
-function prepare(data: MonthEndData, today: string) {
+function prepare(data: MonthEndData, today: string, w: MonthEndWords) {
   const currentMonth = today.slice(0, 7)
   const { rows, counted } = bookRows(data)
   return {
     data,
     today,
     currentMonth,
-    clientName: (id: string | null) => data.clients.find((c) => c.id === id)?.name ?? "Unknown client",
+    w,
+    clientName: (id: string | null) => data.clients.find((c) => c.id === id)?.name ?? w.t("monthEnd.unknownClient"),
     counted,
     hoursFloor: data.timecards.map((t) => t.date.slice(0, 7)).sort()[0] ?? null,
     sources: toRevenueSources({ engagements: data.engagements, opportunities: [], clients: data.clients, scenario: "committed" }),
@@ -281,6 +279,8 @@ function item(kind: ItemKind, status: ItemStatus, text: string, detail: string |
  * closed with no end month is not in the plan, so it is not asked about.
  */
 function hoursStep(ctx: Context, month: string): MonthEndStep {
+  const { t } = ctx.w
+  const zero = (e: Engagement) => t("monthEnd.item.zero", { unit: contractUnit(e) })
   if (ctx.hoursFloor === null || month < ctx.hoursFloor) return NA
   const byId = new Map(ctx.data.engagements.map((e) => [e.id, e]))
   const explicit = new Set(ctx.data.allocations.map((a) => `${a.engagementId}:${a.yearMonth}`))
@@ -297,25 +297,24 @@ function hoursStep(ctx: Context, month: string): MonthEndStep {
     if (!line) {
       // Billable, not planned: past a spent budget the plan keeps its days and bills none.
       if (cell && cell.billableDays > 0) {
-        const detail = `${formatContractQuantity(e, cell.billableDays)} planned. Log the hours, or set the month to ${countIn(0, contractUnit(e))} if there was no work.`
-        items.push(item("hours_missing", "todo", `${label}: no hours logged`, detail, e.id))
+        const detail = t("monthEnd.item.hoursMissingDetail", { planned: formatContractQuantity(e, cell.billableDays), zero: zero(e) })
+        items.push(item("hours_missing", "todo", t("monthEnd.item.hoursMissing", { label }), detail, e.id))
       } else if (cell && cell.plannedDays === 0 && explicit.has(key)) {
-        items.push(item("hours_none", "done", `${label}: no work (${countIn(0, contractUnit(e))})`, null, e.id))
+        items.push(item("hours_none", "done", t("monthEnd.item.hoursNone", { label, zero: zero(e) }), null, e.id))
       }
       continue
     }
     const days = formatContractQuantity(e, line.h.days)
     if (line.action === "same") {
-      items.push(item("hours_confirmed", "done", `${label}: ${days} confirmed`, null, e.id))
+      items.push(item("hours_confirmed", "done", t("monthEnd.item.hoursConfirmed", { label, days }), null, e.id))
     } else if (line.action === "over") {
-      items.push(item("hours_over", "todo", `${label}: ${days} logged, more than ${inContractUnit(31, contractUnit(e))}`, "Some hours are on the wrong day or contract.", e.id))
+      items.push(item("hours_over", "todo", t("monthEnd.item.hoursOver", { label, days, max: inContractUnit(31, contractUnit(e)) }), t("monthEnd.item.hoursOverDetail"), e.id))
     } else if (line.action === "outside") {
-      const detail = "The contract's start month comes after these hours: set it on the client."
-      items.push(item("hours_outside", "todo", `${label}: ${days} logged outside the plan`, detail, e.clientId))
+      items.push(item("hours_outside", "todo", t("monthEnd.item.hoursOutside", { label, days }), t("monthEnd.item.hoursOutsideDetail"), e.clientId))
     } else {
       // "use": a month that has ended goes either way ("pace" and "none" only come for an open one).
-      const text = `${label}: ${days} logged, ${formatContractQuantity(e, line.planned ?? 0)} planned`
-      items.push({ ...item("hours_use", "todo", text, "Use puts the hours in the plan.", e.id), days: line.h.days })
+      const text = t("monthEnd.item.hoursUse", { label, days, planned: formatContractQuantity(e, line.planned ?? 0) })
+      items.push({ ...item("hours_use", "todo", text, t("monthEnd.item.hoursUseDetail"), e.id), days: line.h.days })
     }
   }
   return step(items)
@@ -332,6 +331,7 @@ function hoursStep(ctx: Context, month: string): MonthEndStep {
  * invoiced in M says which invoice covers it.
  */
 function invoicesStep(ctx: Context, month: string): MonthEndStep {
+  const { t } = ctx.w
   const items: MonthEndItem[] = []
   const covering = (list: Invoice[]) => list.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
   for (const { clientId, billing } of ctx.billed) {
@@ -348,8 +348,8 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       }, 0)
       const runsTo = formatYearMonth(running.reduce((last, i) => (i.yearMonth > last ? i.yearMonth : last), ctx.currentMonth))
       if (running.length > 0 && m.unbilled <= movable + 0.01) {
-        const detail = `Final once ${runsTo} ends: until then the months still running each take an even share.`
-        items.push(item("invoice_provisional", "check", `${name}, ${when}: provisional, ${eurCents(m.unbilled)} to come from ${covering(running)}`, detail, clientId))
+        const text = t("monthEnd.item.provisional", { name, when, amount: eurCents(m.unbilled), covering: covering(running) })
+        items.push(item("invoice_provisional", "check", text, t("monthEnd.item.provisionalDetail", { runsTo }), clientId))
         continue
       }
       // ponytail: a credit note over several months is split evenly; exact for single-month ones, the norm.
@@ -357,11 +357,11 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       const credited = credits.reduce((sum, c) => sum + Math.abs(c.amount) / periodMonths(c).length, 0)
       const numbers = credits.map((c) => c.number).join(", ")
       if (credits.length > 0 && m.unbilled <= credited + 0.005) {
-        const text = `${name}, ${when}: ${eurCents(m.unbilled)} credited by ${numbers}`
-        items.push(item("invoice_credited", "check", text, "Re-invoice it, or leave it if it was a discount.", clientId))
+        const text = t("monthEnd.item.creditedBy", { name, when, amount: eurCents(m.unbilled), numbers })
+        items.push(item("invoice_credited", "check", text, t("monthEnd.item.creditedDetail"), clientId))
         continue
       }
-      const text = `${name}, ${when}: ${eurCents(m.unbilled)} not invoiced`
+      const text = t("monthEnd.item.notInvoiced", { name, when, amount: eurCents(m.unbilled) })
       // An invoice for this month recorded on the current one: asked first, before a second invoice.
       const misdated = ctx.data.invoices.find(
         (i) =>
@@ -371,7 +371,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
           i.yearMonth >= ctx.currentMonth,
       )
       if (misdated) {
-        const detail = `Is ${misdated.number} (${invoicePeriodLabel(misdated)}) the ${formatYearMonth(m.yearMonth, "MMMM")} invoice? Edit its period.`
+        const detail = t("monthEnd.item.misdated", { number: misdated.number, period: invoicePeriodLabel(misdated), month: formatYearMonth(m.yearMonth, "MMMM") })
         items.push({ ...item("invoice_misdated", "todo", text, detail, clientId), invoiceId: misdated.id })
         continue
       }
@@ -379,10 +379,10 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       const draft = invoiceSuggestions(billing).find((s) => s.months.includes(m.yearMonth))
       const run = draft && draft.months.length > 1 ? draft : undefined
       const detail = [
-        m.invoices.some((i) => i.amount > 0) ? `Partly covered by ${covering(m.invoices.filter((i) => i.amount > 0))}.` : "",
-        running.length > 0 ? `At most ${eurCents(movable)} more can come from ${running.map((i) => i.number).join(", ")} once ${runsTo} ends.` : "",
-        credits.length > 0 ? `${eurCents(credited)} of it was credited by ${numbers}.` : "",
-        run ? `Ready to Invoice suggests one invoice for ${invoicePeriodLabel(run)}, ${eurCents(run.amount)}.` : "",
+        m.invoices.some((i) => i.amount > 0) ? t("monthEnd.item.partly", { covering: covering(m.invoices.filter((i) => i.amount > 0)) }) : "",
+        running.length > 0 ? t("monthEnd.item.atMost", { amount: eurCents(movable), numbers: running.map((i) => i.number).join(", "), runsTo }) : "",
+        credits.length > 0 ? t("monthEnd.item.creditedOf", { amount: eurCents(credited), numbers }) : "",
+        run ? t("monthEnd.item.suggests", { period: invoicePeriodLabel(run), amount: eurCents(run.amount) }) : "",
       ]
         .filter(Boolean)
         .join(" ")
@@ -391,7 +391,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
     }
     const own = billing.months.find((m) => m.yearMonth === month)
     if (own && own.invoices.length > 0 && !open.includes(own)) {
-      items.push(item("invoice_covered", "done", `${name}: covered by ${covering(own.invoices)}`, null, clientId))
+      items.push(item("invoice_covered", "done", t("monthEnd.item.covered", { name, covering: covering(own.invoices) }), null, clientId))
     }
   }
   return step(items)
@@ -403,40 +403,47 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
  * it the same from either step.
  */
 function waitingStep(ctx: Context, bank: MonthEndStep): MonthEndStep {
+  const { t } = ctx.w
   const now = parseISO(ctx.today)
   const items: MonthEndItem[] = []
   for (const i of ctx.data.invoices) {
     const status = invoiceStatus(i, now)
     const detail =
       status.tone === "overdue"
-        ? status.label
+        ? ctx.w.status(status)
         : status.tone === "unpaid"
-          ? "Unpaid, no due date: it never reaches Deadlines."
+          ? t("monthEnd.item.unpaidNoDue")
           : status.tone === "credit"
-            ? "Open credit note: settle it or offset it."
+            ? t("monthEnd.item.openCredit")
             : null
     if (detail === null) continue
-    const text = `${i.amount < 0 ? "Credit note" : "Invoice"} ${i.number} · ${ctx.clientName(invoiceClientId(i, ctx.data.engagements))}, ${eurCents(invoiceTotal(i))}`
+    const text = t("monthEnd.item.waiting", {
+      kind: i.amount < 0 ? "credit" : "invoice",
+      number: i.number,
+      client: ctx.clientName(invoiceClientId(i, ctx.data.engagements)),
+      amount: eurCents(invoiceTotal(i)),
+    })
     const match = bank.items.find((b) => b.suspects?.invoiceIds.includes(i.id))?.suspects
     if (!match) {
       items.push(item("waiting", "check", text, detail, i.id))
       continue
     }
     const account = ctx.data.accounts.find((a) => a.id === match.accountId)?.name
-    items.push({ ...item("waiting", "check", text, `${detail} It may be the Missing IN on ${account}.`, i.id), suspects: { ...match, invoiceIds: [i.id] } })
+    items.push({ ...item("waiting", "check", text, t("monthEnd.item.mayBeMissing", { detail, account: account ?? "" }), i.id), suspects: { ...match, invoiceIds: [i.id] } })
   }
   return step(items)
 }
 
 /** Supplier invoices dated up to the month end, not paid in full today. */
 function suppliersStep(ctx: Context, end: string): MonthEndStep {
+  const { t } = ctx.w
   return step(
     supplierDocuments(ctx.data.expenses, ctx.data.movements)
       .docs.filter((d) => d.owed > 0 && isoDate(d.expense.date) <= end)
       .map((d) => {
         const doc = d.expense.documentRef ? ` (${d.expense.documentRef})` : ""
-        const detail = `Dated ${dayLabel(isoDate(d.expense.date))}, ${eurCents(d.total)} in all.`
-        return item("supplier", "check", `${d.expense.description}${doc}: ${eurCents(d.owed)} owed`, detail, d.expense.id)
+        const detail = t("monthEnd.item.supplierDetail", { day: dayLabel(isoDate(d.expense.date)), total: eurCents(d.total) })
+        return item("supplier", "check", t("monthEnd.item.supplierOwed", { description: d.expense.description, doc, amount: eurCents(d.owed) }), detail, d.expense.id)
       }),
   )
 }
@@ -448,6 +455,7 @@ function suppliersStep(ctx: Context, end: string): MonthEndStep {
  * month end, which counts for the next month.
  */
 function recurringStep(ctx: Context, month: string, end: string): MonthEndStep {
+  const { t } = ctx.w
   const { expenses } = ctx.data
   const weekAfter = isoDate(addDays(parseISO(end), 7))
   const name = (ym: string) => formatYearMonth(ym, "MMMM")
@@ -455,7 +463,7 @@ function recurringStep(ctx: Context, month: string, end: string): MonthEndStep {
     expenses
       .filter((e) => e.isRecurring && estimateRuns(e, month) && !estimateCovered(e, month, expenses))
       .map((e) => {
-        const every = e.recurrenceMonths && e.recurrenceMonths > 1 ? `every ${e.recurrenceMonths} months` : "every month"
+        const every = t("costs.every", { months: e.recurrenceMonths && e.recurrenceMonths > 1 ? e.recurrenceMonths : 1 })
         const unlinked = expenses.find(
           (c) => !c.isRecurring && c.amount > 0 && !c.recurringExpenseId && c.category === e.category && isoDate(c.date).slice(0, 7) === month,
         )
@@ -463,11 +471,11 @@ function recurringStep(ctx: Context, month: string, end: string): MonthEndStep {
           (c) => !c.isRecurring && c.recurringExpenseId === e.id && isoDate(c.date) > end && isoDate(c.date) <= weekAfter,
         )
         const detail = unlinked
-          ? `Paid as "${unlinked.description}" on ${shortDay(isoDate(unlinked.date))}? Link it to the estimate.`
+          ? t("monthEnd.item.linkIt", { description: unlinked.description, day: shortDay(isoDate(unlinked.date)) })
           : late
-            ? `The ${shortDay(isoDate(late.date))} payment covers ${name(shiftMonth(month, 1))}. Was it for ${name(month)}? Edit its date.`
+            ? t("monthEnd.item.editDate", { day: shortDay(isoDate(late.date)), next: name(shiftMonth(month, 1)), month: name(month) })
             : null
-        const fix = item("recurring", "check", `${e.description} (${eurCents(priceIn(e, month))}, ${every}): not paid in ${name(month)}`, detail, e.id)
+        const fix = item("recurring", "check", t("monthEnd.item.notPaid", { description: e.description, amount: eurCents(priceIn(e, month)), every, month: name(month) }), detail, e.id)
         return unlinked ? { ...fix, link: unlinked.id } : late ? { ...fix, late: late.id } : fix
       }),
   )
@@ -479,6 +487,7 @@ function recurringStep(ctx: Context, month: string, end: string): MonthEndStep {
  * estimate is no document. Never blocking, so a month closed before stays closed.
  */
 function filesStep(ctx: Context, month: string, end: string): MonthEndStep {
+  const { t } = ctx.w
   const docs = filesInPeriod(ctx.data, { from: `${month}-01`, to: end }, (i) => ctx.clientName(invoiceClientId(i, ctx.data.engagements)))
   return step(
     docs.map((doc) => {
@@ -486,13 +495,13 @@ function filesStep(ctx: Context, month: string, end: string): MonthEndStep {
       const text = doc.kind === "cost" ? doc.label : `${doc.label} · ${doc.customer}`
       if (doc.files.length > 0) {
         const names = doc.files.map((f) => f.name)
-        return item(kind, "done", text, names.length === 1 ? names[0] : `${names.length} files: ${names.join(", ")}`, doc.id)
+        return item(kind, "done", text, names.length === 1 ? names[0] : t("monthEnd.item.files", { count: names.length, names: names.join(", ") }), doc.id)
       }
       const money = eurCents(doc.amount)
       const detail =
         doc.kind === "cost"
-          ? ["Cost", format(parseISO(doc.day), "d MMM"), money, doc.number && `Invoice ${doc.number}`].filter(Boolean).join(" · ")
-          : `Issued ${doc.amount < 0 ? "credit note" : "invoice"} · ${formatYearMonth(doc.day)} · ${money} net`
+          ? [t("monthEnd.item.cost"), formatDate(parseISO(doc.day), "d MMM"), money, doc.number && t("monthEnd.item.invoiceNo", { number: doc.number })].filter(Boolean).join(" · ")
+          : t("monthEnd.item.issued", { kind: doc.amount < 0 ? "credit" : "invoice", month: formatYearMonth(doc.day), money })
       return item(kind, "check", text, detail, doc.id)
     }),
   )
@@ -512,6 +521,7 @@ function filesStep(ctx: Context, month: string, end: string): MonthEndStep {
  * named for a day before its period begins.
  */
 function bankStep(ctx: Context, end: string): MonthEndStep {
+  const { t } = ctx.w
   const open = ctx.data.accounts.filter((a) => isoDate(a.openingDate) <= end)
   if (open.length === 0) return NA
   const next = shiftMonth(end.slice(0, 7), 1)
@@ -521,11 +531,10 @@ function bankStep(ctx: Context, end: string): MonthEndStep {
       if (check.status === "matches") {
         const later = ctx.counted.some((r) => r.accountId === a.id && r.day > check.day)
         if (check.book === 0 && !later) {
-          return item("bank_dormant", "done", `${a.name}: closed at ${eurCents(0)} since ${dayLabel(check.day)}`, null, a.id)
+          return item("bank_dormant", "done", t("monthEnd.item.dormant", { name: a.name, zero: eurCents(0), day: dayLabel(check.day) }), null, a.id)
         }
         if (check.day >= end) {
-          const after = check.day > end ? " (after month end)" : ""
-          return item("bank_matches", "done", `${a.name}: ${statementLabel(check, eurCents)}${after}`, null, a.id)
+          return item("bank_matches", "done", t("monthEnd.item.bankMatches", { name: a.name, label: ctx.w.statement(check), after: check.day > end ? "yes" : "no" }), null, a.id)
         }
       }
       const newer = check.status !== "not_checked" && check.status !== "matches" && check.day > end ? check.day : null
@@ -540,11 +549,13 @@ function bankStep(ctx: Context, end: string): MonthEndStep {
           : []
       const detail = [
         newer
-          ? `The ${dayLabel(newer)} check doesn't match the bank: fix that first. A check dated before it won't be saved.`
-          : `Check it against the statement on ${dayLabel(end)}: ${plural(since.rows.length, "row")} ${since.since}.`,
-        ...suspects.map((i) => `Invoice ${i.number} · ${ctx.clientName(invoiceClientId(i, ctx.data.engagements))}, ${eurCents(invoiceTotal(i))}, unpaid: was it paid?`),
+          ? t("monthEnd.item.newerCheck", { day: dayLabel(newer) })
+          : t("monthEnd.item.checkAgainst", { day: dayLabel(end), rows: since.rows.length, since: ctx.w.since(since, end) }),
+        ...suspects.map((i) =>
+          t("monthEnd.item.suspect", { number: i.number, client: ctx.clientName(invoiceClientId(i, ctx.data.engagements)), amount: eurCents(invoiceTotal(i)) }),
+        ),
       ].join(" ")
-      const label = check.status === "matches" ? `Last checked on ${dayLabel(check.day)}, before the month end` : statementLabel(check, eurCents)
+      const label = check.status === "matches" ? t("monthEnd.item.lastChecked", { day: dayLabel(check.day) }) : ctx.w.statement(check)
       const fix: MonthEndItem = { ...item("bank_open", "todo", `${a.name}: ${label}`, detail, a.id), ...(newer && { month: newer.slice(0, 7) }) }
       if (paidOn && suspects.length > 0) fix.suspects = { invoiceIds: suspects.map((i) => i.id), accountId: a.id, paidOn }
       return fix
@@ -552,37 +563,41 @@ function bankStep(ctx: Context, end: string): MonthEndStep {
   )
 }
 
-function chaseText(c: ChaseItem, accountName: (id: string) => string): string {
+function chaseText(t: Translator, c: ChaseItem, accountName: (id: string) => string): string {
   switch (c.kind) {
     case "negative":
-      return `${accountName(c.accountId)} ends ${dayLabel(c.day)} at ${eurCents(c.balance)}`
+      return t("monthEnd.item.chaseNegative", { account: accountName(c.accountId), day: dayLabel(c.day), balance: eurCents(c.balance) })
     case "no_account":
-      return `Invoice ${c.invoice.number} paid on ${dayLabel(chaseDay(c))}, no account`
+      return t("monthEnd.item.chaseNoAccount", { number: c.invoice.number, day: dayLabel(chaseDay(c)) })
     case "no_document":
-      return `${c.expense.description}, ${dayLabel(chaseDay(c))}, no document`
+      return t("monthEnd.item.chaseNoDocument", { description: c.expense.description, day: dayLabel(chaseDay(c)) })
     case "estimated":
-      return `${c.row.description}, ~${dayLabel(c.row.day)}, date estimated`
+      return t("monthEnd.item.chaseEstimated", { description: c.row.description, day: dayLabel(c.row.day) })
     case "before_opening":
-      return `${c.row.description}, ${dayLabel(c.row.day)}, before ${accountName(c.row.accountId)} opened`
+      return t("monthEnd.item.chaseBeforeOpening", { description: c.row.description, day: dayLabel(c.row.day), account: accountName(c.row.accountId) })
     case "unassigned":
-      return `${c.row.description}, ${dayLabel(c.row.day)}, on an account that no longer exists`
+      return t("monthEnd.item.chaseUnassigned", { description: c.row.description, day: dayLabel(c.row.day) })
   }
 }
 
 /** To Chase, strict: every item dated up to the month end blocks, an old one too. */
 function chaseStep(ctx: Context, end: string): MonthEndStep {
   if (ctx.data.accounts.length === 0) return NA
-  const accountName = (id: string) => ctx.data.accounts.find((a) => a.id === id)?.name ?? "An account that no longer exists"
-  return step(ctx.chase.filter((c) => chaseDay(c) <= end).map((c) => item("chase", "todo", chaseText(c, accountName), null, null)))
+  const { t } = ctx.w
+  const accountName = (id: string) => ctx.data.accounts.find((a) => a.id === id)?.name ?? t("costs.shell.accountGone")
+  return step(ctx.chase.filter((c) => chaseDay(c) <= end).map((c) => item("chase", "todo", chaseText(t, c, accountName), null, null)))
 }
 
 /** Deadlines the owner wrote, dated up to the month end and not done. */
 function deadlinesStep(ctx: Context, end: string): MonthEndStep {
+  const { t } = ctx.w
   return step(
     ctx.data.deadlines
       .filter((d) => !d.isDone && isoDate(d.date) <= end)
       .sort((a, b) => a.date.getTime() - b.date.getTime())
-      .map((d) => item("deadline", "todo", d.title, `Due ${dayLabel(isoDate(d.date))}${d.amount !== null ? `, ${eurCents(d.amount)}` : ""}.`, d.id)),
+      .map((d) =>
+        item("deadline", "todo", d.title, t("monthEnd.item.due", { day: dayLabel(isoDate(d.date)), has: d.amount !== null ? "yes" : "no", amount: d.amount !== null ? eurCents(d.amount) : "" }), d.id),
+      ),
   )
 }
 
@@ -612,20 +627,20 @@ export function monthNotEnded(month: string, today: string): string | null {
 }
 
 /** The month's checklist. Throws for the current month or a later one. */
-export function monthEndChecklist(data: MonthEndData, month: string, today: string, isOn = ALL_ON): MonthEnd {
+export function monthEndChecklist(data: MonthEndData, month: string, today: string, isOn = ALL_ON, words: MonthEndWords = ENGLISH_WORDS): MonthEnd {
   const refused = monthNotEnded(month, today)
   if (refused) throw new Error(refused)
-  return checklist(prepare(data, today), month, isOn)
+  return checklist(prepare(data, today, words), month, isOn)
 }
 
 /** How far back openMonths looks. */
 export const OPEN_MONTHS_BACK = 24
 
 /** Months before today's that are not closed, newest first, from the floor, at most 24 back. */
-export function openMonths(data: MonthEndData, today: string, isOn = ALL_ON): string[] {
+export function openMonths(data: MonthEndData, today: string, isOn = ALL_ON, words: MonthEndWords = ENGLISH_WORDS): string[] {
   const floor = monthEndFloor(data)
   if (floor === null) return []
-  const ctx = prepare(data, today)
+  const ctx = prepare(data, today, words)
   const out: string[] = []
   let ym = shiftMonth(ctx.currentMonth, -1)
   for (let k = 0; k < OPEN_MONTHS_BACK && ym >= floor; k++, ym = shiftMonth(ym, -1)) {
