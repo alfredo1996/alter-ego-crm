@@ -79,7 +79,7 @@ const MESSAGES = values(it as Catalog).flatMap(flatten).flatMap((m) => m.split(/
 // Not this issue's: the signed-in mock user's own name, email and initial (data); Personal Finance's quick-add
 // button, which #95 translates, and the toast announcer's label from the shared kit, which #96 does. Remove them
 // here when they do.
-const OTHERS = ["T", "test", "test@example.com", "New Transaction", "Notification"]
+const OTHERS = ["T", "test", "test@example.com", "New Transaction"]
 const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", ...OTHERS))
 // A message that is mostly placeholders ("{name}", "{a} · {b}", "{head} e {last}") would match any text: only those with
 // six letters of their own, or a word of their own at the start or the end ("dal {day}", "es. {amount}"), count.

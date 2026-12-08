@@ -61,7 +61,7 @@ async function show(language: "en" | "it", h1: string) {
 describe.each([
   {
     language: "it" as const, h1: "Costi", add: "Aggiungi costo", addRecurring: "Aggiungi costo ricorrente",
-    tiles: ["Costi singoli", "Su base annua", "Devi ai fornitori", "La SRL ti deve"], paid: "Pagata per ott", month: "ottobre 2026",
+    tiles: ["Costi singoli", "Su base annua", "Devi ai fornitori", "La SRL ti deve"], paid: "Pagato per ott", month: "ottobre 2026",
     loan: "Finanziamento soci", lend: "Presta alla SRL", software: "Software e strumenti", fields: ["Descrizione", "Categoria", "Pagato da"],
     title: "Nuovo costo", error: "Descrivi il costo.", submit: "Aggiungi costo", cancel: "Annulla", every: "Ogni mese · da gen 2026", aMonth: "al mese", amount: /^Importo/, blankLoan: "Finanziamento soci", every3: /^Ogni \(mesi\)/, next: "Prossimi pagamenti: ott 2026, gen 2027, apr 2027, lug 2027 · 40,00 € in tutto · Altri costi del Piano a ott 2026",
   },

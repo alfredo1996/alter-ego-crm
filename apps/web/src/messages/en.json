@@ -146,6 +146,7 @@
   "kit": {
     "close": "Close",
     "notifications": "Notifications ({hotkey})",
+    "notification": "Notification",
     "loading": "Loading",
     "loadFailed": "Failed to load data",
     "tryAgain": "Try Again",
@@ -433,7 +434,7 @@
       "nothingOwed": "nothing owed"
     },
     "chart": {
-      "empty": "No invoices in the last {count} months.",
+      "empty": "{count, plural, one {No invoices in the last month.} other {No invoices in the last # months.}}",
       "labelLogged": "{month}: {amount} logged, not invoiced",
       "invoiced": "Invoiced",
       "loggedNotInvoiced": "Logged, not invoiced",
@@ -1177,7 +1178,7 @@
       "transferCount": "{n, plural, one {# transfer} other {# transfers}}",
       "filters": "Filters",
       "filtersCount": "Filters ({count})",
-      "showing": "Showing {shown} of {total} rows.",
+      "showing": "Showing {shown} of {total, plural, one {# row} other {# rows}}.",
       "clear": "Clear Filters",
       "caption": "Movements, {month}, {scope}",
       "allAccounts": "all accounts",
@@ -1294,12 +1295,12 @@
         "keepOpen": "Keep this window open: each record is written one at a time. If it stops, Undo Import removes what was written."
       },
       "failed": {
-        "title": "The import stopped after {done} of {total} writes.",
+        "title": "The import stopped after {done} of {total, plural, one {# write} other {# writes}}.",
         "tagged": "What it wrote is tagged as imported: Undo Import removes it, then you can import the workbook again.",
         "refused": "The write was refused."
       },
       "done": {
-        "title": "Imported: {n} changes written.",
+        "title": "{n, plural, one {Imported: # change written.} other {Imported: # changes written.}}",
         "matches": "{name}: matches the bank, {amount} on {day}.",
         "retired": "From now on the workbook is retired: write new movements here. Download the report now, the app doesn't keep it: it lists the estimated dates to fix, the missing documents, the notes for your accountant{replaced, select, yes { and every row the import replaced (also saved to your downloads before the import)} other {}}."
       },
@@ -1330,24 +1331,24 @@
         "match": "make every account match (The Check)"
       },
       "status": {
-        "ready": "Ready: {n} changes, and every account matches the Saldo sheet.",
+        "ready": "{n, plural, one {Ready: # change, and every account matches the Saldo sheet.} other {Ready: # changes, and every account matches the Saldo sheet.}}",
         "off": "Import is off until you {what}.",
         "and": " and "
       },
       "file": {
         "title": "What's in the File",
-        "summary": "{name}: {rows} rows on {sheets, plural, one {# month sheet} other {# month sheets}}, {from} to {to}, and bank balances on {day}.",
+        "summary": "{name}: {rows, plural, one {# row} other {# rows}} on {sheets, plural, one {# month sheet} other {# month sheets}}, {from} to {to}, and bank balances on {day}.",
         "perSheet": "Per sheet: {list}",
         "empty": ". {n, plural, one {# row has no amount and is skipped: the report lists it.} other {# rows have no amount and are skipped: the report lists them.}}",
         "willDo": "What Import will do: ",
         "accounts": "Accounts",
-        "rows": "{rows} rows · in {inAmount} · out {outAmount}",
+        "rows": "{rows, plural, one {# row} other {# rows}} · in {inAmount} · out {outAmount}",
         "used": "Your account of this name, empty: used as it is.",
         "new": "New account, opening at {amount} on {day}.",
         "written": "Written to the App",
         "reported": "Checked or Reported, Not Written",
         "split": "{n, plural, one {# row is split into parts, each counted under its kind above.} other {# rows are split into parts, each counted under its kind above.}}",
-        "dates": "Dates: {n} rows have no day in the workbook. They get the 1st of their month, marked ~, and To Chase lists them to fix later.",
+        "dates": "{n, plural, one {Dates: # row has no day in the workbook. It gets the 1st of its month, marked ~, and To Chase lists it to fix later.} other {Dates: # rows have no day in the workbook. They get the 1st of their month, marked ~, and To Chase lists them to fix later.}}",
         "reportHint": "Everything above row by row, to read before you import."
       },
       "review": {
@@ -1495,9 +1496,9 @@
           "title": "Prima nota import report",
           "file": "File: {name}",
           "check": "Check",
-          "saved": "Saved before the import: {n} changes to write.",
+          "saved": "{n, plural, one {Saved before the import: # change to write.} other {Saved before the import: # changes to write.}}",
           "notYet": "Not imported yet: what Import would do now.",
-          "written": "Written: {done} of {total} changes, on {day}",
+          "written": "Written: {done} of {total, plural, one {# change} other {# changes}}, on {day}",
           "stopped": "\nStopped: {error}"
         },
         "section": {
@@ -1618,7 +1619,7 @@
   },
   "costs": {
     "every": "{months, plural, =1 {every month} other {every # months}}",
-    "under": "Keep it under {n} characters.",
+    "under": "{n, plural, one {Keep it under # character.} other {Keep it under # characters.}}",
     "enterAmount": "Enter the amount, above 0.",
     "recordPayment": "Record Payment",
     "notPaidYet": "Not Paid Yet",
@@ -1736,7 +1737,7 @@
       "paidFor": "Paid for {month}",
       "yearly": "Yearly",
       "quarterly": "Quarterly",
-      "everyN": "Every {months} months",
+      "everyN": "{months, plural, one {Every month} other {Every # months}}",
       "since": "since {month}",
       "share": "Counted as a share every month. Edit it to count the full {price} in the month it is paid.",
       "wasDue": "Was due",
@@ -2060,7 +2061,7 @@
     "verdict": "Verdict",
     "verdictClosed": "{name} is closed: every required step is done.",
     "verdictOpen": "{name}: {count, plural, one {# step} other {# steps}} to do ({titles})",
-    "stepsDone": "{done} of {total} required steps done",
+    "stepsDone": "{done} of {total, plural, one {# required step} other {# required steps}} done",
     "tallyTodo": "{n} to do",
     "tallyReminders": "{count, plural, one {# reminder} other {# reminders}}",
     "toCheck": "to check",
@@ -2073,7 +2074,7 @@
     "steps": "Steps",
     "supplierShort": "Supplier Invoices",
     "listLabel": "Month-end steps",
-    "hoursUsedOn": "Hours used on {count} contracts, {name}",
+    "hoursUsedOn": "{count, plural, one {Hours used on # contract, {name}} other {Hours used on # contracts, {name}}}",
     "useAll": "Use All ({count})",
     "checkedN": "{n} checked",
     "whatWasChecked": "What was checked ({n})",

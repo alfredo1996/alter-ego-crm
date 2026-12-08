@@ -1,5 +1,5 @@
 import { setAppLanguage } from "@alter-ego/kernel/locale"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { FiltersSheet } from "../filters-sheet"
@@ -17,6 +17,7 @@ import { DateRangePicker } from "../ui/date-range-picker"
 import { Dialog, DialogContent, DialogTitle } from "../ui/dialog"
 import { Toast, ToastProvider, ToastViewport, ToastClose } from "../ui/toast"
 import { Toaster } from "../ui/toaster"
+import { toast } from "../use-toast"
 
 // Every word of the kit marked, so a component that kept a literal shows it.
 const marked = Object.fromEntries(Object.entries(defaultLabels).map(([k, v]) => [k, `«${v}»`])) as KitLabels
@@ -121,6 +122,14 @@ describe("the kit's own words come from the labels context", () => {
   it("names the toasts' region, with the hotkey Radix fills in", () => {
     render(wrap(<Toaster />))
     expect(screen.getByRole("region", { name: "«Notifications (F8)»" })).toBeInTheDocument()
+  })
+
+  it("words the screen-reader announcement of a toast", async () => {
+    render(wrap(<Toaster />))
+    act(() => {
+      toast({ title: "Saved" })
+    })
+    expect(await screen.findByText(/^«Notification»\s+Saved$/)).toBeInTheDocument()
   })
 
   it("words the inline editor's Cancel, its saving state and its counter", () => {
