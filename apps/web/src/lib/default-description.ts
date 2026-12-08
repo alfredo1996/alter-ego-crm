@@ -33,7 +33,7 @@ export const isDefaultLoan = (typed: string, direction: "in" | "out"): boolean =
  * The other descriptions the app writes itself when no one typed them: Mark Paid's bank fee and what the workbook
  * import adds (a split row's parts, notes, a counterparty). Same rule: the language in use at saving, never
  * translated afterwards, the MCP and the server keep English. Italian is the workbook's word where it has one
- * (the bank fee, "nota di credito", "commissione"), otherwise plain accountant's Italian.
+ * (the bank fee, "nota di credito"), otherwise plain accountant's Italian that the import reads back as it should: bar the bank fee, none starts with a word the import classifies a row by (Incasso, Commissione, Pagamento).
  */
 const WORDS = {
   en: {
@@ -55,11 +55,11 @@ const WORDS = {
       rent: "affitto", deposit: "deposito cauzionale", contribution: "contributo spese", rentAndContributions: "affitto e contributi", refundDeducted: "rimborso decurtato",
     },
     excelRef: (ref: string) => `Rif. Excel: ${ref}`,
-    landlord: "Locatore",
+    landlord: "Proprietario",
     netOfCredit: (numbers: string) => `Al netto della nota di credito ${numbers}`,
-    overpayment: (number: string) => `Incasso in eccesso sulla fattura ${number}, da verificare`,
-    payout: "Pagamento piattaforma",
-    commission: "Commissione piattaforma",
+    overpayment: (number: string) => `Eccedenza sulla fattura ${number}, da verificare`,
+    payout: "Accredito piattaforma",
+    commission: "Provvigione piattaforma",
     reverseCharge: "Reverse charge",
   },
 }

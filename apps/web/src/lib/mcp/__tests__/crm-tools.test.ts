@@ -9,12 +9,12 @@ import { describe, expect, it } from "vitest"
 
 import { REGISTERS, WRITE_TOOL_NAMES, registerAllTools } from "@/lib/mcp/plugins"
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
-import { bankFeeOn, registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
+import { bankFeeOn, isDefaultLoanOf, isDefaultMovement, registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
 import { FINANCE_WRITE_TOOLS, registerFinanceRead, registerFinanceWrite } from "@/lib/mcp/tools/finance"
 import { RENT_WRITE_TOOLS, registerRentTools } from "@/lib/mcp/tools/rent"
 import { enabledToolNames, resolveModules } from "@/modules"
 
-import type { CompanyExpense, Invoice } from "@/types"
+import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** Records tool names instead of serving them. */
@@ -186,3 +186,30 @@ describe("the bank fee Mark Paid booked, found by its description", () => {
   })
 })
 
+describe("a description still reading as its type's default follows the type, whatever language saved it", () => {
+  const accounts = [{ id: "a", name: "Main Bank" }, { id: "b", name: "Second Bank" }] as CompanyAccount[]
+  const movement = (description: string, extra: Partial<CompanyMovement> = {}) =>
+    ({ kind: "transfer", direction: "out", accountId: "a", toAccountId: "b", description, ...extra }) as CompanyMovement
+  it.each([
+    ["English transfer", movement("Transfer to Second Bank"), true],
+    ["Italian transfer", movement("Giroconto da Main Bank a Second Bank"), true],
+    ["typed transfer", movement("Rent top-up"), false],
+    ["Italian transfer naming other accounts", movement("Giroconto da Main Bank a Third Bank"), false],
+    ["English VAT", movement("VAT (F24)", { kind: "vat" }), true],
+    ["Italian VAT", movement("IVA (F24)", { kind: "vat" }), true],
+    ["Italian VAT of the other direction", movement("Rimborso IVA", { kind: "vat" }), false],
+  ])("a movement: %s", (_, m, follows) => {
+    expect(isDefaultMovement(m, accounts)).toBe(follows)
+  })
+
+  it.each([
+    ["Shareholder Loan", "to_company", true],
+    ["Shareholder loan", "to_company", true],
+    ["Finanziamento soci", "to_company", true],
+    ["Rimborso finanziamento soci", "from_company", true],
+    ["Finanziamento soci", "from_company", false],
+    ["Bridge for the audit", "to_company", false],
+  ])("a loan: %s (%s)", (description, direction, follows) => {
+    expect(isDefaultLoanOf({ description, direction } as CompanyLoan)).toBe(follows)
+  })
+})

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { bookRows } from "../cash-book"
-import { bankFeeNumbers, defaultCost, defaultLoan, defaultMovement, defaultTransfer, words } from "../default-description"
+import { bankFeeNumbers, defaultCost, defaultLoan, defaultMovement, defaultTransfer } from "../default-description"
 import { buildWorkbook } from "../prima-nota-workbook"
 
 import type { CellObject } from "../prima-nota-workbook-model"
@@ -102,29 +102,7 @@ describe("a blank description saved in the language in use", () => {
   })
 })
 
-describe("the other words the app writes itself", () => {
-  it.each([
-    ["bankFeeOn", (w: ReturnType<typeof words>) => w.bankFeeOn("14/2026, 15/2026"), "Bank fee on invoice 14/2026, 15/2026", "Commissione su incasso fattura 14/2026, 15/2026"],
-    ["rent part", (w: ReturnType<typeof words>) => w.part.rent, "rent", "affitto"],
-    ["deposit part", (w: ReturnType<typeof words>) => w.part.deposit, "deposit", "deposito cauzionale"],
-    ["contribution part", (w: ReturnType<typeof words>) => w.part.contribution, "expense contribution", "contributo spese"],
-    ["rent and contributions part", (w: ReturnType<typeof words>) => w.part.rentAndContributions, "rent and contributions", "affitto e contributi"],
-    ["refund deducted part", (w: ReturnType<typeof words>) => w.part.refundDeducted, "refund deducted", "rimborso decurtato"],
-    ["excelRef", (w: ReturnType<typeof words>) => w.excelRef("X-1"), "Excel ref: X-1", "Rif. Excel: X-1"],
-    ["landlord", (w: ReturnType<typeof words>) => w.landlord, "Landlord", "Locatore"],
-    ["netOfCredit", (w: ReturnType<typeof words>) => w.netOfCredit("NC 1, NC 2"), "Net of credit note NC 1, NC 2", "Al netto della nota di credito NC 1, NC 2"],
-    ["overpayment", (w: ReturnType<typeof words>) => w.overpayment("101/2026"), "Overpayment on invoice 101/2026, to review", "Incasso in eccesso sulla fattura 101/2026, da verificare"],
-    ["payout", (w: ReturnType<typeof words>) => w.payout, "Payout", "Pagamento piattaforma"],
-    ["commission", (w: ReturnType<typeof words>) => w.commission, "Platform commission", "Commissione piattaforma"],
-    ["reverseCharge", (w: ReturnType<typeof words>) => w.reverseCharge, "Reverse charge", "Reverse charge"],
-  ])("%s", (_, say, en, it) => {
-    expect([say(words("en")), say(words("it"))]).toEqual([en, it])
-  })
-
-  it("the Italian bank fee is the workbook's own sentence", () => {
-    expect(written({ expenses: [expense("bank_fees", words("it").bankFeeOn("45/2026"), 1)] })).toBe("Commissione su incasso fattura 45/2026")
-  })
-
+describe("the bank fee Mark Paid writes", () => {
   it.each([
     ["Bank fee on invoice 14/2026", ["14/2026"]],
     ["Bank fee on invoice 14/2026, 15/2026", ["14/2026", "15/2026"]],
@@ -133,6 +111,8 @@ describe("the other words the app writes itself", () => {
     ["Bank fee on invoice ", null],
     ["Commissione bancaria", null],
     ["Monthly bank fee on invoice 14/2026", null],
+    ["Note: Bank fee on invoice 14/2026", null],
+    ["Nota: Commissione su incasso fattura 14/2026", null],
   ])("bankFeeNumbers(%j) reads the invoices of either language", (description, numbers) => {
     expect(bankFeeNumbers(description)).toEqual(numbers)
   })

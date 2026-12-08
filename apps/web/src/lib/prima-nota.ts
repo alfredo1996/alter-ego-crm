@@ -1341,6 +1341,8 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     const gross = commission ? round2(amount + italianNumber(commission[1])) : null
     const commissionRef = /commission[^()]*\(fattura\s+([^\s)]+)\)/i.exec(r.notes ?? "")?.[1] ?? null
     const number = clip(r.documentRef, 50)
+    // The card shows the number the invoice is saved under: a payout with none is numbered by its place.
+    const invoiceNumber = number ?? `${words(lang).payout} ${r.sheet} ${r.row}`
     // The payout's own invoice already in the app (typed, or left by an import since undone): never created twice.
     const same = number ? app.invoices.find((i) => i.amount > 0 && !touched.has(i.id) && i.number.trim().toLowerCase() === number.toLowerCase()) : undefined
     // Unpaid, or paid with no account (an import undone leaves its invoices so): the payout can be what paid it.
@@ -1364,7 +1366,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         options,
         suggested: own ? "platform_existing" : options[0].id,
         gross,
-        invoice: { number: number ?? `${words(lang).payout} ${place(r.sheet, r.row)}`, clientId: candidates[0]?.id ?? null, amount: gross ?? amount, vat: 0 },
+        invoice: { number: invoiceNumber, clientId: candidates[0]?.id ?? null, amount: gross ?? amount, vat: 0 },
         invoiceId: own?.id,
         clients: app.clients,
         openInvoices: open.map((i) => ({ id: i.id, label: t(i.paidDate ? "cashBook.import.plan.opt.openInvoicePaid" : "cashBook.import.plan.opt.openInvoice", { number: i.number, total: eurCents(invoiceTotal(i)) }) })),
@@ -1408,7 +1410,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         ref: r.ref,
         input: {
           clientId: d.clientId,
-          number: number ?? `${words(lang).payout} ${r.sheet} ${r.row}`,
+          number: invoiceNumber,
           yearMonth: r.ym,
           amount: round2(d.gross),
           vat: 0,

@@ -28,7 +28,7 @@ import {
   statementLabel,
   supplierDocuments,
 } from "@/lib/cash-book"
-import { bankFeeNumbers } from "@/lib/default-description"
+import { bankFeeNumbers, defaultMovement, defaultTransfer, isDefaultLoan } from "@/lib/default-description"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
@@ -641,6 +641,19 @@ function importNote(importRef: string | null, deleting: boolean): string | null 
 }
 
 const accountName = (accounts: CompanyAccount[], id: string | null) => accounts.find((a) => a.id === id)?.name ?? "an unknown account"
+
+/** The English default the MCP writes for a movement: a transfer names its destination. */
+const movementDefault = (accounts: CompanyAccount[], kind: CompanyMovement["kind"], direction: "in" | "out", toId: string | null) =>
+  kind === "transfer" ? `Transfer to ${accountName(accounts, toId)}` : kindLabel(kind, direction)
+
+/** Whether a movement's description is still its default, saved in English (here, the web) or Italian (the Italian web). */
+export const isDefaultMovement = (m: CompanyMovement, accounts: CompanyAccount[]): boolean =>
+  m.description === movementDefault(accounts, m.kind, m.direction, m.toAccountId) ||
+  m.description === (m.kind === "transfer" ? defaultTransfer("it", accountName(accounts, m.accountId), accountName(accounts, m.toAccountId)) : defaultMovement("it", m.kind, m.direction))
+
+/** Whether a loan's description is still its default, in either language and either case. */
+export const isDefaultLoanOf = (l: Pick<CompanyLoan, "description" | "direction">): boolean =>
+  isDefaultLoan(l.description, l.direction === "to_company" ? "in" : "out")
 
 /** The company accounts among `ids` that exist: the balances an entry touched. */
 const accountsOf = (accounts: CompanyAccount[], ids: (string | null)[]) => accounts.filter((a) => ids.includes(a.id))
@@ -3786,8 +3799,6 @@ export function registerCrmWriteTools(server: McpServer): void {
               : { label: m.project, isNew: false }
           const to = b.accounts.find((a) => a.id === toAccountId)
           // A description still reading as its type's default follows the type: "Transfer to Second Bank" never outlives the transfer.
-          const typed = (k: CompanyMovement["kind"], d: "in" | "out", toId: string | null) =>
-            k === "transfer" ? `Transfer to ${accountName(b.accounts, toId)}` : kindLabel(k, d)
           const set = valid(createCompanyMovementSchema, {
             kind,
             direction,
@@ -3797,8 +3808,8 @@ export function registerCrmWriteTools(server: McpServer): void {
             toAccountId,
             expenseId,
             description:
-              (input.description ?? (m.description === typed(m.kind, m.direction, m.toAccountId) ? "" : m.description)) ||
-              typed(kind, direction, to?.id ?? null),
+              (input.description ?? (isDefaultMovement(m, b.accounts) ? "" : m.description)) ||
+              movementDefault(b.accounts, kind, direction, to?.id ?? null),
             documentRef: textOr(input.documentRef, m.documentRef),
             project: centre.label,
             counterparty,
@@ -4415,7 +4426,7 @@ export function registerCrmWriteTools(server: McpServer): void {
             accountId,
             // The web writes its defaults in sentence case: a default either way follows the direction.
             description:
-              (input.description ?? (l.description.toLowerCase() === typed(l.direction).toLowerCase() ? "" : l.description)) || typed(direction),
+              (input.description ?? (isDefaultLoanOf(l) ? "" : l.description)) || typed(direction),
             notes: textOr(input.notes, l.notes),
             ...(day !== isoDate(l.date) ? { dateEstimated: false } : {}),
           })

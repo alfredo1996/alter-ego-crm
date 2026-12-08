@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest"
 
 import { primaNotaWorkbook, SYNTHETIC_BOOK, type Book, type BookRow } from "@/lib/__tests__/helpers/prima-nota-workbook"
 import { NON_CASH } from "@/lib/cash-book"
+import { words } from "@/lib/default-description"
 import { detect, matchCollaborator, NO_CHOICES, planImport, planUndo, PrimaNotaError, suggestCategory, type AppData, type Choices, type ImportPlan, type Write } from "@/lib/prima-nota"
 import { english, type Translator } from "@/lib/translate"
 import { readXlsx } from "@/lib/xlsx"
@@ -874,7 +875,7 @@ describe("planImport: the words it writes itself, in the language in use", () =>
 
   it.each([
     ["en", "Landlord", "Platform commission", "Overpayment on invoice 101/2026, to review"],
-    ["it", "Locatore", "Commissione piattaforma", "Incasso in eccesso sulla fattura 101/2026, da verificare"],
+    ["it", "Proprietario", "Provvigione piattaforma", "Eccedenza sulla fattura 101/2026, da verificare"],
   ] as const)("%s: counterparty, commission and overpayment", async (lang, landlord, commission, overpayment) => {
     const plan = await planIn(lang, SYNTHETIC_BOOK, { invoices: dearer })
     expect(at(plan, "2026:Maggio!8", "counterparty")).toBe(landlord)
@@ -920,14 +921,38 @@ describe("planImport: the words it writes itself, in the language in use", () =>
     expect(at(plan, "2026:Agosto!3", "notes")).toBe(net)
   })
 
-  it.each([
-    ["en", "Payout Luglio, row 12", "Payout Luglio 12"],
-    ["it", "Pagamento piattaforma Luglio, riga 12", "Pagamento piattaforma Luglio 12"],
-  ] as const)("%s: a payout with no number is numbered by its place", async (lang, shown, saved) => {
-    const plan = await planIn(lang, unnumbered)
-    const wb = await read(unnumbered)
-    const item = planImport(wb, app(), NO_CHOICES, say(lang), lang).review.find((i) => i.id === "2026:Luglio!12")!
-    expect(item.invoice!.number).toBe(shown)
-    expect(of(plan, "2026:Luglio!12").map((w) => [w.op, input(w).number])).toContainEqual(["create_invoice", saved])
+
+  // The app's own Italian words come back through the import: none may read as another kind of row.
+  it.each([["en"], ["it"]] as const)("%s: the app's own overpayment and commission words re-import as a plain income and a plain cost", async (lang) => {
+    const w = words(lang)
+    const wb = await read(withRows("Agosto", [
+      { b: w.overpayment("9/2026"), money: { "Main Bank": 100 } },
+      { b: w.commission, money: { "Main Bank": -20 } },
+    ]))
+    const plan = planImport(wb, app(), NO_CHOICES, say(lang), lang)
+    // Plain money in is the English reading; a platform payout would offer other options.
+    expect(plan.review.find((i) => i.id === "2026:Agosto!2")!.suggested).toBe("income")
+    expect(of(plan, "2026:Agosto!3").map((x) => [x.op, input(x).category])).toEqual([["expense", "other"]])
+  })
+
+  it("an Italian split with a deducted refund names its parts in Italian", async () => {
+    const wb = await read(withRows("Agosto", [{ b: "Room 6 (affitto + spese agosto, decurtato 120 di rimborso)", money: { "Second Bank": 580 } }]))
+    const first = planImport(wb, app(), NO_CHOICES, say("it"), "it")
+    const plan = planImport(wb, app(), decideAll(first), say("it"), "it")
+    expect(of(plan, "2026:Agosto!2").map((x) => input(x).description)).toEqual([
+      "Room 6 (affitto + spese agosto, decurtato 120 di rimborso) (rimborso decurtato)",
+      "Room 6 (affitto + spese agosto, decurtato 120 di rimborso) (affitto e contributi)",
+    ])
+  })
+
+  it("a payout without a number shows on the card exactly the number it saves", async () => {
+    for (const lang of ["en", "it"] as const) {
+      const wb = await read(unnumbered)
+      const first = planImport(wb, app(), NO_CHOICES, say(lang), lang)
+      const shown = first.review.find((i) => i.id === "2026:Luglio!12")!.invoice!.number
+      const saved = of(planImport(wb, app(), decideAll(first), say(lang), lang), "2026:Luglio!12").map((x) => input(x).number)
+      expect(shown).toBe(`${lang === "en" ? "Payout" : "Accredito piattaforma"} Luglio 12`)
+      expect(saved).toContain(shown)
+    }
   })
 })
