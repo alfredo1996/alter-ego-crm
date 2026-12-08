@@ -48,11 +48,27 @@ const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24",
 const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
 const PATTERNS = MESSAGES.filter((m) => m.includes("{") && (literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6).map(pattern)
 const NO_WORDS = /^[^A-Za-z]*$/
-const ITALIAN_DATE = /^(\d{1,2} )?(gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)[a-z]*( \d{4})?$/i
+// A date as the Italian locale writes it: only the full Italian month and weekday names and their abbreviations,
+// lower case, numbers and punctuation. "Settings", "General", "March" and "November" are not in it.
+const DATE_WORDS = new Set(
+  (
+    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre " +
+    "gen feb mar apr mag giu lug ago set ott nov dic " +
+    "lunedì martedì mercoledì giovedì venerdì sabato domenica lun mer gio ven sab dom"
+  ).split(" "),
+)
+const isDate = (run: string) => {
+  const tokens = run.split(/[\s,·–./-]+/).filter(Boolean)
+  return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || DATE_WORDS.has(t))
+}
 
-async function englishLeft(page: Page): Promise<string[]> {
-  const runs = [...new Set(await page.evaluate(textRuns))]
-  return runs.filter((run) => !EXACT.has(run) && !NO_WORDS.test(run) && !ITALIAN_DATE.test(run) && !PATTERNS.some((p) => p.test(run)))
+/**
+ * The text of the page that is neither Italian from the catalog nor a number, a date or the brand. `own` is what
+ * the test itself typed (a customer, an account): data, never translated, taken out of a run before it is read.
+ */
+async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
+  const runs = [...new Set(await page.evaluate(textRuns))].map((run) => own.reduce((r, o) => r.split(o).join("0"), run))
+  return [...new Set(runs.filter((run) => !EXACT.has(run) && !NO_WORDS.test(run) && !isDate(run) && !PATTERNS.some((p) => p.test(run))))]
 }
 
 // An Italian browser, and the language setting left on its default (Browser).
@@ -75,6 +91,11 @@ test.describe("Italiano: Invoices, Cash Book, Costs and Month End", () => {
     expect(await englishLeft(page)).toEqual([])
     await page.keyboard.press("Escape")
 
+    await page.getByRole("button", { name: "Importa Excel" }).first().click()
+    await expect(page.getByRole("dialog", { name: "Importa Excel" })).toBeVisible()
+    expect(await englishLeft(page)).toEqual([])
+    await page.keyboard.press("Escape")
+
     await navigateTo(page, "Costi", "/costs")
     await expect(page.getByRole("heading", { level: 1, name: "Costi" })).toBeVisible()
     expect(await englishLeft(page)).toEqual([])
@@ -83,14 +104,24 @@ test.describe("Italiano: Invoices, Cash Book, Costs and Month End", () => {
     expect(await englishLeft(page)).toEqual([])
     await page.keyboard.press("Escape")
 
+    // A recurring cost paid every three months: the preview of its next payments is worded too.
+    await page.getByRole("button", { name: "Aggiungi costo ricorrente" }).click()
+    const recurring = page.getByRole("dialog", { name: "Nuovo costo ricorrente" })
+    await recurring.getByLabel(/^Importo/).fill("40")
+    await recurring.getByLabel(/^Ogni \(mesi\)/).fill("3")
+    await expect(recurring.getByText(/^Prossimi pagamenti: /)).toBeVisible()
+    expect(await englishLeft(page)).toEqual([])
+    await page.keyboard.press("Escape")
+
     await navigateTo(page, "Chiusura mese", "/month-end")
     await expect(page.getByRole("heading", { level: 1, name: "Chiusura mese" })).toBeVisible()
     expect(await englishLeft(page)).toEqual([])
   })
 
-  test("an invoice is recorded and a Cash Book row added, in Italian", async ({ page, isMobile }) => {
+  test("an invoice is recorded and a Cash Book row added, in Italian, with nothing English left on screen", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "The flow is checked on desktop")
     const customer = uniqueName("Cliente")
+    const own = [customer, "Banca principale"]
     await signIn(page)
     await page.evaluate(async (name) => {
       const backend = (window as MockWindow).__mockBackend
@@ -107,9 +138,13 @@ test.describe("Italiano: Invoices, Cash Book, Costs and Month End", () => {
     await page.getByRole("option", { name: customer }).click()
     await sheet.getByLabel("Numero fattura").fill("1/2026")
     await sheet.getByLabel("Importo netto").fill("1000")
+    // The sheet with a customer and its amounts on it, before it is saved.
+    expect(await englishLeft(page, own)).toEqual([])
     await sheet.getByRole("button", { name: "Registra fattura" }).click()
     await expect(sheet).toBeHidden()
-    await expect(page.getByText(/Fattura 1\/2026/).first()).toBeVisible()
+    // The invoice's row, and the page around it.
+    await expect(page.getByRole("row").filter({ hasText: "1/2026" }).filter({ hasText: customer }).first()).toBeVisible()
+    expect(await englishLeft(page, own)).toEqual([])
 
     await navigateTo(page, "Prima nota", "/cash-book")
     await page.getByRole("button", { name: "Aggiungi il tuo primo conto" }).click()
@@ -118,14 +153,20 @@ test.describe("Italiano: Invoices, Cash Book, Costs and Month End", () => {
     await accounts.getByLabel("Saldo iniziale").fill("1000")
     await accounts.getByRole("button", { name: "Aggiungi conto" }).click()
     await expect(accounts.getByText("Banca principale", { exact: true })).toBeVisible()
+    expect(await englishLeft(page, own)).toEqual([])
     await accounts.getByRole("button", { name: "Chiudi" }).click()
 
     await page.getByRole("button", { name: "Aggiungi movimento" }).click()
     const movement = page.getByRole("dialog", { name: "Aggiungi movimento" })
     await movement.getByRole("button", { name: "Uscita" }).click()
     await movement.getByLabel("Importo").fill("50")
+    // The dialog with an amount typed: its placeholders are the words a blank description will be saved with.
+    await expect(movement.getByPlaceholder("Altro")).toBeVisible()
+    expect(await englishLeft(page, own)).toEqual([])
     await movement.getByRole("button", { name: "Salva", exact: true }).click()
     await expect(movement).toBeHidden()
-    await expect(page.getByText(/Aggiunto:/).first()).toBeVisible()
+    // The row itself, saved with the Italian default, and the page with the account, the invoice and the movement.
+    await expect(page.getByRole("row").filter({ hasText: "Altro" }).first()).toBeVisible()
+    expect(await englishLeft(page, own)).toEqual([])
   })
 })
