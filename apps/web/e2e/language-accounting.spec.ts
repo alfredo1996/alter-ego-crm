@@ -41,13 +41,56 @@ function pattern(message: string): RegExp {
   return new RegExp(`^${out.replace(/\s+/g, "\\s*")}$`)
 }
 
+const closing = (s: string, open: number): number => {
+  for (let i = open, depth = 0; i < s.length; i++) {
+    if (s[i] === "{") depth++
+    else if (s[i] === "}" && --depth === 0) return i
+  }
+  return s.length - 1
+}
+
+/**
+ * A message with its ICU plural and select branches written out, one flat message per branch ("#" a placeholder).
+ * Left whole, "{kind, select, credit {Nota di credito {number}} other {Fattura {number}}}" reads as one placeholder
+ * and its pattern matches any text at all, so English left on a screen would pass the scan.
+ */
+function flatten(message: string): string[] {
+  const start = message.indexOf("{")
+  if (start < 0) return [message]
+  const end = closing(message, start)
+  const head = message.slice(0, start)
+  const tail = message.slice(end + 1)
+  const kind = /^\{[^,{}]+,\s*(?:plural|select|selectordinal),/.exec(message.slice(start))
+  if (!kind) return flatten(tail).map((rest) => `${head}${message.slice(start, end + 1)}${rest}`)
+  const out: string[] = []
+  for (let i = start + kind[0].length; i < end; ) {
+    const open = message.indexOf("{", i)
+    if (open < 0 || open > end) break
+    const close = closing(message, open)
+    out.push(...flatten(`${head}${message.slice(open + 1, close).replace(/#/g, "{n}")}${tail}`))
+    i = close + 1
+  }
+  return out
+}
+
 // What may stay as it is under Italiano: the catalog's own messages, numbers and dates, and the brand.
-const MESSAGES = values(it as Catalog).map((v) => v.replace(/\s+/g, " ").trim())
-const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL"))
-// A message that is mostly placeholders ("{name}", "{a} · {b}") would match anything: only those with words of their own count.
+// A message with <b>tags</b> is several text nodes on the page: each piece between the tags is read on its own.
+const MESSAGES = values(it as Catalog).flatMap(flatten).flatMap((m) => m.split(/<\/?[a-z]+>/)).map((v) => v.replace(/\s+/g, " ").trim())
+// Not this issue's: the signed-in mock user's own name, email and initial (data); Personal Finance's quick-add
+// button, which #95 translates, and the toast announcer's label from the shared kit, which #96 does. Remove them
+// here when they do.
+const OTHERS = ["T", "test", "test@example.com", "New Transaction", "Notification"]
+const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", ...OTHERS))
+// A message that is mostly placeholders ("{name}", "{a} · {b}", "{head} e {last}") would match any text: only those with
+// six letters of their own, or a word of their own at the start or the end ("dal {day}", "es. {amount}"), count.
 const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
-const PATTERNS = MESSAGES.filter((m) => m.includes("{") && (literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6).map(pattern)
+const anchored = (m: string) => /\p{L}{2,}/u.test(m.slice(0, m.indexOf("{"))) || /\p{L}{2,}/u.test(m.slice(m.lastIndexOf("}") + 1))
+const PATTERNS = MESSAGES.filter((m) => m.includes("{") && ((literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6 || anchored(m))).map(pattern)
 const NO_WORDS = /^[^A-Za-z]*$/
+// A placeholder-only message ("{type}: {category}") cannot be a pattern: each side of it must be a catalog message.
+const joined = (run: string) => run.includes(": ") && run.split(": ").every((part) => EXACT.has(part))
+// The unit of hours, "(8 h)", is the same in both languages.
+const HOURS = /^\(?\d[\d.,]* h\)?$/
 // A date as the Italian locale writes it: only the full Italian month and weekday names and their abbreviations,
 // lower case, numbers and punctuation. "Settings", "General", "March" and "November" are not in it.
 const DATE_WORDS = new Set(
@@ -58,7 +101,7 @@ const DATE_WORDS = new Set(
   ).split(" "),
 )
 const isDate = (run: string) => {
-  const tokens = run.split(/[\s,·–./-]+/).filter(Boolean)
+  const tokens = run.split(/[\s,·–./:€-]+/).filter(Boolean)
   return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || DATE_WORDS.has(t))
 }
 
@@ -67,8 +110,10 @@ const isDate = (run: string) => {
  * the test itself typed (a customer, an account): data, never translated, taken out of a run before it is read.
  */
 async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
-  const runs = [...new Set(await page.evaluate(textRuns))].map((run) => own.reduce((r, o) => r.split(o).join("0"), run))
-  return [...new Set(runs.filter((run) => !EXACT.has(run) && !NO_WORDS.test(run) && !isDate(run) && !PATTERNS.some((p) => p.test(run))))]
+  const known = (run: string) => EXACT.has(run) || NO_WORDS.test(run) || HOURS.test(run) || joined(run) || isDate(run) || PATTERNS.some((p) => p.test(run))
+  // A run is fine as the page wrote it, or with the test's own data taken out of it ("es. 6500" is the catalog's, and also holds a typed 6500).
+  const runs = [...new Set(await page.evaluate(textRuns))]
+  return runs.filter((run) => !known(run) && !known(own.reduce((r, o) => r.split(o).join("0"), run)))
 }
 
 // An Italian browser, and the language setting left on its default (Browser).
