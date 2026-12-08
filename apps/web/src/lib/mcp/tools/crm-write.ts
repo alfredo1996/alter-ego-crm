@@ -28,6 +28,7 @@ import {
   statementLabel,
   supplierDocuments,
 } from "@/lib/cash-book"
+import { bankFeeNumbers } from "@/lib/default-description"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
@@ -579,12 +580,11 @@ function beforeOpening(a: CompanyAccount, day: string, deposit = false): string 
 }
 
 /** The fee Mark Paid books, by chat (its fixed id), on the web or by the import (by its description). */
-function bankFeeOn(expenses: CompanyExpense[], invoice: Invoice): CompanyExpense | undefined {
-  const PREFIX = "Bank fee on invoice "
+export function bankFeeOn(expenses: CompanyExpense[], invoice: Invoice): CompanyExpense | undefined {
   return expenses.find(
     (e) =>
       e.id === `bank-fee-${invoice.id}` ||
-      (e.category === "bank_fees" && e.description.startsWith(PREFIX) && e.description.slice(PREFIX.length).split(", ").includes(invoice.number)),
+      (e.category === "bank_fees" && bankFeeNumbers(e.description)?.includes(invoice.number)),
   )
 }
 

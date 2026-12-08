@@ -9,11 +9,12 @@ import { describe, expect, it } from "vitest"
 
 import { REGISTERS, WRITE_TOOL_NAMES, registerAllTools } from "@/lib/mcp/plugins"
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
-import { registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
+import { bankFeeOn, registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
 import { FINANCE_WRITE_TOOLS, registerFinanceRead, registerFinanceWrite } from "@/lib/mcp/tools/finance"
 import { RENT_WRITE_TOOLS, registerRentTools } from "@/lib/mcp/tools/rent"
 import { enabledToolNames, resolveModules } from "@/modules"
 
+import type { CompanyExpense, Invoice } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** Records tool names instead of serving them. */
@@ -159,3 +160,29 @@ describe("tools served per module set", () => {
     for (const t of ["update_tenant", "update_lease"]) expect(rent[t]).toContain("confirm: true")
   })
 })
+
+describe("the bank fee Mark Paid booked, found by its description", () => {
+  const fee = (id: string, description: string, category = "bank_fees") => ({ id, description, category }) as CompanyExpense
+  const invoice = { id: "i1", number: "14/2026" } as Invoice
+  it.each([
+    ["English, saved by the MCP or the English app", "Bank fee on invoice 14/2026"],
+    ["Italian, saved by the Italian app", "Commissione su incasso fattura 14/2026"],
+    ["English, one of several invoices", "Bank fee on invoice 13/2026, 14/2026"],
+    ["Italian, one of several invoices", "Commissione su incasso fattura 13/2026, 14/2026"],
+  ])("finds it: %s", (_, description) => {
+    expect(bankFeeOn([fee("a", "Other"), fee("b", description)], invoice)?.id).toBe("b")
+  })
+
+  it.each([
+    ["another invoice, English", fee("a", "Bank fee on invoice 140/2026")],
+    ["another invoice, Italian", fee("a", "Commissione su incasso fattura 140/2026")],
+    ["another category", fee("a", "Commissione su incasso fattura 14/2026", "other")],
+  ])("leaves out %s", (_, e) => {
+    expect(bankFeeOn([e], invoice)).toBeUndefined()
+  })
+
+  it("finds the fee by its fixed id whatever it says", () => {
+    expect(bankFeeOn([fee("bank-fee-i1", "Anything")], invoice)?.id).toBe("bank-fee-i1")
+  })
+})
+

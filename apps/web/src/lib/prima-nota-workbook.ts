@@ -3,7 +3,7 @@ import { paymentDescription } from "@alter-ego/rent/rent"
 import { addMonths, parse } from "date-fns"
 
 import { balancesAt, costDescription, kindLabel, monthEnd, round2, splitRows, supplierDocuments, transferDescription } from "@/lib/cash-book"
-import { defaultCost, defaultMovement, isDefaultLoan } from "@/lib/default-description"
+import { bankFeeNumbers, defaultCost, defaultMovement, isDefaultLoan } from "@/lib/default-description"
 import { docKey } from "@/lib/invoice-files-zip"
 import { invoiceTotal } from "@/lib/invoices"
 import { ADDED_HEADS, CATEGORY, DESCRIPTION, HEAD, MONTHS, MOVEMENT, NOTE, SALDO, TYPE, monthWord, periodWord } from "@/lib/prima-nota-workbook-labels"
@@ -63,14 +63,13 @@ const utc = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(d
 const label = (day: string) => day.split("-").reverse().join("/")
 const text = (s: string | null | undefined) => (s ?? "").trim()
 
-/** The bank fee the app books on a paid invoice names its invoice in English: the workbook says it in its own words. */
-const BANK_FEE_ON = /^Bank fee on invoice (.+)$/
 
 /** A cost's description: what the owner typed, or the workbook's words where it is blank or the app's own default. */
 function costText(e: CompanyExpense, refund: boolean): string {
   const typed = text(e.description)
-  const fee = BANK_FEE_ON.exec(typed)
-  if (fee) return DESCRIPTION.bankFeeOnInvoice(fee[1])
+  // The bank fee the app books on a paid invoice names its invoice in the language it was saved in: the workbook says it in its own words.
+  const fee = bankFeeNumbers(typed)
+  if (fee) return DESCRIPTION.bankFeeOnInvoice(fee.join(", "))
   if (typed && typed !== costDescription(e.category, false) && typed !== costDescription(e.category, true)) return typed
   return defaultCost("it", e.category, refund)
 }

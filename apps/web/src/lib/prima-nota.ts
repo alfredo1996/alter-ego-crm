@@ -30,7 +30,7 @@ import {
   splitRows,
 } from "@/lib/cash-book"
 import { categoryText, kindText } from "@/lib/cash-words"
-import { defaultTransfer, type DefaultLanguage } from "@/lib/default-description"
+import { defaultTransfer, words, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceTotal } from "@/lib/invoices"
 import { countedWhenPaid, priceIn } from "@/lib/projection"
 import { english, type Translator } from "@/lib/translate"
@@ -495,7 +495,8 @@ type Plan =
 const amountOf = (r: SourceRow) => round2(r.legs.reduce((t, l) => t + l.amount, 0))
 
 /** The signed parts a mixed tenant row is likely made of, summing to the bank amount; 0 where the owner must say. */
-function splitParts(r: SourceRow): Part[] {
+function splitParts(r: SourceRow, lang: DefaultLanguage): Part[] {
+  const w = words(lang).part
   const amount = amountOf(r)
   const text = `${r.description} ${r.notes ?? ""}`
   const ofWhich = new RegExp(String.raw`di cui\s+${AMOUNT}\s+(?!iva)`, "i").exec(text)
@@ -506,14 +507,14 @@ function splitParts(r: SourceRow): Part[] {
   const extra = ofWhich ?? plus
   if (less) {
     const off = italianNumber(less[1])
-    parts.push({ as: "income", amount: round2(amount + off), description: `${r.description} (rent and contributions)` })
-    parts.push({ as: "cost", amount: -off, description: `${r.description} (refund deducted)` })
+    parts.push({ as: "income", amount: round2(amount + off), description: `${r.description} (${w.rentAndContributions})` })
+    parts.push({ as: "cost", amount: -off, description: `${r.description} (${w.refundDeducted})` })
     return parts
   }
   const contribution = extra ? italianNumber(extra[1]) : 0
-  if (contribution) parts.push({ as: "income", amount: contribution, description: `${r.description} (expense contribution)` })
-  parts.push({ as: "income", amount: round2(amount - contribution), description: `${r.description} (rent)` })
-  if (deposit) parts.push({ as: "deposit_held", amount: 0, description: `${r.description} (deposit)` })
+  if (contribution) parts.push({ as: "income", amount: contribution, description: `${r.description} (${w.contribution})` })
+  parts.push({ as: "income", amount: round2(amount - contribution), description: `${r.description} (${w.rent})` })
+  if (deposit) parts.push({ as: "deposit_held", amount: 0, description: `${r.description} (${w.deposit})` })
   return parts
 }
 
@@ -522,7 +523,7 @@ function splitParts(r: SourceRow): Part[] {
  * owner decides anything. Cross-row: a supplier invoice in Debito is netted by
  * the credit notes naming it and paid by the rows with its number and supplier.
  */
-function classify(wb: Workbook, t: Translator): Map<string, Plan> {
+function classify(wb: Workbook, t: Translator, lang: DefaultLanguage): Map<string, Plan> {
   const plans = new Map<string, Plan>()
   const docs = wb.rows.filter(
     (r) => !r.rejected && r.legs.length === 0 && r.debit !== null && !/^emessa fattura/i.test(r.description) && !isOwnerCard(r),
@@ -578,7 +579,7 @@ function classify(wb: Workbook, t: Translator): Map<string, Plan> {
     else if (!into && /caparra/.test(b)) plan = book("deposit_paid", null, true)
     else if (into && /deposito cauzionale/.test(b) && !/affitto/.test(b)) plan = book("deposit_held", null, true)
     else if (into && (/di cui .*rimborso spese/.test(all) || /\+\s*spese\s+\d/.test(all) || /decurtat/.test(all) || (/deposito cauzionale/.test(b) && /affitto/.test(b)))) {
-      plan = { kind: "split", parts: splitParts(r), why: t("cashBook.import.plan.why.split") }
+      plan = { kind: "split", parts: splitParts(r, lang), why: t("cashBook.import.plan.why.split") }
     } else if (into && /affitto|canone|contributo spese/.test(b)) plan = book("income", null, true)
     else if (!into && /^affitto/.test(b) && project && b.includes(project)) plan = book("cost", null, true)
     else if (!into && /^rimborso/i.test(r.notes ?? "")) {
@@ -813,7 +814,7 @@ export function importedRecords(app: Pick<AppData, "accounts" | "expenses" | "lo
  * check (kinds never change a balance) and keep Import disabled.
  */
 export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHOICES, t: Translator = english, lang: DefaultLanguage = "en"): ImportPlan {
-  const plans = classify(wb, t)
+  const plans = classify(wb, t, lang)
   const project = wb.project
   const byRef = new Map(wb.rows.map((r) => [r.ref, r]))
   const blockers: string[] = []
@@ -936,7 +937,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
 
   const documentOf = (r: SourceRow) => (MISSING_DOCUMENT.test(r.notes ?? "") ? null : clip(r.documentRef, 100))
   const notesOf = (r: SourceRow, max: number, ...extra: (string | null)[]) =>
-    clip(joinNotes(r.notes, MISSING_DOCUMENT.test(r.notes ?? "") && r.documentRef ? `Excel ref: ${r.documentRef}` : null, ...extra), max)
+    clip(joinNotes(r.notes, MISSING_DOCUMENT.test(r.notes ?? "") && r.documentRef ? words(lang).excelRef(r.documentRef) : null, ...extra), max)
   /** Cost centre: column M, or a row that is clearly the property's (tenants, deposits, its rent), or that names it. */
   const projectOf = (r: SourceRow, property: boolean) =>
     project && (r.flagged || property || r.description.toLowerCase().includes(project.toLowerCase())) ? clip(project, 60) : null
@@ -987,7 +988,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
           description,
           documentRef: documentOf(r),
           project: as === "client_income" ? INVOICE_PROJECT : projectOf(r, deposit || !!opts.property),
-          counterparty: deposit ? (as === "deposit_paid" && /caparra/i.test(r.description) ? "Landlord" : counterpartyOf(r.description)) : null,
+          counterparty: deposit ? (as === "deposit_paid" && /caparra/i.test(r.description) ? words(lang).landlord : counterpartyOf(r.description)) : null,
           notes: notesOf(r, 1000),
           importRef: opts.ref,
         },
@@ -1000,7 +1001,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       op: "expense",
       key: `fee:${r.ref}`,
       ref: r.ref,
-      input: { description: `Bank fee on invoice ${numbers}`, category: "bank_fees", amount, vat: 0, ...dated(r), accountId: acc(account), importRef: r.ref },
+      input: { description: words(lang).bankFeeOn(numbers), category: "bank_fees", amount, vat: 0, ...dated(r), accountId: acc(account), importRef: r.ref },
     })
     invoiceReport.push(t("cashBook.import.plan.line.bankFee", { at: place(r.sheet, r.row), amount: eurCents(amount), numbers }))
   }
@@ -1119,7 +1120,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
             isRecurring: false,
             documentRef: clip(r.documentRef, 100),
             project: projectOf(r, false),
-            notes: notesOf(r, 500, netted.length ? `Net of credit note ${netted.join(", ")}` : null),
+            notes: notesOf(r, 500, netted.length ? words(lang).netOfCredit(netted.join(", ")) : null),
             importRef: r.ref,
           },
         })
@@ -1266,7 +1267,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         invoiceReport.push(t(r.dateEstimated ? "cashBook.import.plan.line.createdEstimated" : "cashBook.import.plan.line.created", { at: place(r.sheet, r.row), n: numbers[0], day: dayLabel(r.day) }))
         const gap = round2(total - amount)
         if (gap > 0) fee(r, account, gap, numbers[0])
-        else if (gap < 0) clientIncome(r, account, -gap, `Overpayment on invoice ${numbers[0]}, to review`)
+        else if (gap < 0) clientIncome(r, account, -gap, words(lang).overpayment(numbers[0]))
       } else clientIncome(r, account, amount, r.description)
       return
     }
@@ -1330,7 +1331,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       updateInvoice(i, { paidDate: toDate(day), paidAccountId: acc(account) }, r.ref)
     }
     if (gap > 0) fee(r, account, gap, label)
-    else if (gap < 0) clientIncome(r, account, -gap, `Overpayment on invoice ${label}, to review`)
+    else if (gap < 0) clientIncome(r, account, -gap, words(lang).overpayment(label))
   }
 
   function platform(r: SourceRow, base: Omit<ReviewItem, "id" | "why" | "options" | "suggested" | "decision" | "problem">) {
@@ -1363,7 +1364,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         options,
         suggested: own ? "platform_existing" : options[0].id,
         gross,
-        invoice: { number: number ?? `Payout ${where(r.sheet, r.row)}`, clientId: candidates[0]?.id ?? null, amount: gross ?? amount, vat: 0 },
+        invoice: { number: number ?? `${words(lang).payout} ${place(r.sheet, r.row)}`, clientId: candidates[0]?.id ?? null, amount: gross ?? amount, vat: 0 },
         invoiceId: own?.id,
         clients: app.clients,
         openInvoices: open.map((i) => ({ id: i.id, label: t(i.paidDate ? "cashBook.import.plan.opt.openInvoicePaid" : "cashBook.import.plan.opt.openInvoice", { number: i.number, total: eurCents(invoiceTotal(i)) }) })),
@@ -1385,7 +1386,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         key: `commission:${r.ref}`,
         ref: r.ref,
         input: {
-          description: "Platform commission",
+          description: words(lang).commission,
           category: "other",
           amount: value,
           vat: 0,
@@ -1394,7 +1395,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
           accountId: acc(account),
           documentRef: clip(commissionRef, 100),
           project: INVOICE_PROJECT,
-          notes: clip(joinNotes("Reverse charge", r.notes), 500),
+          notes: clip(joinNotes(words(lang).reverseCharge, r.notes), 500),
           importRef: r.ref,
         },
       })
@@ -1407,7 +1408,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         ref: r.ref,
         input: {
           clientId: d.clientId,
-          number: number ?? `Payout ${r.sheet} ${r.row}`,
+          number: number ?? `${words(lang).payout} ${r.sheet} ${r.row}`,
           yearMonth: r.ym,
           amount: round2(d.gross),
           vat: 0,

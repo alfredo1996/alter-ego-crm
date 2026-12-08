@@ -1,5 +1,7 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 
+import { DESCRIPTION } from "@/lib/prima-nota-workbook-labels"
+
 import type { CompanyExpense, Invoice, InvoiceFile, InvoiceFileKind } from "@/types"
 
 /** Storage and the UI both enforce it (storage.rules holds the same figure). */
@@ -104,7 +106,7 @@ function fileNamePart(text: string, maxBytes: number): string {
  * number are cut so the whole name stays near 200 bytes, under every OS's 255.
  */
 export function zipName(doc: PeriodDocument): string {
-  const note = doc.kind === "cost" ? doc.number : doc.customer
+  const note = doc.kind === "cost" ? doc.number : (doc.customer ?? DESCRIPTION.unknownClient)
   return `${doc.day} ${fileNamePart(doc.label, 120)}${note ? ` (${fileNamePart(note, 60)})` : ""}`
 }
 

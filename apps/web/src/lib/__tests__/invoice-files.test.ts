@@ -40,6 +40,11 @@ describe("filesInPeriod", () => {
 })
 
 describe("zipName", () => {
+  it("files an invoice with no customer under the workbook's unknown client", () => {
+    const [d] = filesInPeriod({ expenses: [], invoices: [{ id: "n", number: "14/2026", yearMonth: "2026-09", amount: 50, files: [] } as unknown as Invoice] }, { from: "2026-09-01", to: "2026-09-30" }, () => null)
+    expect(zipName(d)).toBe("2026-09 Invoice 14-2026 (Cliente sconosciuto)")
+  })
+
   const doc = (o: Partial<PeriodDocument>): PeriodDocument => ({ kind: "cost", id: "x", day: "2026-09-02", label: "Hosting", number: null, customer: null, amount: 1, files: [], ...o })
 
   it.each([

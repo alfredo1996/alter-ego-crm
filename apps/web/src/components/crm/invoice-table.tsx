@@ -23,7 +23,7 @@ import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
@@ -32,6 +32,7 @@ import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { useCreateCompanyExpense, useDeleteCompanyExpense } from "@/hooks/use-company-expenses"
 import { useUpdateInvoice } from "@/hooks/use-invoices"
 import { MAX_BANK_FEE, NON_CASH, round2 } from "@/lib/cash-book"
+import { words, type DefaultLanguage } from "@/lib/default-description"
 import {
   eurCents,
   invoiceClientId,
@@ -416,6 +417,7 @@ export function MarkPaidForm({
   onDone: () => void
 }) {
   const t = useTranslations()
+  const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const updateInvoice = useUpdateInvoice(userId)
   const createExpense = useCreateCompanyExpense(userId)
   const deleteExpense = useDeleteCompanyExpense(userId)
@@ -496,7 +498,7 @@ export function MarkPaidForm({
       // ponytail: two writes, not a batch; a failed fee shows as "Missing OUT" in Check Balance.
       if (bookFee && into) {
         const created = await createExpense.mutateAsync({
-          description: `Bank fee on invoice ${invoice.number}`,
+          description: words(lang).bankFeeOn(invoice.number),
           category: "bank_fees",
           amount: fee,
           date: paid,

@@ -28,3 +28,48 @@ export const defaultLoan = (lang: DefaultLanguage, direction: "in" | "out", titl
 /** Whether a loan's description is one of the defaults, in either language and either case. */
 export const isDefaultLoan = (typed: string, direction: "in" | "out"): boolean =>
   [defaultLoan("en", direction), defaultLoan("it", direction)].some((d) => d.toLowerCase() === typed.toLowerCase())
+
+/**
+ * The other descriptions the app writes itself when no one typed them: Mark Paid's bank fee and what the workbook
+ * import adds (a split row's parts, notes, a counterparty). Same rule: the language in use at saving, never
+ * translated afterwards, the MCP and the server keep English. Italian is the workbook's word where it has one
+ * (the bank fee, "nota di credito", "commissione"), otherwise plain accountant's Italian.
+ */
+const WORDS = {
+  en: {
+    bankFeeOn: (numbers: string) => `Bank fee on invoice ${numbers}`,
+    part: {
+      rent: "rent", deposit: "deposit", contribution: "expense contribution", rentAndContributions: "rent and contributions", refundDeducted: "refund deducted",
+    },
+    excelRef: (ref: string) => `Excel ref: ${ref}`,
+    landlord: "Landlord",
+    netOfCredit: (numbers: string) => `Net of credit note ${numbers}`,
+    overpayment: (number: string) => `Overpayment on invoice ${number}, to review`,
+    payout: "Payout",
+    commission: "Platform commission",
+    reverseCharge: "Reverse charge",
+  },
+  it: {
+    bankFeeOn: DESCRIPTION.bankFeeOnInvoice,
+    part: {
+      rent: "affitto", deposit: "deposito cauzionale", contribution: "contributo spese", rentAndContributions: "affitto e contributi", refundDeducted: "rimborso decurtato",
+    },
+    excelRef: (ref: string) => `Rif. Excel: ${ref}`,
+    landlord: "Locatore",
+    netOfCredit: (numbers: string) => `Al netto della nota di credito ${numbers}`,
+    overpayment: (number: string) => `Incasso in eccesso sulla fattura ${number}, da verificare`,
+    payout: "Pagamento piattaforma",
+    commission: "Commissione piattaforma",
+    reverseCharge: "Reverse charge",
+  },
+}
+export const words = (lang: DefaultLanguage) => WORDS[lang]
+
+/** A bank fee's invoice numbers ("A, B") when the description is the app's own, saved in either language; null otherwise. */
+export function bankFeeNumbers(description: string): string[] | null {
+  for (const lang of ["en", "it"] as const) {
+    const prefix = WORDS[lang].bankFeeOn("")
+    if (description.startsWith(prefix) && description.length > prefix.length) return description.slice(prefix.length).split(", ")
+  }
+  return null
+}
