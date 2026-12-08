@@ -26,5 +26,13 @@ vi.mock("next-intl", async (importOriginal) => {
         return actual.createTranslator({ locale: "en", messages: catalogs.en, namespace: namespace as never })
       }
     },
+    // The same for the language a component reads to word what it saves.
+    useLocale: () => {
+      try {
+        return actual.useLocale()
+      } catch {
+        return "en"
+      }
+    },
   }
 })

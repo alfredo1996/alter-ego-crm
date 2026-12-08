@@ -4,7 +4,7 @@
  * the dates' language.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { LocaleProvider } from "@/components/locale-provider"
@@ -38,14 +38,18 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
   usePathname: () => "/cash-book",
 }))
+const calls = vi.hoisted(() => [] as [string, unknown[]][])
 vi.mock("@/lib/backend", () => ({
-  getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
+  getBackend: () => ({
+    db: new Proxy({}, { get: (_db, method) => (...args: unknown[]) => { calls.push([String(method), args]); return Promise.resolve(DATA[String(method)] ?? []) } }),
+  }),
 }))
 
 beforeAll(() => vi.setSystemTime(new Date(2026, 9, 8, 12)))
 afterAll(() => vi.useRealTimers())
 afterEach(() => {
   cleanup()
+  calls.length = 0
   useSettingsStore.setState({ language: "en" })
 })
 
@@ -64,16 +68,18 @@ const text = (el: HTMLElement) => el.textContent!.replace(/ /g, " ")
 
 describe.each([
   {
-    language: "it" as const, h1: "Prima nota", add: "Aggiungi movimento", tabs: ["Movimenti", "Riepilogo", "Centri di costo", "Dovuti e trattenuti", "Da sollecitare"],
+    language: "it" as const, h1: "Prima nota", add: "Aggiungi movimento", tabs: ["Movimenti", "Riepilogo", "Centri di costo", "Crediti, debiti e cauzioni", "Da sollecitare"],
     balance: "Saldo di oggi", month: "ottobre 2026", vatType: "IVA (F24)", weekday: "venerdì",
     owed: "I clienti ti devono", check: "Controlla saldo", checkField: "Saldo in banca", cancel: "Annulla",
     types: ["Costo", "Pagamento fattura fornitore", "IVA (F24)", "Imposte (F24)"], direction: "Direzione", amount: "Importo",
+    transfer: "Giroconto", from: "Dal conto", to: "Al conto", date: "Data", saveAnother: "Salva e aggiungi un altro", saved: "Giroconto da Main Bank a Second Bank", hint: "Se vuota si salva il nome del tipo, in inglese.",
   },
   {
     language: "en" as const, h1: "Cash Book", add: "Add Movement", tabs: ["Movements", "Summary", "Cost Centres", "Owed & Held", "To Chase"],
     balance: "Balance today", month: "October 2026", vatType: "VAT (F24)", weekday: "Friday",
     owed: "Clients owe you", check: "Check Balance", checkField: "Bank Balance", cancel: "Cancel",
     types: ["Cost", "Supplier Invoice Payment", "VAT (F24)", "Tax (F24)"], direction: "Direction", amount: "Amount",
+    transfer: "Transfer", from: "From Account", to: "To Account", date: "Date", saveAnother: "Save & Add Another", saved: "Transfer to Second Bank", hint: "Empty = the type's name.",
   },
 ])("the Cash Book page in $language", (c) => {
   it("words the heading, the tabs, the balance, the dates and the row types in the language", async () => {
@@ -95,6 +101,24 @@ describe.each([
     expect(within(dialog).getAllByText(c.amount, { exact: false }).length).toBeGreaterThan(0)
     fireEvent.keyDown(within(dialog).getAllByRole("combobox")[0], { key: "Enter" })
     expect((await screen.findAllByRole("option")).slice(0, 4).map((o) => text(o))).toEqual(c.types)
+  })
+
+  it("saves a blank description in the language in use, and shows that default as the placeholder", async () => {
+    await show(c.language, c.h1)
+    fireEvent.click(screen.getByRole("button", { name: c.add }))
+    const dialog = await screen.findByRole("dialog", { name: c.add })
+    fireEvent.click(within(dialog).getByRole("button", { name: c.transfer }))
+    fireEvent.change(within(dialog).getByLabelText(c.amount, { exact: false }), { target: { value: "500" } })
+    fireEvent.change(within(dialog).getByLabelText(c.date), { target: { value: "2026-10-06" } })
+    for (const [label, option] of [[c.from, "Main Bank"], [c.to, "Second Bank"]]) {
+      fireEvent.keyDown(within(dialog).getByRole("combobox", { name: label }), { key: "Enter" })
+      fireEvent.keyDown(await screen.findByRole("option", { name: option }), { key: "Enter" })
+    }
+    expect(within(dialog).getByPlaceholderText(c.saved)).toBeTruthy()
+    expect(within(dialog).queryByText(c.hint)).toBeNull()
+    fireEvent.click(within(dialog).getByRole("button", { name: c.saveAnother }))
+    await waitFor(() => expect(calls.filter(([m]) => m === "createCompanyMovement")).toHaveLength(1))
+    expect(calls.find(([m]) => m === "createCompanyMovement")![1][1]).toMatchObject({ kind: "transfer", description: c.saved })
   })
 
   it("opens Check Balance in the language", async () => {

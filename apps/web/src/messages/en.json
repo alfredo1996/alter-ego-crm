@@ -1133,7 +1133,6 @@
       "landlord": "e.g. Landlord",
       "room": "e.g. Room 2",
       "description": "Description (optional)",
-      "descriptionHint": "Empty = the type's name.",
       "centre": "Cost Centre (optional)",
       "centrePlaceholder": "e.g. Flat Rental",
       "document": "Document (optional)",
@@ -1223,7 +1222,7 @@
       "moreTitle": "Check Balance, Accounts, Export, Import",
       "accounts": "Accounts",
       "summary": "Summary",
-      "owedHeld": "Owed & held",
+      "owedHeld": "Owed & Held",
       "seeOwed": "See Owed & Held",
       "overpaid": "The SRL has paid you {amount} more than it owed. Check the repayments.",
       "views": "Cash book views",
@@ -1278,6 +1277,221 @@
         "why": "Its account no longer exists, so it is left out of every balance. Pick another account."
       },
       "open": "Open"
+    },
+    "import": {
+      "title": "Import Excel",
+      "intro": "Your prima nota workbook into the Cash Book, once. The file stays in your browser: nothing is uploaded, and nothing is written until you press Import.",
+      "after": "Your prima nota workbook into the Cash Book. The file stays in your browser: nothing is uploaded.",
+      "discard": {
+        "title": "Discard Your Decisions?",
+        "description": "You made {n, plural, one {# decision} other {# decisions}} in the import. Closing throws {n, plural, one {it} other {them}} away; nothing has been written yet.",
+        "confirm": "Discard",
+        "keep": "Keep Deciding"
+      },
+      "writing": {
+        "progress": "Writing {done} of {total}…",
+        "label": "Import progress",
+        "keepOpen": "Keep this window open: each record is written one at a time. If it stops, Undo Import removes what was written."
+      },
+      "failed": {
+        "title": "The import stopped after {done} of {total} writes.",
+        "tagged": "What it wrote is tagged as imported: Undo Import removes it, then you can import the workbook again.",
+        "refused": "The write was refused."
+      },
+      "done": {
+        "title": "Imported: {n} changes written.",
+        "matches": "{name}: matches the bank, {amount} on {day}.",
+        "retired": "From now on the workbook is retired: write new movements here. Download the report now, the app doesn't keep it: it lists the estimated dates to fix, the missing documents, the notes for your accountant{replaced, select, yes { and every row the import replaced (also saved to your downloads before the import)} other {}}."
+      },
+      "undo": "Undo Import",
+      "close": "Done",
+      "report": "Download Report",
+      "cancel": "Cancel",
+      "changeFile": "Change File",
+      "import": "Import",
+      "already": {
+        "title": "The workbook is already imported.",
+        "body": "{records, plural, one {# record} other {# records}} and {accounts, plural, one {# account} other {# accounts}} in the app came from it. To import it again, undo the import first: it removes only what the import created."
+      },
+      "steps": {
+        "1": "It reads the Saldo sheet and one sheet per month. Verifica is skipped: the app redoes its sums.",
+        "2": "It creates each bank account of the Entrata/Uscita columns, at €0 on the 1st of the first month, or uses an empty account of yours with the same name.",
+        "3": "Each row becomes what the app records: costs, loans, movements, invoices marked paid.",
+        "4": "You decide the rows it can't settle alone, and see every balance checked against the Saldo sheet.",
+        "5": "Only then, Import writes it all. Undo Import takes it back."
+      },
+      "workbook": "Workbook (.xlsx)",
+      "reading": "Reading the workbook…",
+      "carry": "Your decisions carry over to the rows that read the same in the file you choose.",
+      "unreadable": "This file can't be read as an .xlsx workbook.",
+      "waiting": {
+        "fix": "fix the problems under The Check",
+        "decide": "decide {n, plural, one {# row} other {# rows}}",
+        "match": "make every account match (The Check)"
+      },
+      "status": {
+        "ready": "Ready: {n} changes, and every account matches the Saldo sheet.",
+        "off": "Import is off until you {what}.",
+        "and": " and "
+      },
+      "file": {
+        "title": "What's in the File",
+        "summary": "{name}: {rows} rows on {sheets, plural, one {# month sheet} other {# month sheets}}, {from} to {to}, and bank balances on {day}.",
+        "perSheet": "Per sheet: {list}",
+        "empty": ". {n, plural, one {# row has no amount and is skipped: the report lists it.} other {# rows have no amount and are skipped: the report lists them.}}",
+        "willDo": "What Import will do: ",
+        "accounts": "Accounts",
+        "rows": "{rows} rows · in {inAmount} · out {outAmount}",
+        "used": "Your account of this name, empty: used as it is.",
+        "new": "New account, opening at {amount} on {day}.",
+        "written": "Written to the App",
+        "reported": "Checked or Reported, Not Written",
+        "split": "{n, plural, one {# row is split into parts, each counted under its kind above.} other {# rows are split into parts, each counted under its kind above.}}",
+        "dates": "Dates: {n} rows have no day in the workbook. They get the 1st of their month, marked ~, and To Chase lists them to fix later.",
+        "reportHint": "Everything above row by row, to read before you import."
+      },
+      "review": {
+        "title": "Rows You Decide ({n})",
+        "acceptAll": "Accept All Suggestions",
+        "intro": "The workbook alone can't say what these are. Pick each one, or accept the suggestions and change the ones that are wrong. {done} of {total} done."
+      },
+      "collab": {
+        "title": "Collaborator Invoices",
+        "intro": "These costs name a collaborator, so they import as their invoices. For Month starts as the date's month: change it to the month of work each one pays.",
+        "who": "{where} · Collaborator: {name}",
+        "forMonth": "For Month: {description}"
+      },
+      "overlap": {
+        "title": "Already in the App",
+        "intro": "These costs and loans are already in the app, with no account, and look like a workbook row: same amount, within a month. By default the app's row is deleted and the workbook's kept on its account, so nothing counts twice. Where the workbook has no day (~), the app's day is kept. Import saves the report to your downloads before writing: it holds the deleted rows' data.",
+        "inApp": "In the app",
+        "inWorkbook": "In the workbook, {where}",
+        "estimated": "~{day}, no day in the workbook",
+        "keeps": "Replace keeps the app's {day}.",
+        "choice": "{description}: replace or keep",
+        "replace": "Replace With the Workbook's",
+        "keep": "Keep Both"
+      },
+      "estimates": {
+        "intro": "Recurring costs on Costs: linked payments stand for them, so the Plan stops counting the estimate in the months they cover. Payments that only share the category are left for you to tick.",
+        "line": "{name}: {payments, plural, one {# payment} other {# payments}}, {total}",
+        "share": "{payments, plural, one {This payment shares} other {These payments share}} its category, not a word of its name (“{sample}”{payments, plural, one {} other { and more}}): tick to link {payments, plural, one {it if it is} other {them if they are}} this cost.",
+        "link": "Link them to this recurring cost",
+        "start": "Start it on {day}: it starts {from}, before the accounts opened"
+      },
+      "check": {
+        "title": "The Check",
+        "intro": "The Verifica sheet, redone on what the import would write: each account's balance on the Saldo date, and each sheet's Entrata and Uscita per account.",
+        "list": "Check",
+        "off": "Import stays off until every line above is green. A missing IN or OUT means that account's rows don't reach its Saldo balance: a row left out or in the wrong column, or a Saldo balance that isn't the bank's. Fix the workbook, save it and choose it again with Change File."
+      },
+      "will": {
+        "create": "create {n, plural, one {# account} other {# accounts}}",
+        "use": "use {n, plural, one {# empty account} other {# empty accounts}} of yours",
+        "write": "write {n, plural, one {# cost, loan or movement} other {# costs, loans and movements}}",
+        "paid": "mark {n, plural, one {# invoice} other {# invoices}} paid into an account",
+        "settled": "settle {n, plural, one {# invoice or credit note} other {# invoices and credit notes}} with no money",
+        "deleted": "delete {n, plural, one {# row} other {# rows}} already in the app that the workbook replaces",
+        "estimates": "adjust {n, plural, one {# recurring cost} other {# recurring costs}}"
+      },
+      "card": {
+        "suggested": "{label} (suggested)",
+        "whatIs": "What it is: {where}",
+        "choose": "Choose what it is",
+        "client": "Client",
+        "pickClient": "Pick the client",
+        "net": "Amount, Net of VAT",
+        "vat": "VAT",
+        "invoice": "Invoice {number}, {total} with VAT, paid on the row's day into its account. A gap up to €50 becomes a bank fee.",
+        "gross": "Gross, Before Commission",
+        "commission": "Commission: {amount}",
+        "invoiceItPays": "Invoice It Pays",
+        "pickInvoice": "Pick the invoice"
+      },
+      "parts": {
+        "title": "Parts",
+        "what": "Part {n}: what it is",
+        "amount": "Part {n}: amount",
+        "description": "Part {n}: description",
+        "descriptionPlaceholder": "Description",
+        "remove": "Remove part {n}",
+        "add": "Add Part",
+        "total": "Parts {total} of {amount}"
+      },
+      "where": "{sheet}, row {row}",
+      "errors": {
+        "noSaldo": "No Saldo sheet: the workbook needs one with each bank balance (columns Conto, Data, Saldo).",
+        "badSheet": "Sheet “{sheet}” is not a month (Gennaio to Dicembre), Saldo or Verifica: rename it or remove it.",
+        "twoSheets": "Two sheets are called {sheet}: keep one.",
+        "noMonth": "No month sheet (Gennaio to Dicembre) in the workbook.",
+        "saldoColumn": "Saldo, row 1: the column “{column}” is missing.",
+        "saldoName": "Saldo, row {row}, column Conto: the account's name is empty.",
+        "saldoDate": "Saldo, row {row}, column Data: not a date.",
+        "saldoNumber": "Saldo, row {row}, column Saldo: not a number.",
+        "saldoEmpty": "Saldo: no account row under the headers.",
+        "afterSaldo": "Sheet {sheet} comes after the Saldo date {day}: update the Saldo sheet to today's balances and choose the file again.",
+        "monthColumn": "{sheet}, row 1: the column “{column}” is missing.",
+        "noCentre": "{sheet}, row 1: no column starting “Spesa per” (the cost centre).",
+        "noUscita": "{sheet}, row 1: the column “Uscita {account}” is missing.",
+        "noAccountRow": "Saldo: no row for the account of the columns Entrata/Uscita {account}.",
+        "manyAccountRows": "Saldo: more than one row matches the columns Entrata/Uscita {account}.",
+        "noLegs": "{sheet}, row 1: no Entrata/Uscita columns for a bank account.",
+        "orphanSaldo": "Saldo, row {row}: its account matches no Entrata/Uscita columns in the month sheets.",
+        "notXlsx": "This is not an .xlsx file (no zip directory found).",
+        "tooLarge": "This workbook is too large (ZIP64 is not supported).",
+        "zipDamaged": "The zip directory of this file is damaged.",
+        "entriesDamaged": "The zip entries of this file are damaged.",
+        "encrypted": "This workbook is encrypted: save it without a password and try again.",
+        "compression": "Unsupported compression in this file (method {method}).",
+        "noWorkbook": "This is not an .xlsx workbook (xl/workbook.xml is missing).",
+        "date1904": "This workbook uses the 1904 date system: switch it off in Excel's options and save again.",
+        "sheetMissing": "Sheet “{sheet}” is missing from the file."
+      },
+      "plan": {
+        "alreadyImported": "This workbook is already imported. Undo Import first to import it again.",
+        "rejected": "{n, plural, one {# row} other {# rows}} can't be read: {list}. Fix the workbook and choose it again.",
+        "manyAccounts": "More than one account in the app matches {name}: rename one so the import knows which.",
+        "accountInUse": "{name} already has rows in the Cash Book: the import needs it empty. Move or delete its rows, or rename it to create a new account.",
+        "refuse": "{at}: the app would refuse what it becomes ({path}: {message}).",
+        "atBook": "The workbook",
+        "atSaldo": "Saldo, row {row}",
+        "check": {
+          "matches": "{name}: matches {amount} on {day}",
+          "missingIn": "{name}: missing IN of {amount} on {day}",
+          "missingOut": "{name}: missing OUT of {amount} on {day}",
+          "sheet": "{sheet}, {account}: the rows add up to {got}, the sheet's columns to {want}.",
+          "cassa": "The Cassa columns add up to {cassa}, the Saldo balances to {saldo}.",
+          "late": "{n, plural, one {# row is} other {# rows are}} dated after {day}: update the Saldo sheet to today's balance and import again."
+        },
+        "parts": {
+          "min": "Add at least two parts.",
+          "zero": "Enter every part's amount (none can be 0).",
+          "sum": "The parts add up to {total}, the bank amount is {amount}.",
+          "sign": "A part's type doesn't fit its sign: money in or money out."
+        },
+        "split": "Split Into Parts",
+        "counts": {
+          "costs": "Costs",
+          "refunds": "Refunds",
+          "loans": "Shareholder loans",
+          "loanRepayments": "Shareholder loan repayments",
+          "bankFees": "Bank fees on invoice payments",
+          "clientNoInvoice": "Client payments without invoice",
+          "transfers": "Transfers between accounts",
+          "supplierPayments": "Supplier invoice payments",
+          "supplierUnpaid": "Supplier invoices, Not Paid Yet",
+          "cancelledSupplier": "Cancelled supplier invoices",
+          "supplierCredit": "Supplier credit notes, netted",
+          "creditNoMoney": "Credit notes with no money",
+          "ownerCard": "Costs paid with your card",
+          "issuedChecked": "Invoices issued, checked against the app",
+          "creditReported": "Credit notes on your invoices, reported only",
+          "creditNotes": "Credit notes on your invoices",
+          "invoicesCreatedPaid": "Invoices created and paid",
+          "clientPayments": "Client invoice payments",
+          "platform": "Platform commissions"
+        }
+      }
     }
   },
   "costs": {

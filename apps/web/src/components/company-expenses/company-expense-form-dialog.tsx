@@ -318,7 +318,7 @@ function CostForm({
     priceChanges,
     countedWhenPaid: v.timing === "paid",
   }
-  const preview = v.isRecurring && amount > 0 ? nextPaymentsLine(draft, expenses, today.slice(0, 7)) : null
+  const preview = v.isRecurring && amount > 0 ? nextPaymentsLine(draft, expenses, today.slice(0, 7), t) : null
 
   // Collaborator invoices: one-off costs only. Contract lists theirs; For Month follows the Date until set by hand.
   // A stored month other than the date's was set by hand; one that matches it still follows a new date.

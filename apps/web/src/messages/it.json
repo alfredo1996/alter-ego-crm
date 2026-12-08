@@ -821,7 +821,7 @@
       },
       "suppliers": {
         "title": "Devi ai fornitori",
-        "help": "Fatture fornitore registrate in Costi come Non ancora pagate, meno i pagamenti di fatture fornitore fatti. La fattura è il costo; un pagamento è solo denaro.",
+        "help": "Fatture fornitore registrate in Costi come Non ancora pagato, meno i pagamenti di fatture fornitore fatti. La fattura è il costo; un pagamento è solo denaro.",
         "empty": "Nessuna fattura fornitore in attesa.",
         "line": "{date}: {total} in tutto, {paid} pagati",
         "owed": "{amount} da pagare",
@@ -952,7 +952,7 @@
       "movedNone": "Senza soldi dell'azienda mossi",
       "card": "La tua carta personale",
       "cardNone": "Nessun costo pagato con la tua carta.",
-      "cardSome": "{n, plural, one {# costo pagato} other {# costi pagati}} con la tua carta, datati nel periodo. Quanto la SRL ti deve ancora è nella scheda Dovuti e trattenuti.",
+      "cardSome": "{n, plural, one {# costo pagato} other {# costi pagati}} con la tua carta, datati nel periodo. Quanto la SRL ti deve ancora è nella scheda Crediti, debiti e cauzioni.",
       "supplierOwed": "Fatture fornitore non ancora pagate",
       "supplierAllPaid": "Ogni fattura fornitore datata nel periodo è stata pagata entro la sua fine.",
       "supplierStillOwed": "Ancora dovuti {when} su {n, plural, one {# fattura fornitore datata} other {# fatture fornitore datate}} nel periodo.",
@@ -1042,7 +1042,7 @@
       "downloadExcel": "Scarica Excel"
     },
     "recurring": {
-      "paysIn": "Paga a {months}",
+      "paysIn": "Si paga a {months}",
       "priceFrom": "Prezzo {amount} da {month}",
       "priceSince": "Prezzo {amount} da {month}",
       "endsAfter": "Termina dopo {month}",
@@ -1112,7 +1112,7 @@
       "noBill": "Nessuna fattura fornitore in attesa",
       "billHint": "{total} in tutto, {paid} pagati prima: {owed} dovuti dopo questo.",
       "billsOpen": "Le fatture in Costi non pagate per intero.",
-      "billsNone": "Registra prima la fattura del fornitore in Costi, Pagato da Non ancora pagata, con il suo numero sotto Documento.",
+      "billsNone": "Registra prima la fattura del fornitore in Costi, Pagato da Non ancora pagato, con il suo numero sotto Documento.",
       "category": "Categoria",
       "vatLabel": "Di cui IVA (€)",
       "vatHint": "L'IVA che recuperi. 0 se nessuna: inversione contabile, costi di un affitto esente.",
@@ -1133,7 +1133,6 @@
       "landlord": "es. Proprietario",
       "room": "es. Camera 2",
       "description": "Descrizione (facoltativa)",
-      "descriptionHint": "Se vuota si salva il nome del tipo, in inglese.",
       "centre": "Centro di costo (facoltativo)",
       "centrePlaceholder": "es. Affitto appartamento",
       "document": "Documento (facoltativo)",
@@ -1149,7 +1148,7 @@
       "pickAccount": "Scegli un conto",
       "help": {
         "outCost": "Qualcosa che l'azienda ha pagato, anche una commissione bancaria o la marca da bollo: un costo in Costi e nel Piano.",
-        "outSupplier": "Tutta o parte di una fattura fornitore registrata in Costi come Non ancora pagata. La fattura è il costo; questo è il denaro.",
+        "outSupplier": "Tutta o parte di una fattura fornitore registrata in Costi come Non ancora pagato. La fattura è il costo; questo è il denaro.",
         "outVat": "IVA pagata con un F24.",
         "outTax": "Righe IRES, IRAP, INPS o IRPEF di un F24. Le righe di bollo e camera di commercio sono un Costo con documento \"F24\"; una ritenuta (codice 1040) è un Pagamento fattura fornitore sulla fattura del professionista.",
         "outPay": "Il tuo compenso netto come amministratore.",
@@ -1223,12 +1222,12 @@
       "moreTitle": "Controlla saldo, Conti, Esporta, Importa",
       "accounts": "Conti",
       "summary": "Riepilogo",
-      "owedHeld": "Dovuti e trattenuti",
-      "seeOwed": "Vedi Dovuti e trattenuti",
+      "owedHeld": "Crediti, debiti e cauzioni",
+      "seeOwed": "Vedi Crediti, debiti e cauzioni",
       "overpaid": "La SRL ti ha pagato {amount} più di quanto ti doveva. Controlla i rimborsi.",
       "views": "Viste della prima nota",
       "centres": "Centri di costo",
-      "owedTab": "Dovuti e trattenuti",
+      "owedTab": "Crediti, debiti e cauzioni",
       "chase": "Da sollecitare",
       "pill": {
         "matches": "Corrisponde",
@@ -1278,6 +1277,221 @@
         "why": "Il suo conto non esiste più, quindi è fuori da ogni saldo. Scegli un altro conto."
       },
       "open": "Apri"
+    },
+    "import": {
+      "title": "Importa Excel",
+      "intro": "La cartella di lavoro della tua prima nota, importata una volta sola. Il file resta nel browser: non viene caricato nulla e non viene scritto nulla finché non premi Importa.",
+      "after": "La cartella di lavoro della tua prima nota. Il file resta nel browser: non viene caricato nulla.",
+      "discard": {
+        "title": "Scartare le tue decisioni?",
+        "description": "Hai preso {n, plural, one {# decisione} other {# decisioni}} nell'importazione. Se chiudi {n, plural, one {va persa} other {vanno perse}}; non è stato ancora scritto nulla.",
+        "confirm": "Scarta",
+        "keep": "Continua a decidere"
+      },
+      "writing": {
+        "progress": "Scrittura di {done} su {total}…",
+        "label": "Avanzamento dell'importazione",
+        "keepOpen": "Tieni aperta questa finestra: ogni record viene scritto uno alla volta. Se si ferma, Annulla importazione rimuove quello che è stato scritto."
+      },
+      "failed": {
+        "title": "L'importazione si è fermata dopo {done} scritture su {total}.",
+        "tagged": "Quello che ha scritto è segnato come importato: Annulla importazione lo rimuove, poi puoi importare di nuovo la cartella di lavoro.",
+        "refused": "La scrittura è stata rifiutata."
+      },
+      "done": {
+        "title": "Importato: {n} modifiche scritte.",
+        "matches": "{name}: coincide con la banca, {amount} il {day}.",
+        "retired": "D'ora in poi la cartella di lavoro va in pensione: scrivi qui i nuovi movimenti. Scarica subito il rapporto, l'app non lo conserva: elenca le date stimate da correggere, i documenti mancanti, le note per il commercialista{replaced, select, yes { e ogni riga sostituita dall'importazione (salvata anche nei tuoi download prima dell'importazione)} other {}}."
+      },
+      "undo": "Annulla importazione",
+      "close": "Fatto",
+      "report": "Scarica rapporto",
+      "cancel": "Annulla",
+      "changeFile": "Cambia file",
+      "import": "Importa",
+      "already": {
+        "title": "La cartella di lavoro è già stata importata.",
+        "body": "{records, plural, one {# record} other {# record}} e {accounts, plural, one {# conto} other {# conti}} nell'app vengono da lì. Per importarla di nuovo, annulla prima l'importazione: rimuove solo ciò che l'importazione ha creato."
+      },
+      "steps": {
+        "1": "Legge il foglio Saldo e un foglio per mese. Verifica viene saltato: l'app rifà le sue somme.",
+        "2": "Crea ogni conto bancario delle colonne Entrata/Uscita, a 0 € il 1° del primo mese, oppure usa un tuo conto vuoto con lo stesso nome.",
+        "3": "Ogni riga diventa ciò che l'app registra: costi, finanziamenti, movimenti, fatture segnate come pagate.",
+        "4": "Decidi tu le righe che non riesce a sistemare da solo e vedi ogni saldo controllato con il foglio Saldo.",
+        "5": "Solo allora Importa scrive tutto. Annulla importazione lo riporta com'era."
+      },
+      "workbook": "Cartella di lavoro (.xlsx)",
+      "reading": "Lettura della cartella di lavoro…",
+      "carry": "Le tue decisioni restano sulle righe che nel file scelto si leggono uguali.",
+      "unreadable": "Questo file non si può leggere come cartella di lavoro .xlsx.",
+      "waiting": {
+        "fix": "correggi i problemi in Il controllo",
+        "decide": "decidi {n, plural, one {# riga} other {# righe}}",
+        "match": "fai coincidere ogni conto (Il controllo)"
+      },
+      "status": {
+        "ready": "Pronto: {n} modifiche, e ogni conto coincide con il foglio Saldo.",
+        "off": "Importa resta disattivato finché non {what}.",
+        "and": " e "
+      },
+      "file": {
+        "title": "Cosa c'è nel file",
+        "summary": "{name}: {rows} righe su {sheets, plural, one {# foglio mensile} other {# fogli mensili}}, da {from} a {to}, e saldi bancari al {day}.",
+        "perSheet": "Per foglio: {list}",
+        "empty": ". {n, plural, one {# riga non ha importo e viene saltata: il rapporto la elenca.} other {# righe non hanno importo e vengono saltate: il rapporto le elenca.}}",
+        "willDo": "Cosa farà Importa: ",
+        "accounts": "Conti",
+        "rows": "{rows} righe · entrate {inAmount} · uscite {outAmount}",
+        "used": "Un tuo conto con questo nome, vuoto: usato così com'è.",
+        "new": "Conto nuovo, con saldo iniziale {amount} il {day}.",
+        "written": "Scritto nell'app",
+        "reported": "Controllato o riportato, non scritto",
+        "split": "{n, plural, one {# riga è divisa in parti, ognuna contata sotto il suo tipo qui sopra.} other {# righe sono divise in parti, ognuna contata sotto il suo tipo qui sopra.}}",
+        "dates": "Date: {n} righe non hanno il giorno nella cartella di lavoro. Prendono il 1° del loro mese, segnato con ~, e Da sollecitare le elenca da correggere più tardi.",
+        "reportHint": "Tutto quello che c'è sopra riga per riga, da leggere prima di importare."
+      },
+      "review": {
+        "title": "Righe da decidere ({n})",
+        "acceptAll": "Accetta tutti i suggerimenti",
+        "intro": "La cartella di lavoro da sola non sa dire cosa sono. Scegli per ognuna, oppure accetta i suggerimenti e cambia quelli sbagliati. {done} di {total} fatte."
+      },
+      "collab": {
+        "title": "Fatture dei collaboratori",
+        "intro": "Questi costi nominano un collaboratore, quindi vengono importati come le sue fatture. Per il mese parte dal mese della data: cambialo con il mese di lavoro che ognuna paga.",
+        "who": "{where} · Collaboratore: {name}",
+        "forMonth": "Per il mese: {description}"
+      },
+      "overlap": {
+        "title": "Già nell'app",
+        "intro": "Questi costi e finanziamenti sono già nell'app, senza conto, e somigliano a una riga della cartella di lavoro: stesso importo, entro un mese. Di norma la riga dell'app viene eliminata e quella della cartella di lavoro resta sul suo conto, così nulla conta due volte. Dove la cartella di lavoro non ha il giorno (~), resta il giorno dell'app. Importa salva il rapporto nei tuoi download prima di scrivere: contiene i dati delle righe eliminate.",
+        "inApp": "Nell'app",
+        "inWorkbook": "Nella cartella di lavoro, {where}",
+        "estimated": "~{day}, nessun giorno nella cartella di lavoro",
+        "keeps": "Sostituisci mantiene il giorno dell'app, {day}.",
+        "choice": "{description}: sostituire o tenere",
+        "replace": "Sostituisci con quella della cartella di lavoro",
+        "keep": "Tieni entrambe"
+      },
+      "estimates": {
+        "intro": "Costi ricorrenti in Costi: i pagamenti collegati li rappresentano, quindi il Piano smette di contare la stima nei mesi che coprono. I pagamenti che condividono solo la categoria li spunti tu.",
+        "line": "{name}: {payments, plural, one {# pagamento} other {# pagamenti}}, {total}",
+        "share": "{payments, plural, one {Questo pagamento condivide} other {Questi pagamenti condividono}} la categoria, ma nemmeno una parola del nome (“{sample}”{payments, plural, one {} other { e altri}}): spunta per collegarl{payments, plural, one {o se è} other {i se sono}} questo costo.",
+        "link": "Collegali a questo costo ricorrente",
+        "start": "Fallo partire il {day}: parte il {from}, prima che i conti si aprissero"
+      },
+      "check": {
+        "title": "Il controllo",
+        "intro": "Il foglio Verifica, rifatto su ciò che l'importazione scriverebbe: il saldo di ogni conto alla data del Saldo, ed Entrata e Uscita di ogni foglio per conto.",
+        "list": "Controllo",
+        "off": "Importa resta disattivato finché ogni riga qui sopra non è verde. Entrate o uscite mancanti significano che le righe di quel conto non arrivano al saldo del foglio Saldo: una riga lasciata fuori o nella colonna sbagliata, o un saldo che non è quello della banca. Correggi la cartella di lavoro, salvala e sceglila di nuovo con Cambia file."
+      },
+      "will": {
+        "create": "crea {n, plural, one {# conto} other {# conti}}",
+        "use": "usa {n, plural, one {# tuo conto vuoto} other {# tuoi conti vuoti}}",
+        "write": "scrive {n, plural, one {# costo, finanziamento o movimento} other {# costi, finanziamenti e movimenti}}",
+        "paid": "segna {n, plural, one {# fattura pagata} other {# fatture pagate}} su un conto",
+        "settled": "chiude {n, plural, one {# fattura o nota di credito} other {# fatture e note di credito}} senza denaro",
+        "deleted": "elimina {n, plural, one {# riga} other {# righe}} già nell'app che la cartella di lavoro sostituisce",
+        "estimates": "adegua {n, plural, one {# costo ricorrente} other {# costi ricorrenti}}"
+      },
+      "card": {
+        "suggested": "{label} (suggerito)",
+        "whatIs": "Cos'è: {where}",
+        "choose": "Scegli cos'è",
+        "client": "Cliente",
+        "pickClient": "Scegli il cliente",
+        "net": "Importo, al netto dell'IVA",
+        "vat": "IVA",
+        "invoice": "Fattura {number}, {total} con IVA, pagata nel giorno della riga sul suo conto. Una differenza fino a 50 € diventa una commissione bancaria.",
+        "gross": "Lordo, prima della commissione",
+        "commission": "Commissione: {amount}",
+        "invoiceItPays": "Fattura che salda",
+        "pickInvoice": "Scegli la fattura"
+      },
+      "parts": {
+        "title": "Parti",
+        "what": "Parte {n}: cos'è",
+        "amount": "Parte {n}: importo",
+        "description": "Parte {n}: descrizione",
+        "descriptionPlaceholder": "Descrizione",
+        "remove": "Rimuovi la parte {n}",
+        "add": "Aggiungi parte",
+        "total": "Parti {total} di {amount}"
+      },
+      "where": "{sheet}, riga {row}",
+      "errors": {
+        "noSaldo": "Manca il foglio Saldo: la cartella di lavoro ne ha bisogno, con il saldo di ogni conto bancario (colonne Conto, Data, Saldo).",
+        "badSheet": "Il foglio “{sheet}” non è un mese (da Gennaio a Dicembre), Saldo o Verifica: rinominalo o eliminalo.",
+        "twoSheets": "Due fogli si chiamano {sheet}: tienine uno.",
+        "noMonth": "Nessun foglio mensile (da Gennaio a Dicembre) nella cartella di lavoro.",
+        "saldoColumn": "Saldo, riga 1: manca la colonna “{column}”.",
+        "saldoName": "Saldo, riga {row}, colonna Conto: il nome del conto è vuoto.",
+        "saldoDate": "Saldo, riga {row}, colonna Data: non è una data.",
+        "saldoNumber": "Saldo, riga {row}, colonna Saldo: non è un numero.",
+        "saldoEmpty": "Saldo: nessuna riga di conto sotto le intestazioni.",
+        "afterSaldo": "Il foglio {sheet} viene dopo la data del Saldo, {day}: aggiorna il foglio Saldo con i saldi di oggi e scegli di nuovo il file.",
+        "monthColumn": "{sheet}, riga 1: manca la colonna “{column}”.",
+        "noCentre": "{sheet}, riga 1: nessuna colonna che inizia con “Spesa per” (il centro di costo).",
+        "noUscita": "{sheet}, riga 1: manca la colonna “Uscita {account}”.",
+        "noAccountRow": "Saldo: nessuna riga per il conto delle colonne Entrata/Uscita {account}.",
+        "manyAccountRows": "Saldo: più di una riga corrisponde alle colonne Entrata/Uscita {account}.",
+        "noLegs": "{sheet}, riga 1: nessuna colonna Entrata/Uscita per un conto bancario.",
+        "orphanSaldo": "Saldo, riga {row}: il suo conto non corrisponde a nessuna colonna Entrata/Uscita nei fogli mensili.",
+        "notXlsx": "Questo non è un file .xlsx (nessuna directory zip trovata).",
+        "tooLarge": "Questa cartella di lavoro è troppo grande (ZIP64 non è supportato).",
+        "zipDamaged": "La directory zip di questo file è danneggiata.",
+        "entriesDamaged": "Le voci zip di questo file sono danneggiate.",
+        "encrypted": "Questa cartella di lavoro è cifrata: salvala senza password e riprova.",
+        "compression": "Compressione non supportata in questo file (metodo {method}).",
+        "noWorkbook": "Questa non è una cartella di lavoro .xlsx (manca xl/workbook.xml).",
+        "date1904": "Questa cartella di lavoro usa il sistema di date 1904: disattivalo nelle opzioni di Excel e salva di nuovo.",
+        "sheetMissing": "Il foglio “{sheet}” manca dal file."
+      },
+      "plan": {
+        "alreadyImported": "Questa cartella di lavoro è già stata importata. Prima annulla l'importazione per importarla di nuovo.",
+        "rejected": "{n, plural, one {# riga non si può leggere} other {# righe non si possono leggere}}: {list}. Correggi la cartella di lavoro e scegli di nuovo il file.",
+        "manyAccounts": "Più di un conto nell'app corrisponde a {name}: rinominane uno, così l'importazione sa quale usare.",
+        "accountInUse": "{name} ha già righe nella prima nota: l'importazione ha bisogno che sia vuoto. Sposta o elimina le sue righe, oppure rinominalo per creare un conto nuovo.",
+        "refuse": "{at}: l'app rifiuterebbe quello che diventa ({path}: {message}).",
+        "atBook": "La cartella di lavoro",
+        "atSaldo": "Saldo, riga {row}",
+        "check": {
+          "matches": "{name}: coincide con {amount} il {day}",
+          "missingIn": "{name}: mancano {amount} di entrate il {day}",
+          "missingOut": "{name}: mancano {amount} di uscite il {day}",
+          "sheet": "{sheet}, {account}: le righe sommano {got}, le colonne del foglio {want}.",
+          "cassa": "Le colonne Cassa sommano {cassa}, i saldi del foglio Saldo {saldo}.",
+          "late": "{n, plural, one {# riga è datata} other {# righe sono datate}} dopo il {day}: aggiorna il foglio Saldo con il saldo di oggi e importa di nuovo."
+        },
+        "parts": {
+          "min": "Aggiungi almeno due parti.",
+          "zero": "Inserisci l'importo di ogni parte (nessuna può essere 0).",
+          "sum": "Le parti sommano {total}, l'importo in banca è {amount}.",
+          "sign": "Il tipo di una parte non si accorda con il suo segno: denaro in entrata o in uscita."
+        },
+        "split": "Dividi in parti",
+        "counts": {
+          "costs": "Costi",
+          "refunds": "Rimborsi",
+          "loans": "Finanziamenti soci",
+          "loanRepayments": "Rimborsi di finanziamenti soci",
+          "bankFees": "Commissioni bancarie sui pagamenti delle fatture",
+          "clientNoInvoice": "Incassi di clienti senza fattura",
+          "transfers": "Giroconti tra conti",
+          "supplierPayments": "Pagamenti di fatture fornitore",
+          "supplierUnpaid": "Fatture fornitore, non ancora pagate",
+          "cancelledSupplier": "Fatture fornitore annullate",
+          "supplierCredit": "Note di credito fornitore, compensate",
+          "creditNoMoney": "Note di credito senza denaro",
+          "ownerCard": "Costi pagati con la tua carta",
+          "issuedChecked": "Fatture emesse, controllate con l'app",
+          "creditReported": "Note di credito sulle tue fatture, solo riportate",
+          "creditNotes": "Note di credito sulle tue fatture",
+          "invoicesCreatedPaid": "Fatture create e pagate",
+          "clientPayments": "Incassi di fatture clienti",
+          "platform": "Commissioni delle piattaforme"
+        }
+      }
     }
   },
   "costs": {
@@ -1285,7 +1499,7 @@
     "under": "Usa meno di {n} caratteri.",
     "enterAmount": "Inserisci l'importo, maggiore di 0.",
     "recordPayment": "Registra pagamento",
-    "notPaidYet": "Non ancora pagata",
+    "notPaidYet": "Non ancora pagato",
     "refund": "Rimborso",
     "form": {
       "spreadAmount": "{amount} ogni mese.",
@@ -1322,9 +1536,9 @@
       "submitNew": "Aggiungi costo",
       "submitRecurring": "Aggiungi costo ricorrente",
       "submitEdit": "Salva modifiche",
-      "helpPaidInBook": "Pagata in Prima nota con i pagamenti di fatture fornitore: elimina quei pagamenti per cambiare come è stata pagata.",
-      "helpAccount": "{refund, select, yes {Soldi rientrati in} other {Pagata da}} {account}: una riga in Prima nota e nel suo saldo.",
-      "helpCard": "Pagata con la tua carta: la SRL te la deve (La SRL ti deve). Nessun conto aziendale si muove.",
+      "helpPaidInBook": "Pagato in Prima nota con i pagamenti di fatture fornitore: elimina quei pagamenti per cambiare come è stato pagato.",
+      "helpAccount": "{refund, select, yes {Soldi rientrati in} other {Pagato da}} {account}: una riga in Prima nota e nel suo saldo.",
+      "helpCard": "Pagato con la tua carta: la SRL te lo deve (La SRL ti deve). Nessun conto aziendale si muove.",
       "helpUnpaidDoc": "Una fattura fornitore da pagare più avanti: compare in Devi ai fornitori. Pagala in Prima nota con Pagamento fattura fornitore.",
       "helpUnpaid": "Non pagata da un conto aziendale. Per una fattura fornitore da pagare più avanti, aggiungi il suo numero in Documento: compare allora in Devi ai fornitori.",
       "helpNoAccounts": "Aggiungi i conti aziendali in Prima nota per dire quale ha pagato.",
@@ -1353,7 +1567,7 @@
       "contract": "Contratto",
       "noneFixedFee": "Nessuno, compenso fisso",
       "forMonth": "Per il mese",
-      "paidFrom": "Pagata da",
+      "paidFrom": "Pagato da",
       "paidFromPlaceholder": "Scegli come è stata pagata",
       "ownerCard": "Carta personale del titolare",
       "refundHint": "Soldi che un fornitore ha restituito: entrano nel conto e abbassano i costi.",
@@ -1444,7 +1658,7 @@
       "caption": "Costi singoli per mese, dal più recente",
       "description": "Descrizione",
       "category": "Categoria",
-      "paidFrom": "Pagata da",
+      "paidFrom": "Pagato da",
       "date": "Data",
       "amount": "Importo",
       "actions": "Azioni",
@@ -1533,10 +1747,10 @@
       "annualized": "Su base annua",
       "annualizedHint": "Un anno di ricorrenti, più il resto",
       "youOwe": "Devi ai fornitori",
-      "openOwed": "Apri Dovuti e trattenuti in Prima nota",
+      "openOwed": "Apri Crediti, debiti e cauzioni in Prima nota",
       "unpaidInvoices": "{count, plural, one {# fattura non pagata per intero} other {# fatture non pagate per intero}}, IVA inclusa",
       "supplierInvoices": "Fatture fornitori, IVA inclusa",
-      "owedHeld": "Dovuti e trattenuti",
+      "owedHeld": "Crediti, debiti e cauzioni",
       "goToLoan": "Vai a Finanziamento soci",
       "loanComma": "Finanziamento soci,",
       "below": "sotto",
@@ -1706,7 +1920,7 @@
     "openClient": "Apri cliente",
     "settle": "Salda",
     "markPaid": "Segna come pagata",
-    "openOwed": "Apri Dovuti e trattenuti",
+    "openOwed": "Apri Crediti, debiti e cauzioni",
     "openCosts": "Apri Costi",
     "link": "Collega",
     "editDate": "Modifica data",

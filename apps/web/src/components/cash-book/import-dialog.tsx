@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@alter-ego/ui/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, CheckCircle2, Plus, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -28,6 +29,7 @@ import {
   importedRecords,
   planImport,
 } from "@/lib/prima-nota"
+import { type Translator } from "@/lib/translate"
 import { XlsxError, readXlsx } from "@/lib/xlsx"
 
 import type { DatabaseAdapter } from "@/lib/backend"
@@ -36,6 +38,36 @@ import type { ReactNode } from "react"
 
 /** The queries the import writes to: refreshed once, at the end, not after each of a few hundred writes. */
 export const IMPORT_QUERY_KEYS = ["companyAccounts", "companyMovements", "companyExpenses", "companyLoans", "invoices"]
+
+/** The words of each code a workbook can fail with (XlsxError, PrimaNotaError): the page says it in the language. */
+const ERRORS = {
+  afterSaldo: "cashBook.import.errors.afterSaldo",
+  badSheet: "cashBook.import.errors.badSheet",
+  compression: "cashBook.import.errors.compression",
+  date1904: "cashBook.import.errors.date1904",
+  encrypted: "cashBook.import.errors.encrypted",
+  entriesDamaged: "cashBook.import.errors.entriesDamaged",
+  manyAccountRows: "cashBook.import.errors.manyAccountRows",
+  monthColumn: "cashBook.import.errors.monthColumn",
+  noAccountRow: "cashBook.import.errors.noAccountRow",
+  noCentre: "cashBook.import.errors.noCentre",
+  noLegs: "cashBook.import.errors.noLegs",
+  noMonth: "cashBook.import.errors.noMonth",
+  noSaldo: "cashBook.import.errors.noSaldo",
+  noUscita: "cashBook.import.errors.noUscita",
+  noWorkbook: "cashBook.import.errors.noWorkbook",
+  notXlsx: "cashBook.import.errors.notXlsx",
+  orphanSaldo: "cashBook.import.errors.orphanSaldo",
+  saldoColumn: "cashBook.import.errors.saldoColumn",
+  saldoDate: "cashBook.import.errors.saldoDate",
+  saldoEmpty: "cashBook.import.errors.saldoEmpty",
+  saldoName: "cashBook.import.errors.saldoName",
+  saldoNumber: "cashBook.import.errors.saldoNumber",
+  sheetMissing: "cashBook.import.errors.sheetMissing",
+  tooLarge: "cashBook.import.errors.tooLarge",
+  twoSheets: "cashBook.import.errors.twoSheets",
+  zipDamaged: "cashBook.import.errors.zipDamaged",
+} as const
 
 const GOOD = "text-green-700 dark:text-green-400"
 const WARN = "text-amber-700 dark:text-amber-400"
@@ -73,6 +105,7 @@ export function ImportDialog({
   /** Every write went in: the Saldo day ("yyyy-MM-dd"), so the page can show the month the workbook ends on. */
   onImported?: (saldoDay: string) => void
 }) {
+  const t = useTranslations()
   const [busy, setBusy] = useState(false)
   // Decisions taken and not imported: closing asks first, so Esc or a stray X doesn't throw them away.
   const [decided, setDecided] = useState(0)
@@ -117,11 +150,11 @@ export function ImportDialog({
       <ConfirmDeleteDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title="Discard Your Decisions?"
-        description={`You made ${decided} ${decided === 1 ? "decision" : "decisions"} in the import. Closing throws ${decided === 1 ? "it" : "them"} away; nothing has been written yet.`}
+        title={t("cashBook.import.discard.title")}
+        description={t("cashBook.import.discard.description", { n: decided })}
         isPending={false}
-        confirmLabel="Discard"
-        cancelLabel="Keep Deciding"
+        confirmLabel={t("cashBook.import.discard.confirm")}
+        cancelLabel={t("cashBook.import.discard.keep")}
         onConfirm={() => {
           setConfirming(false)
           setDecided(0)
@@ -171,11 +204,12 @@ function ImportFlow({
   onUndo: () => void
   onImported?: (saldoDay: string) => void
 }) {
+  const t = useTranslations()
   const queryClient = useQueryClient()
   const [state, setState] = useState<Phase>({ phase: "pick", error: null })
   const [choices, setChoices] = useState<Choices>(NO_CHOICES)
   const workbook = state.phase === "review" ? state.workbook : null
-  const plan = useMemo(() => (workbook ? planImport(workbook, data, choices) : null), [workbook, data, choices])
+  const plan = useMemo(() => (workbook ? planImport(workbook, data, choices, t) : null), [workbook, data, choices, t])
   const imported = importedRecords(data)
   const alreadyRecords = imported.expenses.length + imported.loans.length + imported.movements.length
   const alreadyIn = imported.accounts.length + alreadyRecords
@@ -192,7 +226,7 @@ function ImportFlow({
       setState({ phase: "review", name: file.name, workbook })
     } catch (e) {
       // The message names sheet, row and column, never a cell: nothing else is shown or logged.
-      const error = e instanceof XlsxError || e instanceof PrimaNotaError ? e.message : "This file can't be read as an .xlsx workbook."
+      const error = e instanceof XlsxError || e instanceof PrimaNotaError ? t(ERRORS[e.code as keyof typeof ERRORS] ?? "cashBook.import.unreadable", e.params) : t("cashBook.import.unreadable")
       setState({ phase: "pick", error, previous })
     }
   }
@@ -215,7 +249,7 @@ function ImportFlow({
         setState({ phase: "writing", name, plan: frozen, done })
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : "The write was refused."
+      error = e instanceof Error ? e.message : t("cashBook.import.failed.refused")
     }
     await Promise.all(IMPORT_QUERY_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
     onBusy(false)
@@ -236,15 +270,13 @@ function ImportFlow({
     const total = state.plan.writes.length
     return (
       <>
-        <Header intro={false} />
+        <Header intro={false} t={t} />
         <div className="space-y-3 py-6">
           <p className="font-medium" aria-live="polite">
-            Writing {state.done} of {total}…
+            {t("cashBook.import.writing.progress", { done: state.done, total })}
           </p>
-          <Progress value={state.done} max={total} label="Import progress" />
-          <p className="text-sm text-muted-foreground">
-            Keep this window open: each record is written one at a time. If it stops, Undo Import removes what was written.
-          </p>
+          <Progress value={state.done} max={total} label={t("cashBook.import.writing.label")} />
+          <p className="text-sm text-muted-foreground">{t("cashBook.import.writing.keepOpen")}</p>
         </div>
       </>
     )
@@ -261,48 +293,42 @@ function ImportFlow({
       )
     return (
       <>
-        <Header intro={false} />
+        <Header intro={false} t={t} />
         <div className="space-y-4">
           {failed ? (
             <div role="alert" className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
               <p className="font-medium text-destructive">
-                The import stopped after {state.done} of {state.plan.writes.length} writes.
+                {t("cashBook.import.failed.title", { done: state.done, total: state.plan.writes.length })}
               </p>
               <p>{state.error}</p>
-              <p className="text-muted-foreground">
-                What it wrote is tagged as imported: Undo Import removes it, then you can import the workbook again.
-              </p>
+              <p className="text-muted-foreground">{t("cashBook.import.failed.tagged")}</p>
             </div>
           ) : (
             <div className="space-y-2">
               <p className={cn("flex items-center gap-2 font-medium", GOOD)}>
-                <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0" /> Imported: {state.done} changes written.
+                <CheckCircle2 aria-hidden className="h-5 w-5 shrink-0" /> {t("cashBook.import.done.title", { n: state.done })}
               </p>
               <ul className="space-y-1 text-sm">
                 {state.plan.check.accounts.map((a) => (
                   <li key={a.name}>
-                    {a.name}: matches the bank, {eurCents(a.bank)} on {dayLabel(a.day)}.
+                    {t("cashBook.import.done.matches", { name: a.name, amount: eurCents(a.bank), day: dayLabel(a.day) })}
                   </li>
                 ))}
               </ul>
-              <p className="text-sm text-muted-foreground">
-                From now on the workbook is retired: write new movements here. Download the report now, the app doesn&apos;t
-                keep it: it lists the estimated dates to fix, the missing documents, the notes for your accountant
-                {replaced ? " and every row the import replaced (also saved to your downloads before the import)" : ""}.
-              </p>
+              <p className="text-sm text-muted-foreground">{t("cashBook.import.done.retired", { replaced: replaced ? "yes" : "no" })}</p>
             </div>
           )}
         </div>
         <DialogFooter className="gap-2">
           {failed && (
             <Button variant="outline" onClick={onUndo}>
-              Undo Import
+              {t("cashBook.import.undo")}
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>
-            Done
+            {t("cashBook.import.close")}
           </Button>
-          <Button onClick={report}>Download Report</Button>
+          <Button onClick={report}>{t("cashBook.import.report")}</Button>
         </DialogFooter>
       </>
     )
@@ -311,36 +337,29 @@ function ImportFlow({
   if (state.phase !== "review" || !plan) {
     return (
       <>
-        <Header intro />
+        <Header intro t={t} />
         <div className="space-y-4 text-sm">
           {alreadyIn > 0 ? (
             <div role="status" className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3">
               <p className={cn("flex items-center gap-2 font-medium", WARN)}>
-                <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" /> The workbook is already imported.
+                <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" /> {t("cashBook.import.already.title")}
               </p>
-              <p>
-                {alreadyRecords} {alreadyRecords === 1 ? "record" : "records"} and {imported.accounts.length}{" "}
-                {imported.accounts.length === 1 ? "account" : "accounts"} in the app came from it. To import it again, undo
-                the import first: it removes only what the import created.
-              </p>
+              <p>{t("cashBook.import.already.body", { records: alreadyRecords, accounts: imported.accounts.length })}</p>
               <Button variant="outline" size="sm" onClick={onUndo}>
-                Undo Import
+                {t("cashBook.import.undo")}
               </Button>
             </div>
           ) : (
             <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-              <li>It reads the Saldo sheet and one sheet per month. Verifica is skipped: the app redoes its sums.</li>
-              <li>
-                It creates each bank account of the Entrata/Uscita columns, at €0 on the 1st of the first month, or uses
-                an empty account of yours with the same name.
-              </li>
-              <li>Each row becomes what the app records: costs, loans, movements, invoices marked paid.</li>
-              <li>You decide the rows it can&apos;t settle alone, and see every balance checked against the Saldo sheet.</li>
-              <li>Only then, Import writes it all. Undo Import takes it back.</li>
+              <li>{t("cashBook.import.steps.1")}</li>
+              <li>{t("cashBook.import.steps.2")}</li>
+              <li>{t("cashBook.import.steps.3")}</li>
+              <li>{t("cashBook.import.steps.4")}</li>
+              <li>{t("cashBook.import.steps.5")}</li>
             </ol>
           )}
           <div className="space-y-2">
-            <Label htmlFor="import-file">Workbook (.xlsx)</Label>
+            <Label htmlFor="import-file">{t("cashBook.import.workbook")}</Label>
             <Input
               id="import-file"
               type="file"
@@ -351,11 +370,9 @@ function ImportFlow({
                 if (file) void read(file)
               }}
             />
-            {state.phase === "reading" && <p aria-live="polite">Reading the workbook…</p>}
+            {state.phase === "reading" && <p aria-live="polite">{t("cashBook.import.reading")}</p>}
             {previous && decided > 0 && (
-              <p className="text-muted-foreground">
-                Your decisions carry over to the rows that read the same in the file you choose.
-              </p>
+              <p className="text-muted-foreground">{t("cashBook.import.carry")}</p>
             )}
             {state.phase === "pick" && state.error && (
               <p role="alert" className="text-destructive">
@@ -366,7 +383,7 @@ function ImportFlow({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("cashBook.import.cancel")}
           </Button>
         </DialogFooter>
       </>
@@ -376,75 +393,72 @@ function ImportFlow({
   const undecided = plan.review.filter((i) => !i.decision)
   const ready = plan.blockers.length === 0 && plan.unresolved.length === 0 && plan.check.ok
   const waiting = [
-    plan.blockers.length > 0 && "fix the problems under The Check",
-    plan.unresolved.length > 0 && `decide ${plan.unresolved.length} ${plan.unresolved.length === 1 ? "row" : "rows"}`,
-    plan.blockers.length === 0 && !plan.check.ok && "make every account match (The Check)",
+    plan.blockers.length > 0 && t("cashBook.import.waiting.fix"),
+    plan.unresolved.length > 0 && t("cashBook.import.waiting.decide", { n: plan.unresolved.length }),
+    plan.blockers.length === 0 && !plan.check.ok && t("cashBook.import.waiting.match"),
   ].filter(Boolean)
-  const status = ready
-    ? `Ready: ${plan.writes.length} changes, and every account matches the Saldo sheet.`
-    : `Import is off until you ${waiting.join(" and ")}.`
+  const status = ready ? t("cashBook.import.status.ready", { n: plan.writes.length }) : t("cashBook.import.status.off", { what: waiting.join(t("cashBook.import.status.and")) })
   const wb = state.workbook
   const months = wb.sheets.map((s) => s.ym)
 
   return (
     <>
-      <Header intro />
+      <Header intro t={t} />
       <div className="min-w-0 space-y-6 text-sm">
-        <Section title="What's in the File">
+        <Section title={t("cashBook.import.file.title")}>
           <p>
-            {state.name}: {plan.counts.rows} rows on {wb.sheets.length} month {wb.sheets.length === 1 ? "sheet" : "sheets"},{" "}
-            {formatYearMonth(months[0])} to {formatYearMonth(months.at(-1)!)}, and bank balances on {dayLabel(wb.saldoDay)}.
+            {t("cashBook.import.file.summary", {
+              name: state.name,
+              rows: plan.counts.rows,
+              sheets: wb.sheets.length,
+              from: formatYearMonth(months[0]),
+              to: formatYearMonth(months.at(-1)!),
+              day: dayLabel(wb.saldoDay),
+            })}
           </p>
           <p className="text-muted-foreground">
-            Per sheet: {plan.counts.perSheet.map((s) => `${s.sheet} ${s.rows}`).join(" · ")}
-            {wb.empty.length > 0 &&
-              `. ${wb.empty.length} ${wb.empty.length === 1 ? "row has" : "rows have"} no amount and ${wb.empty.length === 1 ? "is" : "are"} skipped: the report lists ${wb.empty.length === 1 ? "it" : "them"}.`}
+            {t("cashBook.import.file.perSheet", { list: plan.counts.perSheet.map((s) => `${s.sheet} ${s.rows}`).join(" · ") })}
+            {wb.empty.length > 0 && t("cashBook.import.file.empty", { n: wb.empty.length })}
           </p>
           <p className="rounded-md bg-muted px-3 py-2">
-            <span className="font-medium">What Import will do: </span>
-            {willDo(plan)}
+            <span className="font-medium">{t("cashBook.import.file.willDo")}</span>
+            {willDo(plan, t)}
           </p>
-          <ul aria-label="Accounts" className="grid gap-2 sm:grid-cols-2">
+          <ul aria-label={t("cashBook.import.file.accounts")} className="grid gap-2 sm:grid-cols-2">
             {plan.counts.byAccount.map((a, k) => {
               const matched = plan.accounts[k]?.matched
               return (
                 <li key={a.name} className="rounded-md border p-3">
                   <p className="font-medium">{a.name}</p>
                   <p className="tabular-nums text-muted-foreground">
-                    {a.rows} rows · in {eurCents(a.in)} · out {eurCents(a.out)}
+                    {t("cashBook.import.file.rows", { rows: a.rows, inAmount: eurCents(a.in), outAmount: eurCents(a.out) })}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {matched ? "Your account of this name, empty: used as it is." : `New account, opening at ${eurCents(0)} on ${dayLabel(wb.openingDay)}.`}
+                    {matched ? t("cashBook.import.file.used") : t("cashBook.import.file.new", { amount: eurCents(0), day: dayLabel(wb.openingDay) })}
                   </p>
                 </li>
               )
             })}
           </ul>
-          <Kinds title="Written to the App" kinds={plan.counts.byKind.filter((k) => k.written)} />
-          <Kinds title="Checked or Reported, Not Written" kinds={plan.counts.byKind.filter((k) => !k.written)} />
+          <Kinds title={t("cashBook.import.file.written")} kinds={plan.counts.byKind.filter((k) => k.written)} />
+          <Kinds title={t("cashBook.import.file.reported")} kinds={plan.counts.byKind.filter((k) => !k.written)} />
           {plan.counts.splitRows > 0 && (
-            <p className="text-muted-foreground">
-              {plan.counts.splitRows} {plan.counts.splitRows === 1 ? "row is" : "rows are"} split into parts, each counted
-              under its kind above.
-            </p>
+            <p className="text-muted-foreground">{t("cashBook.import.file.split", { n: plan.counts.splitRows })}</p>
           )}
           {plan.counts.estimatedDates > 0 && (
-            <p className="text-muted-foreground">
-              Dates: {plan.counts.estimatedDates} rows have no day in the workbook. They get the 1st of their month, marked ~,
-              and To Chase lists them to fix later.
-            </p>
+            <p className="text-muted-foreground">{t("cashBook.import.file.dates", { n: plan.counts.estimatedDates })}</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => download(state.name, plan, "Not imported yet: what Import would do now.")}>
-              Download Report
+              {t("cashBook.import.report")}
             </Button>
-            <span className="text-muted-foreground">Everything above row by row, to read before you import.</span>
+            <span className="text-muted-foreground">{t("cashBook.import.file.reportHint")}</span>
           </div>
         </Section>
 
         {plan.review.length > 0 && (
           <Section
-            title={`Rows You Decide (${plan.review.length})`}
+            title={t("cashBook.import.review.title", { n: plan.review.length })}
             action={
               <Button
                 variant="outline"
@@ -457,27 +471,25 @@ function ImportFlow({
                   }))
                 }
               >
-                Accept All Suggestions
+                {t("cashBook.import.review.acceptAll")}
               </Button>
             }
           >
             <p className="text-muted-foreground">
-              The workbook alone can&apos;t say what these are. Pick each one, or accept the suggestions and change the
-              ones that are wrong. {plan.review.length - plan.unresolved.length} of {plan.review.length} done.
+              {t("cashBook.import.review.intro", { done: plan.review.length - plan.unresolved.length, total: plan.review.length })}
             </p>
             <ul className="space-y-3">
               {plan.review.map((item) => (
-                <ReviewCard key={item.id} item={item} onDecide={(d) => decide(item.id, d)} />
+                <ReviewCard key={item.id} item={item} t={t} onDecide={(d) => decide(item.id, d)} />
               ))}
             </ul>
           </Section>
         )}
 
         {plan.collaboratorRows.length > 0 && (
-          <Section title="Collaborator Invoices">
+          <Section title={t("cashBook.import.collab.title")}>
             <p className="text-muted-foreground">
-              These costs name a collaborator, so they import as their invoices. For Month starts as the date&apos;s month: change
-              it to the month of work each one pays.
+              {t("cashBook.import.collab.intro")}
             </p>
             <ul className="space-y-3">
               {plan.collaboratorRows.map((r) => (
@@ -485,12 +497,12 @@ function ImportFlow({
                   <span className="min-w-0">
                     {r.description}
                     <span className="block text-meta text-muted-foreground">
-                      {r.where} · Collaborator: {r.name}
+                      {t("cashBook.import.collab.who", { where: r.where, name: r.name })}
                     </span>
                   </span>
                   <Input
                     type="month"
-                    aria-label={`For Month: ${r.description}`}
+                    aria-label={t("cashBook.import.collab.forMonth", { description: r.description })}
                     value={r.forMonth}
                     className="w-44"
                     onChange={(e) => {
@@ -505,20 +517,17 @@ function ImportFlow({
         )}
 
         {(plan.overlaps.length > 0 || plan.estimates.length > 0) && (
-          <Section title="Already in the App">
+          <Section title={t("cashBook.import.overlap.title")}>
             {plan.overlaps.length > 0 && (
               <div className="space-y-2">
                 <p className="text-muted-foreground">
-                  These costs and loans are already in the app, with no account, and look like a workbook row: same amount,
-                  within a month. By default the app&apos;s row is deleted and the workbook&apos;s kept on its account, so
-                  nothing counts twice. Where the workbook has no day (~), the app&apos;s day is kept. Import saves the
-                  report to your downloads before writing: it holds the deleted rows&apos; data.
+                  {t("cashBook.import.overlap.intro")}
                 </p>
                 <ul className="space-y-2">
                   {plan.overlaps.map((o) => (
                     <li key={o.id} className="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-center">
                       <div className="min-w-0">
-                        <p className="text-xs text-muted-foreground">In the app</p>
+                        <p className="text-xs text-muted-foreground">{t("cashBook.import.overlap.inApp")}</p>
                         <p className="font-medium [overflow-wrap:anywhere]">{o.existing.description}</p>
                         <p className="tabular-nums text-muted-foreground">
                           {dayLabel(o.existing.day)} · {eurCents(o.existing.amount)}
@@ -526,14 +535,14 @@ function ImportFlow({
                         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{o.existing.details.join(" · ")}</p>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs text-muted-foreground">In the workbook, {o.imported.where}</p>
+                        <p className="text-xs text-muted-foreground">{t("cashBook.import.overlap.inWorkbook", { where: o.imported.where })}</p>
                         <p className="font-medium [overflow-wrap:anywhere]">{o.imported.description}</p>
                         <p className="tabular-nums text-muted-foreground">
-                          {o.imported.dateEstimated ? `~${dayLabel(o.imported.day)}, no day in the workbook` : dayLabel(o.imported.day)} ·{" "}
+                          {o.imported.dateEstimated ? t("cashBook.import.overlap.estimated", { day: dayLabel(o.imported.day) }) : dayLabel(o.imported.day)} ·{" "}
                           {eurCents(o.imported.amount)}
                         </p>
                         {o.imported.appDay && (
-                          <p className="text-xs text-muted-foreground">Replace keeps the app&apos;s {dayLabel(o.imported.appDay)}.</p>
+                          <p className="text-xs text-muted-foreground">{t("cashBook.import.overlap.keeps", { day: dayLabel(o.imported.appDay) })}</p>
                         )}
                       </div>
                       <Select
@@ -542,12 +551,12 @@ function ImportFlow({
                           setChoices((c) => ({ ...c, keep: v === "keep" ? [...c.keep, o.id] : c.keep.filter((id) => id !== o.id) }))
                         }
                       >
-                        <SelectTrigger aria-label={`${o.existing.description}: replace or keep`} className="sm:w-64">
+                        <SelectTrigger aria-label={t("cashBook.import.overlap.choice", { description: o.existing.description })} className="sm:w-64">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="replace">Replace With the Workbook&apos;s</SelectItem>
-                          <SelectItem value="keep">Keep Both</SelectItem>
+                          <SelectItem value="replace">{t("cashBook.import.overlap.replace")}</SelectItem>
+                          <SelectItem value="keep">{t("cashBook.import.overlap.keep")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </li>
@@ -558,8 +567,7 @@ function ImportFlow({
             {plan.estimates.length > 0 && (
               <div className="space-y-2">
                 <p className="text-muted-foreground">
-                  Recurring costs on Costs: linked payments stand for them, so the Plan stops counting the estimate in the
-                  months they cover. Payments that only share the category are left for you to tick.
+                  {t("cashBook.import.estimates.intro")}
                 </p>
                 <ul className="space-y-2">
                   {plan.estimates.map((e) => {
@@ -571,22 +579,19 @@ function ImportFlow({
                     return (
                       <li key={e.key} className="space-y-2 rounded-md border p-3">
                         <p className="font-medium">
-                          {e.estimate.description}: {e.payments} {e.payments === 1 ? "payment" : "payments"}, {eurCents(e.total)}
+                          {t("cashBook.import.estimates.line", { name: e.estimate.description, payments: e.payments, total: eurCents(e.total) })}
                         </p>
                         {!e.sure && (
                           <p className="text-muted-foreground [overflow-wrap:anywhere]">
-                            {e.payments === 1 ? "This payment shares" : "These payments share"} its category, not a word of its
-                            name (“{e.sample}”{e.payments > 1 ? " and more" : ""}): tick to link {e.payments === 1 ? "it if it is" : "them if they are"}{" "}
-                            this cost.
+                            {t("cashBook.import.estimates.share", { payments: e.payments, sample: e.sample })}
                           </p>
                         )}
                         <Tick id={`link-${e.key}`} checked={e.link} onChange={(link) => set({ link })}>
-                          Link them to this recurring cost
+                          {t("cashBook.import.estimates.link")}
                         </Tick>
                         {e.startsEarly && (
                           <Tick id={`start-${e.key}`} checked={e.moveStart} disabled={!e.link} onChange={(moveStart) => set({ moveStart })}>
-                            Start it on {dayLabel(wb.openingDay)}: it starts {dayLabel(isoDate(e.estimate.date))}, before the
-                            accounts opened
+                            {t("cashBook.import.estimates.start", { day: dayLabel(wb.openingDay), from: dayLabel(isoDate(e.estimate.date)) })}
                           </Tick>
                         )}
                       </li>
@@ -598,12 +603,11 @@ function ImportFlow({
           </Section>
         )}
 
-        <Section title="The Check">
+        <Section title={t("cashBook.import.check.title")}>
           <p className="text-muted-foreground">
-            The Verifica sheet, redone on what the import would write: each account&apos;s balance on the Saldo date, and each
-            sheet&apos;s Entrata and Uscita per account.
+            {t("cashBook.import.check.intro")}
           </p>
-          <ul aria-label="Check" className="space-y-1">
+          <ul aria-label={t("cashBook.import.check.list")} className="space-y-1">
             {plan.check.accounts.map((a) => (
               <li key={a.name} className={cn("flex items-start gap-2 font-medium", a.ok ? GOOD : WARN)}>
                 {a.ok ? <CheckCircle2 aria-hidden className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />}
@@ -618,11 +622,7 @@ function ImportFlow({
             ))}
           </ul>
           {!plan.check.ok && plan.blockers.length === 0 && (
-            <p>
-              Import stays off until every line above is green. A missing IN or OUT means that account&apos;s rows don&apos;t
-              reach its Saldo balance: a row left out or in the wrong column, or a Saldo balance that isn&apos;t the
-              bank&apos;s. Fix the workbook, save it and choose it again with Change File.
-            </p>
+            <p>{t("cashBook.import.check.off")}</p>
           )}
           {plan.blockers.length > 0 && (
             <ul role="alert" className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-destructive">
@@ -642,13 +642,13 @@ function ImportFlow({
         </p>
         <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("cashBook.import.cancel")}
           </Button>
           <Button variant="outline" onClick={() => setState({ phase: "pick", error: null, previous: wb })}>
-            Change File
+            {t("cashBook.import.changeFile")}
           </Button>
           <Button className="order-first col-span-2 sm:order-none" disabled={!ready} onClick={() => void run(state.name, plan)}>
-            Import
+            {t("cashBook.import.import")}
           </Button>
         </div>
       </div>
@@ -674,9 +674,8 @@ function Kinds({ title, kinds }: { title: string; kinds: { label: string; count:
 }
 
 /** The writes in one plain sentence. */
-function willDo(plan: ImportPlan): string {
+function willDo(plan: ImportPlan, t: Translator): string {
   const n = (op: Write["op"], test: (w: Write) => boolean = () => true) => plan.writes.filter((w) => w.op === op && test(w)).length
-  const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`
   const created = n("create_account")
   const matched = n("update_account")
   const records = n("expense") + n("loan") + n("movement")
@@ -684,31 +683,26 @@ function willDo(plan: ImportPlan): string {
   const settled = n("update_invoice", (w) => w.op === "update_invoice" && w.input.paidAccountId === NON_CASH)
   const deleted = n("delete_expense") + n("delete_loan")
   const estimates = n("update_estimate")
-  return [
-    created && `create ${plural(created, "account", "accounts")}`,
-    matched && `use ${plural(matched, "empty account", "empty accounts")} of yours`,
-    `write ${plural(records, "cost, loan or movement", "costs, loans and movements")}`,
-    paid && `mark ${plural(paid, "invoice", "invoices")} paid into an account`,
-    settled && `settle ${plural(settled, "invoice or credit note", "invoices and credit notes")} with no money`,
-    deleted && `delete ${plural(deleted, "row", "rows")} already in the app that the workbook replaces`,
-    estimates && `adjust ${plural(estimates, "recurring cost", "recurring costs")}`,
-  ]
-    .filter(Boolean)
-    .join(", ")
-    .replace(/, ([^,]*)$/, " and $1")
-    .replace(/^./, (c) => c.toUpperCase()) + "."
+  const parts = [
+    created && t("cashBook.import.will.create", { n: created }),
+    matched && t("cashBook.import.will.use", { n: matched }),
+    t("cashBook.import.will.write", { n: records }),
+    paid && t("cashBook.import.will.paid", { n: paid }),
+    settled && t("cashBook.import.will.settled", { n: settled }),
+    deleted && t("cashBook.import.will.deleted", { n: deleted }),
+    estimates && t("cashBook.import.will.estimates", { n: estimates }),
+  ].filter(Boolean) as string[]
+  // "a, b and c": the last two joined by the language's "and".
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${t("cashBook.import.status.and")}${parts.at(-1)}` : parts[0]
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}.`
 }
 
 /** intro: the promise before Import is pressed; after it, the screen says what happened. */
-function Header({ intro }: { intro: boolean }) {
+function Header({ intro, t }: { intro: boolean; t: Translator }) {
   return (
     <DialogHeader>
-      <DialogTitle>Import Excel</DialogTitle>
-      <DialogDescription>
-        {intro
-          ? "Your prima nota workbook into the Cash Book, once. The file stays in your browser: nothing is uploaded, and nothing is written until you press Import."
-          : "Your prima nota workbook into the Cash Book. The file stays in your browser: nothing is uploaded."}
-      </DialogDescription>
+      <DialogTitle>{t("cashBook.import.title")}</DialogTitle>
+      <DialogDescription>{t(intro ? "cashBook.import.intro" : "cashBook.import.after")}</DialogDescription>
     </DialogHeader>
   )
 }
@@ -764,10 +758,10 @@ function start(item: ReviewItem, option: string): Decision {
   }
 }
 
-function ReviewCard({ item, onDecide }: { item: ReviewItem; onDecide: (d: Decision | null) => void }) {
+function ReviewCard({ item, t, onDecide }: { item: ReviewItem; t: Translator; onDecide: (d: Decision | null) => void }) {
   const d = item.decision
   const amount = item.amount ?? 0
-  const label = (o: { id: string; label: string }) => `${o.label}${o.id === item.suggested ? " (suggested)" : ""}`
+  const label = (o: { id: string; label: string }) => (o.id === item.suggested ? t("cashBook.import.card.suggested", { label: o.label }) : o.label)
   return (
     <li className={cn("space-y-2 rounded-md border p-3", d && !item.problem && "border-green-600/40")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -781,8 +775,8 @@ function ReviewCard({ item, onDecide }: { item: ReviewItem; onDecide: (d: Decisi
       </div>
       <p className="text-muted-foreground">{item.why}</p>
       <Select value={d?.option ?? ""} onValueChange={(option) => onDecide(start(item, option))}>
-        <SelectTrigger aria-label={`What it is: ${item.where}`} className="w-full sm:w-96">
-          <SelectValue placeholder="Choose what it is" />
+        <SelectTrigger aria-label={t("cashBook.import.card.whatIs", { where: item.where })} className="w-full sm:w-96">
+          <SelectValue placeholder={t("cashBook.import.card.choose")} />
         </SelectTrigger>
         <SelectContent>
           {item.options.map((o) => (
@@ -792,14 +786,14 @@ function ReviewCard({ item, onDecide }: { item: ReviewItem; onDecide: (d: Decisi
           ))}
         </SelectContent>
       </Select>
-      {d?.option === "split" && <SplitEditor amount={amount} parts={d.parts ?? []} onChange={(parts) => onDecide({ ...d, parts })} />}
+      {d?.option === "split" && <SplitEditor amount={amount} parts={d.parts ?? []} t={t} onChange={(parts) => onDecide({ ...d, parts })} />}
       {(d?.option === "create_invoice" || d?.option === "platform_invoice") && (
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1">
-            <Label htmlFor={`${item.id}-client`}>Client</Label>
+            <Label htmlFor={`${item.id}-client`}>{t("cashBook.import.card.client")}</Label>
             <Select value={d.clientId ?? ""} onValueChange={(clientId) => onDecide({ ...d, clientId })}>
               <SelectTrigger id={`${item.id}-client`}>
-                <SelectValue placeholder="Pick the client" />
+                <SelectValue placeholder={t("cashBook.import.card.pickClient")} />
               </SelectTrigger>
               <SelectContent>
                 {(item.clients ?? []).map((c) => (
@@ -812,18 +806,17 @@ function ReviewCard({ item, onDecide }: { item: ReviewItem; onDecide: (d: Decisi
           </div>
           {d.option === "create_invoice" ? (
             <>
-              <Amount id={`${item.id}-amount`} label="Amount, Net of VAT" value={d.amount} onChange={(v) => onDecide({ ...d, amount: v })} />
-              <Amount id={`${item.id}-vat`} label="VAT" value={d.vat} onChange={(v) => onDecide({ ...d, vat: v })} />
+              <Amount id={`${item.id}-amount`} label={t("cashBook.import.card.net")} value={d.amount} onChange={(v) => onDecide({ ...d, amount: v })} />
+              <Amount id={`${item.id}-vat`} label={t("cashBook.import.card.vat")} value={d.vat} onChange={(v) => onDecide({ ...d, vat: v })} />
               <p className="text-muted-foreground sm:col-span-3">
-                Invoice {item.invoice?.number}, {eurCents(round2((d.amount ?? 0) + (d.vat ?? 0)))} with VAT, paid on the row&apos;s
-                day into its account. A gap up to €50 becomes a bank fee.
+                {t("cashBook.import.card.invoice", { number: item.invoice?.number ?? "", total: eurCents(round2((d.amount ?? 0) + (d.vat ?? 0))) })}
               </p>
             </>
           ) : (
             <>
-              <Amount id={`${item.id}-gross`} label="Gross, Before Commission" value={d.gross} onChange={(v) => onDecide({ ...d, gross: v })} />
+              <Amount id={`${item.id}-gross`} label={t("cashBook.import.card.gross")} value={d.gross} onChange={(v) => onDecide({ ...d, gross: v })} />
               <p className="self-end pb-2 text-muted-foreground">
-                Commission: {eurCents(Math.max(0, round2((d.gross ?? 0) - amount)))}
+                {t("cashBook.import.card.commission", { amount: eurCents(Math.max(0, round2((d.gross ?? 0) - amount))) })}
               </p>
             </>
           )}
@@ -831,10 +824,10 @@ function ReviewCard({ item, onDecide }: { item: ReviewItem; onDecide: (d: Decisi
       )}
       {d?.option === "platform_existing" && (
         <div className="space-y-1">
-          <Label htmlFor={`${item.id}-invoice`}>Invoice It Pays</Label>
+          <Label htmlFor={`${item.id}-invoice`}>{t("cashBook.import.card.invoiceItPays")}</Label>
           <Select value={d.invoiceId ?? ""} onValueChange={(invoiceId) => onDecide({ ...d, invoiceId })}>
             <SelectTrigger id={`${item.id}-invoice`} className="w-full sm:w-96">
-              <SelectValue placeholder="Pick the invoice" />
+              <SelectValue placeholder={t("cashBook.import.card.pickInvoice")} />
             </SelectTrigger>
             <SelectContent>
               {(item.openInvoices ?? []).map((i) => (
@@ -870,31 +863,31 @@ function Amount({ id, label, value, onChange }: { id: string; label: string; val
 }
 
 /** The parts of one bank amount, signed: money in positive, money out (a refund deducted) negative. */
-function SplitEditor({ amount, parts, onChange }: { amount: number; parts: Part[]; onChange: (parts: Part[]) => void }) {
+function SplitEditor({ amount, parts, t, onChange }: { amount: number; parts: Part[]; t: Translator; onChange: (parts: Part[]) => void }) {
   const [texts, setTexts] = useState(() => parts.map((p) => (p.amount === 0 ? "" : String(p.amount))))
   const total = round2(parts.reduce((t, p) => t + (Number.isFinite(p.amount) ? p.amount : 0), 0))
   const kinds = (value: number) => (value < 0 || (value === 0 && amount < 0) ? OUT_KINDS : IN_KINDS)
   const set = (k: number, patch: Partial<Part>) => onChange(parts.map((p, n) => (n === k ? { ...p, ...patch } : p)))
   return (
     <fieldset className="space-y-3 rounded-md border p-3">
-      <legend className="px-1 font-medium">Parts</legend>
+      <legend className="px-1 font-medium">{t("cashBook.import.parts.title")}</legend>
       {/* On a phone: type, then amount and remove, then description; one row each part from sm. */}
       {parts.map((p, k) => (
         <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,13rem)_8rem_minmax(0,1fr)_auto] sm:items-center">
           <Select value={p.as} onValueChange={(as) => set(k, { as: as as BookAs })}>
-            <SelectTrigger aria-label={`Part ${k + 1}: what it is`} className="col-span-2 sm:col-span-1">
+            <SelectTrigger aria-label={t("cashBook.import.parts.what", { n: k + 1 })} className="col-span-2 sm:col-span-1">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {kinds(p.amount).map((as) => (
                 <SelectItem key={as} value={as}>
-                  {bookAsLabel(as, p.amount || amount)}
+                  {bookAsLabel(as, p.amount || amount, t)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           <MoneyInput
-            aria-label={`Part ${k + 1}: amount`}
+            aria-label={t("cashBook.import.parts.amount", { n: k + 1 })}
             value={texts[k] ?? ""}
             onChange={(e) => {
               const text = e.target.value
@@ -906,8 +899,8 @@ function SplitEditor({ amount, parts, onChange }: { amount: number; parts: Part[
             }}
           />
           <Input
-            aria-label={`Part ${k + 1}: description`}
-            placeholder="Description"
+            aria-label={t("cashBook.import.parts.description", { n: k + 1 })}
+            placeholder={t("cashBook.import.parts.descriptionPlaceholder")}
             className="order-last col-span-2 sm:order-none sm:col-span-1"
             value={p.description}
             onChange={(e) => set(k, { description: e.target.value })}
@@ -915,7 +908,7 @@ function SplitEditor({ amount, parts, onChange }: { amount: number; parts: Part[
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`Remove part ${k + 1}`}
+            aria-label={t("cashBook.import.parts.remove", { n: k + 1 })}
             disabled={parts.length <= 2}
             onClick={() => {
               setTexts((t) => t.filter((_x, n) => n !== k))
@@ -935,10 +928,10 @@ function SplitEditor({ amount, parts, onChange }: { amount: number; parts: Part[
             onChange([...parts, { as: amount >= 0 ? "income" : "cost", amount: 0, description: "" }])
           }}
         >
-          <Plus className="mr-1 h-4 w-4" /> Add Part
+          <Plus className="mr-1 h-4 w-4" /> {t("cashBook.import.parts.add")}
         </Button>
         <p className={cn("tabular-nums", total === amount ? GOOD : WARN)}>
-          Parts {eurCents(total)} of {eurCents(amount)}
+          {t("cashBook.import.parts.total", { total: eurCents(total), amount: eurCents(amount) })}
         </p>
       </div>
     </fieldset>

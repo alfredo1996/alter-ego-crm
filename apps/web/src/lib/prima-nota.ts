@@ -16,6 +16,7 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { addMonths, differenceInCalendarMonths, format } from "date-fns"
 
+import { kindText } from "@/components/cash-book/cash-words"
 import {
   COST_CATEGORY_LABELS,
   INVOICE_PROJECT,
@@ -26,13 +27,13 @@ import {
   balancesAt,
   cashRows,
   dayLabel,
-  kindLabel,
   pickEstimate,
   round2,
   splitRows,
 } from "@/lib/cash-book"
 import { eurCents, invoiceTotal } from "@/lib/invoices"
 import { countedWhenPaid, priceIn } from "@/lib/projection"
+import { english, type Translator } from "@/lib/translate"
 import { excelSerialToDate } from "@/lib/xlsx"
 import {
   createCompanyAccountSchema,
@@ -62,8 +63,20 @@ import type {
   UpdateInvoiceInput,
 } from "@/types"
 
-/** A workbook the import can't read: the message names the sheet, row and column. */
-export class PrimaNotaError extends Error {}
+/**
+ * A workbook the import can't read: the message names the sheet, row and column, in English. `code` and `params`
+ * let the page say it in the app's language (cashBook.import.errors.<code>).
+ */
+export class PrimaNotaError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly params: Record<string, string | number> = {},
+  ) {
+    super(message)
+    this.name = "PrimaNotaError"
+  }
+}
 
 // ─── Reading the workbook ───────────────────────────────────────────────────
 
@@ -184,38 +197,38 @@ const sameName = (a: string, b: string) => {
  */
 export function detect(sheets: XlsxSheet[]): Workbook {
   const saldo = sheets.find((s) => lower(s.name) === "saldo")
-  if (!saldo) throw new PrimaNotaError("No Saldo sheet: the workbook needs one with each bank balance (columns Conto, Data, Saldo).")
+  if (!saldo) throw new PrimaNotaError("No Saldo sheet: the workbook needs one with each bank balance (columns Conto, Data, Saldo).", "noSaldo")
   const months: { sheet: XlsxSheet; month: number }[] = []
   for (const s of sheets) {
     const name = lower(s.name)
     if (name === "saldo" || name === "verifica") continue
     const month = MONTH_SHEETS.findIndex((m) => m.toLowerCase() === name)
     if (month < 0) {
-      throw new PrimaNotaError(`Sheet “${clean(s.name)}” is not a month (Gennaio to Dicembre), Saldo or Verifica: rename it or remove it.`)
+      throw new PrimaNotaError(`Sheet “${clean(s.name)}” is not a month (Gennaio to Dicembre), Saldo or Verifica: rename it or remove it.`, "badSheet", { sheet: clean(s.name) })
     }
-    if (months.some((m) => m.month === month)) throw new PrimaNotaError(`Two sheets are called ${MONTH_SHEETS[month]}: keep one.`)
+    if (months.some((m) => m.month === month)) throw new PrimaNotaError(`Two sheets are called ${MONTH_SHEETS[month]}: keep one.`, "twoSheets", { sheet: MONTH_SHEETS[month] })
     months.push({ sheet: s, month })
   }
-  if (months.length === 0) throw new PrimaNotaError("No month sheet (Gennaio to Dicembre) in the workbook.")
+  if (months.length === 0) throw new PrimaNotaError("No month sheet (Gennaio to Dicembre) in the workbook.", "noMonth")
 
   // The Saldo sheet: one row per account.
   const head = (saldo.rows[0] ?? []).map(lower)
   const [conto, data, balance] = ["conto", "data", "saldo"].map((h) => head.indexOf(h))
   ;[conto, data, balance].forEach((k, n) => {
-    if (k < 0) throw new PrimaNotaError(`Saldo, row 1: the column “${["Conto", "Data", "Saldo"][n]}” is missing.`)
+    if (k < 0) throw new PrimaNotaError(`Saldo, row 1: the column “${["Conto", "Data", "Saldo"][n]}” is missing.`, "saldoColumn", { column: ["Conto", "Data", "Saldo"][n] })
   })
   const balances: { name: string; row: number; day: string; balance: number }[] = []
   saldo.rows.slice(1).forEach((cells, k) => {
     const row = k + 2
     if (cells.every((c) => clean(c) === "")) return
     const day = saldoDay(cells[data] ?? null)
-    if (!clean(cells[conto])) throw new PrimaNotaError(`Saldo, row ${row}, column Conto: the account's name is empty.`)
-    if (!day) throw new PrimaNotaError(`Saldo, row ${row}, column Data: not a date.`)
+    if (!clean(cells[conto])) throw new PrimaNotaError(`Saldo, row ${row}, column Conto: the account's name is empty.`, "saldoName", { row })
+    if (!day) throw new PrimaNotaError(`Saldo, row ${row}, column Data: not a date.`, "saldoDate", { row })
     const b = cells[balance]
-    if (typeof b !== "number") throw new PrimaNotaError(`Saldo, row ${row}, column Saldo: not a number.`)
+    if (typeof b !== "number") throw new PrimaNotaError(`Saldo, row ${row}, column Saldo: not a number.`, "saldoNumber", { row })
     balances.push({ name: clean(cells[conto]), row, day, balance: round2(b) })
   })
-  if (balances.length === 0) throw new PrimaNotaError("Saldo: no account row under the headers.")
+  if (balances.length === 0) throw new PrimaNotaError("Saldo: no account row under the headers.", "saldoEmpty")
   const lastDay = balances.map((b) => b.day).sort().at(-1)!
   const year = Number(lastDay.slice(0, 4))
   const saldoMonth = Number(lastDay.slice(5, 7)) - 1
@@ -225,6 +238,8 @@ export function detect(sheets: XlsxSheet[]): Workbook {
   if (late.length > 0 && !(months.some((m) => m.month === 0) && late.every((m, k) => m.month === 12 - late.length + k))) {
     throw new PrimaNotaError(
       `Sheet ${MONTH_SHEETS[late[0].month]} comes after the Saldo date ${dayLabel(lastDay)}: update the Saldo sheet to today's balances and choose the file again.`,
+      "afterSaldo",
+      { sheet: MONTH_SHEETS[late[0].month], day: dayLabel(lastDay) },
     )
   }
   const sorted = months
@@ -238,16 +253,16 @@ export function detect(sheets: XlsxSheet[]): Workbook {
     const names = (sheet.rows[0] ?? []).map(clean)
     const col = (n: string) => names.findIndex((h) => h.toLowerCase() === n.toLowerCase())
     for (const n of REQUIRED) {
-      if (col(n) < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: the column “${n}” is missing.`)
+      if (col(n) < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: the column “${n}” is missing.`, "monthColumn", { sheet: clean(sheet.name), column: n })
     }
     const centre = names.findIndex((h) => /^spesa per\b/i.test(h))
-    if (centre < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: no column starting “Spesa per” (the cost centre).`)
+    if (centre < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: no column starting “Spesa per” (the cost centre).`, "noCentre", { sheet: clean(sheet.name) })
     project ??= names[centre].replace(/^spesa per\s*/i, "").replace(/^casa\s+/i, "").trim() || null
     const legs = names.flatMap((h, k) => {
       const m = /^entrata\s+(.+)$/i.exec(h)
       if (!m || m[1].toLowerCase() === "di cassa") return []
       const out = col(`Uscita ${m[1]}`)
-      if (out < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: the column “Uscita ${m[1]}” is missing.`)
+      if (out < 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: the column “Uscita ${m[1]}” is missing.`, "noUscita", { sheet: clean(sheet.name), account: m[1] })
       let account = accounts.find((a) => a.name.toLowerCase() === m[1].toLowerCase())
       if (!account) {
         const found = balances.filter((b) => sameName(b.name, m[1]))
@@ -256,6 +271,8 @@ export function detect(sheets: XlsxSheet[]): Workbook {
             found.length === 0
               ? `Saldo: no row for the account of the columns Entrata/Uscita ${m[1]}.`
               : `Saldo: more than one row matches the columns Entrata/Uscita ${m[1]}.`,
+            found.length === 0 ? "noAccountRow" : "manyAccountRows",
+            { account: m[1] },
           )
         }
         account = {
@@ -269,12 +286,12 @@ export function detect(sheets: XlsxSheet[]): Workbook {
       }
       return [{ account: account.key, name: m[1], inCol: k, outCol: out }]
     })
-    if (legs.length === 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: no Entrata/Uscita columns for a bank account.`)
+    if (legs.length === 0) throw new PrimaNotaError(`${clean(sheet.name)}, row 1: no Entrata/Uscita columns for a bank account.`, "noLegs", { sheet: clean(sheet.name) })
     return { col, centre, legs }
   })
   for (const b of balances) {
     if (!accounts.some((a) => a.saldoRow === b.row)) {
-      throw new PrimaNotaError(`Saldo, row ${b.row}: its account matches no Entrata/Uscita columns in the month sheets.`)
+      throw new PrimaNotaError(`Saldo, row ${b.row}: its account matches no Entrata/Uscita columns in the month sheets.`, "orphanSaldo", { row: b.row })
     }
   }
 
@@ -376,11 +393,11 @@ export const IN_KINDS: BookAs[] = ["income", "client_income", "deposit_held", "d
 export const OUT_KINDS: BookAs[] = ["cost", "deposit_held", "deposit_paid", "loan", "vat", "tax", "compensation", "income"]
 
 /** "Cost", "Refund", "Deposit Received"…: the names Add Movement uses. */
-export function bookAsLabel(as: BookAs, amount: number): string {
+export function bookAsLabel(as: BookAs, amount: number, t: Translator = english): string {
   const dir = amount >= 0 ? "in" : "out"
-  if (as === "cost") return dir === "in" ? "Refund" : "Cost"
-  if (as === "loan") return dir === "in" ? "Shareholder Loan" : "Shareholder Loan Repayment"
-  return kindLabel(as, dir)
+  if (as === "cost") return t(dir === "in" ? "accounting.rowType.refund" : "accounting.rowType.cost")
+  if (as === "loan") return t(dir === "in" ? "accounting.rowType.loan" : "accounting.rowType.loanRepayment")
+  return kindText(t, as, dir)
 }
 
 /** The plain words that propose a cost's category. ponytail: generic words only, never a supplier's name. */
@@ -773,7 +790,7 @@ export function importedRecords(app: Pick<AppData, "accounts" | "expenses" | "lo
  * the owner's decisions. Undecided items count as their suggestion in the
  * check (kinds never change a balance) and keep Import disabled.
  */
-export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHOICES): ImportPlan {
+export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHOICES, t: Translator = english): ImportPlan {
   const plans = classify(wb)
   const project = wb.project
   const byRef = new Map(wb.rows.map((r) => [r.ref, r]))
@@ -797,23 +814,19 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
 
   const imported = importedRecords(app)
   const alreadyImported = imported.accounts.length + imported.expenses.length + imported.loans.length + imported.movements.length
-  if (alreadyImported > 0) blockers.push("This workbook is already imported. Undo Import first to import it again.")
+  if (alreadyImported > 0) blockers.push(t("cashBook.import.plan.alreadyImported"))
   const rejected = wb.rows.filter((r) => r.rejected)
   if (rejected.length > 0) {
-    blockers.push(
-      `${rejected.length} ${rejected.length === 1 ? "row" : "rows"} can't be read: ${rejected
-        .map((r) => `${where(r.sheet, r.row)}: ${r.rejected}`)
-        .join("; ")}. Fix the workbook and choose it again.`,
-    )
+    blockers.push(t("cashBook.import.plan.rejected", { n: rejected.length, list: rejected.map((r) => `${where(r.sheet, r.row)}: ${r.rejected}`).join("; ") }))
   }
 
   // Accounts: an empty account of the app with the same name, or a new one.
   const sheetAccounts = wb.accounts.map((a) => {
     const same = app.accounts.filter((x) => sameName(x.name, a.name))
     const matched = same.length === 1 ? same[0] : null
-    if (same.length > 1) blockers.push(`More than one account in the app matches ${a.name}: rename one so the import knows which.`)
+    if (same.length > 1) blockers.push(t("cashBook.import.plan.manyAccounts", { name: a.name }))
     if (matched && accountInUse(matched.id, app)) {
-      blockers.push(`${matched.name} already has rows in the Cash Book: the import needs it empty. Move or delete its rows, or rename it to create a new account.`)
+      blockers.push(t("cashBook.import.plan.accountInUse", { name: matched.name }))
     }
     return { ...a, source: a.key, key: matched?.id ?? a.key, matched }
   })
@@ -852,16 +865,16 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       : { option: item.suggested, parts: item.parts, clientId: item.invoice?.clientId ?? undefined, amount: item.invoice?.amount, vat: item.invoice?.vat, gross: item.gross ?? undefined, invoiceId: item.invoiceId }
   }
   const kindOptions = (amount: number) => [
-    ...(amount >= 0 ? IN_KINDS : OUT_KINDS).map((as) => ({ id: as, label: bookAsLabel(as, amount) })),
-    { id: "split", label: "Split Into Parts" },
+    ...(amount >= 0 ? IN_KINDS : OUT_KINDS).map((as) => ({ id: as, label: bookAsLabel(as, amount, t) })),
+    { id: "split", label: t("cashBook.import.plan.split") },
   ]
   const partsProblem = (parts: Part[] | undefined, amount: number): string | null => {
-    if (!parts || parts.length < 2) return "Add at least two parts."
-    if (parts.some((p) => !Number.isFinite(p.amount) || round2(p.amount) === 0)) return "Enter every part's amount (none can be 0)."
+    if (!parts || parts.length < 2) return t("cashBook.import.plan.parts.min")
+    if (parts.some((p) => !Number.isFinite(p.amount) || round2(p.amount) === 0)) return t("cashBook.import.plan.parts.zero")
     const total = round2(parts.reduce((t, p) => t + p.amount, 0))
-    if (total !== amount) return `The parts add up to ${eurCents(total)}, the bank amount is ${eurCents(amount)}.`
+    if (total !== amount) return t("cashBook.import.plan.parts.sum", { total: eurCents(total), amount: eurCents(amount) })
     const allowed = (p: Part) => (p.amount > 0 ? IN_KINDS : OUT_KINDS).includes(p.as)
-    if (!parts.every(allowed)) return "A part's type doesn't fit its sign: money in or money out."
+    if (!parts.every(allowed)) return t("cashBook.import.plan.parts.sign")
     return null
   }
   const clientsIn = (text: string) => app.clients.filter((c) => c.name.trim().length >= 3 && text.toLowerCase().includes(c.name.trim().toLowerCase()))
@@ -904,7 +917,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     const description = titleOf(r, opts.description)
     const base = { ref: opts.ref, key: `${as}:${opts.ref}` }
     if (as === "cost") {
-      count(amount < 0 ? "Costs" : "Refunds")
+      count(t(amount < 0 ? "cashBook.import.plan.counts.costs" : "cashBook.import.plan.counts.refunds"))
       costWrites.push({
         op: "expense",
         ...base,
@@ -923,7 +936,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         },
       })
     } else if (as === "loan") {
-      count(amount > 0 ? "Shareholder loans" : "Shareholder loan repayments")
+      count(t(amount > 0 ? "cashBook.import.plan.counts.loans" : "cashBook.import.plan.counts.loanRepayments"))
       loanWrites.push({
         op: "loan",
         ...base,
@@ -931,7 +944,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       })
     } else {
       const deposit = as === "deposit_held" || as === "deposit_paid"
-      count(sentence(bookAsLabel(as, amount)))
+      count(sentence(bookAsLabel(as, amount, t)))
       movementWrites.push({
         op: "movement",
         ...base,
@@ -952,7 +965,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     }
   }
   const fee = (r: SourceRow, account: string, amount: number, numbers: string) => {
-    count("Bank fees on invoice payments")
+    count(t("cashBook.import.plan.counts.bankFees"))
     costWrites.push({
       op: "expense",
       key: `fee:${r.ref}`,
@@ -962,7 +975,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     invoiceReport.push(`${where(r.sheet, r.row)}: ${eurCents(amount)} short of invoice ${numbers}, booked as a bank fee.`)
   }
   const clientIncome = (r: SourceRow, account: string, amount: number, description: string) => {
-    count("Client payments without invoice")
+    count(t("cashBook.import.plan.counts.clientNoInvoice"))
     movementWrites.push({
       op: "movement",
       key: `client_income:${r.ref}:${amount}`,
@@ -991,11 +1004,11 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     const at = where(r.sheet, r.row)
     if (r.legs.length > 0 && MISSING_DOCUMENT.test(r.notes ?? "")) missingReport.push(`${at}, ${r.description}${r.documentRef ? ` (Excel ref ${r.documentRef})` : ""}.`)
     if (FOR_ACCOUNTANT.test(`${r.description} ${r.notes ?? ""}`)) accountantReport.push(`${at}, ${r.description}${r.notes ? `: ${r.notes}` : ""}`)
-    const base = { ref: r.ref, where: at, what: r.description, amount: r.legs.length ? amount : null, account: accountName.get(account) ?? null, day: r.day }
+    const base = { ref: r.ref, where: t("cashBook.import.where", { sheet: r.sheet, row: r.row }), what: r.description, amount: r.legs.length ? amount : null, account: accountName.get(account) ?? null, day: r.day }
 
     switch (plan.kind) {
       case "transfer": {
-        count("Transfers between accounts")
+        count(t("cashBook.import.plan.counts.transfers"))
         movementWrites.push({
           op: "movement",
           key: `transfer:${r.ref}`,
@@ -1039,7 +1052,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       }
       case "supplier_payment": {
         const doc = byRef.get(plan.doc)!
-        count("Supplier invoice payments")
+        count(t("cashBook.import.plan.counts.supplierPayments"))
         movementWrites.push({
           op: "movement",
           key: `supplier_payment:${r.ref}`,
@@ -1061,7 +1074,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         break
       }
       case "supplier_doc": {
-        count("Supplier invoices, Not Paid Yet")
+        count(t("cashBook.import.plan.counts.supplierUnpaid"))
         const netted = plan.credits.map((c) => c.documentRef ?? where(c.sheet, c.row))
         docWrites.push({
           op: "expense",
@@ -1084,18 +1097,18 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         break
       }
       case "cancelled_doc":
-        count("Cancelled supplier invoices", false)
+        count(t("cashBook.import.plan.counts.cancelledSupplier"), false)
         cancelledReport.push(`${at}, ${r.description}: cancelled by credit note ${plan.credits.map((c) => c.documentRef ?? where(c.sheet, c.row)).join(", ")}, not created.`)
         break
       case "supplier_credit":
-        count("Supplier credit notes, netted", false)
+        count(t("cashBook.import.plan.counts.supplierCredit"), false)
         break
       case "store_credit":
-        count("Credit notes with no money", false)
+        count(t("cashBook.import.plan.counts.creditNoMoney"), false)
         cancelledReport.push(`${at}, ${r.description}: ${eurCents(r.credit!)} with no money on an account, not imported.`)
         break
       case "owner_card": {
-        count("Costs paid with your card")
+        count(t("cashBook.import.plan.counts.ownerCard"))
         costWrites.push({
           op: "expense",
           key: `card:${r.ref}`,
@@ -1117,7 +1130,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         break
       }
       case "issued": {
-        count("Invoices issued, checked against the app", false)
+        count(t("cashBook.import.plan.counts.issuedChecked"), false)
         for (const n of invoiceNumbers(r.documentRef ?? r.description)) {
           sourceNumbers.add(n)
           const app = byNumber.get(n)?.[0]
@@ -1129,7 +1142,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
         break
       }
       case "client_credit": {
-        const reported = () => count("Credit notes on your invoices, reported only", false)
+        const reported = () => count(t("cashBook.import.plan.counts.creditReported"), false)
         const n = invoiceNumbers(r.documentRef ?? r.description)[0]
         const original = n ? byNumber.get(n)?.find((i) => !touched.has(i.id)) : undefined
         if (!original) {
@@ -1151,7 +1164,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
           reported()
           break
         }
-        count("Credit notes on your invoices")
+        count(t("cashBook.import.plan.counts.creditNotes"))
         const settle = { paidDate: toDate(r.day), paidAccountId: NON_CASH }
         updateInvoice(original, settle, r.ref)
         updateInvoice(note, settle, r.ref)
@@ -1205,7 +1218,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       )
       if (d.option === "create_invoice" && d.clientId) {
         const total = round2((d.amount ?? 0) + (d.vat ?? 0))
-        count("Invoices created and paid")
+        count(t("cashBook.import.plan.counts.invoicesCreatedPaid"))
         invoiceWrites.push({
           op: "create_invoice",
           key: `invoice:${r.ref}`,
@@ -1263,7 +1276,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       clientIncome(r, account, amount, r.description)
       return
     }
-    count("Client invoice payments")
+    count(t("cashBook.import.plan.counts.clientPayments"))
     for (const i of invoices) {
       let day = r.day
       const appDay = i.paidDate ? isoDate(i.paidDate) : null
@@ -1339,7 +1352,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     )
     const commissionCost = (value: number) => {
       if (value <= 0) return
-      count("Platform commissions")
+      count(t("cashBook.import.plan.counts.platform"))
       costWrites.push({
         op: "expense",
         key: `commission:${r.ref}`,
@@ -1360,7 +1373,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       })
     }
     if (d.option === "platform_invoice" && d.clientId && d.gross !== undefined && d.gross >= amount) {
-      count("Invoices created and paid")
+      count(t("cashBook.import.plan.counts.invoicesCreatedPaid"))
       invoiceWrites.push({
         op: "create_invoice",
         key: `invoice:${r.ref}`,
@@ -1379,7 +1392,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       invoiceReport.push(`${where(r.sheet, r.row)}: platform invoice ${r.documentRef ?? ""} created at ${eurCents(d.gross)}, commission ${eurCents(round2(d.gross - amount))}.`)
     } else if (d.option === "platform_existing" && d.invoiceId && invoiceById.get(d.invoiceId)) {
       const i = invoiceById.get(d.invoiceId)!
-      count("Client invoice payments")
+      count(t("cashBook.import.plan.counts.clientPayments"))
       if (i.paidDate && isoDate(i.paidDate) !== r.day) invoiceReport.push(`${where(r.sheet, r.row)}: invoice ${i.number} paid on ${dayLabel(r.day)}; the app had ${dayLabel(isoDate(i.paidDate))}.`)
       updateInvoice(i, { paidDate: toDate(r.day), paidAccountId: acc(account) }, r.ref)
       commissionCost(round2(invoiceTotal(i) - amount))
@@ -1484,7 +1497,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
       kind: x.kind,
       id: x.row.id,
       existing: { description: x.row.description, day, amount: x.cash[0], details },
-      imported: { ref: match.ref, where: at, description: match.input.description, day: workbookDay, dateEstimated: !!match.input.dateEstimated, appDay, amount: match.input.amount },
+      imported: { ref: match.ref, where: src ? t("cashBook.import.where", { sheet: src.sheet, row: src.row }) : match.ref, description: match.input.description, day: workbookDay, dateEstimated: !!match.input.dateEstimated, appDay, amount: match.input.amount },
       replace,
     })
     if (replace) {
@@ -1603,7 +1616,7 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     const mine = (app.assignments ?? []).filter((a) => a.collaboratorId === c.id)
     w.input = { ...w.input, category: "collaborators", collaboratorId: c.id, engagementId: mine.length === 1 ? mine[0].engagementId : null, forMonth }
     const r = byRef.get(w.ref)
-    collaboratorRows.push({ ref: w.ref, where: r ? where(r.sheet, r.row) : w.ref, description: w.input.description, day, name: c.name, forMonth })
+    collaboratorRows.push({ ref: w.ref, where: r ? t("cashBook.import.where", { sheet: r.sheet, row: r.row }) : w.ref, description: w.input.description, day, name: c.name, forMonth })
   }
 
   // The owner's rows go last: an import that stops halfway has deleted nothing of theirs.
@@ -1616,12 +1629,12 @@ export function planImport(wb: Workbook, app: AppData, choices: Choices = NO_CHO
     if (!issue) continue
     const src = "ref" in w && w.ref ? byRef.get(w.ref.replace(/[a-z]+$/, "")) : undefined
     const saldo = w.op === "create_account" ? sheetAccounts.find((a) => a.key === w.key)?.saldoRow : undefined
-    const at = src ? where(src.sheet, src.row) : saldo ? `Saldo, row ${saldo}` : "The workbook"
-    blockers.push(`${at}: the app would refuse what it becomes (${issue.path.join(".") || "record"}: ${issue.message}).`)
+    const at = src ? t("cashBook.import.where", { sheet: src.sheet, row: src.row }) : saldo ? t("cashBook.import.plan.atSaldo", { row: saldo }) : t("cashBook.import.plan.atBook")
+    blockers.push(t("cashBook.import.plan.refuse", { at, path: issue.path.join(".") || "record", message: issue.message }))
   }
 
   // ── The acceptance check, on the state the writes would leave ──
-  const check = acceptance(wb, sheetAccounts, writes, app.invoices, invoiceUpdates)
+  const check = acceptance(wb, sheetAccounts, writes, app.invoices, invoiceUpdates, t)
 
   const unresolved = review.filter((i) => !i.decision || i.problem).map((i) => i.id)
   const money = wb.rows.filter((r) => r.legs.length > 0)
@@ -1672,6 +1685,7 @@ function acceptance(
   writes: Write[],
   invoices: Invoice[],
   updates: Map<string, UpdateInvoiceInput>,
+  t: Translator,
 ): Check {
   const at = new Date(0)
   const stamp = { userId: "", createdAt: at, updatedAt: at }
@@ -1722,8 +1736,8 @@ function acceptance(
       difference,
       ok,
       label: ok
-        ? `${a.name}: matches ${eurCents(a.statementBalance)} on ${dayLabel(a.statementDay)}`
-        : `${a.name}: missing ${difference > 0 ? "IN" : "OUT"} of ${eurCents(Math.abs(difference))} on ${dayLabel(a.statementDay)}`,
+        ? t("cashBook.import.plan.check.matches", { name: a.name, amount: eurCents(a.statementBalance), day: dayLabel(a.statementDay) })
+        : t(difference > 0 ? "cashBook.import.plan.check.missingIn" : "cashBook.import.plan.check.missingOut", { name: a.name, amount: eurCents(Math.abs(difference)), day: dayLabel(a.statementDay) }),
     }
   })
   // Per source sheet, so a row whose bank date is in the next month still counts where it was written.
@@ -1733,16 +1747,16 @@ function acceptance(
         wb.rows.filter((r) => r.sheet === s.name).flatMap((r) => r.legs).filter((l) => l.account === a.source).reduce((t, l) => t + l.amount, 0),
       )
       const got = round2(rows.filter((r) => r.accountId === a.key && byRefSheet(ref.get(r.sourceId)) === `${s.ym.slice(0, 4)}:${s.name}`).reduce((t, r) => t + r.delta, 0))
-      if (want !== got) problems.push(`${s.name}, ${a.name}: the rows add up to ${eurCents(got)}, the sheet's columns to ${eurCents(want)}.`)
+      if (want !== got) problems.push(t("cashBook.import.plan.check.sheet", { sheet: s.name, account: a.name, got: eurCents(got), want: eurCents(want) }))
     }
   }
   const cassa = round2(wb.rows.reduce((t, r) => t + (r.cashIn ?? 0) - (r.cashOut ?? 0), 0))
   const saldo = round2(accounts.reduce((t, a) => t + a.statementBalance, 0))
-  if (cassa !== saldo) problems.push(`The Cassa columns add up to ${eurCents(cassa)}, the Saldo balances to ${eurCents(saldo)}.`)
+  if (cassa !== saldo) problems.push(t("cashBook.import.plan.check.cassa", { cassa: eurCents(cassa), saldo: eurCents(saldo) }))
   // The workbook goes on after its Saldo: the balances would prove nothing about those rows.
   const late = rows.filter((r) => r.day > (accounts.find((a) => a.key === r.accountId)?.statementDay ?? r.day))
   if (late.length > 0) {
-    problems.push(`${late.length} ${late.length === 1 ? "row is" : "rows are"} dated after ${dayLabel(wb.saldoDay)}: update the Saldo sheet to today's balance and import again.`)
+    problems.push(t("cashBook.import.plan.check.late", { n: late.length, day: dayLabel(wb.saldoDay) }))
   }
   return { ok: results.every((r) => r.ok) && problems.length === 0, accounts: results, problems }
 }

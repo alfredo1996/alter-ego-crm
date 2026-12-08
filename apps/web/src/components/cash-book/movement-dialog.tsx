@@ -11,7 +11,7 @@ import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Trash2 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 import { useForm, useWatch, type Control } from "react-hook-form"
 
@@ -32,20 +32,18 @@ import {
 import {
   COST_CATEGORY_LABELS,
   costCentresOf,
-  costDescription,
   dayLabel,
   deposits,
-  kindLabel,
   ownerLoanBalance,
   pickEstimate,
   round2,
   supplierDocuments,
-  transferDescription,
 } from "@/lib/cash-book"
 import { payHint } from "@/lib/cash-book-recurring"
+import { defaultCost, defaultLoan, defaultMovement, defaultTransfer, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceClientId, invoiceTotal, openCredits } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"
-import { english, type Translator } from "@/lib/translate"
+import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { companyExpenseCategorySchema, companyMovementKindSchema } from "@/types/schemas"
 
@@ -198,11 +196,11 @@ const isDeposit = (t: string): t is "deposit_held" | "deposit_paid" => t === "de
 
 const isKind = (type: string): type is CompanyMovementKind => companyMovementKindSchema.safeParse(type).success
 
-/** The type's English name: what a movement saved with no description is called, so the saved words never change with the language. */
-function typeLabel(direction: Direction, type: string): string {
-  if (direction === "transfer") return "Transfer"
-  const words = typeWords(direction, type)
-  return (words ? english(words.label) : null) ?? (isKind(type) ? kindLabel(type, direction) : "")
+/** What a movement saved with no description is called, in the language in use: the workbook's words under Italiano, the app's English otherwise. */
+function typeLabel(lang: DefaultLanguage, direction: Direction, type: string): string {
+  if (direction === "transfer") return defaultMovement(lang, "transfer", "out")
+  if (type === "loan") return defaultLoan(lang, direction, true)
+  return isKind(type) ? defaultMovement(lang, type, direction) : ""
 }
 /** The same name in the app's language, for the form. */
 function typeText(t: Translator, direction: Direction, type: string): string {
@@ -343,6 +341,7 @@ function MovementForm({
   onClose: () => void
 }) {
   const t = useTranslations()
+  const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const createMovement = useCreateCompanyMovement(userId)
   const updateMovement = useUpdateCompanyMovement(userId)
   const deleteMovement = useDeleteCompanyMovement(userId)
@@ -460,7 +459,7 @@ function MovementForm({
   const invoice = type === "invoice" && direction === "in" ? openInvoices.find((i) => i.id === values.invoiceId) : undefined
   const who = values.counterparty.trim()
   const heldBy = isDeposit(type) && who ? held.find((d) => d.kind === type && d.counterparty.toLowerCase() === who.toLowerCase()) : undefined
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "the account"
+  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? ""
   const accountLabel = (id: string) => accounts.find((a) => a.id === id)?.name ?? t("cashBook.movement.theAccount")
   // Giving back (or getting back) more than the book holds for that name.
   const backing = !transfer && ((type === "deposit_held" && direction === "out") || (type === "deposit_paid" && direction === "in"))
@@ -507,12 +506,12 @@ function MovementForm({
   async function write(v: Values): Promise<number> {
     const amount = round2(Number(v.amount))
     const date = new Date(`${v.date}T00:00:00`)
-    const label = typeLabel(v.direction, v.type)
+    const label = typeLabel(lang, v.direction, v.type)
     if (isCost(v.direction, v.type)) {
       const sign = v.type === "refund" ? -1 : 1
       const vat = round2(Number(v.vat || 0))
       await createExpense.mutateAsync({
-        description: v.description.trim() || costDescription(v.category, v.type === "refund"),
+        description: v.description.trim() || defaultCost(lang, v.category, v.type === "refund"),
         category: v.category,
         amount: round2(sign * (amount - vat)),
         vat: round2(sign * vat),
@@ -545,7 +544,7 @@ function MovementForm({
   }
 
   const inputOf = (v: Values): CreateCompanyMovementInput => {
-    const label = typeLabel(v.direction, v.type)
+    const label = typeLabel(lang, v.direction, v.type)
     return {
       kind: v.direction === "transfer" ? "transfer" : (v.type as CompanyMovementKind),
       direction: v.direction === "transfer" ? "out" : v.direction,
@@ -554,7 +553,7 @@ function MovementForm({
       accountId: v.accountId,
       toAccountId: v.direction === "transfer" ? v.toAccountId : null,
       description:
-        v.description.trim() || (v.direction === "transfer" ? transferDescription(accountName(v.toAccountId)) : label),
+        v.description.trim() || (v.direction === "transfer" ? defaultTransfer(lang, accountName(v.accountId), accountName(v.toAccountId)) : label),
       documentRef: v.documentRef.trim() || null,
       project: v.direction === "transfer" ? null : v.project.trim() || null,
       counterparty: hasCounterparty(v.direction, v.type) ? v.counterparty.trim() || null : null,
@@ -940,11 +939,16 @@ function MovementForm({
                     <FormLabel>{t("cashBook.movement.description")}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder={transfer ? "Transfer" : cost ? COST_CATEGORY_LABELS[values.category] : typeLabel(direction, type)}
+                        placeholder={
+                          transfer && values.accountId && values.toAccountId
+                            ? defaultTransfer(lang, accountName(values.accountId), accountName(values.toAccountId))
+                            : cost
+                              ? defaultCost(lang, values.category, type === "refund")
+                              : typeLabel(lang, direction, type)
+                        }
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>{t("cashBook.movement.descriptionHint")}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}

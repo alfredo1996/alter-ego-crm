@@ -11,7 +11,7 @@ import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Trash2 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
@@ -20,6 +20,7 @@ import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-a
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { useCreateCompanyLoan, useDeleteCompanyLoan, useUpdateCompanyLoan } from "@/hooks/use-company-loans"
 import { dayLabel, ownerLoanBalance, round2 } from "@/lib/cash-book"
+import { defaultLoan, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents } from "@/lib/invoices"
 import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
@@ -32,12 +33,6 @@ const NO_ACCOUNT = "none"
 /** The two actions' names (the dialog's direction buttons, and the section's). */
 export const loanActionText = (t: Translator, direction: CompanyLoanDirection): string =>
   direction === "to_company" ? t("costs.loan.lend") : t("costs.loan.repay")
-
-// Saved when the description is left empty, so it stays the English stored data (the placeholder shows it).
-const DEFAULT_DESCRIPTION: Record<CompanyLoanDirection, string> = {
-  to_company: "Shareholder loan",
-  from_company: "Shareholder loan repayment",
-}
 
 type Values = { direction: CompanyLoanDirection; amount: string; date: string; accountId: string; description: string; notes: string }
 
@@ -104,6 +99,7 @@ function LoanForm({
   onClose: () => void
 }) {
   const t = useTranslations()
+  const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const createLoan = useCreateCompanyLoan(userId)
   const updateLoan = useUpdateCompanyLoan(userId)
   const deleteLoan = useDeleteCompanyLoan(userId)
@@ -161,7 +157,7 @@ function LoanForm({
       amount: round2(Number(v.amount)),
       date: new Date(`${v.date}T00:00:00`),
       accountId: v.accountId === NO_ACCOUNT ? null : v.accountId,
-      description: v.description.trim() || DEFAULT_DESCRIPTION[v.direction],
+      description: v.description.trim() || defaultLoan(lang, v.direction === "to_company" ? "in" : "out"),
       notes: v.notes.trim() || null,
     }
     try {
@@ -299,7 +295,7 @@ function LoanForm({
               <FormItem>
                 <FormLabel>{t("costs.loan.descriptionOptional")}</FormLabel>
                 <FormControl>
-                  <Input placeholder={DEFAULT_DESCRIPTION[values.direction]} {...field} />
+                  <Input placeholder={defaultLoan(lang, values.direction === "to_company" ? "in" : "out")} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
