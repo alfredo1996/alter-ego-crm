@@ -10,13 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@alter-ego/ui/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, CheckCircle2, Plus, Trash2 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { MoneyInput } from "@/components/money-input"
 import { getBackend } from "@/lib/backend"
 import { NON_CASH, dayLabel, round2 } from "@/lib/cash-book"
+import { type DefaultLanguage } from "@/lib/default-description"
 import { downloadCsv } from "@/lib/export"
 import { eurCents } from "@/lib/invoices"
 import {
@@ -205,11 +206,12 @@ function ImportFlow({
   onImported?: (saldoDay: string) => void
 }) {
   const t = useTranslations()
+  const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const queryClient = useQueryClient()
   const [state, setState] = useState<Phase>({ phase: "pick", error: null })
   const [choices, setChoices] = useState<Choices>(NO_CHOICES)
   const workbook = state.phase === "review" ? state.workbook : null
-  const plan = useMemo(() => (workbook ? planImport(workbook, data, choices, t) : null), [workbook, data, choices, t])
+  const plan = useMemo(() => (workbook ? planImport(workbook, data, choices, t, lang) : null), [workbook, data, choices, t, lang])
   const imported = importedRecords(data)
   const alreadyRecords = imported.expenses.length + imported.loans.length + imported.movements.length
   const alreadyIn = imported.accounts.length + alreadyRecords
@@ -232,11 +234,11 @@ function ImportFlow({
   }
 
   const download = (name: string, plan: ImportPlan, status: string) =>
-    downloadCsv(reportText(name, plan, status), `prima-nota-import-report_${isoDate(new Date())}.txt`, "text/plain;charset=utf-8;")
+    downloadCsv(reportText(t, name, plan, status), `prima-nota-import-report_${isoDate(new Date())}.txt`, "text/plain;charset=utf-8;")
 
   async function run(name: string, frozen: ImportPlan) {
     // The rows it replaces are deleted for good: their data is saved before anything is written.
-    if (frozen.overlaps.some((o) => o.replace)) download(name, frozen, `Saved before the import: ${frozen.writes.length} changes to write.`)
+    if (frozen.overlaps.some((o) => o.replace)) download(name, frozen, t("cashBook.import.plan.report.saved", { n: frozen.writes.length }))
     onBusy(true)
     setState({ phase: "writing", name, plan: frozen, done: 0 })
     const ids = new Map<string, string>()
@@ -289,7 +291,8 @@ function ImportFlow({
       download(
         state.name,
         state.plan,
-        `Written: ${state.done} of ${state.plan.writes.length} changes, on ${dayLabel(isoDate(new Date()))}${state.error ? `\nStopped: ${state.error}` : ""}`,
+        t("cashBook.import.plan.report.written", { done: state.done, total: state.plan.writes.length, day: dayLabel(isoDate(new Date())) }) +
+          (state.error ? t("cashBook.import.plan.report.stopped", { error: state.error }) : ""),
       )
     return (
       <>
@@ -449,7 +452,7 @@ function ImportFlow({
             <p className="text-muted-foreground">{t("cashBook.import.file.dates", { n: plan.counts.estimatedDates })}</p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => download(state.name, plan, "Not imported yet: what Import would do now.")}>
+            <Button variant="outline" size="sm" onClick={() => download(state.name, plan, t("cashBook.import.plan.report.notYet"))}>
               {t("cashBook.import.report")}
             </Button>
             <span className="text-muted-foreground">{t("cashBook.import.file.reportHint")}</span>
@@ -978,13 +981,13 @@ async function write(db: DatabaseAdapter, userId: string, w: Write, ids: Map<str
 }
 
 /** The report the owner keeps: where the import stands, the check, then each section of the plan's. */
-function reportText(name: string, plan: ImportPlan, status: string): string {
+function reportText(t: Translator, name: string, plan: ImportPlan, status: string): string {
   return [
-    "Prima nota import report",
-    `File: ${name}`,
+    t("cashBook.import.plan.report.title"),
+    t("cashBook.import.plan.report.file", { name }),
     status,
     "",
-    "Check",
+    t("cashBook.import.plan.report.check"),
     ...plan.check.accounts.map((a) => `- ${a.label}`),
     "",
     plan.report,

@@ -69,7 +69,7 @@ export function ExportDialog({
   /** What the switch opens on: the prima nota workbook (default) or the accountant's package. */
   mode?: Mode
   /** An invoice's customer, for the names of its file in the package. */
-  customerOf: (invoice: Invoice) => string
+  customerOf: (invoice: Invoice) => string | null
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -104,7 +104,7 @@ function ExportForm({
   accountId: string | null
   initialMonth: string | undefined
   initialMode: Mode
-  customerOf: (invoice: Invoice) => string
+  customerOf: (invoice: Invoice) => string | null
   onClose: () => void
 }) {
   const t = useTranslations()

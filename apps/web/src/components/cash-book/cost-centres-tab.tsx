@@ -8,8 +8,8 @@ import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 import { useId, useMemo, useState } from "react"
 
-import { centreText, resultText } from "@/components/cash-book/cash-words"
 import { UNTAGGED, costCentreTotals, monthEnd } from "@/lib/cash-book"
+import { centreText, resultText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import type { CostCentreTotal } from "@/lib/cash-book"

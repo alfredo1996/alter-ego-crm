@@ -26,7 +26,6 @@ import { useTranslations } from "next-intl"
 import { useId, useMemo, useRef, useState } from "react"
 
 import { AccountsDialog } from "@/components/cash-book/accounts-dialog"
-import { statementText } from "@/components/cash-book/cash-words"
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { CostCentresTab } from "@/components/cash-book/cost-centres-tab"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
@@ -71,6 +70,7 @@ import {
   statementCheck,
   toChase,
 } from "@/lib/cash-book"
+import { statementText } from "@/lib/cash-words"
 import { eurCents, invoiceClientId } from "@/lib/invoices"
 import { importedRecords } from "@/lib/prima-nota"
 
@@ -264,7 +264,7 @@ export function CashBookShell() {
         data={{ accounts, rows, ...data, collaborators }}
         today={today}
         accountId={scope}
-        customerOf={(i) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown client"}
+        customerOf={(i) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? null}
       />
       <ImportDialog
         userId={user?.id}

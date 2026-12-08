@@ -22,7 +22,6 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { sinceText, statementText } from "@/components/cash-book/cash-words"
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
 import { MovementDialog, type MovementPreset } from "@/components/cash-book/movement-dialog"
@@ -45,6 +44,7 @@ import { useInvoices } from "@/hooks/use-invoices"
 import { useTimecards } from "@/hooks/use-timecards"
 import { buildPackage, buildPrimaNota, packageWorkbookRange } from "@/lib/accountant-package"
 import { bookRows, costCentresOf, dayLabel, monthEnd } from "@/lib/cash-book"
+import { sinceText, statementText } from "@/lib/cash-words"
 import { contractUnit, engagementLabel, formatContractQuantity } from "@/lib/engagements"
 import { INVOICE_FILE_NAME_MAX, invoiceFileProblem } from "@/lib/invoice-files"
 import { invoiceClientId } from "@/lib/invoices"
@@ -189,7 +189,7 @@ export function MonthEndShell() {
 
   // The month lives in the URL only: Month End in the sidebar (bare /month-end) shows last month again.
   const go = (ym: string) => router.replace(`/month-end?month=${ym}`, { scroll: false })
-  const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? t("monthEnd.unknownClient")
+  const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? null
   const exportData = { accounts, rows: book.rows, invoices, expenses, loans, movements, collaborators }
   const costCentres = costCentresOf(movements, expenses)
   // Month End's workbook is the year to date, as the package's: the accountant's file grows month by month.

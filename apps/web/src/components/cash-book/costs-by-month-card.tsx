@@ -9,9 +9,9 @@ import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 import { useId, useMemo, useState } from "react"
 
-import { categoryText, centreText } from "@/components/cash-book/cash-words"
 import { CostsChart, shortMonths } from "@/components/cash-book/summary-charts"
 import { costsByMonth, round2 } from "@/lib/cash-book"
+import { categoryText, centreText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import type { CostsMonth } from "@/lib/cash-book"

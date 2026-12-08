@@ -11,8 +11,8 @@ import { ChevronDown, Pencil, Repeat, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
-import { categoryText } from "@/components/cash-book/cash-words"
 import { round2 } from "@/lib/cash-book"
+import { categoryText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import { CostMoreMenu } from "./cost-more-menu"

@@ -15,8 +15,8 @@ import { parseISO } from "date-fns"
 import { SlidersHorizontal } from "lucide-react"
 import { useTranslations } from "next-intl"
 
-import { rowTypeText } from "@/components/cash-book/cash-words"
 import { dayLabel, monthEnd, rowTypeLabel } from "@/lib/cash-book"
+import { rowTypeText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import type { CashRow, MonthSheet, SheetLine } from "@/lib/cash-book"

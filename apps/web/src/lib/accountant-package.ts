@@ -62,7 +62,7 @@ export function packageWorkbookRange(
   return { from: `${start}-01`, to: sel.to }
 }
 
-const workbookOptions = (data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string, paths: Map<string, string[]> | null, today: string) => ({
+const workbookOptions = (data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string | null, paths: Map<string, string[]> | null, today: string) => ({
   ...packageWorkbookRange(data.accounts, sel, data),
   accountId: sel.accountId,
   customerOf,
@@ -74,7 +74,7 @@ const workbookOptions = (data: Data, sel: PackageSelection, customerOf: (i: Invo
 export async function buildPrimaNota(
   data: Data,
   range: PackageSelection,
-  customerOf: (i: Invoice) => string,
+  customerOf: (i: Invoice) => string | null,
   today = isoDate(new Date()),
   /** What the file is named for, when that is not `range` (Month End names its year to date by the year). */
   named: { from: string; to: string } = range,
@@ -84,7 +84,7 @@ export async function buildPrimaNota(
 }
 
 /** What the dialog's status line counts, without loading a file. */
-export function packageSummary(data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string) {
+export function packageSummary(data: Data, sel: PackageSelection, customerOf: (i: Invoice) => string | null) {
   const docs = filesInPeriod(data, sel, customerOf)
   const bare = docs.filter((d) => d.files.length === 0)
   return {
@@ -100,7 +100,7 @@ export function packageSummary(data: Data, sel: PackageSelection, customerOf: (i
 export async function buildPackage(
   data: Data,
   sel: PackageSelection,
-  customerOf: (i: Invoice) => string,
+  customerOf: (i: Invoice) => string | null,
   load: (file: InvoiceFile) => Promise<Uint8Array>,
   today = isoDate(new Date()),
 ) {

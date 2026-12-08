@@ -18,12 +18,12 @@ import { ChevronRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
-import { categoryText, centreText, rowTypeText } from "@/components/cash-book/cash-words"
 import { CostsByMonthCard } from "@/components/cash-book/costs-by-month-card"
 import { IN_TONE } from "@/components/cash-book/movements-tab"
 import { BalancesChart, InOutChart, seriesOf, shortMonths } from "@/components/cash-book/summary-charts"
 import { dayLabel, monthEnd, monthEnds, round2 } from "@/lib/cash-book"
 import { cashFlowSummary } from "@/lib/cash-flow-summary"
+import { categoryText, centreText, rowTypeText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import type { BalancePoint } from "@/components/cash-book/summary-charts"

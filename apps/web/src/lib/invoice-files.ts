@@ -73,7 +73,7 @@ export interface PeriodDocument {
 export function filesInPeriod(
   data: { expenses: CompanyExpense[]; invoices: Invoice[] },
   period: { from: string; to: string },
-  customerOf: (invoice: Invoice) => string,
+  customerOf: (invoice: Invoice) => string | null,
 ): PeriodDocument[] {
   const costs = data.expenses
     .filter((e) => !e.isRecurring && isoDate(e.date) >= period.from && isoDate(e.date) <= period.to)

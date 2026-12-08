@@ -16,7 +16,6 @@ import { useEffect, useId, useMemo, useState } from "react"
 import { useForm, useWatch, type Control } from "react-hook-form"
 
 
-import { categoryText, kindText } from "@/components/cash-book/cash-words"
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { MarkPaidForm } from "@/components/crm/invoice-table"
@@ -40,6 +39,7 @@ import {
   supplierDocuments,
 } from "@/lib/cash-book"
 import { payHint } from "@/lib/cash-book-recurring"
+import { categoryText, kindText } from "@/lib/cash-words"
 import { defaultCost, defaultLoan, defaultMovement, defaultTransfer, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceClientId, invoiceTotal, openCredits } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"

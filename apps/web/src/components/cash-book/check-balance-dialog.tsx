@@ -17,10 +17,10 @@ import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 import { useRef, useState, type DragEvent, type Ref } from "react"
 
-import { checkDetailText, sinceText, statementText } from "@/components/cash-book/cash-words"
 import { useUpdateCompanyAccount } from "@/hooks/use-company-accounts"
 import { parseCamt053, StatementError, type BankStatement } from "@/lib/bank-statement"
 import { checkAgainst, compareStatement, dayLabel, round2, rowsSinceCheck, statementCheck } from "@/lib/cash-book"
+import { checkDetailText, sinceText, statementText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 

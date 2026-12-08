@@ -31,7 +31,8 @@ export type WorkbookOptions = {
   to: string
   /** One account, or null for all. */
   accountId: string | null
-  customerOf: (invoice: Invoice) => string
+  /** The invoice's client; null when the app cannot name it (the workbook then says so, in Italian). */
+  customerOf: (invoice: Invoice) => string | null
   /** Where each document's files sit in the package zip (zipPaths); null = no zip, names without links. */
   paths: Map<string, string[]> | null
   /** "yyyy-MM-dd": the generation day, written at the foot of Verifica. */
@@ -108,7 +109,7 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
     const base = { day: r.day, rank: 0 as const, legs: [[r.accountId, r.delta]] as [string, number][], centre: null, vat: 0 }
     const accountName = (id: string | null) => data.accounts.find((a) => a.id === id)?.name ?? ""
     if (i) {
-      const client = opts.customerOf(i)
+      const client = opts.customerOf(i) ?? DESCRIPTION.unknownClient
       const into = r.delta > 0
       lines.push({
         ...base,
@@ -165,7 +166,7 @@ function documentLines(data: WorkbookData, from: string, to: string, opts: Workb
       const day = monthEnd(i.yearMonth)
       if (!inRange(day)) continue
       const credit = i.amount < 0
-      const client = opts.customerOf(i)
+      const client = opts.customerOf(i) ?? DESCRIPTION.unknownClient
       const paid = i.paidDate ? NOTE.paidOn(label(isoDate(i.paidDate))) : NOTE.unpaid
       lines.push({
         day,
