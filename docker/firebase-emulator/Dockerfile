@@ -25,8 +25,10 @@ RUN apt-get update && \
 # Install firebase-tools globally (pinned version for reproducibility)
 RUN npm install -g firebase-tools@15.8.0
 
-# Pre-download emulator binaries so startup is instant
+# Pre-download emulator binaries so startup is instant (storage: its rules
+# runtime, otherwise fetched at every start, which delays the Storage port)
 RUN firebase setup:emulators:firestore && \
+    firebase setup:emulators:storage && \
     firebase setup:emulators:ui
 
 WORKDIR /app
@@ -41,9 +43,10 @@ COPY storage.rules .
 # Ports: Auth (9099), Firestore (8080), Storage (19199: the defaults belong to another project's emulator), Emulator UI (4000)
 EXPOSE 9099 8080 19199 4000
 
-# Health check — Firestore emulator serves on 8080
+# Health check — Firestore (8080), Auth (9099) and Storage (19199) all answer.
+# Storage answers its root with 501, so it is probed without -f: any HTTP answer is up.
 HEALTHCHECK --interval=5s --timeout=3s --start-period=15s --retries=10 \
-  CMD curl -f http://localhost:8080/ || exit 1
+  CMD curl -sf http://localhost:8080/ >/dev/null && curl -sf http://localhost:9099/ >/dev/null && curl -s http://localhost:19199/ >/dev/null || exit 1
 
 # Start emulators — project ID must start with "demo-" for offline mode
 CMD ["firebase", "emulators:start", \
