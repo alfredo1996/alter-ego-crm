@@ -77,7 +77,7 @@
     },
     "status": {
       "paid": "Pagato",
-      "short": "mancano {amount}",
+      "short": "Mancano {amount}",
       "missing": "Non pagato",
       "notYet": "Non ancora",
       "dueLater": "{amount} dovuti dopo",
@@ -92,7 +92,7 @@
       "taxId": "codice fiscale",
       "residence": "residenza",
       "line": "Da indicare: {items}",
-      "words": "mancano {list}"
+      "words": "{count, plural, one {manca {list}} other {mancano {list}}}"
     },
     "cell": {
       "lease": "Da contratto",
@@ -140,7 +140,7 @@
       "partRentName": "affitto",
       "partContributionName": "contributo spese",
       "partOffsetName": "compensazione",
-      "partial": "{count, plural, one {Salvato} other {Salvati}}: {saved}. Non salvato: {left}. {reason}",
+      "partial": "{count, plural, one {Salvato} other {Salvati}}: {saved}. {leftCount, plural, one {Non salvato} other {Non salvati}}: {left}. {reason}",
       "reasonFallback": "salvataggio non riuscito",
       "offsetCost": "{what}, detratto dall'affitto di {tenant}",
       "submit": "Registra pagamento",

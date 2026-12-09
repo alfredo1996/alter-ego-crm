@@ -101,7 +101,7 @@ describe("the Rent page", () => {
     expect(within(house).getAllByText("Non pagato")).toHaveLength(9)
     expect(within(house).getByRole("button", { name: "Elena Ivanova, ottobre: non ancora" })).toBeInTheDocument()
     expect(within(house).getByRole("columnheader", { name: "ott · ora" })).toBeInTheDocument()
-    expect(screen.getByText(/Tocca un mese|Clicca su un mese/)).toBeInTheDocument()
+    expect(screen.getByText(/Clicca su un mese/)).toBeInTheDocument()
   })
 
   it("says No leases in the year in Italian", async () => {

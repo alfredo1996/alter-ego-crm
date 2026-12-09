@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
-import { catalogs } from ".."
+import { catalogs, packageCatalogs } from ".."
 import it_ from "../it.json"
 import { flatten } from "./catalogs.test"
 
@@ -37,7 +37,8 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "rent.page.standing.endsIn", v1: { n: 1 }, v2: { n: 2 }, it1: "termina tra 1 mese", it2: "termina tra 2 mesi", en1: "ends in 1 month", en2: "ends in 2 months" },
   { key: "rent.page.standing.endedAgo", v1: { n: 1 }, v2: { n: 2 }, it1: "terminato 1 mese fa", it2: "terminato 2 mesi fa", en1: "ended 1 month ago", en2: "ended 2 months ago" },
   { key: "rent.property.leases", v1: { n: 1 }, v2: { n: 2 }, it1: "1 contratto", it2: "2 contratti", en1: "1 lease", en2: "2 leases" },
-  { key: "rent.payment.partial", v1: { count: 1, saved: "affitto", left: "contributo spese", reason: "offline" }, v2: { count: 2, saved: "affitto e contributo spese", left: "compensazione", reason: "offline" }, it1: "Salvato: affitto. Non salvato: contributo spese. offline", it2: "Salvati: affitto e contributo spese. Non salvato: compensazione. offline", en1: "The affitto is saved, but not the contributo spese: offline", en2: "The affitto e contributo spese are saved, but not the compensazione: offline" },
+  { key: "rent.payment.partial", v1: { count: 1, leftCount: 1, saved: "affitto", left: "contributo spese", reason: "offline" }, v2: { count: 2, leftCount: 1, saved: "affitto e contributo spese", left: "compensazione", reason: "offline" }, it1: "Salvato: affitto. Non salvato: contributo spese. offline", it2: "Salvati: affitto e contributo spese. Non salvato: compensazione. offline", en1: "The affitto is saved, but not the contributo spese: offline", en2: "The affitto e contributo spese are saved, but not the compensazione: offline" },
+  { key: "rent.payment.partial", v1: { count: 1, leftCount: 1, saved: "affitto", left: "contributo spese", reason: "offline" }, v2: { count: 1, leftCount: 2, saved: "affitto", left: "contributo spese e compensazione", reason: "offline" }, it1: "Salvato: affitto. Non salvato: contributo spese. offline", it2: "Salvato: affitto. Non salvati: contributo spese e compensazione. offline", en1: "The affitto is saved, but not the contributo spese: offline", en2: "The affitto is saved, but not the contributo spese e compensazione: offline" },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
 ]
 
@@ -80,4 +81,12 @@ describe("the Italian catalog", () => {
     expect(bad.map(([k]) => k)).toEqual([])
     expect(flatten(it_).length).toBeGreaterThan(0)
   })
+})
+
+it("names the rent kind the way the app names the income kind, in both languages", () => {
+  // The Rent package owns its catalog and cannot read the app's key: this is the guard against the two drifting apart.
+  for (const lang of ["en", "it"] as const) {
+    const app = (catalogs[lang] as unknown as { accounting: { kind: { income: { in: string } } } }).accounting.kind.income.in
+    expect(packageCatalogs.rent[lang].rent.payment.kind).toBe(app)
+  }
 })

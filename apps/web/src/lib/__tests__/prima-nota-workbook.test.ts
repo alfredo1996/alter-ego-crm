@@ -366,12 +366,13 @@ describe("a rent payment saved in Italian", () => {
     const built = buildWorkbook(dt, opts)
     const wb = detect((await readXlsx(await workbookBytes(built.sheets))).sheets)
     const plan = planImport(wb, { accounts: [], invoices: [], expenses: [], loans: [], movements: [], clients: [], clientOf: () => null }, NO_CHOICES, english, "it")
-    const rows = plan.writes.flatMap((w) => ("input" in w ? [w.input as unknown as { kind: string; direction: string; description: string }] : []))
-    expect(rows.filter((r) => /affitto|contributo/i.test(r.description)).map((r) => [r.kind, r.direction])).toEqual([
-      ["income", "in"],
-      ["income", "in"],
-      ["income", "in"],
-      ["income", "in"],
+    const rows = plan.writes.flatMap((w) => ("input" in w ? [w.input as unknown as { kind: string; direction: string; description: string; project: string | null }] : []))
+    // The Italian-saved row comes back as the workbook's own "Affitto luglio – Anna Verdi", not its typed words; the contribution row has no property, as on main.
+    expect(rows.filter((r) => /affitto|contributo/i.test(r.description)).map((r) => [r.description, r.kind, r.direction, r.project])).toEqual([
+      ["Affitto luglio – Mario Rossi", "income", "in", "Via Esempio"],
+      ["Affitto luglio – Anna Verdi", "income", "in", "Via Esempio"],
+      ["Contributo luglio", "income", "in", null],
+      ["Affitto luglio 2026 pagato in ritardo", "income", "in", "Via Esempio"],
     ])
   })
 })

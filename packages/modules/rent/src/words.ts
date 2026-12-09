@@ -10,7 +10,10 @@ import type { Cell } from "./rent"
 import type { Lease } from "./types"
 import type { useTranslations } from "next-intl"
 
-/** What useTranslations("rent") hands a component: the words below take it, so a test can hand them any language. */
+/** The namespace of every key in this file: the catalog scan reads it from here (a translator made with it, as the tests do, says "rent"). */
+export const RENT_TRANSLATOR = { namespace: "rent" } as const
+
+/** What a component hands in: the words below take a translator, so a test can hand them any language. */
 export type RentT = ReturnType<typeof useTranslations<"rent">>
 
 /** −€5, never a hyphen: the minus the page prints. */
@@ -80,7 +83,7 @@ export function wordsOf(t: RentT) {
   const notSetWords = (items: NotSetItem[]) => {
     if (!items.length) return null
     const words = list(items.map(item))
-    return t("notSet.words", { list: words, listCap: cap(words) })
+    return t("notSet.words", { count: items.length, list: words, listCap: cap(words) })
   }
 
   /** A house header's room count: "2 rooms, 1 not set", "rooms not set", "1 room". Only rooms that are set are counted; a tenant with no room counts once. */

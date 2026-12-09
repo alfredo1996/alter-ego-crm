@@ -141,7 +141,7 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
         const names: Record<string, string> = { rent: t("payment.partRentName"), contribution: t("payment.partContributionName"), offset: t("payment.partOffsetName") }
         const name = (part: string) => names[part]
         const left = [...splitPayment({ rent, contribution }).map((p) => p.part).filter((p) => !saved.includes(p)), ...(offset > 0 ? ["offset"] : [])]
-        throw new Error(t("payment.partial", { count: saved.length, saved: list(saved.map(name)), left: list(left.map(name)), reason: err instanceof Error ? err.message : t("payment.reasonFallback") }))
+        throw new Error(t("payment.partial", { count: saved.length, leftCount: left.length, saved: list(saved.map(name)), left: list(left.map(name)), reason: err instanceof Error ? err.message : t("payment.reasonFallback") }))
       }
     })
   }
