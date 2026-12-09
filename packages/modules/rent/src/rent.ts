@@ -5,18 +5,29 @@
  * The package declares the few fields it reads of the cash book as its own structural
  * types; the app's records fit them without an import.
  */
-import { format, parseISO } from "date-fns"
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 
 import { roomPart } from "./details"
 import { compareRooms } from "./lease"
 
 import type { AgreedMonth, Lease } from "./types"
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 
 export type RentPart = "rent" | "contribution"
 
-/** What the payment dialog saves as a payment's description: "Rent July 2026, Room 3". The workbook recognises it by this. */
-export const paymentDescription = (part: RentPart, month: string, room?: string | null) =>
-  `${part === "rent" ? "Rent" : "Contribution"} ${format(parseISO(`${month}-01`), "MMMM yyyy")}${roomPart(room, ", ")}`
+/** The words of a payment's description, per language: English is the app's own, Italian the prima nota workbook's ("Affitto", "Contributo"). */
+const PART_WORD: Record<AppLanguage, Record<RentPart, string>> = {
+  en: { rent: "Rent", contribution: "Contribution" },
+  it: { rent: "Affitto", contribution: "Contributo" },
+}
+
+/**
+ * What the payment dialog saves as a payment's description, in the language in use: "Rent July 2026, Room 3" or
+ * "Affitto luglio 2026, Room 3". Saved, never translated afterwards; the workbook recognises it in either language.
+ * The month's name is the language's, whatever the app's language is now (a reader of saved rows passes each in turn).
+ */
+export const paymentDescription = (part: RentPart, month: string, room?: string | null, language: AppLanguage = "en") =>
+  `${PART_WORD[language][part]} ${formatYearMonth(month, "MMMM yyyy", language)}${roomPart(room, ", ")}`
 
 /** An income movement of the cash book, as far as rent reads it. */
 export interface RentMovement {

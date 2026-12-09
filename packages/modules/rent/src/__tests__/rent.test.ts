@@ -238,4 +238,13 @@ describe("paymentDescription", () => {
   ] as const)("is what the dialog saves for %s: %s", (part, month, room, text) => {
     expect(paymentDescription(part, month, room)).toBe(text)
   })
+
+  it.each([
+    ["rent", "2026-07", "Room 3", "en", "Rent July 2026, Room 3"],
+    ["rent", "2026-07", "Camera 3", "it", "Affitto luglio 2026, Camera 3"],
+    ["contribution", "2026-07", null, "it", "Contributo luglio 2026"],
+    ["contribution", "2026-12", undefined, "it", "Contributo dicembre 2026"],
+  ] as const)("is saved in the language in use, whatever the app's language is now: %s %s %s %s", (part, month, room, language, text) => {
+    expect(paymentDescription(part, month, room, language)).toBe(text)
+  })
 })

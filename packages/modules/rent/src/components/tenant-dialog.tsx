@@ -3,12 +3,14 @@
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
+import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
-import { createTenantSchema } from "../schemas"
+import { tenantSchema } from "../schemas"
 import { Field, fieldErrors, useSubmit } from "./form-kit"
 
 import type { CreateTenantInput, Tenant } from "../types"
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 
 interface Props {
   open: boolean
@@ -29,6 +31,8 @@ export function TenantDialog({ open, onOpenChange, tenant, onSubmit }: Props) {
 // Mounted only while the dialog is open, so every opening starts from the tenant's stored values.
 function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onClose: () => void; onSubmit: Props["onSubmit"] }) {
   const id = useId()
+  const t = useTranslations("rent")
+  const language = useLocale() as AppLanguage
   const [v, setV] = useState({
     firstName: tenant?.firstName ?? "",
     surname: tenant?.surname ?? "",
@@ -57,7 +61,7 @@ function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onCl
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
-    const parsed = createTenantSchema.safeParse(v)
+    const parsed = tenantSchema(language).safeParse(v)
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
     void run(() => onSubmit(parsed.data))
@@ -66,34 +70,34 @@ function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onCl
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{tenant ? "Edit Tenant" : "New Tenant"}</DialogTitle>
-        <DialogDescription>What goes on their invoice. Only the name is needed now; add the rest when you have it.</DialogDescription>
+        <DialogTitle>{tenant ? t("tenant.edit") : t("tenant.new")}</DialogTitle>
+        <DialogDescription>{t("tenant.description")}</DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {input("firstName", "First Name")}
-          {input("surname", "Surname")}
+          {input("firstName", t("tenant.firstName"))}
+          {input("surname", t("tenant.surname"))}
         </div>
-        {input("taxId", "Tax ID (optional)", { hint: "Codice fiscale, or a foreign ID as on their document. Not checked." })}
+        {input("taxId", t("tenant.taxId"), { hint: t("tenant.taxIdHint") })}
         <fieldset className="space-y-3">
-          <legend className="mb-2 text-sm font-medium">Residence (optional)</legend>
-          {input("street", "Street and Number")}
+          <legend className="mb-2 text-sm font-medium">{t("tenant.residence")}</legend>
+          {input("street", t("tenant.street"))}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {input("postcode", "Postcode")}
-            {input("city", "City")}
+            {input("postcode", t("tenant.postcode"))}
+            {input("city", t("tenant.city"))}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {input("province", "Province", { placeholder: "e.g. FI" })}
-            {input("country", "Country")}
+            {input("province", t("tenant.province"), { placeholder: t("tenant.provincePlaceholder") })}
+            {input("country", t("tenant.country"))}
           </div>
         </fieldset>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? t("common.saving") : t("common.save")}
           </Button>
         </DialogFooter>
       </form>

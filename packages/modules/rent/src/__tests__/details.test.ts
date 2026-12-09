@@ -1,7 +1,14 @@
+import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
-import { leaseNotSet, notSetLine, notSetWords, roomsText, tenantNotSet } from "../details"
+import { leaseNotSet, tenantNotSet } from "../details"
 import { compareRooms } from "../lease"
+import english from "../messages/en.json"
+import italian from "../messages/it.json"
+import { wordsOf, type RentT } from "../words"
+
+const wordsIn = (locale: "en" | "it") => wordsOf(createTranslator({ locale, messages: locale === "en" ? english : italian, namespace: "rent" }) as unknown as RentT)
+const { notSetLine, notSetWords, roomsText } = wordsIn("en")
 
 const full = { taxId: "X1", street: "Via Test 1", postcode: "10100", city: "Turin", country: "Italy" }
 
@@ -28,6 +35,16 @@ describe("leaseNotSet and its words", () => {
     expect(notSetWords(["tax ID", "residence"])).toBe("Tax ID and residence not set")
     expect(notSetWords(["tax ID"])).toBe("Tax ID not set")
     expect(notSetWords([])).toBeNull()
+  })
+
+  it("prints them in Italian: the amber line, the Edit Tenant words, the rooms count", () => {
+    const it_ = wordsIn("it")
+    expect(it_.notSetLine(["room", "tax ID"])).toBe("Da indicare: camera, codice fiscale")
+    expect(it_.notSetWords(["tax ID", "residence"])).toBe("mancano codice fiscale e residenza")
+    expect(it_.notSetWords(["room", "tax ID", "residence"])).toBe("mancano camera, codice fiscale e residenza")
+    expect([1, 2].map((n) => it_.roomsText(Array.from({ length: n }, (_, i) => ({ tenantId: `t${i}`, room: `Room ${i}` }))))).toEqual(["1 camera", "2 camere"])
+    expect(it_.roomsText([{ tenantId: "a", room: "Room 1" }, { tenantId: "b", room: null }])).toBe("1 camera, 1 non indicata")
+    expect(it_.roomsText([{ tenantId: "a", room: null }])).toBe("camera non indicata")
   })
 })
 

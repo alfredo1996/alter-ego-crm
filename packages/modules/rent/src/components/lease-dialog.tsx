@@ -6,17 +6,20 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
+import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
-import { notSetWords, roomPart, tenantNotSet } from "../details"
+import { roomPart, tenantNotSet } from "../details"
 import { canonicalProperty } from "../lease"
 import { withoutMonth } from "../rent"
-import { createLeaseSchema } from "../schemas"
-import { Field, fieldErrors, monthLabel, toAmount, useSubmit } from "./form-kit"
+import { leaseSchema } from "../schemas"
+import { monthLabel, wordsOf } from "../words"
+import { Field, fieldErrors, toAmount, useSubmit } from "./form-kit"
 import { PropertyField } from "./property-field"
 
 import type { PropertyChoice } from "./property-field"
 import type { CreateLeaseInput, Lease, Tenant } from "../types"
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 
 export const tenantName = (t: Pick<Tenant, "firstName" | "surname">) => `${t.firstName} ${t.surname}`
 
@@ -54,6 +57,9 @@ export function LeaseDialog({ open, onOpenChange, ...rest }: Props) {
 // Mounted only while the dialog is open, so every opening starts from the lease's stored values.
 function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTenant, onRenew, onEndTenancy, standing, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
+  const t = useTranslations("rent")
+  const language = useLocale() as AppLanguage
+  const { notSetWords } = wordsOf(t)
   const [v, setV] = useState({
     tenantId: lease?.tenantId ?? "",
     property: lease?.property ?? "",
@@ -68,7 +74,7 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, error, run } = useSubmit(onClose)
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }))
-  const tenant = tenants.find((t) => t.id === v.tenantId)
+  const tenant = tenants.find((x) => x.id === v.tenantId)
   const tenantWords = tenant ? notSetWords(tenantNotSet(tenant)) : null
   const described = (key: string) => (errors[key] ? `${id}-${key}-error` : undefined)
 
@@ -104,7 +110,7 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
-    const parsed = createLeaseSchema.safeParse({
+    const parsed = leaseSchema(language).safeParse({
       ...v,
       agreedMonths: agreed,
       rent: toAmount(v.rent),
@@ -118,36 +124,36 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{lease ? "Edit Lease" : "New Lease"}</DialogTitle>
+        <DialogTitle>{lease ? t("lease.edit") : t("lease.new")}</DialogTitle>
         <DialogDescription>
-          {lease && tenant ? `${tenantName(tenant)}${roomPart(lease.room)} · ${lease.property}` : "Who rents which room, at what rent, for how long."}
+          {lease && tenant ? `${tenantName(tenant)}${roomPart(lease.room)} · ${lease.property}` : t("lease.description")}
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <Label htmlFor={`${id}-tenant`}>Tenant</Label>
+            <Label htmlFor={`${id}-tenant`}>{t("lease.tenant")}</Label>
             <span className="flex flex-wrap gap-x-3 gap-y-1">
               {tenant && (
                 <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onEditTenant(tenant)}>
-                  Edit Tenant
+                  {t("lease.editTenant")}
                   {tenantWords && <span className="font-normal text-warning-soft-foreground"> · {tenantWords}</span>}
                 </Button>
               )}
               <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onNewTenant((tenantId) => set({ tenantId }))}>
-                New Tenant
+                {t("lease.newTenant")}
               </Button>
             </span>
           </div>
           {/* Radix reports "" while the value has no option yet (a tenant just created, before the list refetches). */}
           <Select value={v.tenantId} onValueChange={(tenantId) => tenantId && set({ tenantId })}>
             <SelectTrigger id={`${id}-tenant`} aria-invalid={!!errors.tenantId} aria-describedby={described("tenantId")}>
-              <SelectValue placeholder={tenants.length ? "Pick a tenant" : "Add a tenant first"} />
+              <SelectValue placeholder={tenants.length ? t("lease.pickTenant") : t("lease.addTenantFirst")} />
             </SelectTrigger>
             <SelectContent>
-              {tenants.map((t) => (
-                <SelectItem key={t.id} value={t.id}>
-                  {tenantName(t)}
+              {tenants.map((x) => (
+                <SelectItem key={x.id} value={x.id}>
+                  {tenantName(x)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -156,7 +162,7 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field id={`${id}-property`} label="Property" hint="Pick a house, or type a new name to add one. It's also the cost centre." error={errors.property}>
+          <Field id={`${id}-property`} label={t("lease.property")} hint={t("lease.propertyHint")} error={errors.property}>
             <PropertyField
               id={`${id}-property`}
               value={v.property}
@@ -166,23 +172,23 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
               describedBy={described("property") ?? `${id}-property-hint`}
             />
           </Field>
-          {text("room", "Room (optional)")}
+          {text("room", t("lease.room"))}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {money("rent", "Rent a Month")}
-          {money("contribution", "Contribution a Month (optional)", "None")}
+          {money("rent", t("lease.rent"))}
+          {money("contribution", t("lease.contribution"), t("lease.contributionPlaceholder"))}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {text("startDate", "Start", { type: "date" })}
-          {text("endDate", "End", { type: "date" })}
+          {text("startDate", t("lease.start"), { type: "date" })}
+          {text("endDate", t("lease.end"), { type: "date" })}
         </div>
-        {text("paidBy", "Paid By (optional)", { hint: "Who sends the money, when it isn't the tenant. The invoice still goes to the tenant.", placeholder: "The tenant" })}
+        {text("paidBy", t("lease.paidBy"), { hint: t("lease.paidByHint"), placeholder: t("lease.paidByPlaceholder") })}
 
         {lease && (
-          <section aria-label="Agreed Months" className="space-y-2">
-            <h3 className="text-sm font-medium">Agreed Months</h3>
+          <section aria-label={t("lease.agreedMonths")} className="space-y-2">
+            <h3 className="text-sm font-medium">{t("lease.agreedMonths")}</h3>
             {Object.keys(agreed).length === 0 ? (
-              <p className="text-meta text-muted-foreground">None. Set one from a month on the grid: it replaces rent and contribution for that month only.</p>
+              <p className="text-meta text-muted-foreground">{t("lease.noAgreed")}</p>
             ) : (
               <ul className="divide-y rounded-lg border text-sm">
                 {Object.entries(agreed)
@@ -190,17 +196,17 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
                   .map(([m, a]) => (
                     <li key={m} className="flex items-center justify-between gap-3 px-3 py-2">
                       <span>
-                        <b>{monthLabel(`${m}-01`)}</b> {eurShort(a.amount)} instead of {eurShort(lease.rent + (lease.contribution ?? 0))}
+                        {t.rich("lease.agreedLine", { month: monthLabel(`${m}-01`), amount: eurShort(a.amount), standard: eurShort(lease.rent + (lease.contribution ?? 0)), b: (c) => <b>{c}</b> })}
                         {a.note && ` · ${a.note}`}
                       </span>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        aria-label={`Remove agreed amount for ${monthLabel(`${m}-01`)}`}
+                        aria-label={t("lease.removeAgreed", { month: monthLabel(`${m}-01`) })}
                         onClick={() => setAgreed((old) => withoutMonth(old, m))}
                       >
-                        Remove
+                        {t("lease.remove")}
                       </Button>
                     </li>
                   ))}
@@ -215,10 +221,10 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
           {lease ? (
             <span className="flex flex-col gap-2 sm:flex-row">
               <Button type="button" variant="outline" onClick={onRenew}>
-                Renew
+                {t("lease.renew")}
               </Button>
               <Button type="button" variant="outline" onClick={onEndTenancy}>
-                End Tenancy
+                {t("lease.endTenancy")}
               </Button>
             </span>
           ) : (
@@ -226,10 +232,10 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
           )}
           <span className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save"}
+              {busy ? t("common.saving") : t("common.save")}
             </Button>
           </span>
         </DialogFooter>

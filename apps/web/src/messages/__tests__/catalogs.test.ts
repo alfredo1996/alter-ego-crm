@@ -24,7 +24,8 @@ export type DynamicKeys = Record<string, string[]>
 // A call of the translator: t("key"), t.rich("key"), t.raw("key"), t.has("key"). A `.t(` of something else is not one.
 const CALL = /(?<![\w.$])t(?:\.(?:rich|raw|has|markup))?\(\s*(["'`])((?:(?!\1)[^\n])*)\1/g
 // A namespace a file reads under: useTranslations("finance.settings") makes t("tags.label") mean finance.settings.tags.label.
-const NAMESPACE = /(?:useTranslations|getTranslations)\(\s*["']([^"']+)["']\s*\)/g
+// A translator made outside a component says it the same way: createTranslator({ locale, messages, namespace: "rent.errors" }).
+const NAMESPACE = /(?:(?:useTranslations|getTranslations)\(\s*|namespace:\s*)["']([^"']+)["'](?:\s*\))?/g
 
 /**
  * What the sources use of the catalog. Only the argument of a translator call counts, so an unrelated template
@@ -130,7 +131,7 @@ describe("the source", () => {
   it("has the app and the package catalogs under their own top-level names", () => {
     const top = pairs.flatMap((p) => Object.keys(p.en))
     expect(new Set(top).size).toBe(top.length)
-    expect(flatten(catalogs.it).sort()).toEqual(flatten({ ...it_, ...packageCatalogs.finance.it }).sort())
+    expect(flatten(catalogs.it).sort()).toEqual(flatten({ ...it_, ...packageCatalogs.finance.it, ...packageCatalogs.rent.it }).sort())
   })
 })
 

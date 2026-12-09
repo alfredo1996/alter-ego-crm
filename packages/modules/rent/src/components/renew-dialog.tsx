@@ -4,14 +4,16 @@ import { eurShort } from "@alter-ego/kernel/currency"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
+import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
 import { renewalOf } from "../lease"
-import { createLeaseSchema } from "../schemas"
+import { leaseSchema } from "../schemas"
 import { Field, dayLabel, fieldErrors, toAmount, useSubmit } from "./form-kit"
 
 import type { CreateLeaseInput, Lease } from "../types"
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 
 interface Props {
   open: boolean
@@ -32,6 +34,8 @@ export function RenewDialog({ open, onOpenChange, ...rest }: Props) {
 
 function RenewForm({ lease, tenant, onSubmit, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
+  const t = useTranslations("rent")
+  const language = useLocale() as AppLanguage
   const next = renewalOf(lease)
   const [v, setV] = useState({
     startDate: next.startDate,
@@ -62,7 +66,7 @@ function RenewForm({ lease, tenant, onSubmit, onClose }: Omit<Props, "open" | "o
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
-    const parsed = createLeaseSchema.safeParse({ ...next, ...v, rent: toAmount(v.rent), contribution: toAmount(v.contribution) })
+    const parsed = leaseSchema(language).safeParse({ ...next, ...v, rent: toAmount(v.rent), contribution: toAmount(v.contribution) })
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
     void run(() => onSubmit(parsed.data))
@@ -71,29 +75,27 @@ function RenewForm({ lease, tenant, onSubmit, onClose }: Omit<Props, "open" | "o
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Renew Lease</DialogTitle>
-        <DialogDescription>
-          {tenant}{roomPart(lease.room)} · {lease.property}. The current lease ends on {dayLabel(lease.endDate)}.
-        </DialogDescription>
+        <DialogTitle>{t("renew.title")}</DialogTitle>
+        <DialogDescription>{t("renew.description", { who: `${tenant}${roomPart(lease.room)}`, property: lease.property, date: dayLabel(lease.endDate) })}</DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {field("startDate", "Start", { type: "date", hint: "The day after the current end." })}
-          {field("endDate", "End", { type: "date", hint: "A year on." })}
+          {field("startDate", t("lease.start"), { type: "date", hint: t("renew.startHint") })}
+          {field("endDate", t("lease.end"), { type: "date", hint: t("renew.endHint") })}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {field("rent", "Rent a Month", { money: true, hint: `Was ${eurShort(lease.rent)}.` })}
-          {field("contribution", "Contribution a Month (optional)", { money: true, placeholder: "None" })}
+          {field("rent", t("lease.rent"), { money: true, hint: t("renew.rentHint", { amount: eurShort(lease.rent) }) })}
+          {field("contribution", t("lease.contribution"), { money: true, placeholder: t("lease.contributionPlaceholder") })}
         </div>
-        {field("paidBy", "Paid By (optional)", { placeholder: "The tenant" })}
-        <p className="rounded-lg bg-muted px-3 py-2 text-sm text-subtle-foreground">A new lease from the day after this one ends. The current one stays as it was.</p>
+        {field("paidBy", t("lease.paidBy"), { placeholder: t("lease.paidByPlaceholder") })}
+        <p className="rounded-lg bg-muted px-3 py-2 text-sm text-subtle-foreground">{t("renew.note")}</p>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Renew"}
+            {busy ? t("common.saving") : t("renew.submit")}
           </Button>
         </DialogFooter>
       </form>

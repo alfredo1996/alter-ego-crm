@@ -97,9 +97,9 @@ describe("endTenancyError", () => {
   it.each([
     ["2027-01-31", null],
     ["2026-09-26", null],
-    ["2026-09-25", "The last day cannot be before the lease starts"],
-    ["2027-09-25", "The last day must be before the lease ends"],
-    ["", "Last day is required"],
+    ["2026-09-25", "beforeStart"],
+    ["2027-09-25", "notBeforeEnd"],
+    ["", "required"],
   ])("%s -> %s", (day, message) => {
     expect(endTenancyError(l, day)).toBe(message)
   })
