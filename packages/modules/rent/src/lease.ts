@@ -58,10 +58,10 @@ export function groupByProperty(leases: Lease[]): PropertyGroup[] {
     }))
 }
 
-/** Why a last day cannot end this lease, or null. End Tenancy only moves the end earlier. */
-export function endTenancyError(l: Lease, lastDay: string): string | null {
-  if (!lastDay) return "Last day is required"
-  if (lastDay < l.startDate) return "The last day cannot be before the lease starts"
-  if (lastDay >= l.endDate) return "The last day must be before the lease ends"
+/** Why a last day cannot end this lease, as a code the dialog words in its language, or null. End Tenancy only moves the end earlier. */
+export function endTenancyError(l: Lease, lastDay: string): "required" | "beforeStart" | "notBeforeEnd" | null {
+  if (!lastDay) return "required"
+  if (lastDay < l.startDate) return "beforeStart"
+  if (lastDay >= l.endDate) return "notBeforeEnd"
   return null
 }

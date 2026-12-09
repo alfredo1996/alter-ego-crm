@@ -13,7 +13,9 @@
     "./adapter-mock": "./src/adapter-mock.ts",
     "./adapter-firebase": "./src/adapter-firebase.ts",
     "./page": "./src/pages/rent-page.tsx",
-    "./contract": "./src/__tests__/contract.ts"
+    "./contract": "./src/__tests__/contract.ts",
+    "./messages/en.json": "./src/messages/en.json",
+    "./messages/it.json": "./src/messages/it.json"
   },
   "dependencies": {
     "@alter-ego/kernel": "workspace:*",
@@ -24,6 +26,7 @@
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.90.21",
+    "next-intl": "4.16.3",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
@@ -33,6 +36,7 @@
     "@types/node": "^24.12.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "next-intl": "4.16.3",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "typescript": "^5",

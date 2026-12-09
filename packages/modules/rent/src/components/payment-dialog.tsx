@@ -7,18 +7,19 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
-import { format, parseISO } from "date-fns"
+import { parseISO } from "date-fns"
+import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
 import { paymentDescription, runsIn, splitPayment } from "../rent"
+import { fullMonth, monthPhrase, wordsOf } from "../words"
 import { Field, toAmount, useSubmit } from "./form-kit"
 
 import type { RentCashBook } from "../adapter"
 import type { Cell } from "../rent"
 import type { Lease } from "../types"
-
-export const fullMonth = (month: string) => format(parseISO(`${month}-01`), "MMMM yyyy")
+import type { AppLanguage } from "@alter-ego/kernel/locale"
 
 export interface PaymentDialogProps {
   open: boolean
@@ -48,6 +49,10 @@ export function PaymentDialog({ open, onOpenChange, ...rest }: PaymentDialogProp
 
 function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, today, userId, db, onSaved, onClose }: Omit<PaymentDialogProps, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
+  const t = useTranslations("rent")
+  const { list } = wordsOf(t)
+  // What is saved is worded in the language in use, with the prima nota workbook's Italian words; never translated afterwards.
+  const language = useLocale() as AppLanguage
   // An agreed month asks for one amount; a part-paid month asks for what is left.
   const amountsOf = (month: string) => {
     const cell = cellFor(month)
@@ -81,15 +86,15 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
     const found: Record<string, string> = {}
-    if (!v.accountId) found.accountId = "Account is required"
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) found.date = "Date is required"
-    if (!(rent >= 0)) found.rent = "Rent cannot be negative"
-    if (!(contribution >= 0)) found.contribution = "Contribution cannot be negative"
-    if (!(total > 0)) found.rent = "Enter an amount to record"
+    if (!v.accountId) found.accountId = t("payment.errors.account")
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) found.date = t("payment.errors.date")
+    if (!(rent >= 0)) found.rent = t("payment.errors.rentNegative")
+    if (!(contribution >= 0)) found.contribution = t("payment.errors.contributionNegative")
+    if (!(total > 0)) found.rent = t("payment.errors.amount")
     if (v.offsetOn) {
-      if (!(offset > 0)) found.offset = "Enter the offset amount"
-      else if (offset > total) found.offset = "The offset cannot be more than the payment"
-      if (!v.what.trim()) found.what = "Say what the offset is for"
+      if (!(offset > 0)) found.offset = t("payment.errors.offsetAmount")
+      else if (offset > total) found.offset = t("payment.errors.offsetTooBig")
+      if (!v.what.trim()) found.what = t("payment.errors.what")
     }
     setErrors(found)
     if (Object.keys(found).length) return
@@ -106,7 +111,7 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
             amount: p.amount,
             date,
             accountId: v.accountId,
-            description: paymentDescription(p.part, v.month, lease.room),
+            description: paymentDescription(p.part, v.month, lease.room, language),
             documentRef: invoice,
             project: lease.property,
             counterparty: lease.paidBy,
@@ -118,7 +123,7 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
         }
         if (offset > 0) {
           await db.createCompanyExpense(userId, {
-            description: `${v.what.trim()}, taken off ${tenant}'s rent`,
+            description: t("payment.offsetCost", { what: v.what.trim(), tenant }),
             category: "other",
             amount: offset,
             vat: 0,
@@ -133,8 +138,10 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
         if (saved.length === 0) throw err
         onSaved()
         setPartial(true)
+        const names: Record<string, string> = { rent: t("payment.partRentName"), contribution: t("payment.partContributionName"), offset: t("payment.partOffsetName") }
+        const name = (part: string) => names[part]
         const left = [...splitPayment({ rent, contribution }).map((p) => p.part).filter((p) => !saved.includes(p)), ...(offset > 0 ? ["offset"] : [])]
-        throw new Error(`The ${saved.join(" and ")} ${saved.length > 1 ? "are" : "is"} saved, but not the ${left.join(" and ")}: ${err instanceof Error ? err.message : "could not save"}`)
+        throw new Error(t("payment.partial", { count: saved.length, leftCount: left.length, saved: list(saved.map(name)), left: list(left.map(name)), reason: err instanceof Error ? err.message : t("payment.reasonFallback") }))
       }
     })
   }
@@ -158,14 +165,14 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Record Payment</DialogTitle>
+        <DialogTitle>{t("payment.title")}</DialogTitle>
         <DialogDescription>
           {tenant}{roomPart(lease.room)} · {lease.property}
         </DialogDescription>
       </DialogHeader>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="space-y-2">
-          <Label htmlFor={`${id}-month`}>For Month</Label>
+          <Label htmlFor={`${id}-month`}>{t("payment.forMonth")}</Label>
           <Select value={v.month} onValueChange={(month) => month && set({ month, ...amountsOf(month) })}>
             <SelectTrigger id={`${id}-month`}>
               <SelectValue />
@@ -178,15 +185,15 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
               ))}
             </SelectContent>
           </Select>
-          <p className="text-meta text-muted-foreground">The month this pays for, whatever day it arrived.</p>
+          <p className="text-meta text-muted-foreground">{t("payment.forMonthHint")}</p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor={`${id}-account`}>Account</Label>
+            <Label htmlFor={`${id}-account`}>{t("payment.account")}</Label>
             <Select value={v.accountId} onValueChange={(accountId) => accountId && set({ accountId })}>
               <SelectTrigger id={`${id}-account`} aria-invalid={!!errors.accountId}>
-                <SelectValue placeholder={accounts.length ? "Pick an account" : "Add an account in the Cash Book first"} />
+                <SelectValue placeholder={accounts.length ? t("payment.pickAccount") : t("payment.noAccount")} />
               </SelectTrigger>
               <SelectContent>
                 {accounts.map((a) => (
@@ -198,61 +205,62 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
             </Select>
             {errors.accountId && <p role="alert" className="text-sm text-danger">{errors.accountId}</p>}
           </div>
-          <Field id={`${id}-date`} label="Date" error={errors.date}>
+          <Field id={`${id}-date`} label={t("payment.date")} error={errors.date}>
             <Input id={`${id}-date`} type="date" value={v.date} aria-invalid={!!errors.date} onChange={(e) => set({ date: e.target.value })} />
           </Field>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {money("rent", "Rent")}
-          {money("contribution", "Contribution")}
+          {money("rent", t("payment.rent"))}
+          {money("contribution", t("payment.contribution"))}
         </div>
 
         <div className="space-y-3 rounded-lg border p-3">
           <div className="flex items-center gap-2">
             <Checkbox id={`${id}-offon`} checked={v.offsetOn} onCheckedChange={(c) => set({ offsetOn: c === true })} />
-            <Label htmlFor={`${id}-offon`}>Less an Offset</Label>
+            <Label htmlFor={`${id}-offon`}>{t("payment.offsetOn")}</Label>
           </div>
           {v.offsetOn && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field id={`${id}-offset`} label="Offset Amount" error={errors.offset}>
+              <Field id={`${id}-offset`} label={t("payment.offsetAmount")} error={errors.offset}>
                 <Input id={`${id}-offset`} type="number" inputMode="decimal" min="0" step="any" value={v.offset} aria-invalid={!!errors.offset} onChange={(e) => set({ offset: e.target.value })} />
               </Field>
-              <Field id={`${id}-what`} label="What For" error={errors.what}>
+              <Field id={`${id}-what`} label={t("payment.what")} error={errors.what}>
                 <Input id={`${id}-what`} value={v.what} aria-invalid={!!errors.what} onChange={(e) => set({ what: e.target.value })} />
               </Field>
             </div>
           )}
-          <p className="text-meta text-muted-foreground">Money you owed the tenant, taken off what they sent. Record the full rent above: the offset is a cost of {lease.property}, shown beside the month.</p>
+          <p className="text-meta text-muted-foreground">{t("payment.offsetHint", { property: lease.property })}</p>
         </div>
 
-        <Field id={`${id}-invoice`} label="Invoice Number (optional)" hint="Empty until you issue it: the month shows Not invoiced.">
-          <Input id={`${id}-invoice`} value={v.invoice} placeholder="e.g. 21/26" aria-describedby={`${id}-invoice-hint`} onChange={(e) => set({ invoice: e.target.value })} />
+        <Field id={`${id}-invoice`} label={t("payment.invoice")} hint={t("payment.invoiceHint")}>
+          <Input id={`${id}-invoice`} value={v.invoice} placeholder={t("payment.invoicePlaceholder")} aria-describedby={`${id}-invoice-hint`} onChange={(e) => set({ invoice: e.target.value })} />
         </Field>
 
         <div className="rounded-lg bg-muted p-3 text-sm" aria-live="polite">
-          {offset > 0 ? (
-            <p>
-              On the bank: <b>{eurShort(total - offset)}</b> = {eurShort(rent)} + {eurShort(contribution)} − {eurShort(offset)}
-            </p>
-          ) : (
-            <p>
-              On the bank: <b>{eurShort(total)}</b>
-            </p>
-          )}
+          <p>
+            {offset > 0
+              ? t.rich("payment.bankOffset", { net: eurShort(total - offset), rent: eurShort(rent), contribution: eurShort(contribution), offset: eurShort(offset), b: (c) => <b>{c}</b> })
+              : t.rich("payment.bank", { total: eurShort(total), b: (c) => <b>{c}</b> })}
+          </p>
           <p className="text-meta text-muted-foreground">
-            Saves {splitPayment({ rent, contribution }).map((p) => `${p.part} ${eurShort(p.amount)}`).join(" and ") || "nothing yet"} as Rent &amp; Other Income
-            {offset > 0 && `, and a ${eurShort(offset)} cost`}, for {fullMonth(v.month)} in {lease.property}.
+            {t("payment.saves", {
+              parts: list(splitPayment({ rent, contribution }).map((p) => ({ rent: t("payment.partRent", { amount: eurShort(p.amount) }), contribution: t("payment.partContribution", { amount: eurShort(p.amount) }) })[p.part])) || t("payment.nothingYet"),
+              kind: t("payment.kind"),
+              cost: offset > 0 ? t("payment.andCost", { amount: eurShort(offset) }) : "",
+              month: monthPhrase(v.month),
+              property: lease.property,
+            })}
           </p>
         </div>
 
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" disabled={busy || partial}>
-            {busy ? "Saving…" : "Record Payment"}
+            {busy ? t("common.saving") : t("payment.submit")}
           </Button>
         </DialogFooter>
       </form>

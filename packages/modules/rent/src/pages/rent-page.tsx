@@ -6,20 +6,21 @@ import { pageState } from "@alter-ego/ui/page/page-state"
 import { Button } from "@alter-ego/ui/ui/button"
 import { differenceInCalendarMonths, format, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState, useSyncExternalStore } from "react"
 
 import { CellDialog } from "../components/cell-dialog"
 import { EndTenancyDialog } from "../components/end-tenancy-dialog"
 import { LeaseDialog, tenantName } from "../components/lease-dialog"
-import { PaymentDialog, fullMonth } from "../components/payment-dialog"
+import { PaymentDialog } from "../components/payment-dialog"
 import { RenewDialog } from "../components/renew-dialog"
 import { GridTable, MonthList } from "../components/rent-grid"
-import { money } from "../components/status-badge"
 import { TenantDialog } from "../components/tenant-dialog"
-import { leaseNotSet, roomsText } from "../details"
+import { leaseNotSet } from "../details"
 import { useRent } from "../hooks"
 import { groupByProperty, leasesInYear, trimProperty } from "../lease"
 import { cellOf, depositOf, monthOf, monthsOfYear, owedFamilies, propertyGrid } from "../rent"
+import { fullMonth, money, monthName, wordsOf } from "../words"
 
 import type { RentAdapter, RentCashBook } from "../adapter"
 import type { Figures } from "../components/rent-grid"
@@ -77,13 +78,14 @@ function useIsPhone() {
 }
 
 const addMonths = (month: string, n: number) => format(new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + n, 1), "yyyy-MM")
-const monthWord = (month: string) => format(parseISO(`${month}-01`), "MMMM")
 
 const pill = "inline-flex items-center gap-1 rounded-[10px] border p-[3px]"
 const pillValue = "rounded-[7px] bg-foreground px-3.5 py-1.5 text-sm font-medium tabular-nums text-background"
 
 /** The Rent page: who paid each month, by property, and the leases behind it. The app hands it the database, the user and the cash book's rows. */
 export function RentPage({ db, userId, movements, costs, accounts, figures, costCentresHref, onReturnDeposit, onCashBookChanged, today = format(new Date(), "yyyy-MM-dd") }: Props) {
+  const t = useTranslations("rent")
+  const { roomsText } = wordsOf(t)
   const rent = useRent(db, userId)
   const phone = useIsPhone()
   const [month, setMonth] = useState(() => monthOf(today))
@@ -100,10 +102,10 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
 
   const tenants = rent.tenants.data ?? [] // pageState returned unless both have data
   const leases = rent.leases.data ?? []
-  const tenantOf = (l: Lease) => tenants.find((t) => t.id === l.tenantId)
+  const tenantOf = (l: Lease) => tenants.find((x) => x.id === l.tenantId)
   const nameOf = (l: Lease) => {
-    const t = tenantOf(l)
-    return t ? tenantName(t) : "Unknown tenant"
+    const found = tenantOf(l)
+    return found ? tenantName(found) : t("common.unknownTenant")
   }
   const groups = groupByProperty(leasesInYear(leases, year)).map((g) => ({
     ...g,
@@ -123,9 +125,8 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
   const standing = (l: Lease) => {
     const dep = depositFor(l)
     const left = differenceInCalendarMonths(parseISO(l.endDate), parseISO(today))
-    const plural = (n: number) => (n === 1 ? "1 month" : `${n} months`)
-    const ends = left > 0 ? `ends in ${plural(left)}` : left === 0 ? "ends this month" : `ended ${plural(-left)} ago`
-    return [dep && `Deposit held ${money(dep.held)}`, dep && `owed ${money(rowOf(l)?.owed ?? 0)}`, ends].filter(Boolean).join(" · ")
+    const ends = left > 0 ? t("page.standing.endsIn", { n: left }) : left === 0 ? t("page.standing.endsThisMonth") : t("page.standing.endedAgo", { n: -left })
+    return [dep && t("page.standing.deposit", { amount: money(dep.held) }), dep && t("page.standing.owed", { amount: money(rowOf(l)?.owed ?? 0) }), ends].filter(Boolean).join(" · ")
   }
   const cellsOf = (m: string) => groups.flatMap((g) => g.grid.rows.flatMap((r) => (r.cells[m] && r.cells[m].status !== "outside" ? [r.cells[m]] : [])))
   const sum = (cs: { due: number; paid: number }[], k: "due" | "paid") => Math.round(cs.reduce((s, c) => s + c[k], 0) * 100) / 100
@@ -142,87 +143,66 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
   const cellFor = (p: Picked, l: Lease) =>
     cellOf(l, p.month, { movements, costs }, today, leases.filter((x) => x.tenantId === l.tenantId && x.room === l.room && trimProperty(x.property) === trimProperty(l.property)))
 
-  const owedLine = (
-    <span key="o">
-      Owed <b className="text-foreground">{money(owedTotal)}</b>
-    </span>
-  )
+  const bold = (c: React.ReactNode) => <b className="text-foreground">{c}</b>
+  const owedLine = <span key="o">{t.rich("page.summary.owed", { amount: money(owedTotal), b: bold })}</span>
   // With no lease in the year shown, only the debts of earlier years are left to say.
   const lines = groups.length === 0
     ? [owedLine]
     : phone
     ? [
-        <span key="p">
-          <b className="text-foreground">{money(sum(shownCells, "paid"))}</b> of {money(sum(shownCells, "due"))} paid
-        </span>,
-        <span key="o">
-          Owed <b className="text-foreground">{money(owedTotal)}</b>
-        </span>,
+        <span key="p">{t.rich("page.summary.paidOfMonth", { paid: money(sum(shownCells, "paid")), due: money(sum(shownCells, "due")), b: bold })}</span>,
+        owedLine,
       ]
     : [
-        <span key="l">
-          <b className="text-foreground">{leaseCount === 1 ? "1 lease" : `${leaseCount} leases`}</b> in {groups.length === 1 ? "1 property" : `${groups.length} properties`}
-        </span>,
+        <span key="l">{t.rich("page.summary.leasesIn", { leases: leaseCount, properties: groups.length, b: bold })}</span>,
         ...(nowCells.length > 0
           ? [
-              <span key="d">
-                <b className="text-foreground">{money(sum(nowCells, "due"))}</b> due a month
-              </span>,
-              <span key="n">
-                {monthWord(thisMonth)} <b className="text-foreground">{money(sum(nowCells, "paid"))}</b> of {money(sum(nowCells, "due"))} paid
-              </span>,
+              <span key="d">{t.rich("page.summary.dueMonthly", { amount: money(sum(nowCells, "due")), b: bold })}</span>,
+              <span key="n">{t.rich("page.summary.monthPaid", { month: monthName(thisMonth), paid: money(sum(nowCells, "paid")), due: money(sum(nowCells, "due")), b: bold })}</span>,
             ]
           : []),
-        <span key="o">
-          Owed <b className="text-foreground">{money(owedTotal)}</b>
-        </span>,
-        ...(depositRows.length > 0
-          ? [
-              <span key="h">
-                Deposits held <b className="text-foreground">{money(depositTotal)}</b>
-              </span>,
-            ]
-          : []),
+        owedLine,
+        ...(depositRows.length > 0 ? [<span key="h">{t.rich("page.summary.deposits", { amount: money(depositTotal), b: bold })}</span>] : []),
       ]
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Rent"
-        subtitle="Who lives where, at what rent, and who has paid."
+        title={t("page.title")}
+        subtitle={t("page.subtitle")}
         actions={
           <>
             <Button variant="outline" onClick={() => setTenantDialog({ tenant: null })}>
-              New Tenant
+              {t("page.newTenant")}
             </Button>
             <Button onClick={() => setLeaseDialog({ lease: null })}>
-              <Plus aria-hidden /> New Lease
+              <Plus aria-hidden /> {t("page.newLease")}
             </Button>
           </>
         }
       />
 
       {phone ? (
-        <div role="group" aria-label="Month" className={pill}>
-          <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
+        <div role="group" aria-label={t("page.nav.month")} className={pill}>
+          <Button variant="ghost" size="icon" aria-label={t("page.nav.previousMonth")} onClick={() => setMonth(addMonths(month, -1))}>
             <ChevronLeft aria-hidden />
           </Button>
           <span aria-live="polite" className={pillValue}>
             {fullMonth(month)}
           </span>
-          <Button variant="ghost" size="icon" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
+          <Button variant="ghost" size="icon" aria-label={t("page.nav.nextMonth")} onClick={() => setMonth(addMonths(month, 1))}>
             <ChevronRight aria-hidden />
           </Button>
         </div>
       ) : (
-        <div role="group" aria-label="Year" className={pill}>
-          <Button variant="ghost" size="icon" aria-label="Previous year" onClick={() => setMonth(addMonths(month, -12))}>
+        <div role="group" aria-label={t("page.nav.year")} className={pill}>
+          <Button variant="ghost" size="icon" aria-label={t("page.nav.previousYear")} onClick={() => setMonth(addMonths(month, -12))}>
             <ChevronLeft aria-hidden />
           </Button>
           <span aria-live="polite" className={pillValue}>
             {year}
           </span>
-          <Button variant="ghost" size="icon" aria-label="Next year" onClick={() => setMonth(addMonths(month, 12))}>
+          <Button variant="ghost" size="icon" aria-label={t("page.nav.nextYear")} onClick={() => setMonth(addMonths(month, 12))}>
             <ChevronRight aria-hidden />
           </Button>
         </div>
@@ -232,11 +212,11 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
 
       {leases.length === 0 ? (
         <EmptyPrompt
-          title="No leases yet"
-          description="Add a tenant with New Tenant, then the lease with New Lease: which room, at what rent, for how long."
+          title={t("page.empty.title")}
+          description={t("page.empty.description", { tenant: t("page.newTenant"), lease: t("page.newLease") })}
         />
       ) : groups.length === 0 ? (
-        <EmptyPrompt variant="inline" title={`No leases in ${year}`} />
+        <EmptyPrompt variant="inline" title={t("page.empty.year", { year })} />
       ) : (
         groups.map((g, i) => {
           const f = figures(year, g.property)
@@ -250,37 +230,32 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
                     {g.property}
                   </h2>
                   <span className="text-sm text-muted-foreground">
-                    {g.leases.length === 1 ? "1 lease" : `${g.leases.length} leases`} · {roomsText(g.leases)}
+                    {t("page.house.leaseCount", { leases: g.leases.length, rooms: roomsText(g.leases) })}
                   </span>
                 </div>
                 <p className="text-sm text-muted-foreground">
                   {f &&
                     (phone ? (
-                      <>
-                        {year} result <b className="text-foreground">{money(f.result)}</b> ·{" "}
-                      </>
+                      <>{t.rich("page.house.resultPhone", { year, result: money(f.result), b: bold })} </>
                     ) : (
-                      <>
-                        {year} · income <b className="text-foreground">{money(f.income)}</b> · costs <b className="text-foreground">{money(f.costs)}</b> · result{" "}
-                        <b className="text-foreground">{money(f.result)}</b> ·{" "}
-                      </>
+                      <>{t.rich("page.house.figures", { year, income: money(f.income), costs: money(f.costs), result: money(f.result), b: bold })} </>
                     ))}
                   <a href={costCentresHref} className="underline underline-offset-2">
-                    Cost Centres
+                    {t("page.house.costCentres")}
                   </a>
                 </p>
               </div>
               {phone ? <MonthList {...shared} month={month} /> : <GridTable {...shared} />}
               {!phone && hidden > 0 && g.grid.months.length > 0 && (
                 <p className="border-t px-5 py-2 text-meta text-muted-foreground">
-                  {hidden === 1 ? monthWord(monthsOfYear(year)[0]) : `${monthWord(monthsOfYear(year)[0])} to ${monthWord(monthsOfYear(year)[hidden - 1])}`} {hidden === 1 ? "is" : "are"} hidden: no lease ran then.
+                  {hidden === 1 ? t("page.house.hiddenOne", { month: monthName(monthsOfYear(year)[0]) }) : t("page.house.hiddenMany", { from: monthName(monthsOfYear(year)[0]), to: monthName(monthsOfYear(year)[hidden - 1]) })}
                 </p>
               )}
             </section>
           )
         })
       )}
-      {groups.length > 0 && <p className="text-meta text-muted-foreground">Click a month to record a payment or set an agreed amount. Click a tenant to edit, renew or end the lease.</p>}
+      {groups.length > 0 && <p className="text-meta text-muted-foreground">{t("page.hint")}</p>}
 
       <LeaseDialog
         open={!!leaseDialog}

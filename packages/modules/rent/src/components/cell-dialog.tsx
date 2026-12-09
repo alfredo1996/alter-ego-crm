@@ -5,12 +5,13 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { format } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
 import { withoutMonth } from "../rent"
+import { fullMonth, monthName } from "../words"
 import { Field, dayLabel, toAmount, useSubmit } from "./form-kit"
-import { fullMonth } from "./payment-dialog"
 import { StatusBadge } from "./status-badge"
 
 import type { Cell } from "../rent"
@@ -38,6 +39,7 @@ export function CellDialog({ open, onOpenChange, ...rest }: Props) {
 
 function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
+  const t = useTranslations("rent")
   const [amount, setAmount] = useState(cell.agreed ? String(cell.agreed.amount) : "")
   const [note, setNote] = useState(cell.agreed?.note ?? "")
   const [problem, setProblem] = useState<string | null>(null)
@@ -49,7 +51,7 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
     const value = toAmount(amount)
     const others = withoutMonth(lease.agreedMonths, month)
     if (value === undefined) return void run(() => (cell.agreed ? onSaveAgreed(others) : Promise.resolve()))
-    if (!(value >= 0)) return setProblem("The agreed amount cannot be negative")
+    if (!(value >= 0)) return setProblem(t("cell.negative"))
     setProblem(null)
     void run(() => onSaveAgreed({ ...others, [month]: { amount: value, note: note.trim() } }))
   }
@@ -69,9 +71,9 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
       <StatusBadge cell={cell} />
       <dl className="grid grid-cols-3 gap-2 text-sm">
         {[
-          ["Lease", standard],
-          ...(cell.agreed ? [["Agreed", cell.agreed.amount] as const] : []),
-          ["Paid", cell.paid],
+          [t("cell.lease"), standard],
+          ...(cell.agreed ? [[t("cell.agreed"), cell.agreed.amount] as const] : []),
+          [t("cell.paid"), cell.paid],
         ].map(([label, value]) => (
           <div key={label} className="rounded-lg bg-muted p-2">
             <dt className="text-meta text-muted-foreground">{label}</dt>
@@ -80,17 +82,17 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
         ))}
       </dl>
 
-      <section aria-label="Payments for This Month" className="space-y-1">
-        <h3 className="text-sm font-medium">Payments for This Month</h3>
+      <section aria-label={t("cell.payments")} className="space-y-1">
+        <h3 className="text-sm font-medium">{t("cell.payments")}</h3>
         {cell.payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing recorded for this month.</p>
+          <p className="text-sm text-muted-foreground">{t("cell.noPayments")}</p>
         ) : (
           <ul className="divide-y rounded-lg border text-sm">
             {cell.payments.map((p) => (
               <li key={p.id} className="flex items-start justify-between gap-3 px-3 py-2">
                 <span>
-                  {dayLabel(format(p.date, "yyyy-MM-dd"))} · {p.rentPart === "contribution" ? "Contribution" : "Rent"}
-                  <span className="block text-meta text-muted-foreground">{p.documentRef?.trim() ? `invoice ${p.documentRef.trim()}` : "No invoice number"}</span>
+                  {dayLabel(format(p.date, "yyyy-MM-dd"))} · {p.rentPart === "contribution" ? t("cell.contribution") : t("cell.rent")}
+                  <span className="block text-meta text-muted-foreground">{p.documentRef?.trim() ? t("cell.invoice", { number: p.documentRef.trim() }) : t("cell.noInvoice")}</span>
                 </span>
                 <b className="tabular-nums">{eurShort(p.amount)}</b>
               </li>
@@ -100,26 +102,26 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
       </section>
 
       <form onSubmit={save} className="space-y-3" noValidate>
-        <h3 className="text-sm font-medium">Agreed Amount</h3>
-        <Field id={`${id}-amount`} label="For This Month" error={problem ?? undefined}>
+        <h3 className="text-sm font-medium">{t("cell.agreedAmount")}</h3>
+        <Field id={`${id}-amount`} label={t("cell.forThisMonth")} error={problem ?? undefined}>
           <Input id={`${id}-amount`} type="number" inputMode="decimal" min="0" step="any" value={amount} placeholder={String(standard)} aria-invalid={!!problem} onChange={(e) => setAmount(e.target.value)} />
         </Field>
-        <Field id={`${id}-note`} label="Note" hint={`Replaces rent and contribution for ${fullMonth(month).split(" ")[0]} only.`}>
+        <Field id={`${id}-note`} label={t("cell.note")} hint={t("cell.noteHint", { month: monthName(month) })}>
           <Input id={`${id}-note`} value={note} aria-describedby={`${id}-note-hint`} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <DialogFooter className="sm:justify-between">
           <Button type="button" variant="outline" onClick={onRecordPayment}>
-            Record Payment
+            {t("cell.recordPayment")}
           </Button>
           <span className="flex flex-col-reverse gap-2 sm:flex-row">
             {cell.agreed && (
               <Button type="button" variant="outline" disabled={busy} onClick={remove}>
-                Remove Agreed
+                {t("cell.removeAgreed")}
               </Button>
             )}
             <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save"}
+              {busy ? t("common.saving") : t("common.save")}
             </Button>
           </span>
         </DialogFooter>

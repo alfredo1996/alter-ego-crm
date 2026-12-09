@@ -3,6 +3,7 @@
 import { Input } from "@alter-ego/ui/ui/input"
 import { cn } from "@alter-ego/ui/utils"
 import { Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { trimProperty } from "../lease"
@@ -28,6 +29,7 @@ interface Props {
  * Arrow keys walk the list, Enter picks, Escape closes the list (LeaseDialog keeps itself open meanwhile).
  */
 export function PropertyField({ id, value, onChange, properties, invalid, describedBy }: Props) {
+  const t = useTranslations("rent")
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const typed = trimProperty(value)
@@ -85,7 +87,7 @@ export function PropertyField({ id, value, onChange, properties, invalid, descri
         <div
           id={`${id}-list`}
           role="listbox"
-          aria-label="Properties"
+          aria-label={t("property.list")}
           onMouseDown={(e) => e.preventDefault()}
           className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
         >
@@ -102,7 +104,7 @@ export function PropertyField({ id, value, onChange, properties, invalid, descri
               )}
             >
               {p.name}
-              <span className="text-muted-foreground">· {p.leases === 1 ? "1 lease" : `${p.leases} leases`}</span>
+              <span className="text-muted-foreground">· {t("property.leases", { n: p.leases })}</span>
             </div>
           ))}
           {isNew && (
@@ -117,7 +119,7 @@ export function PropertyField({ id, value, onChange, properties, invalid, descri
               )}
             >
               <Plus aria-hidden className="size-3.5" />
-              Add “{typed}” as a new house
+              {t("property.add", { name: typed })}
             </div>
           )}
         </div>

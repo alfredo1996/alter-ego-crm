@@ -1,12 +1,14 @@
 "use client"
 
 import { eurShort } from "@alter-ego/kernel/currency"
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { depositOf } from "@alter-ego/rent/rent"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { cn } from "@alter-ego/ui/utils"
-import { format, parseISO } from "date-fns"
+import { format } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useEffect, useId, useRef } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
@@ -31,7 +33,8 @@ const monthsOf = (start: string, end: string) => {
   for (let m = start.slice(0, 7); m <= end.slice(0, 7); m = format(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 1), "yyyy-MM")) out.push(m)
   return out
 }
-const monthName = (m: string, pattern = "MMMM yyyy") => format(parseISO(`${m}-01`), pattern)
+/** "October 2026" / "ottobre 2026", or the pattern given: the app's language through the kernel. */
+const monthName = (m: string, pattern = "MMMM yyyy") => formatYearMonth(m, pattern)
 
 /**
  * Rent fields of a cash-book dialog: which lease the row is for, the month it covers, and (for a payment)
@@ -55,6 +58,7 @@ export function RentLinkFields({
   deposit?: { movements: CompanyMovement[]; direction: "in" | "out"; amount: number }
 }) {
   const id = useId()
+  const t = useTranslations("rent.link")
   const { user } = useAuth()
   const leases = useLeases(user?.id).data
   const tenants = useTenants(user?.id).data
@@ -81,8 +85,8 @@ export function RentLinkFields({
   if (mine.length === 0) return null
 
   const label = (l: (typeof mine)[number]) => {
-    const t = tenants?.find((x) => x.id === l.tenantId)
-    return `${t ? `${t.firstName} ${t.surname}` : "Unknown tenant"}${l.room ? ` · ${l.room}` : ""} · ${monthName(l.startDate.slice(0, 7), "MMM yyyy")} – ${monthName(l.endDate.slice(0, 7), "MMM yyyy")}`
+    const tenant = tenants?.find((x) => x.id === l.tenantId)
+    return `${tenant ? `${tenant.firstName} ${tenant.surname}` : t("unknownTenant")}${l.room ? ` · ${l.room}` : ""} · ${monthName(l.startDate.slice(0, 7), "MMM yyyy")} – ${monthName(l.endDate.slice(0, 7), "MMM yyyy")}`
   }
 
   // Held across the lease and the ones it renews, whichever is current: what giving back leaves.
@@ -90,19 +94,19 @@ export function RentLinkFields({
   const depositHint =
     held === undefined || !deposit
       ? lease
-        ? "Nothing held for this lease yet. Link the deposit received to it first."
-        : "Link it to the lease so the Rent page shows what is held."
-      : `Held ${eurShort(held)} for this lease.${deposit.direction === "out" && deposit.amount > 0 ? ` Giving ${deposit.amount >= held ? "all of it" : "this"} back leaves ${eurShort(Math.max(0, Math.round((held - deposit.amount) * 100) / 100))}.` : ""}`
+        ? t("nothingHeld")
+        : t("linkIt")
+      : `${t("held", { held: eurShort(held) })}${deposit.direction === "out" && deposit.amount > 0 ? t("givingBack", { all: deposit.amount >= held ? "yes" : "no", left: eurShort(Math.max(0, Math.round((held - deposit.amount) * 100) / 100)) }) : ""}`
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-lg border p-3">
       <h3 id={`${id}-title`} className="text-sm font-medium">
-        {mode === "payment" ? "Rent" : mode === "deposit" ? "Deposit" : "Rent Offset"}
+        {mode === "payment" ? t("rent") : mode === "deposit" ? t("deposit") : t("offset")}
       </h3>
       {/* A deposit has no month: its Lease field takes the whole row. */}
       <div className={cn("grid gap-3", mode !== "deposit" && "sm:grid-cols-2")}>
         <div className="space-y-2">
-          <Label htmlFor={`${id}-lease`}>{mode === "deposit" ? "Lease" : "Lease (optional)"}</Label>
+          <Label htmlFor={`${id}-lease`}>{mode === "deposit" ? t("lease") : t("leaseOptional")}</Label>
           <Select
             value={value.leaseId || NONE}
             onValueChange={(v) => {
@@ -119,13 +123,13 @@ export function RentLinkFields({
                   {label(l)}
                 </SelectItem>
               ))}
-              <SelectItem value={NONE}>None</SelectItem>
+              <SelectItem value={NONE}>{t("none")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         {lease && mode !== "deposit" && (
           <div className="space-y-2">
-            <Label htmlFor={`${id}-month`}>For Month</Label>
+            <Label htmlFor={`${id}-month`}>{t("forMonth")}</Label>
             <Select
               value={value.month}
               onValueChange={(month) => {
@@ -149,14 +153,14 @@ export function RentLinkFields({
       {lease && mode === "payment" && (
         <div className="space-y-2">
           <span id={`${id}-part`} className="text-sm font-medium">
-            Part
+            {t("part")}
           </span>
           <div>
             <SegmentedButtons
               aria-labelledby={`${id}-part`}
               options={[
-                { value: "rent", label: "Rent" },
-                { value: "contribution", label: "Contribution" },
+                { value: "rent", label: t("partRent") },
+                { value: "contribution", label: t("partContribution") },
               ]}
               value={value.part}
               onChange={(part) => onChange({ ...value, part })}
@@ -168,8 +172,8 @@ export function RentLinkFields({
         {mode === "deposit"
           ? depositHint
           : mode === "payment"
-          ? `Shown because ${project.trim()} has leases. For one transfer with both parts, use Record Payment on the Rent page: it saves the two.`
-          : `Shown beside that month's rent; record the full rent and contribution as received. It stays in ${project.trim()}'s costs. Leave the lease empty for a plain property cost.`}
+          ? t("payment", { project: project.trim() })
+          : t("offsetHint", { project: project.trim() })}
       </p>
     </section>
   )
