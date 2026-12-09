@@ -135,8 +135,9 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
       // What the dialog saves when the owner types none is the app's English: the workbook says it in its own words.
       const transfer = m.kind === "transfer"
       const isDefault = !typed || typed === kindLabel(m.kind, m.direction) || typed === defaultMovement("it", m.kind, m.direction) || (transfer && typed === transferDescription(accountName(m.toAccountId) || "the account"))
-      const prefix = m.rentMonth && m.rentPart ? paymentDescription(m.rentPart, m.rentMonth) : null
-      const rent = prefix && (typed === prefix || typed.startsWith(`${prefix}, `)) && m.rentPart && m.rentMonth ? DESCRIPTION.rentPayment(m.rentPart, monthWord(m.rentMonth), text(m.counterparty) || null) : null
+      // Record Payment saves the description in the language in use (a room may follow after ", "): the workbook knows both.
+      const prefixes = m.rentMonth && m.rentPart ? (["en", "it"] as const).map((lang) => paymentDescription(m.rentPart!, m.rentMonth!, null, lang)) : []
+      const rent = prefixes.some((prefix) => typed === prefix || typed.startsWith(`${prefix}, `)) && m.rentPart && m.rentMonth ? DESCRIPTION.rentPayment(m.rentPart, monthWord(m.rentMonth), text(m.counterparty) || null) : null
       const line: Line = {
         ...base,
         // A payment keeps its supplier's words, so the workbook links it to the invoice it pays.

@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest"
 import { bookRows } from "../cash-book"
 import { filesInPeriod } from "../invoice-files"
 import { docKey, zipPaths } from "../invoice-files-zip"
-import { detect } from "../prima-nota"
+import { detect, NO_CHOICES, planImport } from "../prima-nota"
 import { buildWorkbook } from "../prima-nota-workbook"
 import { workbookBytes } from "../prima-nota-workbook-write"
+import { english } from "../translate"
 import { readXlsx } from "../xlsx"
 
 import type { WorkbookOptions } from "../prima-nota-workbook"
@@ -341,6 +342,37 @@ describe("generated descriptions the app saved, in the workbook's words", () => 
   it("keeps what the owner typed, even when it starts like a default", () => {
     expect(descriptions()).toContain("Software & Tools licence for Anna")
     expect(descriptions()).toContain("Rent July 2026 paid late, thanks")
+  })
+})
+
+describe("a rent payment saved in Italian", () => {
+  // What Record Payment saves under Italiano is the workbook's own words with the year and the room; the workbook reads it like the English one.
+  const dt = mk({
+    // The importer reads a workbook whose cost centre column exists: one cost names the property.
+    expenses: [expense({ id: "x", amount: 9, project: "Via Esempio", date: d("2026-07-02") })],
+    movements: [
+      movement({ id: "e1", kind: "income", direction: "in", amount: 600, date: d("2026-07-07"), description: "Rent July 2026, Room 3", rentMonth: "2026-07", rentPart: "rent", project: "Via Esempio", counterparty: "Mario Rossi" }),
+      movement({ id: "i1", kind: "income", direction: "in", amount: 650, date: d("2026-07-08"), description: "Affitto luglio 2026, Camera 4", rentMonth: "2026-07", rentPart: "rent", project: "Via Esempio", counterparty: "Anna Verdi" }),
+      movement({ id: "i2", kind: "income", direction: "in", amount: 40, date: d("2026-07-09"), description: "Contributo luglio 2026", rentMonth: "2026-07", rentPart: "contribution", project: "Via Esempio" }),
+      movement({ id: "own", kind: "income", direction: "in", amount: 5, date: d("2026-07-10"), description: "Affitto luglio 2026 pagato in ritardo", project: "Via Esempio" }),
+    ],
+  })
+
+  it("is written as the workbook's rent and contribution words, whichever language it was saved in", () => {
+    expect(flat(opts, dt, "Luglio").map((r) => r.Descrizione)).toEqual(["Hosting", "Affitto luglio – Mario Rossi", "Affitto luglio – Anna Verdi", "Contributo luglio", "Affitto luglio 2026 pagato in ritardo"])
+  })
+
+  it("re-imports as rent income, in the property when the workbook names one: an export followed by an import loses nothing", async () => {
+    const built = buildWorkbook(dt, opts)
+    const wb = detect((await readXlsx(await workbookBytes(built.sheets))).sheets)
+    const plan = planImport(wb, { accounts: [], invoices: [], expenses: [], loans: [], movements: [], clients: [], clientOf: () => null }, NO_CHOICES, english, "it")
+    const rows = plan.writes.flatMap((w) => ("input" in w ? [w.input as unknown as { kind: string; direction: string; description: string }] : []))
+    expect(rows.filter((r) => /affitto|contributo/i.test(r.description)).map((r) => [r.kind, r.direction])).toEqual([
+      ["income", "in"],
+      ["income", "in"],
+      ["income", "in"],
+      ["income", "in"],
+    ])
   })
 })
 
