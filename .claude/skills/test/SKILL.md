@@ -58,13 +58,15 @@ docker run -d --name "$NAME" -p $FS:8080 -p $AU:9099 -p $ST:19199 \
   -v "$PWD/firestore.indexes.json:/app/firestore.indexes.json:ro" \
   -v "$PWD/storage.rules:/app/storage.rules:ro" \
   alter-ego-crm-firebase-emulator:latest
-curl -sf --retry 30 --retry-delay 2 --retry-connrefused -o /dev/null "http://localhost:$FS/"
+for i in $(seq 1 90); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = healthy ] && break; sleep 2; done
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$NAME")" = healthy ] || { echo "emulator never turned healthy" >&2; docker logs --tail 20 "$NAME"; }
 
 FIRESTORE_EMULATOR_HOST=127.0.0.1:$FS FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:$AU FIREBASE_STORAGE_EMULATOR_HOST=127.0.0.1:$ST pnpm test:firebase 2>&1 | tail -30
 # on 18080/19099/19299 exactly, `pnpm test:firebase:alt` is the same
 docker rm -f "$NAME"
 ```
 
+- The wait is on the container's health: the image's HEALTHCHECK answers only when Firestore, Auth and Storage all do. After any change to `docker/firebase-emulator/Dockerfile`, rebuild: an existing tag is reused, and an old image has no healthcheck for Storage.
 - If the image is missing, or predates Storage (the `:latest` tag must include it: a container from an older image has no Storage and the suite fails at setup): `docker build -t alter-ego-crm-firebase-emulator:latest -f docker/firebase-emulator/Dockerfile .`.
 - The files run in parallel, except the ones that swap the Storage rules of the whole emulator (`storage-rules.test.ts`): they run alone, after the rest, in a second project of `vitest.emulator.ts` (the lists are in `vitest.emulator.files.ts`; add a file there, and to the exclude list in `apps/web/vitest.config.ts`; a file that calls `loadStorageRules` goes in the alone list, which runs one file at a time).
 - After `pnpm rules:build`, recreate the container: a single-file bind mount may not pick up the new file.
