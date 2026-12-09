@@ -688,7 +688,7 @@ test.describe("Hours", () => {
   // #249: an hourly contract could only be entered as days, so 10 h at €75/h billed €93.75.
   test("a contract signed in hours bills hours × its rate: €75/h, 100 h, 10 h logged is €750", async ({ page }) => {
     const client = uniqueName("Hourly")
-    // The 15th of this month: last week (the 8th to the 14th, at the earliest the 1st to the 7th) lies inside one month, so the 8 h + 2 h bill as one invoice whatever day the suite runs. One reading of the clock feeds the pin and the seeds.
+    // The 15th of this month: last week (at the latest the 8th to the 14th, at the earliest the 2nd to the 8th) lies inside one month, so the 8 h + 2 h bill as one invoice whatever day the suite runs. One reading of the clock feeds the pin and the seeds.
     const now = new Date()
     await page.clock.setFixedTime(new Date(now.getFullYear(), now.getMonth(), 15, 12))
     // Seeded through the backend before any page reads it (the queries cache): Month End below needs 10 h in last month.
