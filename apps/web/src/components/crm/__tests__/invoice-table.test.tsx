@@ -9,8 +9,11 @@ import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { NextIntlClientProvider } from "next-intl"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+
+import { catalogs } from "@/messages"
 
 import { InvoiceTable } from "../invoice-table"
 
@@ -348,6 +351,25 @@ describe("MarkPaid with cash book accounts", () => {
     expect(updateInvoice).toHaveBeenLastCalledWith("u1", "i17", { paidDate: null, paidAccountId: null })
     // Remembered for the next payment.
     expect(localStorage.getItem("cash-book:last-account")).toBe("second")
+  })
+
+  it("saves the bank fee in the language in use, the workbook's sentence under Italiano", async () => {
+    getCompanyAccounts.mockResolvedValue(ACCOUNTS)
+    const client = new QueryClient()
+    render(
+      <NextIntlClientProvider locale="it" messages={catalogs.en}>
+        <QueryClientProvider client={client}>
+          <InvoiceTable key="all" userId="u1" invoices={INVOICES} engagements={[]} customers={CUSTOMERS} firstMonth="2025-11" onOpen={vi.fn()} />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    )
+    await act(async () => {})
+    const popup = await markPaid("17/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    fireEvent.change(within(popup).getByLabelText("Amount Received"), { target: { value: "6275" } })
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(1))
+    expect(createCompanyExpense.mock.calls[0][1].description).toBe("Commissione su incasso fattura 17/2026")
   })
 
   it("refuses a partial payment and an overpayment", async () => {

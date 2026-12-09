@@ -11,6 +11,7 @@ import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Trash2 } from "lucide-react"
+import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 import { useForm, useWatch, type Control } from "react-hook-form"
 
@@ -30,19 +31,19 @@ import {
 import {
   COST_CATEGORY_LABELS,
   costCentresOf,
-  costDescription,
   dayLabel,
   deposits,
-  kindLabel,
   ownerLoanBalance,
   pickEstimate,
   round2,
   supplierDocuments,
-  transferDescription,
 } from "@/lib/cash-book"
 import { payHint } from "@/lib/cash-book-recurring"
+import { categoryText, kindText } from "@/lib/cash-words"
+import { defaultCost, defaultLoan, defaultMovement, defaultTransfer, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceClientId, invoiceTotal, openCredits } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"
+import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { companyExpenseCategorySchema, companyMovementKindSchema } from "@/types/schemas"
 
@@ -104,66 +105,55 @@ const NONE = "none"
 const presetKey = (p: MovementPreset) =>
   "bankLine" in p ? `bank-${p.accountId}-${p.date}-${p.direction}-${p.amount}-${p.description}` : `pay-${"expenseId" in p ? p.expenseId : p.leaseId}`
 
-type TypeOption = { value: TypeValue; label: string; help: string }
-
+type TypeOption = { value: TypeValue }
 // ponytail: rare reversals (VAT refund, income reversed, capital returned) stay off the list until one happens.
 const TYPES: Record<"out" | "in", TypeOption[]> = {
   out: [
-    {
-      value: "cost",
-      label: "Cost",
-      help: "Something the company paid for, a bank fee or stamp duty too: a cost on Costs and in the Plan.",
-    },
-    {
-      value: "supplier_payment",
-      label: "Supplier Invoice Payment",
-      help: "All or part of a supplier invoice recorded on Costs as Not Paid Yet. The invoice is the cost; this is the money.",
-    },
-    { value: "vat", label: "VAT (F24)", help: "VAT paid with an F24." },
-    {
-      value: "tax",
-      label: "Tax (F24)",
-      help: "IRES, IRAP, INPS or IRPEF lines of an F24. Stamp duty and chamber-of-commerce lines are a Cost with document \"F24\"; a withholding (code 1040) is a Supplier Invoice Payment on the professional's invoice.",
-    },
-    {
-      value: "compensation",
-      label: "Administrator Pay",
-      help: "Your net pay as administrator.",
-    },
-    {
-      value: "deposit_held",
-      label: "Deposit Returned",
-      help: "A tenant's deposit given back. To keep part of it, also add that part as Rent & Other Income.",
-    },
-    { value: "deposit_paid", label: "Deposit Paid", help: "A deposit the company paid, e.g. to a landlord: money to get back, not a cost." },
-    {
-      value: "loan",
-      label: "Shareholder Loan Repayment",
-      help: "The SRL pays you back a loan, or costs you paid with your own card. Never a cost.",
-    },
+    { value: "cost" },
+    { value: "supplier_payment" },
+    { value: "vat" },
+    { value: "tax" },
+    { value: "compensation" },
+    { value: "deposit_held" },
+    { value: "deposit_paid" },
+    { value: "loan" },
   ],
   in: [
-    { value: "invoice", label: "Client Invoice Payment", help: "Marks the invoice paid, on the account it arrived on." },
-    { value: "income", label: "Rent & Other Income", help: "Rent, expense contributions and other income. Consulting money goes on its invoice." },
-    {
-      value: "client_income",
-      label: "Client Payment Without Invoice",
-      help: "Client money with no invoice in the app, e.g. a platform payout. The Plan doesn't count it again.",
-    },
-    { value: "deposit_held", label: "Deposit Received", help: "A tenant's deposit: money to give back, not income." },
-    { value: "deposit_paid", label: "Deposit Refunded", help: "A deposit the company paid, coming back." },
-    { value: "loan", label: "Shareholder Loan", help: "Money you lend the company: it owes it back to you. Not income." },
-    { value: "capital", label: "Share Capital", help: "Capital paid into the company: neither income nor a loan." },
-    { value: "refund", label: "Refund", help: "Money a supplier gave back: it lowers the costs." },
+    { value: "invoice" },
+    { value: "income" },
+    { value: "client_income" },
+    { value: "deposit_held" },
+    { value: "deposit_paid" },
+    { value: "loan" },
+    { value: "capital" },
+    { value: "refund" },
   ],
 }
-
-const DIRECTIONS: { value: Direction; label: string }[] = [
-  { value: "out", label: "Out" },
-  { value: "in", label: "In" },
-  { value: "transfer", label: "Transfer" },
-]
-
+/** Each type's name (the ones the Cash Book rows use, said in the language) and its help. */
+const TYPE_WORDS = {
+  "out.cost": { label: "accounting.rowType.cost", help: "cashBook.movement.help.outCost" },
+  "out.supplier_payment": { label: "accounting.kind.supplier_payment.out", help: "cashBook.movement.help.outSupplier" },
+  "out.vat": { label: "accounting.kind.vat.out", help: "cashBook.movement.help.outVat" },
+  "out.tax": { label: "accounting.kind.tax.out", help: "cashBook.movement.help.outTax" },
+  "out.compensation": { label: "accounting.kind.compensation.out", help: "cashBook.movement.help.outPay" },
+  "out.deposit_held": { label: "accounting.kind.deposit_held.out", help: "cashBook.movement.help.outDepositHeld" },
+  "out.deposit_paid": { label: "accounting.kind.deposit_paid.out", help: "cashBook.movement.help.outDepositPaid" },
+  "out.loan": { label: "accounting.rowType.loanRepayment", help: "cashBook.movement.help.outLoan" },
+  "in.invoice": { label: "accounting.rowType.clientPayment", help: "cashBook.movement.help.inInvoice" },
+  "in.income": { label: "accounting.kind.income.in", help: "cashBook.movement.help.inIncome" },
+  "in.client_income": { label: "accounting.kind.client_income.in", help: "cashBook.movement.help.inClient" },
+  "in.deposit_held": { label: "accounting.kind.deposit_held.in", help: "cashBook.movement.help.inDepositHeld" },
+  "in.deposit_paid": { label: "accounting.kind.deposit_paid.in", help: "cashBook.movement.help.inDepositPaid" },
+  "in.loan": { label: "accounting.rowType.loan", help: "cashBook.movement.help.inLoan" },
+  "in.capital": { label: "accounting.kind.capital.in", help: "cashBook.movement.help.inCapital" },
+  "in.refund": { label: "accounting.rowType.refund", help: "cashBook.movement.help.inRefund" },
+} as const
+const typeWords = (direction: "out" | "in", type: string) => TYPE_WORDS[`${direction}.${type}` as keyof typeof TYPE_WORDS] as (typeof TYPE_WORDS)[keyof typeof TYPE_WORDS] | undefined
+const DIRECTIONS = [
+  { value: "out", label: "cashBook.movement.out" },
+  { value: "in", label: "cashBook.movement.in" },
+  { value: "transfer", label: "accounting.kind.transfer.in" },
+] as const satisfies { value: Direction; label: string }[]
 type Values = {
   direction: Direction
   /** A TypeValue. */
@@ -206,11 +196,18 @@ const isDeposit = (t: string): t is "deposit_held" | "deposit_paid" => t === "de
 
 const isKind = (type: string): type is CompanyMovementKind => companyMovementKindSchema.safeParse(type).success
 
-function typeLabel(direction: Direction, type: string): string {
-  if (direction === "transfer") return "Transfer"
-  return TYPES[direction].find((t) => t.value === type)?.label ?? (isKind(type) ? kindLabel(type, direction) : "")
+/** What a movement saved with no description is called, in the language in use: the workbook's words under Italiano, the app's English otherwise. */
+function typeLabel(lang: DefaultLanguage, direction: Direction, type: string): string {
+  if (direction === "transfer") return defaultMovement(lang, "transfer", "out")
+  if (type === "loan") return defaultLoan(lang, direction, true)
+  return isKind(type) ? defaultMovement(lang, type, direction) : ""
 }
-
+/** The same name in the app's language, for the form. */
+function typeText(t: Translator, direction: Direction, type: string): string {
+  if (direction === "transfer") return t("accounting.kind.transfer.in")
+  const words = typeWords(direction, type)
+  return (words ? t(words.label) : null) ?? (isKind(type) ? kindText(t, type, direction) : "")
+}
 function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: string, preset: MovementPreset | null): Values {
   const costFields = { category: "other" as const, vat: "0", estimateId: NONE, expenseId: "" }
   if (!m) {
@@ -343,6 +340,8 @@ function MovementForm({
   clients: Pick<Client, "id" | "name">[]
   onClose: () => void
 }) {
+  const t = useTranslations()
+  const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const createMovement = useCreateCompanyMovement(userId)
   const updateMovement = useUpdateCompanyMovement(userId)
   const deleteMovement = useDeleteCompanyMovement(userId)
@@ -377,7 +376,7 @@ function MovementForm({
   const openInvoices = invoices
     .filter((i) => !i.paidDate && i.amount > 0)
     .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth) || a.number.localeCompare(b.number))
-  const customer = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? "Unknown customer"
+  const customer = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? t("invoices.unknownCustomer")
 
   const schema = z
     .object({
@@ -388,11 +387,11 @@ function MovementForm({
       accountId: z.string(),
       toAccountId: z.string(),
       date: z.string(),
-      description: z.string().max(300, "Keep it under 300 characters."),
-      counterparty: z.string().max(100, "Keep it under 100 characters."),
-      project: z.string().max(60, "Keep it under 60 characters."),
-      documentRef: z.string().max(100, "Keep it under 100 characters."),
-      notes: z.string().max(1000, "Keep it under 1,000 characters."),
+      description: z.string().max(300, t("cashBook.movement.errors.max", { max: 300 })),
+      counterparty: z.string().max(100, t("cashBook.movement.errors.max", { max: 100 })),
+      project: z.string().max(60, t("cashBook.movement.errors.max", { max: 60 })),
+      documentRef: z.string().max(100, t("cashBook.movement.errors.max", { max: 100 })),
+      notes: z.string().max(1000, t("cashBook.movement.errors.max", { max: 1000 })),
       category: companyExpenseCategorySchema,
       vat: z.string(),
       estimateId: z.string(),
@@ -401,32 +400,32 @@ function MovementForm({
     .superRefine((v, ctx) => {
       const issue = (path: keyof Values, message: string) => ctx.addIssue({ code: "custom", path: [path], message })
       const amount = Number(v.amount)
-      if (v.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) issue("amount", "Enter the amount, above 0.")
+      if (v.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) issue("amount", t("cashBook.movement.errors.amount"))
       // A cost or a loan is saved as one, whose notes stop at 500.
       if ((isCost(v.direction, v.type) || (v.direction !== "transfer" && v.type === "loan")) && v.notes.trim().length > 500) {
-        issue("notes", "Keep it under 500 characters.")
+        issue("notes", t("cashBook.movement.errors.max", { max: 500 }))
       }
       if (isCost(v.direction, v.type)) {
         const vat = Number(v.vat || 0)
-        if (!Number.isFinite(vat) || vat < 0) issue("vat", "Enter the VAT, 0 or more.")
-        else if (amount > 0 && vat >= amount) issue("vat", "The VAT is part of the amount: less than it.")
+        if (!Number.isFinite(vat) || vat < 0) issue("vat", t("cashBook.movement.errors.vat"))
+        else if (amount > 0 && vat >= amount) issue("vat", t("cashBook.movement.errors.vatPart"))
       }
       if (v.direction === "out" && v.type === "supplier_payment") {
         const bill = bills.find((b) => b.expense.id === v.expenseId)
-        if (!bill) issue("expenseId", "Pick the supplier invoice it pays.")
+        if (!bill) issue("expenseId", t("cashBook.movement.errors.bill"))
         else if (amount > bill.owed) {
-          issue("amount", `Only ${eurCents(bill.owed)} is owed on ${bill.expense.documentRef}. Record anything more as a Cost.`)
+          issue("amount", t("cashBook.movement.errors.owed", { amount: eurCents(bill.owed), ref: bill.expense.documentRef ?? "" }))
         }
       }
-      if (!v.accountId) issue("accountId", "Pick the account.")
+      if (!v.accountId) issue("accountId", t("cashBook.movement.errors.account"))
       if (v.direction === "transfer") {
-        if (!v.toAccountId) issue("toAccountId", "Pick the account the money went to.")
-        else if (v.toAccountId === v.accountId) issue("toAccountId", "Pick a different account from the one it left.")
+        if (!v.toAccountId) issue("toAccountId", t("cashBook.movement.errors.toAccount"))
+        else if (v.toAccountId === v.accountId) issue("toAccountId", t("cashBook.movement.errors.otherAccount"))
       }
-      if (!v.date) issue("date", "Enter the day it went through the bank.")
-      else if (v.date > today) issue("date", "A movement can't be in the future.")
+      if (!v.date) issue("date", t("cashBook.movement.errors.date"))
+      else if (v.date > today) issue("date", t("cashBook.movement.errors.future"))
       if (v.direction !== "transfer" && v.type === "deposit_held" && !v.counterparty.trim()) {
-        issue("counterparty", "Say whose deposit it is, e.g. Room 2.")
+        issue("counterparty", t("cashBook.movement.errors.whose"))
       }
     })
 
@@ -452,27 +451,29 @@ function MovementForm({
   const shownOptions =
     transfer || !isKind(type) || options.some((o) => o.value === type)
       ? options
-      : [...options, { value: type as TypeValue, label: typeLabel(direction, type), help: "" }]
-  const option = shownOptions.find((o) => o.value === type)
+      : [...options, { value: type as TypeValue }]
+  const typeHelp = (() => {
+    const words = transfer ? undefined : typeWords(direction, type)
+    return words ? t(words.help) : ""
+  })()
   const invoice = type === "invoice" && direction === "in" ? openInvoices.find((i) => i.id === values.invoiceId) : undefined
   const who = values.counterparty.trim()
   const heldBy = isDeposit(type) && who ? held.find((d) => d.kind === type && d.counterparty.toLowerCase() === who.toLowerCase()) : undefined
-  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "the account"
+  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? ""
+  const accountLabel = (id: string) => accounts.find((a) => a.id === id)?.name ?? t("cashBook.movement.theAccount")
   // Giving back (or getting back) more than the book holds for that name.
   const backing = !transfer && ((type === "deposit_held" && direction === "out") || (type === "deposit_paid" && direction === "in"))
   const overReturn = backing && who !== "" && Number(values.amount) > (heldBy?.amount ?? 0)
   const whoHelp = (): string => {
-    if (type === "income") return "Who paid, e.g. Room 2."
+    if (type === "income") return t("cashBook.movement.who.income")
     if (overReturn) {
-      const what = type === "deposit_held" ? "Deposit Received" : "Deposit Paid"
+      const what = type === "deposit_held" ? kindText(t, "deposit_held", "in") : kindText(t, "deposit_paid", "out")
       return heldBy
-        ? `${heldBy.counterparty}: only ${eurCents(heldBy.amount)} in the Cash Book, less than this. Check the amount and the name.`
-        : `${who}: nothing in the Cash Book under this name. If it began before the book, first add it as ${what} dated before the account's opening date: it counts as a deposit without changing the balance.`
+        ? t("cashBook.movement.who.less", { name: heldBy.counterparty, amount: eurCents(heldBy.amount) })
+        : t("cashBook.movement.who.none", { name: who, what })
     }
-    if (heldBy) return `${heldBy.counterparty}: ${eurCents(heldBy.amount)} ${type === "deposit_held" ? "held" : "to get back"} now.`
-    return type === "deposit_held"
-      ? "A name or a room: it groups the deposits to give back."
-      : "Who holds it, e.g. the landlord: it groups the deposits to get back."
+    if (heldBy) return t(type === "deposit_held" ? "cashBook.movement.who.held" : "cashBook.movement.who.toGetBack", { name: heldBy.counterparty, amount: eurCents(heldBy.amount) })
+    return type === "deposit_held" ? t("cashBook.movement.who.groupGive") : t("cashBook.movement.who.groupGet")
   }
   // A day before the account opened stays out of its balance: said before saving, not discovered after.
   const early = [accounts.find((a) => a.id === values.accountId), transfer ? accounts.find((a) => a.id === values.toAccountId) : undefined].find(
@@ -505,12 +506,12 @@ function MovementForm({
   async function write(v: Values): Promise<number> {
     const amount = round2(Number(v.amount))
     const date = new Date(`${v.date}T00:00:00`)
-    const label = typeLabel(v.direction, v.type)
+    const label = typeLabel(lang, v.direction, v.type)
     if (isCost(v.direction, v.type)) {
       const sign = v.type === "refund" ? -1 : 1
       const vat = round2(Number(v.vat || 0))
       await createExpense.mutateAsync({
-        description: v.description.trim() || costDescription(v.category, v.type === "refund"),
+        description: v.description.trim() || defaultCost(lang, v.category, v.type === "refund"),
         category: v.category,
         amount: round2(sign * (amount - vat)),
         vat: round2(sign * vat),
@@ -543,7 +544,7 @@ function MovementForm({
   }
 
   const inputOf = (v: Values): CreateCompanyMovementInput => {
-    const label = typeLabel(v.direction, v.type)
+    const label = typeLabel(lang, v.direction, v.type)
     return {
       kind: v.direction === "transfer" ? "transfer" : (v.type as CompanyMovementKind),
       direction: v.direction === "transfer" ? "out" : v.direction,
@@ -552,7 +553,7 @@ function MovementForm({
       accountId: v.accountId,
       toAccountId: v.direction === "transfer" ? v.toAccountId : null,
       description:
-        v.description.trim() || (v.direction === "transfer" ? transferDescription(accountName(v.toAccountId)) : label),
+        v.description.trim() || (v.direction === "transfer" ? defaultTransfer(lang, accountName(v.accountId), accountName(v.toAccountId)) : label),
       documentRef: v.documentRef.trim() || null,
       project: v.direction === "transfer" ? null : v.project.trim() || null,
       counterparty: hasCounterparty(v.direction, v.type) ? v.counterparty.trim() || null : null,
@@ -575,14 +576,14 @@ function MovementForm({
         // The MutationCache's onError has said why; the form stays to retry.
         return
       }
-      const what = `${typeLabel(v.direction, v.type)} ${eurCents(amount)}`
+      const what = `${typeText(t, v.direction, v.type)} ${eurCents(amount)}`
       const where =
         v.direction === "transfer"
-          ? `from ${accountName(v.accountId)} to ${accountName(v.toAccountId)}`
-          : `${v.direction === "in" ? "into" : "from"} ${accountName(v.accountId)}`
+          ? t("cashBook.movement.whereTransfer", { from: accountLabel(v.accountId), to: accountLabel(v.toAccountId) })
+          : t(v.direction === "in" ? "cashBook.movement.whereIn" : "cashBook.movement.whereOut", { account: accountLabel(v.accountId) })
       rememberAccount(v.accountId)
       if (!again) {
-        toast({ title: `${movement ? "Saved" : "Added"}: ${what} ${where}.` })
+        toast({ title: t(movement ? "cashBook.movement.saved" : "cashBook.movement.added", { what, where }) })
         return onClose()
       }
       setAdded((a) => ({ last: `${what} ${where}`, count: (a?.count ?? 0) + 1, total: round2((a?.total ?? 0) + amount) }))
@@ -600,7 +601,7 @@ function MovementForm({
       onSuccess: () => {
         setConfirmDelete(false)
         onClose()
-        toast({ title: `Deleted: ${movement!.description}.` })
+        toast({ title: t("cashBook.movement.deleted", { description: movement!.description }) })
       },
     })
 
@@ -609,16 +610,14 @@ function MovementForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{editing ? "Edit Movement" : "Add Movement"}</DialogTitle>
+        <DialogTitle>{t(editing ? "cashBook.movement.editTitle" : "cashBook.movement.addTitle")}</DialogTitle>
         <DialogDescription>
-          {editing
-            ? "Changes show in the Cash Book balances at once."
-            : "Money in or out of a company account, or moved between two of them."}
+          {t(editing ? "cashBook.movement.editDescription" : "cashBook.movement.addDescription")}
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
         <form noValidate className="space-y-4" onSubmit={save(false)}>
-          <div role="group" aria-label="Direction" className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
+          <div role="group" aria-label={t("cashBook.movement.direction")} className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
             {DIRECTIONS.map((d) => (
               <button
                 key={d.value}
@@ -631,7 +630,7 @@ function MovementForm({
                   direction === d.value && "bg-background text-foreground shadow-sm",
                 )}
               >
-                {d.label}
+                {t(d.label)}
               </button>
             ))}
           </div>
@@ -642,7 +641,7 @@ function MovementForm({
               name="type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Type</FormLabel>
+                  <FormLabel>{t("cashBook.movement.type")}</FormLabel>
                   {/* Radix reports "" for a value it has no item for: never a type. */}
                   <Select value={field.value} onValueChange={(v) => v && field.onChange(v)} disabled={editing && field.value === "invoice"}>
                     <FormControl>
@@ -655,12 +654,12 @@ function MovementForm({
                         .filter((o) => !(editing && o.value === "invoice"))
                         .map((o) => (
                           <SelectItem key={o.value} value={o.value}>
-                            {o.label}
+                            {typeText(t, direction, o.value)}
                           </SelectItem>
                         ))}
                     </SelectContent>
                   </Select>
-                  <FormDescription>{option?.help}</FormDescription>
+                  <FormDescription>{typeHelp}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -673,11 +672,11 @@ function MovementForm({
               name="invoiceId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Invoice</FormLabel>
+                  <FormLabel>{t("cashBook.movement.invoice")}</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl>
                       <SelectTrigger ref={field.ref}>
-                        <SelectValue placeholder={openInvoices.length ? "Pick an unpaid invoice" : "No unpaid invoices"} />
+                        <SelectValue placeholder={t(openInvoices.length ? "cashBook.movement.pickInvoice" : "cashBook.movement.noInvoices")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -688,7 +687,7 @@ function MovementForm({
                       ))}
                     </SelectContent>
                   </Select>
-                  <FormDescription>The same as Mark Paid on the Invoices page.</FormDescription>
+                  <FormDescription>{t("cashBook.movement.invoiceHint")}</FormDescription>
                 </FormItem>
               )}
             />
@@ -700,7 +699,7 @@ function MovementForm({
                   name="amount"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>{cost ? (type === "refund" ? "Amount Refunded, VAT Included" : "Amount Paid, VAT Included") : "Amount"}</FormLabel>
+                      <FormLabel>{t(cost ? (type === "refund" ? "cashBook.movement.amountRefunded" : "cashBook.movement.amountPaid") : "cashBook.movement.amount")}</FormLabel>
                       <div className="relative">
                         <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
                           €
@@ -727,15 +726,15 @@ function MovementForm({
                   name="date"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Date</FormLabel>
+                      <FormLabel>{t("cashBook.movement.date")}</FormLabel>
                       <FormControl>
                         <Input type="date" max={today} {...field} />
                       </FormControl>
                       {early && (
                         <FormDescription className="text-amber-700 dark:text-amber-400">
                           {!transfer && isDeposit(type)
-                            ? `Before ${early.name} opened (${dayLabel(isoDate(early.openingDate))}): counted as a deposit, not in the balance, which already includes it.`
-                            : `Before ${early.name} opened (${dayLabel(isoDate(early.openingDate))}): it stays out of the balance and shows in To Chase. Change the date, or the account's opening date.`}
+                            ? t("cashBook.movement.earlyDeposit", { name: early.name, date: dayLabel(isoDate(early.openingDate)) })
+                            : t("cashBook.movement.early", { name: early.name, date: dayLabel(isoDate(early.openingDate)) })}
                         </FormDescription>
                       )}
                       <FormMessage />
@@ -747,21 +746,21 @@ function MovementForm({
               {/* Under the amount that takes focus after Save & Add Another: in sight on a phone too. Mounted empty, so the first message is announced. */}
               <p role="status" className={added ? "rounded-md bg-muted px-3 py-2 text-sm" : "sr-only"}>
                 {added &&
-                  `Added: ${added.last}. ${added.count === 1 ? "1 row" : `${added.count} rows`} so far, ${eurCents(added.total)} in all.`}
+                  t("cashBook.movement.addedStatus", { last: added.last, n: added.count, total: eurCents(added.total) })}
               </p>
 
               <div className={cn("grid gap-4", transfer && "sm:grid-cols-2")}>
                 <AccountField
                   control={form.control}
                   name="accountId"
-                  label={transfer ? "From Account" : direction === "in" ? "Into Account" : "From Account"}
+                  label={t(!transfer && direction === "in" ? "cashBook.movement.intoAccount" : "cashBook.movement.fromAccount")}
                   accounts={accounts}
                 />
-                {transfer && <AccountField control={form.control} name="toAccountId" label="To Account" accounts={accounts} />}
+                {transfer && <AccountField control={form.control} name="toAccountId" label={t("cashBook.movement.toAccount")} accounts={accounts} />}
               </div>
               {transfer && (
                 <p className="text-sm text-muted-foreground">
-                  Neither income nor a cost: the total of your accounts stays the same.
+                  {t("cashBook.movement.transferNote")}
                 </p>
               )}
 
@@ -771,7 +770,7 @@ function MovementForm({
                   name="expenseId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Supplier Invoice</FormLabel>
+                      <FormLabel>{t("cashBook.movement.supplierInvoice")}</FormLabel>
                       <Select
                         value={field.value}
                         onValueChange={(id) => {
@@ -782,23 +781,23 @@ function MovementForm({
                       >
                         <FormControl>
                           <SelectTrigger ref={field.ref}>
-                            <SelectValue placeholder={openBills.length ? "Pick the invoice it pays" : "No supplier invoice is waiting"} />
+                            <SelectValue placeholder={t(openBills.length ? "cashBook.movement.pickBill" : "cashBook.movement.noBill")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
                           {openBills.map((b) => (
                             <SelectItem key={b.expense.id} value={b.expense.id}>
-                              {b.expense.documentRef} · {b.expense.description} · {eurCents(b.owed)} owed
+                              {b.expense.documentRef} · {b.expense.description} · {t("cashBook.owed.suppliers.owed", { amount: eurCents(b.owed) })}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                       <FormDescription>
                         {bill
-                          ? `${eurCents(bill.total)} in all, ${eurCents(bill.paid)} paid before: ${eurCents(Math.max(0, round2(bill.owed - total)))} owed after this.`
+                          ? t("cashBook.movement.billHint", { total: eurCents(bill.total), paid: eurCents(bill.paid), owed: eurCents(Math.max(0, round2(bill.owed - total))) })
                           : openBills.length
-                            ? "The invoices on Costs not paid in full."
-                            : "Record the supplier's invoice on Costs first, Paid From Not Paid Yet with its number under Document."}
+                            ? t("cashBook.movement.billsOpen")
+                            : t("cashBook.movement.billsNone")}
                       </FormDescription>
                       <FormMessage />
                     </FormItem>
@@ -814,7 +813,7 @@ function MovementForm({
                       name="category"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Category</FormLabel>
+                          <FormLabel>{t("cashBook.movement.category")}</FormLabel>
                           <Select value={field.value} onValueChange={(c) => c && field.onChange(c)}>
                             <FormControl>
                               <SelectTrigger ref={field.ref}>
@@ -825,9 +824,9 @@ function MovementForm({
                               {Object.entries(COST_CATEGORY_LABELS)
                                 // A collaborator's invoice is recorded from Costs; one already filed there stays editable.
                                 .filter(([value]) => value !== "collaborators" || field.value === "collaborators")
-                                .map(([value, label]) => (
+                                .map(([value]) => (
                                   <SelectItem key={value} value={value}>
-                                    {label}
+                                    {categoryText(t, value as CompanyExpenseCategory)}
                                   </SelectItem>
                                 ))}
                             </SelectContent>
@@ -841,20 +840,22 @@ function MovementForm({
                       name="vat"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Of Which VAT (€)</FormLabel>
+                          <FormLabel>{t("cashBook.movement.vatLabel")}</FormLabel>
                           <FormControl>
                             <MoneyInput {...field} min="0" />
                           </FormControl>
-                          <FormDescription>The VAT you recover. 0 when none: reverse charge, an exempt rental&apos;s costs.</FormDescription>
+                          <FormDescription>{t("cashBook.movement.vatHint")}</FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {type === "refund" ? "Costs lowered by" : "On Costs and in the Plan:"}{" "}
-                    <span className="font-medium text-foreground tabular-nums">{eurCents(Math.max(0, round2(total - vatPart)))}</span>
-                    {vatPart > 0 && ` + VAT ${eurCents(vatPart)}`}.
+                    {t.rich(type === "refund" ? "cashBook.movement.lowered" : "cashBook.movement.onCosts", {
+                      amount: eurCents(Math.max(0, round2(total - vatPart))),
+                      vat: vatPart > 0 ? t("cashBook.movement.plusVat", { vat: eurCents(vatPart) }) : "",
+                      b: (chunks) => <span className="font-medium text-foreground tabular-nums">{chunks}</span>,
+                    })}
                   </p>
                   {type === "cost" && estimates.length > 0 && (
                     <FormField
@@ -862,7 +863,7 @@ function MovementForm({
                       name="estimateId"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Pays Recurring Cost</FormLabel>
+                          <FormLabel>{t("cashBook.movement.paysRecurring")}</FormLabel>
                           <Select value={field.value} onValueChange={(id) => id && field.onChange(id)}>
                             <FormControl>
                               <SelectTrigger ref={field.ref}>
@@ -870,7 +871,7 @@ function MovementForm({
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value={NONE}>None</SelectItem>
+                              <SelectItem value={NONE}>{t("cashBook.movement.none")}</SelectItem>
                               {estimates.map((e) => (
                                 <SelectItem key={e.id} value={e.id}>
                                   {e.description} · {eurCents(priceIn(e, values.date ? values.date.slice(0, 7) : isoDate(new Date()).slice(0, 7)))}
@@ -880,10 +881,10 @@ function MovementForm({
                           </Select>
                           <FormDescription>
                             {linked
-                              ? payHint(linked, values.date)
+                              ? payHint(linked, values.date, t)
                               : suggestion.candidates.length > 0
-                                ? `Does it pay ${suggestion.candidates.map((e) => `"${e.description}"`).join(" or ")}? Pick it, or the Plan counts both.`
-                                : "Only for a payment of a recurring cost: the Plan then counts it instead of the estimate."}
+                                ? t("cashBook.movement.doesItPay", { names: suggestion.candidates.map((e) => `"${e.description}"`).join(t("cashBook.movement.or")) })
+                                : t("cashBook.movement.onlyRecurring")}
                           </FormDescription>
                         </FormItem>
                       )}
@@ -901,8 +902,8 @@ function MovementForm({
                   )}
                 >
                   {direction === "out" && total > Math.max(0, owner)
-                    ? `More than the SRL owes you (${eurCents(Math.max(0, owner))}): it would pay you money with no reason, which an SRL can't. Check the amount.`
-                    : `The SRL owes you ${eurCents(Math.max(0, owner))} now${total > 0 ? `, ${eurCents(round2(owner + (direction === "in" ? total : -total)))} after this` : ""}.`}
+                    ? t("cashBook.movement.loanOver", { owed: eurCents(Math.max(0, owner)) })
+                    : t("cashBook.movement.loanOwes", { owed: eurCents(Math.max(0, owner)), after: total > 0 ? t("cashBook.movement.loanAfter", { after: eurCents(round2(owner + (direction === "in" ? total : -total))) }) : "" })}
                 </p>
               )}
 
@@ -913,10 +914,10 @@ function MovementForm({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        {type === "income" ? "Paid By (optional)" : type === "deposit_held" ? "Whose Deposit" : "Held By (optional)"}
+                        {t(type === "income" ? "cashBook.movement.paidBy" : type === "deposit_held" ? "cashBook.movement.whoseDeposit" : "cashBook.movement.heldBy")}
                       </FormLabel>
                       <FormControl>
-                        <Input placeholder={type === "deposit_paid" ? "e.g. Landlord" : "e.g. Room 2"} list={`${listId}-who`} {...field} />
+                        <Input placeholder={t(type === "deposit_paid" ? "cashBook.movement.landlord" : "cashBook.movement.room")} list={`${listId}-who`} {...field} />
                       </FormControl>
                       <datalist id={`${listId}-who`}>
                         {held.map((d) => (
@@ -935,14 +936,19 @@ function MovementForm({
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description (optional)</FormLabel>
+                    <FormLabel>{t("cashBook.movement.description")}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder={transfer ? "Transfer" : cost ? COST_CATEGORY_LABELS[values.category] : typeLabel(direction, type)}
+                        placeholder={
+                          transfer && values.accountId && values.toAccountId
+                            ? defaultTransfer(lang, accountName(values.accountId), accountName(values.toAccountId))
+                            : cost
+                              ? defaultCost(lang, values.category, type === "refund")
+                              : typeLabel(lang, direction, type)
+                        }
                         {...field}
                       />
                     </FormControl>
-                    <FormDescription>Empty = the type&apos;s name.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -955,9 +961,9 @@ function MovementForm({
                     name="project"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Cost Centre (optional)</FormLabel>
+                        <FormLabel>{t("cashBook.movement.centre")}</FormLabel>
                         <FormControl>
-                          <Input list={`${listId}-projects`} placeholder="e.g. Flat Rental" {...field} />
+                          <Input list={`${listId}-projects`} placeholder={t("cashBook.movement.centrePlaceholder")} {...field} />
                         </FormControl>
                         <datalist id={`${listId}-projects`}>
                           {projects.map((p) => (
@@ -975,9 +981,9 @@ function MovementForm({
                     name="documentRef"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Document (optional)</FormLabel>
+                        <FormLabel>{t("cashBook.movement.document")}</FormLabel>
                         <FormControl>
-                          <Input placeholder={cost ? "e.g. Invoice 12/26" : "e.g. F24 16/11"} {...field} />
+                          <Input placeholder={t(cost ? "cashBook.movement.documentCost" : "cashBook.movement.documentOther")} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -1002,7 +1008,7 @@ function MovementForm({
                 name="notes"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Notes (optional)</FormLabel>
+                    <FormLabel>{t("cashBook.movement.notes")}</FormLabel>
                     <FormControl>
                       <Textarea rows={2} {...field} />
                     </FormControl>
@@ -1020,21 +1026,21 @@ function MovementForm({
                     onClick={() => setConfirmDelete(true)}
                   >
                     <Trash2 className="h-4 w-4 sm:mr-2" />
-                    <span className="max-sm:sr-only">Delete</span>
+                    <span className="max-sm:sr-only">{t("cashBook.accounts.delete")}</span>
                   </Button>
                 )}
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
                   {/* A phone has no room for three buttons in one row: the X closes. */}
                   <Button type="button" variant="outline" className={cn(!editing && "max-sm:hidden")} onClick={onClose}>
-                    Cancel
+                    {t("kit.cancel")}
                   </Button>
                   {!editing && (
                     <Button type="button" variant="outline" disabled={pending} onClick={save(true)}>
-                      Save &amp; Add Another
+                      {t("cashBook.movement.saveAnother")}
                     </Button>
                   )}
                   <Button type="submit" disabled={pending}>
-                    {pending ? "Saving…" : "Save"}
+                    {t(pending ? "cashBook.movement.saving" : "cashBook.movement.save")}
                   </Button>
                 </div>
               </DialogFooter>
@@ -1062,9 +1068,9 @@ function MovementForm({
         <ConfirmDeleteDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title="Delete Movement?"
-          description={`${movement.description}, ${eurCents(movement.amount)} on ${dayLabel(isoDate(movement.date))}. The balances change at once.`}
-          confirmLabel="Delete Movement"
+          title={t("cashBook.movement.deleteTitle")}
+          description={t("cashBook.movement.deleteDescription", { description: movement.description, amount: eurCents(movement.amount), date: dayLabel(isoDate(movement.date)) })}
+          confirmLabel={t("cashBook.movement.deleteConfirm")}
           isPending={deleteMovement.isPending}
           onConfirm={remove}
         />
@@ -1084,6 +1090,7 @@ function AccountField({
   label: string
   accounts: CompanyAccount[]
 }) {
+  const t = useTranslations()
   return (
     <FormField
       control={control}
@@ -1094,7 +1101,7 @@ function AccountField({
           <Select value={field.value} onValueChange={field.onChange}>
             <FormControl>
               <SelectTrigger ref={field.ref}>
-                <SelectValue placeholder="Pick an account" />
+                <SelectValue placeholder={t("cashBook.movement.pickAccount")} />
               </SelectTrigger>
             </FormControl>
             <SelectContent>

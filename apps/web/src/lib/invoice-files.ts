@@ -1,5 +1,7 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 
+import { DESCRIPTION } from "@/lib/prima-nota-workbook-labels"
+
 import type { CompanyExpense, Invoice, InvoiceFile, InvoiceFileKind } from "@/types"
 
 /** Storage and the UI both enforce it (storage.rules holds the same figure). */
@@ -73,7 +75,7 @@ export interface PeriodDocument {
 export function filesInPeriod(
   data: { expenses: CompanyExpense[]; invoices: Invoice[] },
   period: { from: string; to: string },
-  customerOf: (invoice: Invoice) => string,
+  customerOf: (invoice: Invoice) => string | null,
 ): PeriodDocument[] {
   const costs = data.expenses
     .filter((e) => !e.isRecurring && isoDate(e.date) >= period.from && isoDate(e.date) <= period.to)
@@ -104,7 +106,7 @@ function fileNamePart(text: string, maxBytes: number): string {
  * number are cut so the whole name stays near 200 bytes, under every OS's 255.
  */
 export function zipName(doc: PeriodDocument): string {
-  const note = doc.kind === "cost" ? doc.number : doc.customer
+  const note = doc.kind === "cost" ? doc.number : (doc.customer ?? DESCRIPTION.unknownClient)
   return `${doc.day} ${fileNamePart(doc.label, 120)}${note ? ` (${fileNamePart(note, 60)})` : ""}`
 }
 
@@ -115,11 +117,20 @@ export function formatFileSize(bytes: number): string {
 
 export type InvoiceFileCheck = { ok: true; kind: InvoiceFileKind } | { ok: false; reason: string }
 
-/** Why a picked file is refused, in the words the slot shows under it. */
+/** Why a picked file is refused, as a code: the web app words it in its language, `checkInvoiceFile` in English for the MCP. */
+export function invoiceFileProblem(file: { name: string; size: number }): "type" | "name" | "size" | null {
+  if (!invoiceFileKind(file.name)) return "type"
+  if (file.name.length > INVOICE_FILE_NAME_MAX) return "name"
+  if (file.size > INVOICE_FILE_MAX_BYTES) return "size"
+  return null
+}
+
+/** Why a picked file is refused, in English. */
 export function checkInvoiceFile(file: { name: string; size: number }): InvoiceFileCheck {
   const kind = invoiceFileKind(file.name)
-  if (!kind) return { ok: false, reason: `${file.name} can't be attached: use the XML, the signed .p7m, or a PDF.` }
-  if (file.name.length > INVOICE_FILE_NAME_MAX) return { ok: false, reason: `The file name is too long: use ${INVOICE_FILE_NAME_MAX} characters or fewer.` }
-  if (file.size > INVOICE_FILE_MAX_BYTES) return { ok: false, reason: `${file.name} is over the 10 MB limit.` }
+  const problem = invoiceFileProblem(file)
+  if (!kind || problem === "type") return { ok: false, reason: `${file.name} can't be attached: use the XML, the signed .p7m, or a PDF.` }
+  if (problem === "name") return { ok: false, reason: `The file name is too long: use ${INVOICE_FILE_NAME_MAX} characters or fewer.` }
+  if (problem === "size") return { ok: false, reason: `${file.name} is over the 10 MB limit.` }
   return { ok: true, kind }
 }

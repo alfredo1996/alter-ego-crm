@@ -9,11 +9,12 @@ import { describe, expect, it } from "vitest"
 
 import { REGISTERS, WRITE_TOOL_NAMES, registerAllTools } from "@/lib/mcp/plugins"
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
-import { registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
+import { bankFeeOn, isDefaultLoanOf, isDefaultMovement, registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
 import { FINANCE_WRITE_TOOLS, registerFinanceRead, registerFinanceWrite } from "@/lib/mcp/tools/finance"
 import { RENT_WRITE_TOOLS, registerRentTools } from "@/lib/mcp/tools/rent"
 import { enabledToolNames, resolveModules } from "@/modules"
 
+import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** Records tool names instead of serving them. */
@@ -157,5 +158,58 @@ describe("tools served per module set", () => {
     expect(rent.get_rent).toContain("no tax ID and no address")
     expect(rent.get_tenant).toContain("The only tool that returns a tax ID or an address")
     for (const t of ["update_tenant", "update_lease"]) expect(rent[t]).toContain("confirm: true")
+  })
+})
+
+describe("the bank fee Mark Paid booked, found by its description", () => {
+  const fee = (id: string, description: string, category = "bank_fees") => ({ id, description, category }) as CompanyExpense
+  const invoice = { id: "i1", number: "14/2026" } as Invoice
+  it.each([
+    ["English, saved by the MCP or the English app", "Bank fee on invoice 14/2026"],
+    ["Italian, saved by the Italian app", "Commissione su incasso fattura 14/2026"],
+    ["English, one of several invoices", "Bank fee on invoice 13/2026, 14/2026"],
+    ["Italian, one of several invoices", "Commissione su incasso fattura 13/2026, 14/2026"],
+  ])("finds it: %s", (_, description) => {
+    expect(bankFeeOn([fee("a", "Other"), fee("b", description)], invoice)?.id).toBe("b")
+  })
+
+  it.each([
+    ["another invoice, English", fee("a", "Bank fee on invoice 140/2026")],
+    ["another invoice, Italian", fee("a", "Commissione su incasso fattura 140/2026")],
+    ["another category", fee("a", "Commissione su incasso fattura 14/2026", "other")],
+  ])("leaves out %s", (_, e) => {
+    expect(bankFeeOn([e], invoice)).toBeUndefined()
+  })
+
+  it("finds the fee by its fixed id whatever it says", () => {
+    expect(bankFeeOn([fee("bank-fee-i1", "Anything")], invoice)?.id).toBe("bank-fee-i1")
+  })
+})
+
+describe("a description still reading as its type's default follows the type, whatever language saved it", () => {
+  const accounts = [{ id: "a", name: "Main Bank" }, { id: "b", name: "Second Bank" }] as CompanyAccount[]
+  const movement = (description: string, extra: Partial<CompanyMovement> = {}) =>
+    ({ kind: "transfer", direction: "out", accountId: "a", toAccountId: "b", description, ...extra }) as CompanyMovement
+  it.each([
+    ["English transfer", movement("Transfer to Second Bank"), true],
+    ["Italian transfer", movement("Giroconto da Main Bank a Second Bank"), true],
+    ["typed transfer", movement("Rent top-up"), false],
+    ["Italian transfer naming other accounts", movement("Giroconto da Main Bank a Third Bank"), false],
+    ["English VAT", movement("VAT (F24)", { kind: "vat" }), true],
+    ["Italian VAT", movement("IVA (F24)", { kind: "vat" }), true],
+    ["Italian VAT of the other direction", movement("Rimborso IVA", { kind: "vat" }), false],
+  ])("a movement: %s", (_, m, follows) => {
+    expect(isDefaultMovement(m, accounts)).toBe(follows)
+  })
+
+  it.each([
+    ["Shareholder Loan", "to_company", true],
+    ["Shareholder loan", "to_company", true],
+    ["Finanziamento soci", "to_company", true],
+    ["Rimborso finanziamento soci", "from_company", true],
+    ["Finanziamento soci", "from_company", false],
+    ["Bridge for the audit", "to_company", false],
+  ])("a loan: %s (%s)", (description, direction, follows) => {
+    expect(isDefaultLoanOf({ description, direction } as CompanyLoan)).toBe(follows)
   })
 })

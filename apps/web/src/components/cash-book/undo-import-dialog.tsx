@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { useQueryClient } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { IMPORT_QUERY_KEYS, Progress } from "@/components/cash-book/import-dialog"
@@ -19,7 +20,6 @@ import type { AppData, UndoStep } from "@/lib/prima-nota"
 
 const LIST = 8
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /**
  * Undo Import: removes what the workbook import created, found by its importRef,
@@ -39,6 +39,7 @@ export function UndoImportDialog({
   onCloseAutoFocus?: (event: Event) => void
   data: Pick<AppData, "accounts" | "invoices" | "expenses" | "loans" | "movements">
 }) {
+  const t = useTranslations()
   const queryClient = useQueryClient()
   const [deleteEdited, setDeleteEdited] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -58,11 +59,11 @@ export function UndoImportDialog({
         setProgress({ done: ++done, total: steps.length })
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "A delete was refused.")
+      setError(e instanceof Error ? e.message : t("cashBook.undo.refused"))
     }
     await Promise.all(IMPORT_QUERY_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
     if (done === steps.length) {
-      toast({ title: `Import undone: ${undone}.` })
+      toast({ title: t("cashBook.undo.done", { summary: undone }) })
       setProgress(null)
       onOpenChange(false)
     }
@@ -70,17 +71,17 @@ export function UndoImportDialog({
 
   const records = counts.costs + counts.loans + counts.movements
   const undone = [
-    plural(records, "record", "records") + " deleted",
-    counts.invoices && `${plural(counts.invoices, "invoice", "invoices")} without the account`,
-    counts.accounts && `${plural(counts.accounts, "account", "accounts")} deleted`,
+    t("cashBook.undo.undone.records", { n: records }),
+    counts.invoices && t("cashBook.undo.undone.invoices", { n: counts.invoices }),
+    counts.accounts && t("cashBook.undo.undone.accounts", { n: counts.accounts }),
   ]
     .filter(Boolean)
     .join(", ")
   const kept = [
-    stays.createdInvoices && `${plural(stays.createdInvoices, "invoice", "invoices")} it created, real ${stays.createdInvoices === 1 ? "document" : "documents"}`,
-    stays.settled && `${plural(stays.settled, "invoice or credit note", "invoices and credit notes")} it settled with no money`,
-    stays.unpaid && `${plural(stays.unpaid, "invoice", "invoices")} it marked unpaid`,
-    stays.estimates && `its change to the start date or VAT of ${plural(stays.estimates, "recurring cost", "recurring costs")}`,
+    stays.createdInvoices && t("cashBook.undo.kept.createdInvoices", { n: stays.createdInvoices }),
+    stays.settled && t("cashBook.undo.kept.settled", { n: stays.settled }),
+    stays.unpaid && t("cashBook.undo.kept.unpaid", { n: stays.unpaid }),
+    stays.estimates && t("cashBook.undo.kept.estimates", { n: stays.estimates }),
   ].filter(Boolean)
   return (
     <Dialog
@@ -94,64 +95,62 @@ export function UndoImportDialog({
     >
       <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={(e) => busy && e.preventDefault()} onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle>Undo Import</DialogTitle>
-          <DialogDescription>
-            Removes the records and accounts the workbook import created and the account on the invoices it marked paid,
-            so you can import the workbook again.
-          </DialogDescription>
+          <DialogTitle>{t("cashBook.undo.title")}</DialogTitle>
+          <DialogDescription>{t("cashBook.undo.description")}</DialogDescription>
         </DialogHeader>
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>
-            Deletes {plural(records, "record", "records")}
-            {records > 0 &&
-              `: ${[
-                counts.costs && plural(counts.costs, "cost", "costs"),
-                counts.loans && plural(counts.loans, "shareholder loan", "shareholder loans"),
-                counts.movements && plural(counts.movements, "movement", "movements"),
-              ]
-                .filter(Boolean)
-                .join(", ")}`}
-            .
+            {records > 0
+              ? t("cashBook.undo.deletesDetail", {
+                  records: t("cashBook.undo.n.records", { n: records }),
+                  detail: [
+                    counts.costs && t("cashBook.undo.n.costs", { n: counts.costs }),
+                    counts.loans && t("cashBook.undo.n.loans", { n: counts.loans }),
+                    counts.movements && t("cashBook.undo.n.movements", { n: counts.movements }),
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                })
+              : t("cashBook.undo.deletes", { records: t("cashBook.undo.n.records", { n: records }) })}
           </li>
           {counts.invoices > 0 && (
             <li className="[overflow-wrap:anywhere]">
-              {counts.invoices} {counts.invoices === 1 ? "invoice it marked paid loses" : "invoices it marked paid lose"} the
-              account; the payment date stays, the workbook proved it: {invoiceNumbers.slice(0, LIST).join(", ")}
-              {invoiceNumbers.length > LIST ? ` and ${invoiceNumbers.length - LIST} more` : ""}.
+              {t("cashBook.undo.invoicesLose", {
+                n: counts.invoices,
+                list: invoiceNumbers.slice(0, LIST).join(", ") + (invoiceNumbers.length > LIST ? t("cashBook.undo.andMore", { n: invoiceNumbers.length - LIST }) : ""),
+              })}
             </li>
           )}
           {counts.accounts > 0 && (
             <li>
-              Deletes the {counts.accounts} {counts.accounts === 1 ? "account" : "accounts"} it created.
+              {t("cashBook.undo.accountsDeleted", { n: counts.accounts })}
             </li>
           )}
           {keptAccounts.length > 0 && (
             <li>
-              Keeps {keptAccounts.join(" and ")}: {keptAccounts.length === 1 ? "it holds" : "they hold"} rows that did not come
-              from the workbook.
+              {t("cashBook.undo.keeps", { n: keptAccounts.length, names: keptAccounts.join(t("cashBook.undo.and")) })}
             </li>
           )}
-          {kept.length > 0 && <li>Stays as the import left it: {kept.join("; ")}.</li>}
+          {kept.length > 0 && <li>{t("cashBook.undo.stays", { list: kept.join("; ") })}</li>}
           <li className="text-muted-foreground">
-            Rows it replaced are not brought back. Their data, and the values from before of what stays, are in the import
-            report: Import saved it to your downloads when it replaced rows.
+            {t("cashBook.undo.replaced")}
           </li>
         </ul>
         {edited.length > 0 && (
           <div className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
-            <p className="font-medium">Changed since the import: kept, unless you tick the box.</p>
+            <p className="font-medium">{t("cashBook.undo.changed")}</p>
             <ul className="space-y-0.5">
               {edited.slice(0, LIST).map((e) => (
                 <li key={e.id} className="[overflow-wrap:anywhere]">
                   {e.description}, {dayLabel(e.day)}
                 </li>
               ))}
-              {edited.length > LIST && <li className="text-muted-foreground">and {edited.length - LIST} more</li>}
+              {edited.length > LIST && <li className="text-muted-foreground">{t("cashBook.undo.andMoreRows", { n: edited.length - LIST })}</li>}
             </ul>
             <div className="flex items-start gap-2">
               <Checkbox id="undo-edited" checked={deleteEdited} disabled={busy} onCheckedChange={(v) => setDeleteEdited(v === true)} className="mt-0.5" />
               <Label htmlFor="undo-edited" className="font-normal leading-snug">
-                {edited.length === 1 ? "Also delete this row" : `Also delete these ${edited.length} rows`}
+                {t("cashBook.undo.alsoDelete", { n: edited.length })}
               </Label>
             </div>
           </div>
@@ -159,22 +158,22 @@ export function UndoImportDialog({
         {progress && (
           <div className="space-y-2 text-sm">
             <p aria-live="polite">
-              {progress.done} of {progress.total} done…
+              {t("cashBook.undo.progress", { done: progress.done, total: progress.total })}
             </p>
-            <Progress value={progress.done} max={progress.total} label="Undo progress" />
+            <Progress value={progress.done} max={progress.total} label={t("cashBook.undo.progressLabel")} />
           </div>
         )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            Stopped: {error} Try again: Undo goes on from what is left.
+            {t("cashBook.undo.stopped", { error })}
           </p>
         )}
         <DialogFooter className="gap-2">
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("kit.cancel")}
           </Button>
           <Button variant="destructive" disabled={busy || undo.steps.length === 0} onClick={() => void run()}>
-            {error ? "Try Again" : "Undo Import"}
+            {error ? t("cashBook.undo.tryAgain") : t("cashBook.undo.title")}
           </Button>
         </DialogFooter>
       </DialogContent>

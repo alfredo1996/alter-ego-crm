@@ -5,12 +5,16 @@
  * platform payout, split rows, the pre-check against the app, overlaps,
  * estimate links and the acceptance check.
  */
+import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
 import { primaNotaWorkbook, SYNTHETIC_BOOK, type Book, type BookRow } from "@/lib/__tests__/helpers/prima-nota-workbook"
 import { NON_CASH } from "@/lib/cash-book"
+import { words } from "@/lib/default-description"
 import { detect, matchCollaborator, NO_CHOICES, planImport, planUndo, PrimaNotaError, suggestCategory, type AppData, type Choices, type ImportPlan, type Write } from "@/lib/prima-nota"
+import { english, type Translator } from "@/lib/translate"
 import { readXlsx } from "@/lib/xlsx"
+import { catalogs } from "@/messages"
 
 import type { Assignment, Collaborator, CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice } from "@/types"
 
@@ -849,5 +853,106 @@ describe("a collaborator's name in a cost's description", () => {
       expect(plan.collaboratorRows).toEqual([])
     }
     expect(planImport(await read(row("Fattura 14 Studio Verdi")), app()).collaboratorRows).toEqual([])
+  })
+})
+
+describe("planImport: the words it writes itself, in the language in use", () => {
+  const dearer = INVOICES.map((i) => (i.id === "i3" ? { ...i, amount: 2100 } : i.id === "i1" ? { ...i, amount: 980 } : i))
+  const unnumbered: Book = { ...SYNTHETIC_BOOK, months: SYNTHETIC_BOOK.months.map((m) => ({ ...m, rows: m.rows.map((r) => (r.c === "PLT-001" ? { ...r, c: undefined } : r)) })) }
+  const netting = withRows("Agosto", [
+    { b: "Negozio", c: "X-1", money: { "Main Bank": -9 }, l: "Fattura da recuperare" },
+    { b: "Fornitore Uno fattura FU-1", c: "FU-1", k: 500, x: true },
+    { b: "Fornitore Uno nota di credito su FU-1", c: "NC FU-2", j: 100, x: true },
+  ])
+  /** The plan with every review item taken as suggested, in the language. */
+  const say = (lang: "en" | "it") => (lang === "en" ? english : (createTranslator({ locale: "it", messages: catalogs.it }) as unknown as Translator))
+  const planIn = async (lang: "en" | "it", book: Book, data: Partial<AppData> = {}) => {
+    const wb = await read(book)
+    const first = planImport(wb, app(data), NO_CHOICES, say(lang), lang)
+    return planImport(wb, app(data), decideAll(first), say(lang), lang)
+  }
+  const at = (plan: ImportPlan, ref: string, key: string, k = 0) => input(of(plan, ref)[k])[key]
+
+  it.each([
+    ["en", "Landlord", "Platform commission", "Overpayment on invoice 101/2026, to review"],
+    ["it", "Proprietario", "Provvigione piattaforma", "Eccedenza sulla fattura 101/2026, da verificare"],
+  ] as const)("%s: counterparty, commission and overpayment", async (lang, landlord, commission, overpayment) => {
+    const plan = await planIn(lang, SYNTHETIC_BOOK, { invoices: dearer })
+    expect(at(plan, "2026:Maggio!8", "counterparty")).toBe(landlord)
+    expect(at(plan, "2026:Luglio!12", "description")).toBe(commission)
+    expect(at(plan, "2026:Luglio!12", "notes")).toMatch(/^Reverse charge · /)
+    expect(at(plan, "2026:Giugno!6", "description")).toBe(overpayment)
+  })
+
+  it.each([
+    ["en", "Bank fee on invoice 103/2026"],
+    ["it", "Commissione su incasso fattura 103/2026"],
+  ] as const)("%s: the bank fee on a short payment", async (lang, fee) => {
+    const plan = await planIn(lang, SYNTHETIC_BOOK)
+    expect(at(plan, "2026:Giugno!7", "description")).toBe(fee)
+  })
+
+  it.each([
+    ["en", ["Room 2 (affitto luglio) (expense contribution)", "Room 2 (affitto luglio) (rent)"]],
+    ["it", ["Room 2 (affitto luglio) (contributo spese)", "Room 2 (affitto luglio) (affitto)"]],
+  ] as const)("%s: the parts of a split row", async (lang, parts) => {
+    const plan = await planIn(lang, SYNTHETIC_BOOK)
+    expect(of(plan, "2026:Luglio!4").map((w) => input(w).description)).toEqual(parts)
+  })
+
+  it.each([
+    ["en", "Room 5 (affitto e deposito cauzionale) (deposit)"],
+    ["it", "Room 5 (affitto e deposito cauzionale) (deposito cauzionale)"],
+  ] as const)("%s: a deposit part", async (lang, deposit) => {
+    const wb = await read()
+    const first = planImport(wb, app(), NO_CHOICES, say(lang), lang)
+    // The deposit's amount is the owner's to say (see "splits a mixed tenant row"): 700 + 700.
+    const parts = first.review.find((i) => i.id === "2026:Luglio!8")!.parts!.map((p) => ({ ...p, amount: 700 }))
+    const plan = planImport(wb, app(), decideAll(first, { "2026:Luglio!8": { option: "split", parts } }), say(lang), lang)
+    expect(of(plan, "2026:Luglio!8").map((w) => input(w).description)).toContain(deposit)
+  })
+
+  it.each([
+    ["en", "Fattura da recuperare · Excel ref: X-1", "Net of credit note NC FU-2"],
+    ["it", "Fattura da recuperare · Rif. Excel: X-1", "Al netto della nota di credito NC FU-2"],
+  ] as const)("%s: the document reference and the credit note netted, in the notes", async (lang, excel, net) => {
+    const plan = await planIn(lang, netting)
+    expect(at(plan, "2026:Agosto!2", "notes")).toBe(excel)
+    expect(at(plan, "2026:Agosto!3", "notes")).toBe(net)
+  })
+
+
+  // The app's own Italian words come back through the import: none may read as another kind of row.
+  it.each([["en"], ["it"]] as const)("%s: the app's own overpayment and commission words re-import as a plain income and a plain cost", async (lang) => {
+    const w = words(lang)
+    const wb = await read(withRows("Agosto", [
+      { b: w.overpayment("9/2026"), money: { "Main Bank": 100 } },
+      { b: w.commission, money: { "Main Bank": -20 } },
+    ]))
+    const plan = planImport(wb, app(), NO_CHOICES, say(lang), lang)
+    // Plain money in is the English reading; a platform payout would offer other options.
+    expect(plan.review.find((i) => i.id === "2026:Agosto!2")!.suggested).toBe("income")
+    expect(of(plan, "2026:Agosto!3").map((x) => [x.op, input(x).category])).toEqual([["expense", "other"]])
+  })
+
+  it("an Italian split with a deducted refund names its parts in Italian", async () => {
+    const wb = await read(withRows("Agosto", [{ b: "Room 6 (affitto + spese agosto, decurtato 120 di rimborso)", money: { "Second Bank": 580 } }]))
+    const first = planImport(wb, app(), NO_CHOICES, say("it"), "it")
+    const plan = planImport(wb, app(), decideAll(first), say("it"), "it")
+    expect(of(plan, "2026:Agosto!2").map((x) => input(x).description)).toEqual([
+      "Room 6 (affitto + spese agosto, decurtato 120 di rimborso) (rimborso decurtato)",
+      "Room 6 (affitto + spese agosto, decurtato 120 di rimborso) (affitto e contributi)",
+    ])
+  })
+
+  it("a payout without a number shows on the card exactly the number it saves", async () => {
+    for (const lang of ["en", "it"] as const) {
+      const wb = await read(unnumbered)
+      const first = planImport(wb, app(), NO_CHOICES, say(lang), lang)
+      const shown = first.review.find((i) => i.id === "2026:Luglio!12")!.invoice!.number
+      const saved = of(planImport(wb, app(), decideAll(first), say(lang), lang), "2026:Luglio!12").map((x) => input(x).number)
+      expect(shown).toBe(`${lang === "en" ? "Payout" : "Accredito piattaforma"} Luglio 12`)
+      expect(saved).toContain(shown)
+    }
   })
 })

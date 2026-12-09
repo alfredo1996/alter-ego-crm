@@ -11,6 +11,7 @@ import { createContext, useContext, type ReactNode } from "react"
 export const defaultLabels = {
   close: "Close",
   notifications: "Notifications ({hotkey})",
+  notification: "Notification",
   loading: "Loading",
   loadFailed: "Failed to load data",
   tryAgain: "Try Again",

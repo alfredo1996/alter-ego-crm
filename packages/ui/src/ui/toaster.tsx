@@ -16,7 +16,7 @@ export function Toaster() {
   const labels = useKitLabels()
 
   return (
-    <ToastProvider>
+    <ToastProvider label={labels.notification}>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
           <Toast key={id} {...props}>

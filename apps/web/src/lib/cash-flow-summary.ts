@@ -23,7 +23,7 @@ import {
 } from "@/lib/cash-book"
 
 import type { CashRow, ExportSelection } from "@/lib/cash-book"
-import type { CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Invoice } from "@/types"
+import type { CompanyAccount, CompanyExpense, CompanyExpenseCategory, CompanyLoan, CompanyMovement, Invoice } from "@/types"
 
 /** The Export dialog's selection, less the cost centre: a summary covers them all. */
 export type SummarySelection = Pick<ExportSelection, "from" | "to" | "accountId">
@@ -103,6 +103,16 @@ function tallyBy(rows: CashRow[], key: (r: CashRow) => string) {
 const groups = (rows: CashRow[], total: number, label: (r: CashRow) => string): FlowGroup[] =>
   tallyBy(rows, label).map((g) => ({ label: g.name, amount: g.amount, count: g.count, share: total > 0 ? g.amount / total : 0 }))
 
+/** How the groups are named: the app's language in the Cash Book's page, English (the default) for the MCP. */
+export type FlowWords = {
+  rowType: (row: CashRow) => string
+  supplierType: (refund: boolean, category: CompanyExpenseCategory) => string
+}
+const ENGLISH_WORDS: FlowWords = {
+  rowType: rowTypeLabel,
+  supplierType: (refund, category) => `${refund ? "Supplier Refund" : "Supplier Invoice"}: ${COST_CATEGORY_LABELS[category]}`,
+}
+
 /** The period's cash flow over counted rows (bookRows). */
 export function cashFlowSummary(
   book: {
@@ -115,6 +125,7 @@ export function cashFlowSummary(
   },
   sel: SummarySelection,
   today: string,
+  words: FlowWords = ENGLISH_WORDS,
 ): CashFlowSummary {
   const scope = sel.accountId === null ? book.accounts : book.accounts.filter((a) => a.id === sel.accountId)
   const ids = new Set(scope.map((a) => a.id))
@@ -131,7 +142,7 @@ export function cashFlowSummary(
   const bill = (r: CashRow) => (r.kind === "supplier_payment" ? billOf.get(r.sourceId) : undefined)
   const typeLabel = (r: CashRow) => {
     const b = bill(r)
-    return b ? `${r.delta < 0 ? "Supplier Invoice" : "Supplier Refund"}: ${COST_CATEGORY_LABELS[b.category]}` : rowTypeLabel(r)
+    return b ? words.supplierType(r.delta >= 0, b.category) : words.rowType(r)
   }
 
   // Months run from the period's first month, or the first opening, to its last

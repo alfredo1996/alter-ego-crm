@@ -21,9 +21,12 @@ export const draftChanges = (draft: FileDraft) => draft.picked.length > 0 || dra
 
 /** The upload failed: nothing was stored and the record was not written. */
 export class FileUploadError extends Error {
-  constructor(fileName: string, cause: unknown) {
+  /** What went wrong underneath, "" when the cause had no message: a page words the sentence in its language. */
+  readonly reason: string
+  constructor(readonly fileName: string, cause: unknown) {
     super(`${fileName} could not be uploaded: ${cause instanceof Error ? cause.message : "unknown error"}.`)
     this.name = "FileUploadError"
+    this.reason = cause instanceof Error ? cause.message : ""
   }
 }
 

@@ -87,6 +87,8 @@ const dynamic: DynamicKeys = {
   "consent.data.*": MODULES.map((m) => `consent.data.${m.id}`),
   // The kit's words: the catalog's `kit` section has exactly the keys the kit asks for (KitLabels).
   "kit.*": Object.keys(defaultLabels).map((k) => `kit.${k}`),
+  // The invoice form words a period problem by its code (lib/invoices.ts invoicePeriodProblem, and "pick" for no months).
+  "invoices.sheet.errors.period.*": ["pick", "order", "span"].map((c) => `invoices.sheet.errors.period.${c}`),
 }
 
 const allKeys = flatten(catalogs.en)

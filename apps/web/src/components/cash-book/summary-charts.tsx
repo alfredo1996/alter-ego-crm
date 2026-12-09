@@ -3,6 +3,7 @@
 import { eurCompact, wholeNumber } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 import { useId } from "react"
 
 import { useElementWidth } from "@/hooks/use-element-width"
@@ -94,16 +95,19 @@ export function Legend({ items }: { items: { label: string; swatch: string; line
 
 /** In and Out side by side per month, the net as a tick across both. */
 export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" | "out" | "net">[] }) {
+  const t = useTranslations()
   const id = useId()
+  const figures = (m: Pick<SummaryMonth, "ym" | "in" | "out" | "net">) =>
+    t("cashBook.charts.month", { month: formatYearMonth(m.ym), in: eurCents(m.in), out: eurCents(m.out), net: eurCents(m.net) })
   const s = scale(months.flatMap((m) => [m.in, m.out, m.net]))
   const width = months.length * COLUMN
   return (
     <figure className="space-y-3">
       <Legend
         items={[
-          { label: "In", swatch: "bg-success" },
-          { label: "Out", swatch: "bg-foreground" },
-          { label: "Net (in less out)", swatch: "border-foreground", line: true },
+          { label: t("cashBook.summary.in"), swatch: "bg-success" },
+          { label: t("cashBook.summary.out"), swatch: "bg-foreground" },
+          { label: t("cashBook.charts.net"), swatch: "border-foreground", line: true },
         ]}
       />
       <div className="space-y-2" style={maxWidth(months.length)}>
@@ -116,9 +120,9 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
             preserveAspectRatio="none"
             className="h-full min-w-0 flex-1 overflow-visible"
           >
-            <title id={`${id}-t`}>Money in and out by month</title>
+            <title id={`${id}-t`}>{t("cashBook.charts.inOutTitle")}</title>
             <desc id={`${id}-d`}>
-              {months.map((m) => `${formatYearMonth(m.ym)}: in ${eurCents(m.in)}, out ${eurCents(m.out)}, net ${eurCents(m.net)}.`).join(" ")}
+              {months.map((m) => `${figures(m)}.`).join(" ")}
             </desc>
             <line x1={0} x2={width} y1={s.y(0)} y2={s.y(0)} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
             {months.map((m, i) => {
@@ -146,7 +150,7 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
                   ))}
                   {/* The whole column answers a hover, not only the bars. */}
                   <rect x={x} width={COLUMN} y={0} height={100} fill="transparent">
-                    <title>{`${formatYearMonth(m.ym)}: in ${eurCents(m.in)}, out ${eurCents(m.out)}, net ${eurCents(m.net)}`}</title>
+                    <title>{figures(m)}</title>
                   </rect>
                 </g>
               )
@@ -179,30 +183,31 @@ export function CostsChart({
   averageMonths: number
   runningYm: string | null
 }) {
+  const t = useTranslations()
   const id = useId()
   const hatch = `${id.replace(/:/g, "")}-hatch`
   const s = scale([...months.map((m) => m.total), ...(average === null ? [] : [average])])
   const width = months.length * COLUMN
   const crosses = months.length > 0 && months[0].ym.slice(0, 4) !== months[months.length - 1].ym.slice(0, 4)
   const name = (ym: string) => formatYearMonth(ym, crosses ? "MMMM yyyy" : "MMMM")
-  const titleOf = (m: { ym: string; total: number }) => `${name(m.ym)}: ${eurCents(m.total)}${m.ym === runningYm ? " (so far)" : ""}`
+  const titleOf = (m: { ym: string; total: number }) => `${name(m.ym)}: ${eurCents(m.total)}${m.ym === runningYm ? ` ${t("cashBook.summary.soFar")}` : ""}`
   const hasTaxPay = months.some((m) => m.taxes !== 0 || m.pay !== 0)
-  const taxTitle = (m: { taxes: number; pay: number }) => `Taxes ${eurCents(m.taxes)}, director's pay ${eurCents(m.pay)}`
+  const taxTitle = (m: { taxes: number; pay: number }) => t("cashBook.charts.taxPay", { taxes: eurCents(m.taxes), pay: eurCents(m.pay) })
   const taxPay = months.filter((m) => m.taxes !== 0 || m.pay !== 0).map((m) => `${name(m.ym)}: ${taxTitle(m)}`)
   return (
     <figure className="space-y-3">
       <Legend
         items={[
-          { label: "Costs", swatch: "bg-foreground" },
-          ...(runningYm ? [{ label: "So far", swatch: "border border-foreground text-foreground bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
-          ...(average === null ? [] : [{ label: averageMonths === 1 ? "Average, last month" : `Average, last ${averageMonths} months`, swatch: "border-foreground", line: true }]),
+          { label: t("cashBook.charts.costs"), swatch: "bg-foreground" },
+          ...(runningYm ? [{ label: t("cashBook.charts.soFar"), swatch: "border border-foreground text-foreground bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
+          ...(average === null ? [] : [{ label: t("cashBook.charts.average", { n: averageMonths }), swatch: "border-foreground", line: true }]),
         ]}
       />
       <div className="space-y-2" style={maxWidth(months.length)}>
         <div className="flex h-48 gap-2 pt-2">
           <Axis {...s} />
           <svg role="img" aria-labelledby={`${id}-t ${id}-d`} viewBox={`0 0 ${width} 100`} preserveAspectRatio="none" className="h-full min-w-0 flex-1 overflow-visible">
-            <title id={`${id}-t`}>Costs by month</title>
+            <title id={`${id}-t`}>{t("cashBook.charts.costsTitle")}</title>
             <desc id={`${id}-d`}>
               {[...months.map(titleOf), ...taxPay].join(". ")}.
             </desc>
@@ -240,7 +245,7 @@ export function CostsChart({
             // The tag sits in HTML on the line: the stretched viewBox would distort SVG text. A phone has no room for it.
             <div aria-hidden className="relative hidden w-20 shrink-0 sm:block">
               <span className="absolute left-0 -translate-y-1/2 whitespace-nowrap text-[11px] font-medium text-foreground tabular-nums" style={{ top: `${s.y(average)}%` }}>
-                avg {wholeNumber(average)}
+                {t("cashBook.charts.avgTag", { amount: wholeNumber(average) })}
               </span>
             </div>
           )}
@@ -251,7 +256,7 @@ export function CostsChart({
         />
         {hasTaxPay && (
           <div className="space-y-1 border-t border-hairline pt-2">
-            <p className="ml-16 text-meta text-subtle-foreground">Taxes and pay</p>
+            <p className="ml-16 text-meta text-subtle-foreground">{t("cashBook.charts.taxesPay")}</p>
             {/* Whole euros, thinned like the month labels so twelve months never overlap on a phone. */}
             <ColumnLabels
               className={average !== null ? TAG_ROOM : undefined}
@@ -284,6 +289,8 @@ export function BalancesChart({
   accounts: { id: string; name: string; series: (typeof SERIES)[number] }[]
 }) {
   const id = useId()
+  const t = useTranslations()
+  const balanceText = (v: number | null | undefined) => (v === null || v === undefined ? t("cashBook.charts.notOpen") : eurCents(v))
   const s = scale(points.flatMap((p) => [...p.ends.values()].filter((v): v is number => v !== null)))
   const width = points.length * COLUMN
   const x = (i: number) => i * COLUMN + COLUMN / 2
@@ -301,7 +308,7 @@ export function BalancesChart({
               preserveAspectRatio="none"
               className="absolute inset-0 h-full w-full overflow-visible"
             >
-              <title id={`${id}-t`}>Balance at the start and at each month end</title>
+              <title id={`${id}-t`}>{t("cashBook.charts.balanceTitle")}</title>
               <desc id={`${id}-d`}>
                 {points.map((p) => `${p.name}: ${accounts.map((a) => `${a.name} ${balanceText(p.ends.get(a.id))}`).join(", ")}.`).join(" ")}
               </desc>
@@ -353,4 +360,3 @@ export function BalancesChart({
   )
 }
 
-export const balanceText = (v: number | null | undefined) => (v === null || v === undefined ? "not open yet" : eurCents(v))

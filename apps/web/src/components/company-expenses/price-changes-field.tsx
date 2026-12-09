@@ -5,6 +5,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { MoneyInput } from "@/components/money-input"
@@ -37,6 +38,7 @@ export function PriceChangesField({
   onDraft: (dirty: boolean) => void
   error?: string
 }) {
+  const t = useTranslations()
   const id = useId()
   const [adding, setAdding] = useState(false)
   const [from, setFrom] = useState("")
@@ -53,17 +55,17 @@ export function PriceChangesField({
   const keep = () => {
     const price = Number(amount)
     const found = !/^\d{4}-(0[1-9]|1[0-2])$/.test(from)
-      ? "Pick the month the new price starts."
+      ? t("costs.changes.pickMonth")
       : !Number.isFinite(price) || price <= 0
-        ? "Enter the new price, above 0."
+        ? t("costs.changes.enterPrice")
         : start && from <= start
-          ? "A change starts after the cost does."
+          ? t("costs.changes.afterStart")
           : end && from > end
-            ? "A change falls after the end."
+            ? t("costs.changes.afterEnd")
             : changes.some((c) => c.from === from)
-              ? "Two changes start in the same month."
+              ? t("costs.changes.sameMonth")
               : changes.length >= MAX_CHANGES
-                ? `At most ${MAX_CHANGES} changes.`
+                ? t("costs.changes.atMost", { max: MAX_CHANGES })
                 : null
     if (found) return setProblem(found)
     onChange([...changes, { from, amount: price }].sort((a, b) => a.from.localeCompare(b.from)))
@@ -78,10 +80,10 @@ export function PriceChangesField({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium">Price Changes</span>
+        <span className="text-sm font-medium">{t("costs.changes.title")}</span>
         {!adding && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(true)}>
-            <Plus aria-hidden /> Add Change
+            <Plus aria-hidden /> {t("costs.changes.add")}
           </Button>
         )}
       </div>
@@ -89,16 +91,16 @@ export function PriceChangesField({
         <ul className="space-y-1.5">
           {changes.map((c) => (
             <li key={c.from} className="flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
-              <span className="font-medium">From {mon(c.from)}</span>
-              <span className="flex-1 tabular-nums">{eurCents(c.amount)} each time</span>
+              <span className="font-medium">{t("costs.changes.from", { month: mon(c.from) })}</span>
+              <span className="flex-1 tabular-nums">{t("costs.changes.eachTime", { amount: eurCents(c.amount) })}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label={`Remove the change from ${mon(c.from)}`}
+                aria-label={t("costs.changes.removeFrom", { month: mon(c.from) })}
                 onClick={() => onChange(changes.filter((x) => x !== c))}
               >
-                Remove
+                {t("costs.changes.remove")}
               </Button>
             </li>
           ))}
@@ -107,19 +109,19 @@ export function PriceChangesField({
       {adding && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div className="space-y-2">
-            <Label htmlFor={`${id}-from`}>Change From</Label>
+            <Label htmlFor={`${id}-from`}>{t("costs.changes.changeFrom")}</Label>
             <Input id={`${id}-from`} type="month" value={from} aria-invalid={!!shown} aria-describedby={shown ? `${id}-error` : undefined} onChange={typing(setFrom)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-amount`}>New Amount Each Time</Label>
+            <Label htmlFor={`${id}-amount`}>{t("costs.changes.newAmount")}</Label>
             <MoneyInput id={`${id}-amount`} min="0" value={amount} aria-invalid={!!shown} aria-describedby={shown ? `${id}-error` : undefined} onChange={typing(setAmount)} />
           </div>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={keep}>
-              Save Change
+              {t("costs.changes.save")}
             </Button>
             <Button type="button" variant="ghost" onClick={close}>
-              Cancel Change
+              {t("costs.changes.cancel")}
             </Button>
           </div>
         </div>
@@ -129,7 +131,7 @@ export function PriceChangesField({
           {shown}
         </p>
       )}
-      <p className="text-meta text-muted-foreground">A change applies from its month on, until the next change or the end.</p>
+      <p className="text-meta text-muted-foreground">{t("costs.changes.hint")}</p>
     </div>
   )
 }

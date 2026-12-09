@@ -2,7 +2,8 @@ import { isoDate } from "@alter-ego/kernel/dates"
 import { paymentDescription } from "@alter-ego/rent/rent"
 import { addMonths, parse } from "date-fns"
 
-import { balancesAt, costDescription, kindLabel, monthEnd, round2, rowTypeLabel, splitRows, supplierDocuments, transferDescription } from "@/lib/cash-book"
+import { balancesAt, costDescription, kindLabel, monthEnd, round2, splitRows, supplierDocuments, transferDescription } from "@/lib/cash-book"
+import { bankFeeNumbers, defaultCost, defaultMovement, isDefaultLoan } from "@/lib/default-description"
 import { docKey } from "@/lib/invoice-files-zip"
 import { invoiceTotal } from "@/lib/invoices"
 import { ADDED_HEADS, CATEGORY, DESCRIPTION, HEAD, MONTHS, MOVEMENT, NOTE, SALDO, TYPE, monthWord, periodWord } from "@/lib/prima-nota-workbook-labels"
@@ -30,7 +31,8 @@ export type WorkbookOptions = {
   to: string
   /** One account, or null for all. */
   accountId: string | null
-  customerOf: (invoice: Invoice) => string
+  /** The invoice's client; null when the app cannot name it (the workbook then says so, in Italian). */
+  customerOf: (invoice: Invoice) => string | null
   /** Where each document's files sit in the package zip (zipPaths); null = no zip, names without links. */
   paths: Map<string, string[]> | null
   /** "yyyy-MM-dd": the generation day, written at the foot of Verifica. */
@@ -61,17 +63,15 @@ const utc = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(d
 const label = (day: string) => day.split("-").reverse().join("/")
 const text = (s: string | null | undefined) => (s ?? "").trim()
 
-/** The bank fee the app books on a paid invoice names its invoice in English: the workbook says it in its own words. */
-const BANK_FEE_ON = /^Bank fee on invoice (.+)$/
 
 /** A cost's description: what the owner typed, or the workbook's words where it is blank or the app's own default. */
 function costText(e: CompanyExpense, refund: boolean): string {
   const typed = text(e.description)
-  const fee = BANK_FEE_ON.exec(typed)
-  if (fee) return DESCRIPTION.bankFeeOnInvoice(fee[1])
+  // The bank fee the app books on a paid invoice names its invoice in the language it was saved in: the workbook says it in its own words.
+  const fee = bankFeeNumbers(typed)
+  if (fee) return DESCRIPTION.bankFeeOnInvoice(fee.join(", "))
   if (typed && typed !== costDescription(e.category, false) && typed !== costDescription(e.category, true)) return typed
-  if (refund) return DESCRIPTION.refundOf(CATEGORY[e.category])
-  return e.category === "bank_fees" ? DESCRIPTION.bankFee : CATEGORY[e.category]
+  return defaultCost("it", e.category, refund)
 }
 
 /** The collaborator's name opens a cost's notes, as a movement's counterparty does. */
@@ -108,7 +108,7 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
     const base = { day: r.day, rank: 0 as const, legs: [[r.accountId, r.delta]] as [string, number][], centre: null, vat: 0 }
     const accountName = (id: string | null) => data.accounts.find((a) => a.id === id)?.name ?? ""
     if (i) {
-      const client = opts.customerOf(i)
+      const client = opts.customerOf(i) ?? DESCRIPTION.unknownClient
       const into = r.delta > 0
       lines.push({
         ...base,
@@ -123,7 +123,7 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
       const into = r.delta > 0
       lines.push({
         ...base,
-        description: !text(r.description) || text(r.description) === rowTypeLabel(r) ? (into ? DESCRIPTION.loanIn : DESCRIPTION.loanOut) : text(r.description),
+        description: !text(r.description) || isDefaultLoan(text(r.description), into ? "in" : "out") ? (into ? DESCRIPTION.loanIn : DESCRIPTION.loanOut) : text(r.description),
         invoice: null,
         notes: [r.notes, r.dateEstimated && NOTE.estimated],
         type: into ? TYPE.loanIn : TYPE.loanOut,
@@ -134,7 +134,7 @@ function moneyLines(data: WorkbookData, counted: CashRow[], opts: WorkbookOption
       const typed = text(m.description)
       // What the dialog saves when the owner types none is the app's English: the workbook says it in its own words.
       const transfer = m.kind === "transfer"
-      const isDefault = !typed || typed === kindLabel(m.kind, m.direction) || (transfer && typed === transferDescription(accountName(m.toAccountId) || "the account"))
+      const isDefault = !typed || typed === kindLabel(m.kind, m.direction) || typed === defaultMovement("it", m.kind, m.direction) || (transfer && typed === transferDescription(accountName(m.toAccountId) || "the account"))
       const prefix = m.rentMonth && m.rentPart ? paymentDescription(m.rentPart, m.rentMonth) : null
       const rent = prefix && (typed === prefix || typed.startsWith(`${prefix}, `)) && m.rentPart && m.rentMonth ? DESCRIPTION.rentPayment(m.rentPart, monthWord(m.rentMonth), text(m.counterparty) || null) : null
       const line: Line = {
@@ -165,7 +165,7 @@ function documentLines(data: WorkbookData, from: string, to: string, opts: Workb
       const day = monthEnd(i.yearMonth)
       if (!inRange(day)) continue
       const credit = i.amount < 0
-      const client = opts.customerOf(i)
+      const client = opts.customerOf(i) ?? DESCRIPTION.unknownClient
       const paid = i.paidDate ? NOTE.paidOn(label(isoDate(i.paidDate))) : NOTE.unpaid
       lines.push({
         day,

@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Label } from "@alter-ego/ui/ui/label"
@@ -8,10 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { addMonths, format, parseISO } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { downloadInvoiceFile, saveBlob } from "@/hooks/use-company-files"
-import { buildPackage, buildPrimaNota, packageFileName, packageSummary, plural, quarterBounds } from "@/lib/accountant-package"
+import { buildPackage, buildPrimaNota, packageFileName, packageSummary, quarterBounds } from "@/lib/accountant-package"
 import { dayLabel, monthEnd } from "@/lib/cash-book"
 import { buildWorkbook, workbookFileName } from "@/lib/prima-nota-workbook"
 import { XLSX_TYPE } from "@/lib/prima-nota-workbook-write"
@@ -24,12 +25,12 @@ const ALL = "all"
 type Period = "this_month" | "month" | "quarter" | "year"
 type Mode = "workbook" | "package"
 /** Whole months of one year, for both files: costs (by day) and invoices (by month) cover the same span. */
-const PERIODS: { value: Period; label: string }[] = [
-  { value: "this_month", label: "This Month" },
-  { value: "month", label: "A Month" },
-  { value: "quarter", label: "A Quarter" },
-  { value: "year", label: "A Year" },
-]
+const PERIODS = [
+  { value: "this_month", label: "cashBook.export.period.thisMonth" },
+  { value: "month", label: "cashBook.export.period.month" },
+  { value: "quarter", label: "cashBook.export.period.quarter" },
+  { value: "year", label: "cashBook.export.period.year" },
+] as const satisfies { value: Period; label: string }[]
 
 /**
  * The prima nota for the accountant: the Excel workbook of a period's months, or the
@@ -68,7 +69,7 @@ export function ExportDialog({
   /** What the switch opens on: the prima nota workbook (default) or the accountant's package. */
   mode?: Mode
   /** An invoice's customer, for the names of its file in the package. */
-  customerOf: (invoice: Invoice) => string
+  customerOf: (invoice: Invoice) => string | null
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -103,9 +104,10 @@ function ExportForm({
   accountId: string | null
   initialMonth: string | undefined
   initialMode: Mode
-  customerOf: (invoice: Invoice) => string
+  customerOf: (invoice: Invoice) => string | null
   onClose: () => void
 }) {
+  const t = useTranslations()
   const thisMonth = today.slice(0, 7)
   // From the first account's opening, or the first row, to this month.
   const first = [...data.accounts.map((a) => format(a.openingDate, "yyyy-MM")), ...data.rows.map((r) => r.day.slice(0, 7))].sort()[0] ?? thisMonth
@@ -146,12 +148,12 @@ function ExportForm({
   const missing = summary
     ? (() => {
         const parts = [
-          summary.costsWithout && plural(summary.costsWithout, "cost"),
-          summary.invoicesWithout && plural(summary.invoicesWithout, "invoice"),
+          summary.costsWithout && t("cashBook.export.n.costs", { n: summary.costsWithout }),
+          summary.invoicesWithout && t("cashBook.export.n.invoices", { n: summary.invoicesWithout }),
         ].filter(Boolean)
         return parts.length
           ? {
-              list: parts.join(" and "),
+              list: parts.join(t("cashBook.undo.and")),
               total: summary.costsWithout + summary.invoicesWithout,
             }
           : null
@@ -159,12 +161,12 @@ function ExportForm({
     : null
   const periodName =
     current === "quarter"
-      ? `Q${quarter.slice(5)} ${quarter.slice(0, 4)}`
+      ? t("cashBook.export.quarterName", { q: quarter.slice(5), y: quarter.slice(0, 4) })
       : current === "year"
         ? year
         : formatYearMonth(current === "month" ? month : thisMonth)
   const oneAccount = sel.accountId ? (
-    <p>One account: the invoice files are every account&apos;s, and its sheets leave out invoices issued, supplier invoices and costs paid with your card.</p>
+    <p>{t("cashBook.export.oneAccountPackage")}</p>
   ) : null
   const accountName = data.accounts.find((a) => a.id === sel.accountId)?.name
 
@@ -180,15 +182,15 @@ function ExportForm({
       )
       saveBlob(new Blob([out.bytes as BlobPart], { type: "application/zip" }), out.name)
       toast({
-        title: `Saved ${out.name}`,
-        description: `${plural(out.rows, "row")}, ${plural(out.files, "file")}.`,
+        title: t("cashBook.export.saved", { name: out.name }),
+        description: t("cashBook.export.savedDetail", { rows: t("cashBook.export.n.rows", { n: out.rows }), files: t("cashBook.export.n.files", { n: out.files }) }),
       })
       onClose()
     } catch (err) {
       toast({
         variant: "destructive",
-        title: "The package could not be saved",
-        description: err instanceof Error ? err.message : "Unknown error",
+        title: t("cashBook.export.packageFailed"),
+        description: err instanceof Error ? err.message : t("cashBook.export.unknown"),
       })
     } finally {
       setBusy(false)
@@ -200,10 +202,10 @@ function ExportForm({
     try {
       const out = await buildPrimaNota(data, sel, customerOf, today)
       saveBlob(new Blob([out.bytes as BlobPart], { type: XLSX_TYPE }), out.name)
-      toast({ title: `Exported ${plural(out.rows, "row")}, ${dayLabel(sel.from)} to ${dayLabel(sel.to)}, ${accountName ?? "every account"}.` })
+      toast({ title: t("cashBook.export.exported", { n: out.rows, from: dayLabel(sel.from), to: dayLabel(sel.to), account: accountName ?? t("cashBook.summary.everyAccount") }) })
       onClose()
     } catch (err) {
-      toast({ variant: "destructive", title: "The prima nota could not be saved", description: err instanceof Error ? err.message : "Unknown error" })
+      toast({ variant: "destructive", title: t("cashBook.export.failed"), description: err instanceof Error ? err.message : t("cashBook.export.unknown") })
     } finally {
       setBusy(false)
     }
@@ -212,7 +214,7 @@ function ExportForm({
   const subField = (
     <>
       {current === "month" && (
-        <Field label="Month" id="export-month">
+        <Field label={t("cashBook.summary.month")} id="export-month">
           <Select value={month} onValueChange={(m) => m && setMonth(m)}>
             <SelectTrigger id="export-month">
               <SelectValue />
@@ -228,7 +230,7 @@ function ExportForm({
         </Field>
       )}
       {current === "quarter" && (
-        <Field label="Quarter" id="export-quarter">
+        <Field label={t("cashBook.export.quarter")} id="export-quarter">
           <Select value={quarter} onValueChange={(v) => v && setQuarter(v)}>
             <SelectTrigger id="export-quarter">
               <SelectValue />
@@ -236,7 +238,7 @@ function ExportForm({
             <SelectContent>
               {quarters.map(({ y, q }) => (
                 <SelectItem key={`${y}-${q}`} value={`${y}-${q}`}>
-                  {`Q${q} ${y} · ${format(new Date(Number(y), (q - 1) * 3), "MMM")} – ${format(new Date(Number(y), q * 3 - 1), "MMM")}`}
+                  {`${t("cashBook.export.quarterName", { q, y })} · ${formatDate(new Date(Number(y), (q - 1) * 3), "MMM")} – ${formatDate(new Date(Number(y), q * 3 - 1), "MMM")}`}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -244,7 +246,7 @@ function ExportForm({
         </Field>
       )}
       {current === "year" && (
-        <Field label="Year" id="export-year">
+        <Field label={t("cashBook.summary.yearLabel")} id="export-year">
           <Select value={year} onValueChange={(y) => y && setYear(y)}>
             <SelectTrigger id="export-year">
               <SelectValue />
@@ -262,13 +264,13 @@ function ExportForm({
     </>
   )
   const accountField = (
-    <Field label="Account" id="export-account">
+    <Field label={t("cashBook.export.account")} id="export-account">
       <Select value={account} onValueChange={(a) => a && setAccount(a)}>
         <SelectTrigger id="export-account">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL}>All Accounts</SelectItem>
+          <SelectItem value={ALL}>{t("cashBook.export.allAccounts")}</SelectItem>
           {data.accounts.map((a) => (
             <SelectItem key={a.id} value={a.id}>
               {a.name}
@@ -282,19 +284,17 @@ function ExportForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Export</DialogTitle>
+        <DialogTitle>{t("cashBook.export.title")}</DialogTitle>
         <DialogDescription>
-          {isPackage
-            ? "For your accountant: one zip with the prima nota workbook, year to date, and the period's invoice files. Whole months only, so costs and invoices cover the same span."
-            : "For your accountant: one Excel workbook in the format of the prima nota: a Saldo sheet, a sheet for each month of the period and a Verifica sheet that checks the balances. In Italian, a management record, not a statutory book."}
+          {t(isPackage ? "cashBook.export.descriptionPackage" : "cashBook.export.descriptionWorkbook")}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
-        <div role="radiogroup" aria-label="What to export" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+        <div role="radiogroup" aria-label={t("cashBook.export.what")} className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
           {(
             [
-              ["workbook", "Prima Nota (Excel)"],
-              ["package", "Accountant's Package"],
+              ["workbook", t("cashBook.export.workbook")],
+              ["package", t("cashBook.export.package")],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -312,7 +312,7 @@ function ExportForm({
             </button>
           ))}
         </div>
-        <Field label="Period" id="export-period">
+        <Field label={t("cashBook.summary.periodLabel")} id="export-period">
           <Select value={current} onValueChange={(p) => p && setPeriod(p as Period)}>
             <SelectTrigger id="export-period">
               <SelectValue />
@@ -320,7 +320,7 @@ function ExportForm({
             <SelectContent>
               {PERIODS.map((p) => (
                 <SelectItem key={p.value} value={p.value}>
-                  {p.value === "this_month" ? `This Month (${formatYearMonth(thisMonth)})` : p.label}
+                  {t(p.label, { when: p.value === "this_month" ? formatYearMonth(thisMonth) : "" })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -335,50 +335,50 @@ function ExportForm({
             <>
               <div className="hidden space-y-1.5 sm:block">
                 <p className="font-medium">
-                  {periodName}, {format(parseISO(range.from), "d MMMM")} to {format(parseISO(range.to), "d MMMM")}
+                  {t("cashBook.export.span", { period: periodName, from: formatDate(parseISO(range.from), "d MMMM"), to: formatDate(parseISO(range.to), "d MMMM") })}
                 </p>
                 <ol className="space-y-1">
-                  <li>1. Prima nota workbook: {plural(summary.rows, "row")}, year to date</li>
+                  <li>{t("cashBook.export.line1", { rows: t("cashBook.export.n.rows", { n: summary.rows }) })}</li>
                   <li>
-                    2. Invoice files: {summary.files}
-                    {missing ? ` (${missing.list} ${missing.total === 1 ? "has" : "have"} none)` : ""}
+                    {t("cashBook.export.line2", { n: summary.files })}
+                    {missing ? ` ${t("cashBook.export.missingShort", { list: missing.list, total: missing.total })}` : ""}
                   </li>
                 </ol>
                 {oneAccount}
-                <p>File: {packageFile}</p>
+                <p>{t("cashBook.export.file", { file: packageFile })}</p>
               </div>
               <div className="space-y-1.5 sm:hidden">
                 <p className="font-medium">{periodName}</p>
                 <p>
-                  {plural(summary.rows, "row")} · {plural(summary.files, "invoice file")}
+                  {t("cashBook.export.n.rows", { n: summary.rows })} · {t("cashBook.export.n.invoiceFiles", { n: summary.files })}
                 </p>
                 {missing && (
                   <p>
-                    {missing.list} {missing.total === 1 ? "has" : "have"} no file.
+                    {t("cashBook.export.missingPhone", { list: missing.list, total: missing.total })}
                   </p>
                 )}
                 {oneAccount}
-                <p>File: {packageFile}</p>
+                <p>{t("cashBook.export.file", { file: packageFile })}</p>
               </div>
             </>
           ) : (
-            `${plural(rowCount, "row")} from ${dayLabel(sel.from)} to ${dayLabel(sel.to)}, in the Cash Book's order.${
-              sel.accountId ? " One account: its sheets leave out invoices issued, supplier invoices and costs paid with your card, which no account holds." : ""
-            } File: ${file}`
+            `${t("cashBook.export.workbookSummary", { rows: t("cashBook.export.n.rows", { n: rowCount }), from: dayLabel(sel.from), to: dayLabel(sel.to) })}${
+              sel.accountId ? ` ${t("cashBook.export.oneAccountWorkbook")}` : ""
+            } ${t("cashBook.export.file", { file })}`
           )}
         </div>
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
+          {t("kit.cancel")}
         </Button>
         {isPackage ? (
           <Button type="button" disabled={busy} onClick={() => void downloadZip()}>
-            Download Package
+            {t("cashBook.export.downloadPackage")}
           </Button>
         ) : (
           <Button type="button" disabled={busy} onClick={() => void download()}>
-            Download Excel
+            {t("cashBook.export.downloadExcel")}
           </Button>
         )}
       </DialogFooter>

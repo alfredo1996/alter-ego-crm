@@ -1,7 +1,7 @@
 "use client"
 
 import { eur } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -12,12 +12,13 @@ import { Switch } from "@alter-ego/ui/ui/switch"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { toast } from "@alter-ego/ui/use-toast"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { format } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useEffect, useId, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
 import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
+import { uploadErrorText } from "@/components/company-files/upload-error"
 import { MoneyInput } from "@/components/money-input"
 import { NO_RENT_LINK, RentLinkFields, type RentLink } from "@/components/rent/rent-link-fields"
 import { useAssignments } from "@/hooks/use-assignments"
@@ -29,11 +30,13 @@ import { useEngagements } from "@/hooks/use-engagements"
 import { useTimecards } from "@/hooks/use-timecards"
 import { COST_CATEGORY_LABELS, pickEstimate, round2 } from "@/lib/cash-book"
 import { nextPaymentsLine, payHint } from "@/lib/cash-book-recurring"
+import { categoryText } from "@/lib/cash-words"
 import { collaboratorMonth } from "@/lib/collaborator-invoices"
 import { byActiveThenName } from "@/lib/collaborators"
 import { engagementLabel } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"
+import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { companyExpenseCategorySchema } from "@/types/schemas"
 
@@ -88,17 +91,17 @@ export type CostDialogState =
   | { kind: "edit"; expense: CompanyExpense; estimateId?: string }
 
 /** The line under How the Plan Counts It: which months carry the cost. */
-function timingHint(v: Values, amount: number): string {
+function timingHint(t: Translator, v: Values, amount: number): string {
   const every = Number(v.recurrenceMonths)
   if (v.timing === "spread") {
-    return `${amount ? `${eurCents(round2(amount / every))} in` : "The amount divided by " + every + ", in"} every month.`
+    return amount ? t("costs.form.spreadAmount", { amount: eurCents(round2(amount / every)) }) : t("costs.form.spreadPlain", { every })
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || 12 % every !== 0) return "The full amount in each payment month, and nothing in between. Move Starts On to move those months."
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date) || 12 % every !== 0) return t("costs.form.paidMonths")
   const names = Array.from({ length: 12 / every }, (_, i) => new Date(2000, Number(v.date.slice(5, 7)) - 1 + i * every, 1))
     .sort((a, b) => a.getMonth() - b.getMonth())
-    .map((m) => format(m, "MMM"))
-  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
-  return `The full ${amount ? eurCents(amount) : "amount"} in ${list}, and nothing in between. Move Starts On to move those months.`
+    .map((m) => formatDate(m, "MMM"))
+  const list = names.length === 1 ? names[0] : t("costs.form.listAnd", { head: names.slice(0, -1).join(", "), last: names[names.length - 1] })
+  return t("costs.form.paidList", { has: amount ? "yes" : "no", amount: eurCents(amount), list })
 }
 
 /** A blank estimate for the preview line to start from: only what the Plan reads is set per keystroke. */
@@ -109,7 +112,7 @@ const DRAFT_ESTIMATE: CompanyExpense = {
 }
 
 /** "every month", "every 3 months". */
-export const everyLabel = (months: number | null) => (!months || months <= 1 ? "every month" : `every ${months} months`)
+export const everyLabel = (t: Translator, months: number | null) => t("costs.every", { months: !months || months <= 1 ? 1 : months })
 
 function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: CompanyExpense[], today: string): Values {
   const blank: Values = {
@@ -223,6 +226,7 @@ function CostForm({
   costCentres: string[]
   onClose: () => void
 }) {
+  const t = useTranslations()
   const createExpense = useCreateCompanyExpense(userId)
   const updateExpense = useUpdateCompanyExpense(userId)
   const changeFiles = useChangeFiles(userId)
@@ -248,19 +252,19 @@ function CostForm({
 
   const schema = z
     .object({
-      description: z.string().trim().min(1, "Describe the cost.").max(300, "Keep it under 300 characters."),
+      description: z.string().trim().min(1, t("costs.form.describe")).max(300, t("costs.under", { n: 300 })),
       category: companyExpenseCategorySchema,
       amount: z.string(),
       vat: z.string(),
-      date: z.string().min(1, "Enter the date."),
+      date: z.string().min(1, t("costs.form.enterDate")),
       paidFrom: z.string(),
       refund: z.boolean(),
       isRecurring: z.boolean(),
       recurrenceMonths: z.string(),
       recurringExpenseId: z.string(),
-      documentRef: z.string().max(100, "Keep it under 100 characters."),
-      project: z.string().max(60, "Keep it under 60 characters."),
-      notes: z.string().max(500, "Keep it under 500 characters."),
+      documentRef: z.string().max(100, t("costs.under", { n: 100 })),
+      project: z.string().max(60, t("costs.under", { n: 60 })),
+      notes: z.string().max(500, t("costs.under", { n: 500 })),
       collaboratorId: z.string(),
       engagementId: z.string(),
       forMonth: z.string(),
@@ -270,25 +274,25 @@ function CostForm({
     .superRefine((v, ctx) => {
       const issue = (path: keyof Values, message: string) => ctx.addIssue({ code: "custom", path: [path], message })
       const amount = Number(v.amount)
-      if (v.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) issue("amount", "Enter the amount, above 0.")
+      if (v.amount.trim() === "" || !Number.isFinite(amount) || amount <= 0) issue("amount", t("costs.enterAmount"))
       const vat = Number(v.vat)
-      if (v.vat.trim() !== "" && (!Number.isFinite(vat) || vat < 0)) issue("vat", "Enter the VAT, 0 or more.")
+      if (v.vat.trim() !== "" && (!Number.isFinite(vat) || vat < 0)) issue("vat", t("costs.form.enterVat"))
       if (v.isRecurring) {
         const every = Number(v.recurrenceMonths)
-        if (!Number.isInteger(every) || every < 1 || every > 60) issue("recurrenceMonths", "Enter 1 to 60 months.")
+        if (!Number.isInteger(every) || every < 1 || every > 60) issue("recurrenceMonths", t("costs.form.enterMonths"))
         const start = v.date.slice(0, 7)
-        if (v.endMonth && !MONTH.test(v.endMonth)) issue("endMonth", "Enter the last month, or leave it empty.")
-        else if (v.endMonth && start && v.endMonth < start) issue("endMonth", "The end is before the start.")
-        else if (priceChanges.some((c) => v.endMonth && c.from > v.endMonth)) issue("endMonth", "A price change falls after this end: remove it first.")
-        if (priceChanges.some((c) => start && c.from <= start)) issue("date", "A price change starts before this date: remove it first.")
+        if (v.endMonth && !MONTH.test(v.endMonth)) issue("endMonth", t("costs.form.enterEnd"))
+        else if (v.endMonth && start && v.endMonth < start) issue("endMonth", t("costs.form.endBeforeStart"))
+        else if (priceChanges.some((c) => v.endMonth && c.from > v.endMonth)) issue("endMonth", t("costs.form.changeAfterEnd"))
+        if (priceChanges.some((c) => start && c.from <= start)) issue("date", t("costs.form.changeBeforeStart"))
       } else if (!v.paidFrom) {
-        issue("paidFrom", "Say how it was paid.")
+        issue("paidFrom", t("costs.form.sayPaid"))
       }
       if (!v.isRecurring && v.category === "collaborators" && v.collaboratorId === NONE) {
-        issue("collaboratorId", "Choose the collaborator this invoice is from.")
+        issue("collaboratorId", t("costs.form.chooseCollaborator"))
       }
-      if (!v.isRecurring && v.collaboratorId !== NONE && !MONTH.test(v.forMonth)) issue("forMonth", "Enter the month of work it pays.")
-      if (paidInCashBook && !v.documentRef.trim()) issue("documentRef", "Its payments in the Cash Book name this number: keep it.")
+      if (!v.isRecurring && v.collaboratorId !== NONE && !MONTH.test(v.forMonth)) issue("forMonth", t("costs.form.enterForMonth"))
+      if (paidInCashBook && !v.documentRef.trim()) issue("documentRef", t("costs.form.keepDocument"))
     })
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(state, accounts, expenses, today) })
@@ -314,7 +318,7 @@ function CostForm({
     priceChanges,
     countedWhenPaid: v.timing === "paid",
   }
-  const preview = v.isRecurring && amount > 0 ? nextPaymentsLine(draft, expenses, today.slice(0, 7)) : null
+  const preview = v.isRecurring && amount > 0 ? nextPaymentsLine(draft, expenses, today.slice(0, 7), t) : null
 
   // Collaborator invoices: one-off costs only. Contract lists theirs; For Month follows the Date until set by hand.
   // A stored month other than the date's was set by hand; one that matches it still follows a new date.
@@ -333,9 +337,9 @@ function CostForm({
     if (!monthByHand && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) form.setValue("forMonth", v.date.slice(0, 7))
   }, [v.date, monthByHand, form])
   const planHint = () => {
-    if (!collaborator || !MONTH.test(v.forMonth)) return "The month of work it pays."
+    if (!collaborator || !MONTH.test(v.forMonth)) return t("costs.form.forMonthHint")
     const plan = collaboratorMonth(collaborator, { assignments, timecards, expenses: [], yearMonth: v.forMonth }).plan
-    return `The month of work it pays: Quarters and the Collaborators page compare it with ${formatYearMonth(v.forMonth, "MMMM")}'s plan${plan > 0 ? `, ${eur(plan)}` : ""}.`
+    return t("costs.form.forMonthPlan", { month: formatYearMonth(v.forMonth, "MMMM"), has: plan > 0 ? "yes" : "no", plan: eur(plan) })
   }
 
   // A new cost takes the one estimate it clearly pays, until a pick is made by hand.
@@ -348,7 +352,7 @@ function CostForm({
   const save = form.handleSubmit(async (values) => {
     const recurring = values.isRecurring
     // A change typed into the inline pair and not kept would be lost silently.
-    if (recurring && changeDraft) return setChangeError("Save or cancel the change first.")
+    if (recurring && changeDraft) return setChangeError(t("costs.form.saveChangeFirst"))
     const fromAccount = !recurring && accounts.some((a) => a.id === values.paidFrom)
     const sign = fromAccount && values.refund ? -1 : 1
     const linked = !recurring && values.collaboratorId !== NONE
@@ -398,44 +402,47 @@ function CostForm({
       })
     } catch (err) {
       // A rejected write has its app-wide error toast; a failed upload is said here. The form stays to retry.
-      if (err instanceof FileUploadError) toast({ variant: "destructive", title: "Cost not saved", description: err.message })
+      if (err instanceof FileUploadError) toast({ variant: "destructive", title: t("costs.form.notSaved"), description: uploadErrorText(t, err) })
       return
     } finally {
       setSaving(false)
     }
     if (input.accountId) rememberAccount(input.accountId)
-    toast({ title: `${editing ? "Saved" : "Added"}: ${input.description}, ${outcome(input)}.` })
+    toast({ title: t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }) })
     onClose()
   })
 
   /** Where the cost went, said once it is saved. */
   function outcome(input: CreateCompanyExpenseInput): string {
     const total = eurCents(Math.abs(input.amount + (input.vat ?? 0)))
-    if (input.isRecurring) return `${eurCents(input.amount)} ${everyLabel(input.recurrenceMonths ?? 1)} in the Plan`
-    if (input.accountId) return `${total} ${input.amount < 0 ? "back into" : "from"} ${accounts.find((a) => a.id === input.accountId)?.name}`
-    if (input.paidByOwner) return `${total} on your card: the SRL owes it to you`
-    return input.documentRef ? `${total} owed to the supplier` : `${total} in the Plan`
+    if (input.isRecurring) return t("costs.form.outcomeRecurring", { amount: eurCents(input.amount), every: everyLabel(t, input.recurrenceMonths ?? 1) })
+    if (input.accountId) {
+      return t("costs.form.outcomeAccount", { total, refund: input.amount < 0 ? "yes" : "no", account: accounts.find((a) => a.id === input.accountId)?.name ?? "" })
+    }
+    if (input.paidByOwner) return t("costs.form.outcomeCard", { total })
+    return input.documentRef ? t("costs.form.outcomeSupplier", { total }) : t("costs.form.outcomePlan", { total })
   }
 
   const title = {
-    new: "New Cost",
-    recurring: "New Recurring Cost",
-    pay: "Record Payment",
-    edit: editing?.isRecurring ? "Edit Recurring Cost" : "Edit Cost",
+    new: t("costs.form.titleNew"),
+    recurring: t("costs.form.titleRecurring"),
+    pay: t("costs.recordPayment"),
+    edit: editing?.isRecurring ? t("costs.form.titleEditRecurring") : t("costs.form.titleEdit"),
   }[state.kind]
-  const submit = { new: "Add Cost", recurring: "Add Recurring Cost", pay: "Record Payment", edit: "Save Changes" }[state.kind]
+  const submit = {
+    new: t("costs.form.submitNew"),
+    recurring: t("costs.form.submitRecurring"),
+    pay: t("costs.recordPayment"),
+    edit: t("costs.form.submitEdit"),
+  }[state.kind]
   const pending = createExpense.isPending || updateExpense.isPending || saving
 
   const paidFromHelp = () => {
-    if (paidInCashBook) return "Paid in the Cash Book by Supplier Invoice Payments: delete those payments to change how it was paid."
-    if (account) return `${refund ? "Money back into" : "Paid from"} ${account.name}: a row in the Cash Book and its balance.`
-    if (v.paidFrom === OWNER) return "Paid with your own card: the SRL owes it to you (SRL Owes You). No company account moves."
-    if (v.paidFrom === UNPAID) {
-      return v.documentRef.trim()
-        ? "A supplier invoice to pay later: it shows in You Owe Suppliers. Pay it in the Cash Book with Supplier Invoice Payment."
-        : "Not paid from a company account. For a supplier invoice to pay later, add its number under Document: it then shows in You Owe Suppliers."
-    }
-    return accounts.length === 0 ? "Add your company accounts in the Cash Book to say which one paid." : "Which account paid it, or your own card."
+    if (paidInCashBook) return t("costs.form.helpPaidInBook")
+    if (account) return t("costs.form.helpAccount", { refund: refund ? "yes" : "no", account: account.name })
+    if (v.paidFrom === OWNER) return t("costs.form.helpCard")
+    if (v.paidFrom === UNPAID) return v.documentRef.trim() ? t("costs.form.helpUnpaidDoc") : t("costs.form.helpUnpaid")
+    return accounts.length === 0 ? t("costs.form.helpNoAccounts") : t("costs.form.helpWhichAccount")
   }
 
   return (
@@ -444,12 +451,12 @@ function CostForm({
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
           {state.kind === "pay"
-            ? `A payment of "${state.estimate.description}": the Plan counts it instead of the estimate.`
+            ? t("costs.form.descPay", { name: state.estimate.description })
             : v.isRecurring
-              ? "An estimate the Plan counts every period. Record each real payment of it with Record Payment: the Plan then counts the payment instead."
+              ? t("costs.form.descRecurring")
               : editing
-                ? "Changes show in the Plan and the Cash Book at once."
-                : "A company cost. It counts in the Plan, and once paid from an account it is in the Cash Book."}
+                ? t("costs.form.descEdit")
+                : t("costs.form.descNew")}
         </DialogDescription>
       </DialogHeader>
       <Form {...form}>
@@ -459,9 +466,9 @@ function CostForm({
             name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Description</FormLabel>
+                <FormLabel>{t("costs.form.description")}</FormLabel>
                 <FormControl>
-                  <Input autoFocus placeholder="e.g. Accountant, October" {...field} />
+                  <Input autoFocus placeholder={t("costs.form.descriptionExample")} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -474,11 +481,11 @@ function CostForm({
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{v.isRecurring ? "Amount Each Time" : refund ? "Amount Refunded" : "Amount Before VAT"}</FormLabel>
+                  <FormLabel>{v.isRecurring ? t("costs.form.amountEach") : refund ? t("costs.form.amountRefunded") : t("costs.form.amountBeforeVat")}</FormLabel>
                   <FormControl>
                     <MoneyInput {...field} min="0" />
                   </FormControl>
-                  <FormDescription>Net of the VAT you recover.</FormDescription>
+                  <FormDescription>{t("costs.form.amountHint")}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -488,21 +495,18 @@ function CostForm({
               name="vat"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>VAT (€)</FormLabel>
+                  <FormLabel>{t("costs.form.vat")}</FormLabel>
                   <FormControl>
-                    <MoneyInput {...field} min="0" placeholder="Not stated" />
+                    <MoneyInput {...field} min="0" placeholder={t("costs.form.vatNotStated")} />
                   </FormControl>
-                  <FormDescription>
-                    In euros, on top of the amount: €22 on €100 at 22%. 0 when it can&apos;t be recovered: reverse charge, an
-                    exempt rental&apos;s costs.
-                  </FormDescription>
+                  <FormDescription>{t("costs.form.vatHint")}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
           </div>
           <p className="text-sm">
-            {refund ? "Total refunded" : v.isRecurring ? "Total each time" : "Total paid"}:{" "}
+            {refund ? t("costs.form.totalRefunded") : v.isRecurring ? t("costs.form.totalEach") : t("costs.form.totalPaid")}:{" "}
             <span className="font-medium tabular-nums">{eurCents(round2(amount + vat))}</span>
           </p>
 
@@ -512,7 +516,7 @@ function CostForm({
               name="category"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Category</FormLabel>
+                  <FormLabel>{t("costs.form.category")}</FormLabel>
                   <Select value={field.value} onValueChange={(c) => c && field.onChange(c)}>
                     <FormControl>
                       <SelectTrigger ref={field.ref}>
@@ -520,11 +524,11 @@ function CostForm({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {Object.entries(COST_CATEGORY_LABELS)
-                        .filter(([value]) => value !== "collaborators" || !v.isRecurring)
-                        .map(([value, label]) => (
+                      {(Object.keys(COST_CATEGORY_LABELS) as CompanyExpenseCategory[])
+                        .filter((value) => value !== "collaborators" || !v.isRecurring)
+                        .map((value) => (
                           <SelectItem key={value} value={value}>
-                            {label}
+                            {categoryText(t, value)}
                           </SelectItem>
                         ))}
                     </SelectContent>
@@ -538,7 +542,7 @@ function CostForm({
               name="date"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{v.isRecurring ? "Starts On" : "Date"}</FormLabel>
+                  <FormLabel>{v.isRecurring ? t("costs.form.startsOn") : t("costs.form.date")}</FormLabel>
                   <FormControl>
                     <Input type="date" {...field} />
                   </FormControl>
@@ -554,7 +558,7 @@ function CostForm({
               name="collaboratorId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Collaborator</FormLabel>
+                  <FormLabel>{t("costs.form.collaborator")}</FormLabel>
                   <Select
                     value={field.value}
                     onValueChange={(id) => {
@@ -573,7 +577,7 @@ function CostForm({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value={NONE}>None</SelectItem>
+                      <SelectItem value={NONE}>{t("costs.form.none")}</SelectItem>
                       {pickable.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.name}
@@ -594,7 +598,7 @@ function CostForm({
                 name="engagementId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Contract</FormLabel>
+                    <FormLabel>{t("costs.form.contract")}</FormLabel>
                     <Select value={field.value} onValueChange={(id) => id && field.onChange(id)}>
                       <FormControl>
                         <SelectTrigger ref={field.ref}>
@@ -602,7 +606,7 @@ function CostForm({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value={NONE}>None, fixed fee</SelectItem>
+                        <SelectItem value={NONE}>{t("costs.form.noneFixedFee")}</SelectItem>
                         {contractsOf(v.collaboratorId).map((c) => (
                           <SelectItem key={c.id} value={c.id}>
                             {c.name}
@@ -619,7 +623,7 @@ function CostForm({
                 name="forMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>For Month</FormLabel>
+                    <FormLabel>{t("costs.form.forMonth")}</FormLabel>
                     <FormControl>
                       <Input
                         type="month"
@@ -644,11 +648,11 @@ function CostForm({
               name="paidFrom"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Paid From</FormLabel>
+                  <FormLabel>{t("costs.form.paidFrom")}</FormLabel>
                   <Select value={field.value} onValueChange={(p) => p && field.onChange(p)} disabled={paidInCashBook}>
                     <FormControl>
                       <SelectTrigger ref={field.ref}>
-                        <SelectValue placeholder="Pick how it was paid" />
+                        <SelectValue placeholder={t("costs.form.paidFromPlaceholder")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -657,8 +661,8 @@ function CostForm({
                           {a.name}
                         </SelectItem>
                       ))}
-                      <SelectItem value={OWNER}>Owner&apos;s Personal Card</SelectItem>
-                      <SelectItem value={UNPAID}>Not Paid Yet</SelectItem>
+                      <SelectItem value={OWNER}>{t("costs.form.ownerCard")}</SelectItem>
+                      <SelectItem value={UNPAID}>{t("costs.notPaidYet")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormDescription>{paidFromHelp()}</FormDescription>
@@ -675,8 +679,8 @@ function CostForm({
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between gap-3 rounded-lg border p-3">
                   <div className="space-y-0.5">
-                    <FormLabel>Refund</FormLabel>
-                    <FormDescription>Money a supplier gave back: it comes into the account and lowers the costs.</FormDescription>
+                    <FormLabel>{t("costs.refund")}</FormLabel>
+                    <FormDescription>{t("costs.form.refundHint")}</FormDescription>
                   </div>
                   <FormControl>
                     <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -693,11 +697,11 @@ function CostForm({
                 name="recurrenceMonths"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Every (Months)</FormLabel>
+                    <FormLabel>{t("costs.form.everyMonths")}</FormLabel>
                     <FormControl>
                       <Input type="number" min="1" max="60" {...field} />
                     </FormControl>
-                    <FormDescription>1 = monthly, 3 = quarterly, 12 = yearly.</FormDescription>
+                    <FormDescription>{t("costs.form.everyHint")}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -705,20 +709,20 @@ function CostForm({
               {Number(v.recurrenceMonths) > 1 && (
                 <div className="space-y-2">
                   <span id={`${listId}-timing`} className="text-sm font-medium">
-                    How the Plan Counts It
+                    {t("costs.form.timing")}
                   </span>
                   <div>
                     <SegmentedButtons
                       aria-labelledby={`${listId}-timing`}
                       value={v.timing}
                       options={[
-                        { value: "paid", label: "In the Months It Is Paid" },
-                        { value: "spread", label: "A Share Every Month" },
+                        { value: "paid", label: t("costs.form.timingPaid") },
+                        { value: "spread", label: t("costs.form.timingSpread") },
                       ]}
                       onChange={(timing) => form.setValue("timing", timing, { shouldDirty: true })}
                     />
                   </div>
-                  <p className="text-meta text-muted-foreground">{timingHint(v, amount)}</p>
+                  <p className="text-meta text-muted-foreground">{timingHint(t, v, amount)}</p>
                 </div>
               )}
               <FormField
@@ -726,11 +730,11 @@ function CostForm({
                 name="endMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Ends After (optional)</FormLabel>
+                    <FormLabel>{t("costs.form.endsAfter")}</FormLabel>
                     <FormControl>
                       <Input type="month" {...field} />
                     </FormControl>
-                    <FormDescription>The last month the Plan counts it. Leave empty to keep it going.</FormDescription>
+                    <FormDescription>{t("costs.form.endsHint")}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -760,7 +764,7 @@ function CostForm({
                 name="recurringExpenseId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Pays Recurring Cost</FormLabel>
+                    <FormLabel>{t("costs.form.paysRecurring")}</FormLabel>
                     <Select value={field.value} onValueChange={(id) => id && field.onChange(id)}>
                       <FormControl>
                         <SelectTrigger ref={field.ref}>
@@ -768,20 +772,20 @@ function CostForm({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value={NONE}>None</SelectItem>
+                        <SelectItem value={NONE}>{t("costs.form.none")}</SelectItem>
                         {estimates.map((e) => (
                           <SelectItem key={e.id} value={e.id}>
-                            {e.description} · {eurCents(priceIn(e, payMonth))} {everyLabel(e.recurrenceMonths)}
+                            {e.description} · {eurCents(priceIn(e, payMonth))} {everyLabel(t, e.recurrenceMonths)}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     <FormDescription>
                       {linked
-                        ? payHint(linked, v.date)
+                        ? payHint(linked, v.date, t)
                         : suggestion.candidates.length > 0
-                          ? `Does it pay ${suggestion.candidates.map((e) => `"${e.description}"`).join(" or ")}? Pick it, or the Plan counts both.`
-                          : "Only for a payment of a recurring cost: the Plan then counts it instead of the estimate."}
+                          ? t("costs.form.doesItPay", { names: suggestion.candidates.map((e) => `"${e.description}"`).join(t("costs.form.or")) })
+                          : t("costs.form.onlyRecurring")}
                     </FormDescription>
                   </FormItem>
                 )}
@@ -795,9 +799,9 @@ function CostForm({
               name="documentRef"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{paidInCashBook ? "Document" : "Document (optional)"}</FormLabel>
+                  <FormLabel>{paidInCashBook ? t("costs.form.document") : t("costs.form.documentOptional")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Invoice 40/26" {...field} />
+                    <Input placeholder={t("costs.form.documentExample")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -808,9 +812,9 @@ function CostForm({
               name="project"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Cost Centre (optional)</FormLabel>
+                  <FormLabel>{t("costs.form.centre")}</FormLabel>
                   <FormControl>
-                    <Input list={`${listId}-centres`} placeholder="e.g. Flat Rental" {...field} />
+                    <Input list={`${listId}-centres`} placeholder={t("costs.form.centreExample")} {...field} />
                   </FormControl>
                   <datalist id={`${listId}-centres`}>
                     {costCentres.map((c) => (
@@ -825,7 +829,7 @@ function CostForm({
 
           {!v.isRecurring && (
             <div className="space-y-2">
-              <span className="text-sm font-medium leading-none">Invoice Files</span>
+              <span className="text-sm font-medium leading-none">{t("costs.form.invoiceFiles")}</span>
               <InvoiceFileSlot
                 stored={editing?.files ?? []}
                 draft={fileDraft}
@@ -834,7 +838,7 @@ function CostForm({
                 viewHref={editing ? `/costs/${editing.id}/file` : undefined}
                 unsaved={form.formState.isDirty || draftChanges(fileDraft)}
                 disabled={pending}
-                hint="The XML from the SDI, signed (.p7m) or not. A PDF only when the supplier sends no XML."
+                hint={t("costs.form.fileHint")}
               />
             </div>
           )}
@@ -846,11 +850,11 @@ function CostForm({
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between gap-3 rounded-lg border p-3">
                   <div className="space-y-0.5">
-                    <FormLabel>Recurring Estimate</FormLabel>
-                    <FormDescription>The Plan counts it every period, until a payment stands for it.</FormDescription>
+                    <FormLabel>{t("costs.form.estimate")}</FormLabel>
+                    <FormDescription>{t("costs.form.estimateHint")}</FormDescription>
                     {v.isRecurring && editing && editing.files.length > 0 && (
                       <p role="status" className="text-xs text-warning-soft-foreground">
-                        Its {editing.files.length} invoice {editing.files.length === 1 ? "file is" : "files are"} removed when you save.
+                        {t("costs.form.filesRemoved", { count: editing.files.length })}
                       </p>
                     )}
                   </div>
@@ -878,7 +882,7 @@ function CostForm({
             name="notes"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Notes (optional)</FormLabel>
+                <FormLabel>{t("costs.form.notes")}</FormLabel>
                 <FormControl>
                   <Textarea rows={2} {...field} />
                 </FormControl>
@@ -889,10 +893,10 @@ function CostForm({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("kit.cancel")}
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : submit}
+              {pending ? t("kit.saving") : submit}
             </Button>
           </DialogFooter>
         </form>

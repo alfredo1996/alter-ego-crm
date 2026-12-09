@@ -15,7 +15,17 @@ export type XlsxCell = string | number | null
 /** rows[i] is the sheet's row i + 1, cells[j] its column j + 1: only cells with a value are set. */
 export type XlsxSheet = { name: string; rows: XlsxCell[][] }
 
-export class XlsxError extends Error {}
+/** `code` and `params` let the page say it in the app's language (cashBook.import.errors.<code>); the message is English. */
+export class XlsxError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly params: Record<string, string | number> = {},
+  ) {
+    super(message)
+    this.name = "XlsxError"
+  }
+}
 
 const u16 = (b: Uint8Array, at: number) => b[at] | (b[at + 1] << 8)
 const u32 = (b: Uint8Array, at: number) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0
@@ -51,14 +61,14 @@ async function unzip(buf: Uint8Array): Promise<Map<string, Uint8Array>> {
       break
     }
   }
-  if (eocd < 0) throw new XlsxError("This is not an .xlsx file (no zip directory found).")
+  if (eocd < 0) throw new XlsxError("This is not an .xlsx file (no zip directory found).", "notXlsx")
   const count = u16(buf, eocd + 10)
   let at = u32(buf, eocd + 16)
-  if (count === 0xffff || at === 0xffffffff) throw new XlsxError("This workbook is too large (ZIP64 is not supported).")
+  if (count === 0xffff || at === 0xffffffff) throw new XlsxError("This workbook is too large (ZIP64 is not supported).", "tooLarge")
   const names = new TextDecoder()
   const files = new Map<string, Uint8Array>()
   for (let k = 0; k < count; k++) {
-    if (u32(buf, at) !== 0x02014b50) throw new XlsxError("The zip directory of this file is damaged.")
+    if (u32(buf, at) !== 0x02014b50) throw new XlsxError("The zip directory of this file is damaged.", "zipDamaged")
     const flags = u16(buf, at + 8)
     const method = u16(buf, at + 10)
     const size = u32(buf, at + 20)
@@ -66,13 +76,13 @@ async function unzip(buf: Uint8Array): Promise<Map<string, Uint8Array>> {
     const local = u32(buf, at + 42)
     const name = names.decode(buf.subarray(at + 46, at + 46 + nameLength))
     at += 46 + nameLength + u16(buf, at + 30) + u16(buf, at + 32)
-    if (flags & 1) throw new XlsxError("This workbook is encrypted: save it without a password and try again.")
-    if (u32(buf, local) !== 0x04034b50) throw new XlsxError("The zip entries of this file are damaged.")
+    if (flags & 1) throw new XlsxError("This workbook is encrypted: save it without a password and try again.", "encrypted")
+    if (u32(buf, local) !== 0x04034b50) throw new XlsxError("The zip entries of this file are damaged.", "entriesDamaged")
     const start = local + 30 + u16(buf, local + 26) + u16(buf, local + 28)
     const data = buf.subarray(start, start + size)
     if (method === 0) files.set(name, data)
     else if (method === 8) files.set(name, await inflateRaw(data))
-    else throw new XlsxError(`Unsupported compression in this file (method ${method}).`)
+    else throw new XlsxError(`Unsupported compression in this file (method ${method}).`, "compression", { method })
   }
   return files
 }
@@ -163,10 +173,10 @@ export async function readXlsx(input: ArrayBuffer | Uint8Array): Promise<{ sheet
   }
   const workbook = read("xl/workbook.xml")
   const rels = read("xl/_rels/workbook.xml.rels")
-  if (!workbook || !rels) throw new XlsxError("This is not an .xlsx workbook (xl/workbook.xml is missing).")
+  if (!workbook || !rels) throw new XlsxError("This is not an .xlsx workbook (xl/workbook.xml is missing).", "noWorkbook")
   const props = elements(workbook, "workbookPr")[0]?.attrs
   if (props && (props.date1904 === "true" || props.date1904 === "1")) {
-    throw new XlsxError("This workbook uses the 1904 date system: switch it off in Excel's options and save again.")
+    throw new XlsxError("This workbook uses the 1904 date system: switch it off in Excel's options and save again.", "date1904")
   }
   const targets = new Map(elements(rels, "Relationship").map((r) => [r.attrs.Id, r.attrs.Target]))
   const sharedXml = read("xl/sharedStrings.xml")
@@ -176,7 +186,7 @@ export async function readXlsx(input: ArrayBuffer | Uint8Array): Promise<{ sheet
       const target = targets.get(s.attrs.id) ?? ""
       const path = target.startsWith("/") ? target.slice(1) : `xl/${target}`
       const xml = read(path)
-      if (xml === null) throw new XlsxError(`Sheet “${s.attrs.name}” is missing from the file.`)
+      if (xml === null) throw new XlsxError(`Sheet “${s.attrs.name}” is missing from the file.`, "sheetMissing", { sheet: s.attrs.name })
       return { name: s.attrs.name, rows: readSheet(xml, shared) }
     }),
   }

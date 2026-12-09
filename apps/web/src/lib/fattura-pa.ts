@@ -8,13 +8,15 @@ import type { InvoiceFileKind } from "@/types"
 
 /** A file that cannot be read as an invoice. `message` finishes the sentence that starts with the file name. */
 export class InvoiceReadError extends Error {
-  constructor(message: string) {
+  /** Why, as a code: the viewer words it in the app's language; `message` is the English. */
+  constructor(message: string, readonly code?: "noXml" | "notXml" | "notInvoice" | "pdf" | "base64") {
     super(message)
     this.name = "InvoiceReadError"
   }
 }
 
 const NO_XML = "has no FatturaPA XML inside the signature."
+const noXml = () => new InvoiceReadError(NO_XML, "noXml")
 
 // ── The signed envelope ────────────────────────────────────────────────────
 
@@ -30,26 +32,26 @@ interface Tlv {
 
 /** One DER/BER element at `pos`. Reads short, long and indefinite lengths. */
 function readTlv(b: Uint8Array, pos: number, limit: number): Tlv {
-  if (pos + 2 > limit) throw new InvoiceReadError(NO_XML)
+  if (pos + 2 > limit) throw noXml()
   const tag = b[pos]!
   let len = b[pos + 1]!
   let start = pos + 2
   if (len === 0x80) {
     // Indefinite: children run to an end-of-contents marker (00 00).
     const constructed = (tag & 0x20) !== 0
-    if (!constructed) throw new InvoiceReadError(NO_XML)
+    if (!constructed) throw noXml()
     let p = start
     while (!(b[p] === 0 && b[p + 1] === 0)) p = readTlv(b, p, limit).next
     return { tag, constructed, start, end: p, next: p + 2 }
   }
   if (len & 0x80) {
     const n = len & 0x7f
-    if (n > 4 || start + n > limit) throw new InvoiceReadError(NO_XML)
+    if (n > 4 || start + n > limit) throw noXml()
     len = 0
     for (let i = 0; i < n; i++) len = len * 256 + b[start + i]!
     start += n
   }
-  if (start + len > limit) throw new InvoiceReadError(NO_XML)
+  if (start + len > limit) throw noXml()
   return { tag, constructed: (tag & 0x20) !== 0, start, end: start + len, next: start + len }
 }
 
@@ -77,7 +79,7 @@ function fromBase64(bytes: Uint8Array): Uint8Array {
   try {
     return Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
   } catch {
-    throw new InvoiceReadError(NO_XML)
+    throw noXml()
   }
 }
 
@@ -98,7 +100,7 @@ function eContent(der: Uint8Array): Uint8Array {
     return out
   } catch (err) {
     if (err instanceof InvoiceReadError) throw err
-    throw new InvoiceReadError(NO_XML)
+    throw noXml()
   }
 }
 
@@ -110,11 +112,11 @@ export function unwrapP7m(bytes: Uint8Array): Uint8Array {
   let data = bytes
   for (let layer = 0; layer < 4; layer++) {
     if (data[0] !== START_OF_DER) data = fromBase64(data)
-    if (data[0] !== START_OF_DER) throw new InvoiceReadError(NO_XML)
+    if (data[0] !== START_OF_DER) throw noXml()
     data = eContent(data)
     if (data[0] !== START_OF_DER) return data
   }
-  throw new InvoiceReadError(NO_XML)
+  throw noXml()
 }
 
 // ── The invoice ────────────────────────────────────────────────────────────
@@ -235,12 +237,12 @@ export const sumStated = (values: string[]) => (Math.round(values.reduce((s, v) 
 export function parseFatturaPA(xml: string): FatturaPA {
   const doc = new DOMParser().parseFromString(xml, "application/xml")
   const root = doc.documentElement
-  if (!root || doc.getElementsByTagName("parsererror").length > 0) throw new InvoiceReadError("is not a valid XML file.")
-  if (root.localName !== "FatturaElettronica") throw new InvoiceReadError("is not a FatturaPA invoice.")
+  if (!root || doc.getElementsByTagName("parsererror").length > 0) throw new InvoiceReadError("is not a valid XML file.", "notXml")
+  if (root.localName !== "FatturaElettronica") throw new InvoiceReadError("is not a FatturaPA invoice.", "notInvoice")
   const header = kids(root, "FatturaElettronicaHeader")[0]
   const bodies = kids(root, "FatturaElettronicaBody")
   const body = bodies[0]
-  if (!header || !body) throw new InvoiceReadError("is not a FatturaPA invoice.")
+  if (!header || !body) throw new InvoiceReadError("is not a FatturaPA invoice.", "notInvoice")
 
   const general = at(body, "DatiGenerali", "DatiGeneraliDocumento")
   const goods = at(body, "DatiBeniServizi")
@@ -311,7 +313,7 @@ export function parseFatturaPA(xml: string): FatturaPA {
 
 /** The invoice a stored file holds: the XML as it is, or the XML inside a signed .p7m. */
 export function readInvoiceBytes(bytes: Uint8Array, kind: InvoiceFileKind): FatturaPA {
-  if (kind === "pdf") throw new InvoiceReadError("is a PDF, not a FatturaPA XML.")
+  if (kind === "pdf") throw new InvoiceReadError("is a PDF, not a FatturaPA XML.", "pdf")
   const xml = kind === "p7m" ? unwrapP7m(bytes) : bytes
   return parseFatturaPA(decodeXml(xml))
 }
@@ -344,6 +346,6 @@ export function attachmentBlob(a: { data: string }): Blob {
     for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i)
     return new Blob([out])
   } catch {
-    throw new InvoiceReadError("has an attachment that is not valid base64.")
+    throw new InvoiceReadError("has an attachment that is not valid base64.", "base64")
   }
 }

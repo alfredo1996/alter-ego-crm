@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { Badge } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -28,11 +28,13 @@ import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { addMonths, format, subMonths } from "date-fns"
 import { MoreHorizontal } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch, type RefCallBack } from "react-hook-form"
 
 
 import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
+import { uploadErrorText } from "@/components/company-files/upload-error"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { StatusBadge } from "@/components/crm/invoice-table"
 import { MoneyInput } from "@/components/money-input"
@@ -51,8 +53,8 @@ import {
   eurCents,
   invoiceClientId,
   invoiceNumberTaken,
-  invoicePeriodError,
   invoicePeriodLabel,
+  invoicePeriodProblem,
   invoiceStatus,
   invoiceSuggestions,
   outstanding,
@@ -63,6 +65,7 @@ import {
   suggestedVat,
 } from "@/lib/invoices"
 import { IVA_RATE } from "@/lib/italian-tax"
+import { english, type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 
 import type { BillingMonth, ClientBilling } from "@/lib/invoices"
@@ -101,7 +104,7 @@ export function suggestVat(amount: string, vatShare: number): string {
  * counts (closed, logged, not started mid-month): "Hours €13,300.00 + credit
  * notes €700.00 not yet re-invoiced = €14,000.00". null when it is the hours alone.
  */
-export function amountParts(months: BillingMonth[], amount: number, currentMonth: string): string | null {
+export function amountParts(months: BillingMonth[], amount: number, currentMonth: string, t: Translator = english): string | null {
   const counted = months.filter((m) => m.logged !== null && m.yearMonth < currentMonth && !m.partlyLogged)
   const hours = cents(counted.reduce((s, m) => s + (m.logged ?? 0), 0))
   const invoiced = cents(counted.reduce((s, m) => s + m.invoiced, 0))
@@ -109,11 +112,11 @@ export function amountParts(months: BillingMonth[], amount: number, currentMonth
   const carried = cents(amount - hours + invoiced)
   if (invoiced === 0 && carried === 0) return null
   return [
-    `Hours ${eurCents(hours)}`,
-    invoiced > 0 && `− other invoices ${eurCents(invoiced)}`,
-    invoiced < 0 && `+ credit notes ${eurCents(-invoiced)} not yet re-invoiced`,
-    carried < 0 && `− ${eurCents(-carried)} covered by invoices on other months`,
-    carried > 0 && `+ ${eurCents(carried)} invoiced here beyond the hours, counted on other months`,
+    t("invoices.sheet.parts.hours", { amount: eurCents(hours) }),
+    invoiced > 0 && t("invoices.sheet.parts.otherInvoices", { amount: eurCents(invoiced) }),
+    invoiced < 0 && t("invoices.sheet.parts.creditNotes", { amount: eurCents(-invoiced) }),
+    carried < 0 && t("invoices.sheet.parts.covered", { amount: eurCents(-carried) }),
+    carried > 0 && t("invoices.sheet.parts.beyond", { amount: eurCents(carried) }),
     `= ${eurCents(amount)}`,
   ]
     .filter(Boolean)
@@ -292,15 +295,16 @@ function SheetBody({
   const { data: invoices } = useInvoices(userId)
   const { data: timecards } = useTimecards(userId)
   const { data: accounts } = useCompanyAccounts(userId)
+  const t = useTranslations()
   // The browser's day, fixed for this opening: hours after it are scheduled, not worked.
   const [today] = useState(() => isoDate(new Date()))
 
   if (!clients || !engagements || !invoices || !timecards || !accounts) {
-    return <Notice title="Loading…" description="Reading your invoices and hours." restoreFocus={restoreFocus} />
+    return <Notice title={t("invoices.sheet.loading")} description={t("invoices.sheet.loadingHint")} restoreFocus={restoreFocus} />
   }
   const target = state.kind === "record" ? null : (invoices.find((i) => i.id === state.invoiceId) ?? null)
   if (state.kind !== "record" && !target) {
-    return <Notice title="Invoice Not Found" description="It was deleted in the meantime." restoreFocus={restoreFocus} />
+    return <Notice title={t("invoices.sheet.notFound")} description={t("invoices.sheet.notFoundHint")} restoreFocus={restoreFocus} />
   }
   return (
     <InvoiceForm
@@ -337,7 +341,7 @@ function opening(input: {
   today: string
 }): {
   values: InvoiceSheetValues
-  due: { date: string; basis: string } | null
+  due: ReturnType<typeof suggestedDueDate>
   /** The number the suggested one follows: "Next after 17/2026". */
   after: string | null
 } {
@@ -417,9 +421,10 @@ function opening(input: {
 
 /** A link-styled button inside a help line: "Use €6,500.00". */
 function UseLink({ value, onClick }: { value: number; onClick: () => void }) {
+  const t = useTranslations()
   return (
     <Button type="button" variant="link" className="h-auto p-0 text-[0.8rem]" onClick={onClick}>
-      Use {eurCents(value)}
+      {t("invoices.sheet.use", { amount: eurCents(value) })}
     </Button>
   )
 }
@@ -455,6 +460,7 @@ function InvoiceForm({
   restoreFocus: (e: Event) => void
 }) {
   const { clients, engagements, timecards, invoices, accounts } = data
+  const t = useTranslations()
   const createInvoice = useCreateInvoice(userId)
   const updateInvoice = useUpdateInvoice(userId)
   const changeFiles = useChangeFiles(userId)
@@ -472,9 +478,8 @@ function InvoiceForm({
   // A credit note's VAT keeps the ratio of the invoice it corrects, or its own when edited.
   const mirror = credit ? (original ?? opened) : null
   const clientId = state.kind === "record" ? state.clientId : target && invoiceClientId(target, engagements)
-  const name = clients.find((c) => c.id === clientId)?.name ?? "Unknown customer"
-  const noun = credit ? "credit note" : "invoice"
-  const Noun = credit ? "Credit note" : "Invoice"
+  const name = clients.find((c) => c.id === clientId)?.name ?? t("invoices.unknownCustomer")
+  const kind = credit ? "credit" : "invoice"
 
   const billingOf = (list: Invoice[]) =>
     clientBilling({ clientId: clientId ?? "", engagements, timecards, invoices: list, today })
@@ -546,38 +551,30 @@ function InvoiceForm({
           const issue = (path: keyof InvoiceSheetValues, message: string) =>
             ctx.addIssue({ code: "custom", path: [path], message })
           if (needsClient) {
-            if (!v.clientId) issue("clientId", "Pick the customer this invoice is for.")
+            if (!v.clientId) issue("clientId", t("invoices.sheet.errors.customer"))
             return
           }
-          const period =
-            isYearMonth(v.from) && isYearMonth(v.to)
-              ? invoicePeriodError(v.from, v.to)
-              : "Pick the months this invoice covers."
-          if (period) issue("from", period)
+          const problem = isYearMonth(v.from) && isYearMonth(v.to) ? invoicePeriodProblem(v.from, v.to) : "pick"
+          if (problem) issue("from", t(`invoices.sheet.errors.period.${problem}`))
 
           const number = v.number.trim()
           const taken = number ? invoiceNumberTaken(invoices, number, opened?.id) : undefined
-          if (!number) issue("number", "Enter the number printed on the invoice.")
-          else if (number.length > 50) issue("number", "Keep it under 50 characters.")
+          if (!number) issue("number", t("invoices.sheet.errors.numberEmpty"))
+          else if (number.length > 50) issue("number", t("invoices.sheet.errors.numberLong"))
           else if (taken) {
-            const owner = clients.find((c) => c.id === invoiceClientId(taken, engagements))?.name ?? "another customer"
-            issue("number", `${number} is already recorded (${owner}, ${invoicePeriodLabel(taken)}).`)
+            const owner = clients.find((c) => c.id === invoiceClientId(taken, engagements))?.name ?? t("invoices.sheet.anotherCustomer")
+            issue("number", t("invoices.sheet.errors.numberTaken", { number, owner, period: invoicePeriodLabel(taken) }))
           }
 
           const { amount, vat } = resolve(v)
           const net = money(amount)
-          if (credit && (net === null || net <= 0)) issue("amount", "Enter the amount to credit, above 0.")
-          else if (net === null) issue("amount", "Enter the net amount before VAT, e.g. 6500.")
-          else if (net <= 0) {
-            issue(
-              "amount",
-              "Enter an amount above 0. To cancel or reduce an invoice, open it and choose Issue Credit Note.",
-            )
-          }
-          if (money(vat) === null) issue("vat", "Enter the VAT charged, or 0 if none.")
-          if (v.paidDate > today) issue("paidDate", "The payment date can't be in the future.")
+          if (credit && (net === null || net <= 0)) issue("amount", t("invoices.sheet.errors.creditAmount"))
+          else if (net === null) issue("amount", t("invoices.sheet.errors.netAmount"))
+          else if (net <= 0) issue("amount", t("invoices.sheet.errors.positiveAmount"))
+          if (money(vat) === null) issue("vat", t("invoices.sheet.errors.vat"))
+          if (v.paidDate > today) issue("paidDate", t("invoices.errors.futurePayment"))
         }),
-    [needsClient, invoices, opened, engagements, clients, resolve, credit, today],
+    [needsClient, invoices, opened, engagements, clients, resolve, credit, today, t],
   )
 
   const form = useForm<InvoiceSheetValues>({
@@ -608,6 +605,7 @@ function InvoiceForm({
     base.months.filter((m) => covered.includes(m.yearMonth)),
     suggestion.amount,
     currentMonth,
+    t,
   )
   const own = engagements.filter((e) => e.clientId === clientId)
   const toInvoice = (b: ClientBilling | null) => Math.max(0, b?.toInvoice ?? 0)
@@ -630,26 +628,27 @@ function InvoiceForm({
   // Its one-click fix: start after the newest month already invoiced, when one is left.
   const startFrom = landsOn && covered.find((ym) => ym > landsOn.yearMonth)
 
-  const already = `${earlier.map((c) => c.number).join(", ")} already ${earlier.length === 1 ? "credits" : "credit"}`
+  const already = t("invoices.sheet.creditHelp.already", { numbers: earlier.map((c) => c.number).join(", "), count: earlier.length })
   const creditHelp = !original
-    ? "Before VAT, as a positive number."
+    ? t("invoices.sheet.creditHelp.plain")
     : earlier.length === 0
-      ? `Before VAT, as a positive number: ${eurCents(creditLeft)} cancels all of ${original.number}.`
+      ? t("invoices.sheet.creditHelp.all", { amount: eurCents(creditLeft), number: original.number })
       : creditLeft > 0
-        ? `Before VAT, as a positive number: ${eurCents(creditLeft)} cancels the rest of ${original.number} (${already} ${eurCents(creditedBefore)}).`
-        : `Before VAT, as a positive number. ${already} all of ${original.number}.`
+        ? t("invoices.sheet.creditHelp.rest", { amount: eurCents(creditLeft), number: original.number, already: `${already} ${eurCents(creditedBefore)}` })
+        : t("invoices.sheet.creditHelp.full", { already, number: original.number })
 
   const vatShare = suggestion.vatShare
-  const vatBadge = vatShare > 0.999 ? `${IVA_RATE * 100}%` : vatShare < 0.001 ? "No VAT" : `${IVA_RATE * 100}% on part`
+  const rate = IVA_RATE * 100
+  const vatBadge = vatShare > 0.999 ? `${rate}%` : vatShare < 0.001 ? t("invoices.sheet.vat.none") : t("invoices.sheet.vat.onPart", { rate })
   const vatHelp = mirror
     ? original
-      ? `Mirrors ${original.number}'s VAT.`
-      : "Follows the amount at the rate it was recorded with."
+      ? t("invoices.sheet.vat.mirrors", { number: original.number })
+      : t("invoices.sheet.vat.follows")
     : vatShare > 0.999
-      ? `${IVA_RATE * 100}%: this customer's contracts carry VAT.`
+      ? t("invoices.sheet.vat.full", { rate })
       : vatShare < 0.001
-        ? "No VAT: this customer's contracts carry none (reverse charge, abroad or exempt)."
-        : `${IVA_RATE * 100}% on the contracts that carry VAT only.`
+        ? t("invoices.sheet.vat.noneHint")
+        : t("invoices.sheet.vat.partHint", { rate })
 
   const year = today.slice(0, 4)
   const monthOptions = [
@@ -666,8 +665,8 @@ function InvoiceForm({
   const pending = createInvoice.isPending || updateInvoice.isPending || saving
 
   const submit = form.handleSubmit(async (v) => {
-    const { amount: a, vat: t } = resolve(v)
-    const f: InvoiceFields = { ...v, amount: cents(sign(Number(a))), vat: cents(sign(Number(t))) }
+    const { amount: a, vat: vatText } = resolve(v)
+    const f: InvoiceFields = { ...v, amount: cents(sign(Number(a))), vat: cents(sign(Number(vatText))) }
     const number = f.number.trim()
     /** The record and its file, written in the order that never leaves a pointer to a missing object. */
     const save = async <T,>(write: (files: Invoice["files"] | undefined) => Promise<T>): Promise<{ value: T } | null> => {
@@ -676,7 +675,7 @@ function InvoiceForm({
         return { value: await writeWithInvoiceFiles({ userId: userId ?? "", target: "invoice", rowId: opened?.id, draft: fileDraft, changeFiles, write }) }
       } catch (err) {
         // A rejected write has its app-wide error toast; a failed upload is said here. The sheet stays to retry.
-        if (err instanceof FileUploadError) toast({ variant: "destructive", title: `${Noun} not saved`, description: err.message })
+        if (err instanceof FileUploadError) toast({ variant: "destructive", title: t("invoices.sheet.toast.notSaved", { kind }), description: uploadErrorText(t, err) })
         return null
       } finally {
         setSaving(false)
@@ -691,7 +690,7 @@ function InvoiceForm({
       })
       if (!done) return
       close()
-      toast({ title: `${Noun} ${number} saved.` })
+      toast({ title: t("invoices.sheet.toast.saved", { kind, number }) })
       return
     }
     if (!clientId) return
@@ -701,14 +700,15 @@ function InvoiceForm({
     if (!saved) return
     const created = saved.value
     close()
-    if (credit) return void toast({ title: `Credit note ${number} recorded.` })
+    if (credit) return void toast({ title: t("invoices.sheet.toast.creditRecorded", { number }) })
     toast({
-      title: `Invoice ${number} recorded. ${
-        left > 0 ? `${eurCents(left)} of ${label} stays to invoice.` : `${label} is now invoiced.`
-      }`,
+      title: t("invoices.sheet.toast.invoiceRecorded", {
+        number,
+        rest: left > 0 ? t("invoices.sheet.toast.staysToInvoice", { amount: eurCents(left), period: label }) : t("invoices.sheet.toast.nowInvoiced", { period: label }),
+      }),
       action: (
-        <ToastAction altText="Undo" onClick={() => deleteInvoice.mutate(created.id)}>
-          Undo
+        <ToastAction altText={t("accounting.undo")} onClick={() => deleteInvoice.mutate(created.id)}>
+          {t("accounting.undo")}
         </ToastAction>
       ),
     })
@@ -720,7 +720,7 @@ function InvoiceForm({
       onSuccess: () => {
         setConfirmDelete(false)
         close()
-        toast({ title: `${Noun} ${opened.number} deleted.` })
+        toast({ title: t("invoices.sheet.toast.deleted", { kind, number: opened.number }) })
       },
     })
   }
@@ -732,19 +732,19 @@ function InvoiceForm({
 
   const status = opened ? invoiceStatus(opened, new Date()) : null
   const title = opened
-    ? `${credit ? "Credit Note" : "Invoice"} ${opened.number}`
+    ? t("invoices.sheet.titleOpened", { kind, number: opened.number })
     : original
-      ? `Credit Note for ${original.number}`
-      : "Record Invoice"
+      ? t("invoices.sheet.titleCredit", { number: original.number })
+      : t("invoices.sheet.titleRecord")
   const description = opened
     ? credit
-      ? `Cancels all or part of an invoice. Until it is settled it lowers what ${name} owes.`
-      : `${name} · ${invoicePeriodLabel(opened)} · recorded ${format(opened.createdAt, "d MMM yyyy")}`
+      ? t("invoices.sheet.creditIntro", { name })
+      : t("invoices.sheet.openedIntro", { name, period: invoicePeriodLabel(opened), date: formatDate(opened.createdAt, "d MMM yyyy") })
     : original
-      ? `Cancels all or part of an invoice. Until it is settled it lowers what ${name} owes.`
+      ? t("invoices.sheet.creditIntro", { name })
       : clientId
-        ? `${name} · an invoice you already issued: check the figures and save.`
-        : "An invoice you already issued: pick the customer, then check the figures and save."
+        ? t("invoices.sheet.recordIntro", { name })
+        : t("invoices.sheet.recordIntroPick")
 
   const customers = needsClient
     ? clients
@@ -763,16 +763,16 @@ function InvoiceForm({
     void form.trigger("from")
   }
 
-  const monthSelect = (field: { value: string; onChange: (v: string) => void; ref: RefCallBack }, label: string) => {
+  const monthSelect = (field: { value: string; onChange: (v: string) => void; ref: RefCallBack }, end: "from" | "to") => {
     const trigger = (
-      <SelectTrigger ref={field.ref} aria-label={label} className="w-36">
+      <SelectTrigger ref={field.ref} aria-label={t(end === "from" ? "invoices.sheet.from" : "invoices.sheet.to")} className="w-36">
         <SelectValue />
       </SelectTrigger>
     )
     return (
       <Select value={field.value} onValueChange={(v) => pickMonth(field.onChange, v)}>
         {/* The visible label "Months covered" points at From; both keep their own name. */}
-        {label === "From" ? <FormControl>{trigger}</FormControl> : trigger}
+        {end === "from" ? <FormControl>{trigger}</FormControl> : trigger}
         <SelectContent>
           {monthOptions.map((m) => (
             <SelectItem key={m} value={m}>
@@ -810,7 +810,7 @@ function InvoiceForm({
                 name="clientId"
                 render={({ field }) => (
                   <FormItem className={ROW}>
-                    <FormLabel className={LABEL}>Customer</FormLabel>
+                    <FormLabel className={LABEL}>{t("invoices.table.customer")}</FormLabel>
                     <div className="min-w-0 space-y-1.5">
                       <Select
                         value={field.value}
@@ -819,19 +819,19 @@ function InvoiceForm({
                       >
                         <FormControl>
                           <SelectTrigger ref={field.ref}>
-                            <SelectValue placeholder="Pick a customer" />
+                            <SelectValue placeholder={t("invoices.sheet.pickCustomer")} />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
                           {customers.map(({ client, toInvoice: amount }) => (
                             <SelectItem key={client.id} value={client.id}>
                               {client.name}
-                              {amount > 0 && ` · ${eurCents(amount)} to invoice`}
+                              {amount > 0 && ` · ${t("invoices.sheet.toInvoiceSuffix", { amount: eurCents(amount) })}`}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
-                      <FormDescription>Customers with hours to invoice come first.</FormDescription>
+                      <FormDescription>{t("invoices.sheet.customersFirst")}</FormDescription>
                       <FormMessage />
                     </div>
                   </FormItem>
@@ -839,14 +839,14 @@ function InvoiceForm({
               />
             ) : (
               <>
-                <Group title={state.kind !== "record" ? "Customer and Period" : "Period"}>
+                <Group title={state.kind !== "record" ? t("invoices.sheet.customerAndPeriod") : t("invoices.table.period")}>
                   {state.kind !== "record" && (
                     <div className={ROW}>
-                      <p className="text-sm font-medium">Customer</p>
+                      <p className="text-sm font-medium">{t("invoices.table.customer")}</p>
                       <div className="min-w-0 space-y-1.5">
                         <p className="text-sm">{name}</p>
                         <p className="text-[0.8rem] text-muted-foreground">
-                          Fixed once issued: to change it, delete it and record it again.
+                          {t("invoices.sheet.customerFixed")}
                         </p>
                       </div>
                     </div>
@@ -857,21 +857,21 @@ function InvoiceForm({
                     name="from"
                     render={({ field }) => (
                       <FormItem className={ROW}>
-                        <FormLabel className={LABEL}>Months covered</FormLabel>
+                        <FormLabel className={LABEL}>{t("invoices.sheet.monthsCovered")}</FormLabel>
                         <div className="min-w-0 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            {monthSelect(field, "From")}
-                            <span className="text-sm text-muted-foreground">to</span>
-                            <FormField control={form.control} name="to" render={({ field: to }) => monthSelect(to, "To")} />
+                            {monthSelect(field, "from")}
+                            <span className="text-sm text-muted-foreground">{t("invoices.sheet.toWord")}</span>
+                            <FormField control={form.control} name="to" render={({ field: to }) => monthSelect(to, "to")} />
                           </div>
-                          <FormDescription>The months you worked, not the invoice&apos;s date.</FormDescription>
+                          <FormDescription>{t("invoices.sheet.monthsHint")}</FormDescription>
                           <FormMessage />
                           {landsOn && (
                             <p className="text-[0.8rem] text-amber-600 dark:text-amber-400">
-                              {formatYearMonth(landsOn.yearMonth, "MMM yyyy")} is already invoiced
-                              {landsOn.invoices.length > 0 && ` (${landsOn.invoices.map((i) => i.number).join(", ")})`}
-                              : part of this invoice would land on it. Record one invoice per run of open months
-                              instead.
+                              {t("invoices.sheet.landsOn", {
+                                month: formatYearMonth(landsOn.yearMonth, "MMM yyyy"),
+                                refs: landsOn.invoices.length > 0 ? ` (${landsOn.invoices.map((i) => i.number).join(", ")})` : "",
+                              })}
                               {startFrom && (
                                 <>
                                   {" "}
@@ -881,7 +881,7 @@ function InvoiceForm({
                                     className="h-auto p-0 text-[0.8rem] underline"
                                     onClick={() => pickMonth(field.onChange, startFrom)}
                                   >
-                                    Start from {formatYearMonth(startFrom, "MMM yyyy")}
+                                    {t("invoices.sheet.startFrom", { month: formatYearMonth(startFrom, "MMM yyyy") })}
                                   </Button>
                                 </>
                               )}
@@ -898,10 +898,10 @@ function InvoiceForm({
                     <Table className="whitespace-nowrap text-xs">
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="h-8 w-full max-w-0">Month</TableHead>
-                          <TableHead className="h-8 text-right">Hours</TableHead>
-                          <TableHead className="hidden h-8 text-right sm:table-cell">Hours value</TableHead>
-                          <TableHead className="h-8 text-right">{credit ? "This credit note" : "This invoice"}</TableHead>
+                          <TableHead className="h-8 w-full max-w-0">{t("invoices.sheet.month")}</TableHead>
+                          <TableHead className="h-8 text-right">{t("invoices.sheet.hours")}</TableHead>
+                          <TableHead className="hidden h-8 text-right sm:table-cell">{t("invoices.sheet.hoursValue")}</TableHead>
+                          <TableHead className="h-8 text-right">{credit ? t("invoices.sheet.thisCredit") : t("invoices.sheet.thisInvoice")}</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -916,7 +916,7 @@ function InvoiceForm({
                                 {own.length > 1 &&
                                   m?.contracts.map((l) => {
                                     const e = own.find((c) => c.id === l.engagementId)
-                                    const label = e ? engagementLabel(e) : "Contract"
+                                    const label = e ? engagementLabel(e) : t("invoices.sheet.contract")
                                     return (
                                       <span key={l.engagementId} className="flex gap-1 text-muted-foreground">
                                         <span className="truncate" title={label}>
@@ -928,7 +928,7 @@ function InvoiceForm({
                                   })}
                               </TableCell>
                               <TableCell className="py-1.5 text-right align-top tabular-nums">
-                                {hours > 0 ? `${hours} h` : "No hours"}
+                                {hours > 0 ? `${hours} h` : t("invoices.sheet.noHours")}
                               </TableCell>
                               <TableCell className="hidden py-1.5 text-right align-top tabular-nums sm:table-cell">
                                 {hours > 0 && m?.logged != null ? eurCents(m.logged) : "—"}
@@ -943,24 +943,24 @@ function InvoiceForm({
                     </Table>
                     {covered.length > 1 && (
                       <p className="text-[0.8rem] text-muted-foreground">
-                        Split by hours value. The figures settle once the last month has ended.
+                        {t("invoices.sheet.splitHint")}
                       </p>
                     )}
                   </div>
                 </Group>
 
-                <Group title="Amounts">
+                <Group title={t("invoices.sheet.amounts")}>
                   <FormField
                     control={form.control}
                     name="number"
                     render={({ field }) => (
                       <FormItem className={ROW}>
-                        <FormLabel className={LABEL}>{credit ? "Credit note number" : "Invoice number"}</FormLabel>
+                        <FormLabel className={LABEL}>{credit ? t("invoices.sheet.creditNumber") : t("invoices.sheet.invoiceNumber")}</FormLabel>
                         <div className="min-w-0 space-y-1.5">
                           <FormControl>
                             <Input
                               {...field}
-                              placeholder={credit ? `e.g. NC 1/${year}` : `e.g. 1/${year}`}
+                              placeholder={credit ? t("invoices.sheet.creditNumberExample", { year }) : t("invoices.sheet.invoiceNumberExample", { year })}
                               // Typing replaces the suggested number.
                               autoFocus={state.kind === "record"}
                               onFocus={state.kind === "record" ? (e) => e.currentTarget.select() : undefined}
@@ -968,10 +968,10 @@ function InvoiceForm({
                           </FormControl>
                           <FormDescription>
                             {initial.after && initial.values.number
-                              ? `Next after ${initial.after}. Check it matches your invoicing software.`
+                              ? t("invoices.sheet.numberNext", { after: initial.after })
                               : !opened && initial.values.number
-                                ? "Check it matches your invoicing software."
-                                : `As printed on the ${noun}.`}
+                                ? t("invoices.sheet.numberCheck")
+                                : t("invoices.sheet.numberPrinted", { kind })}
                           </FormDescription>
                           <FormMessage />
                         </div>
@@ -984,14 +984,14 @@ function InvoiceForm({
                     name="amount"
                     render={({ field }) => (
                       <FormItem className={ROW}>
-                        <FormLabel className={LABEL}>{credit ? "Amount credited" : "Net amount"}</FormLabel>
+                        <FormLabel className={LABEL}>{credit ? t("invoices.sheet.amountCredited") : t("invoices.sheet.netAmount")}</FormLabel>
                         <div className="min-w-0 space-y-1.5">
                           <FormControl>
                             <MoneyInput
                               ref={field.ref}
                               name={field.name}
                               value={amount}
-                              placeholder="e.g. 6500"
+                              placeholder={t("invoices.sheet.amountExample")}
                               onBlur={field.onBlur}
                               onChange={(e) => field.onChange(e.target.value)}
                             />
@@ -1001,11 +1001,12 @@ function InvoiceForm({
                               creditHelp
                             ) : (
                               <>
-                                Before VAT.{" "}
+                                {t("invoices.sheet.beforeVat")}{" "}
                                 {parts ?? (
                                   <>
-                                    {opened ? "Not covered by your other invoices" : "Not yet invoiced"} in these months:{" "}
-                                    {eurCents(suggestion.amount)}
+                                    {opened
+                                      ? t("invoices.sheet.notCovered", { amount: eurCents(suggestion.amount) })
+                                      : t("invoices.sheet.notYetInvoiced", { amount: eurCents(suggestion.amount) })}
                                     {/* Hours only when they are what the figure is worth: no month partly invoiced. */}
                                     {suggestion.amount === suggestion.logged && ` (${suggestion.hours} h)`}
                                   </>
@@ -1023,15 +1024,15 @@ function InvoiceForm({
                           {!credit && net !== null && net > 0 && net !== suggestion.amount && (
                             <p className="text-[0.8rem] text-muted-foreground">
                               {net < suggestion.amount
-                                ? `${eurCents(suggestion.amount - net)} less than the hours: ${eurCents(suggestion.amount - net)} stays to invoice.`
-                                : `${eurCents(net - suggestion.amount)} more than the hours: counts as invoiced beyond the hours.`}
+                                ? t("invoices.sheet.lessThanHours", { amount: eurCents(suggestion.amount - net) })
+                                : t("invoices.sheet.moreThanHours", { amount: eurCents(net - suggestion.amount) })}
                             </p>
                           )}
                           {original && net !== null && net > creditLeft && (
                             <p className="text-[0.8rem] text-amber-600 dark:text-amber-400">
                               {earlier.length === 0
-                                ? `More than ${original.number}'s net (${eurCents(creditLeft)}).`
-                                : `More than what's left of ${original.number} (${eurCents(creditLeft)}).`}
+                                ? t("invoices.sheet.moreThanNet", { number: original.number, amount: eurCents(creditLeft) })
+                                : t("invoices.sheet.moreThanLeft", { number: original.number, amount: eurCents(creditLeft) })}
                             </p>
                           )}
                           <FormMessage />
@@ -1047,7 +1048,7 @@ function InvoiceForm({
                       <FormItem className={ROW}>
                         {/* self-start: a stretched grid cell would centre the label on the help text. */}
                         <div className={cn("flex items-center gap-2 self-start", LABEL)}>
-                          <FormLabel>VAT</FormLabel>
+                          <FormLabel>{t("invoices.table.vat")}</FormLabel>
                           {!credit && <Badge variant="outline">{vatBadge}</Badge>}
                         </div>
                         <div className="min-w-0 space-y-1.5">
@@ -1065,7 +1066,7 @@ function InvoiceForm({
                             {values.vat !== null && vatValue !== vatSuggested && (
                               <>
                                 {" "}
-                                {form.formState.dirtyFields.vat && "You changed it · "}
+                                {form.formState.dirtyFields.vat && `${t("invoices.sheet.vatChanged")} · `}
                                 <UseLink value={vatSuggested} onClick={() => field.onChange(null)} />
                               </>
                             )}
@@ -1077,7 +1078,7 @@ function InvoiceForm({
                   />
 
                   <div className={ROW}>
-                    <p className="text-sm font-medium">{credit ? "Back to the customer" : "Total (incl. VAT)"}</p>
+                    <p className="text-sm font-medium">{credit ? t("invoices.sheet.backToCustomer") : t("invoices.sheet.totalInclVat")}</p>
                     <div className="min-w-0 space-y-1.5">
                       {/* Under the amounts it adds up; signed as the invoice list shows it. */}
                       <p className="pr-3 text-right font-semibold tabular-nums">
@@ -1085,32 +1086,38 @@ function InvoiceForm({
                       </p>
                       <p className="text-[0.8rem] text-muted-foreground">
                         {credit
-                          ? "Incl. VAT: what you give back or deduct."
-                          : "What the customer pays. Unpaid counts this."}
+                          ? t("invoices.sheet.creditTotalHint")
+                          : t("invoices.sheet.totalHint")}
                       </p>
                     </div>
                   </div>
                 </Group>
 
                 {(!credit || opened) && (
-                  <Group title={credit ? "Settlement" : "Payment"}>
+                  <Group title={credit ? t("invoices.sheet.settlement") : t("invoices.sheet.payment")}>
                     {!credit && (
                       <FormField
                         control={form.control}
                         name="dueDate"
                         render={({ field }) => (
                           <FormItem className={ROW}>
-                            <FormLabel className={LABEL}>Due date</FormLabel>
+                            <FormLabel className={LABEL}>{t("invoices.sheet.dueDate")}</FormLabel>
                             <div className="min-w-0 space-y-1.5">
                               <FormControl>
                                 <Input type="date" className="w-44" {...field} />
                               </FormControl>
                               <FormDescription>
                                 {initial.due
-                                  ? `${initial.due.basis} Empty: never overdue.`
+                                  ? t("invoices.sheet.dueBasis", {
+                                      basis: t("invoices.sheet.dueTerms", {
+                                        number: initial.due.terms.number,
+                                        due: formatDate(initial.due.terms.due, "d MMM"),
+                                        month: formatYearMonth(initial.due.terms.yearMonth, "MMM"),
+                                      }),
+                                    })
                                   : opened
-                                    ? "Leave it empty and it never shows as overdue."
-                                    : "Leave it empty if you don't track when it's due."}
+                                    ? t("invoices.sheet.dueEmptyOpened")
+                                    : t("invoices.sheet.dueEmpty")}
                               </FormDescription>
                               <FormMessage />
                             </div>
@@ -1125,21 +1132,21 @@ function InvoiceForm({
                         name="paidDate"
                         render={({ field }) => (
                           <FormItem className={ROW}>
-                            <FormLabel className={LABEL}>{credit ? "Settled on" : "Paid on"}</FormLabel>
+                            <FormLabel className={LABEL}>{credit ? t("invoices.settledOn") : t("invoices.paidOn")}</FormLabel>
                             <div className="min-w-0 space-y-1.5">
                               <div className="flex flex-wrap items-center gap-2">
                                 <FormControl>
                                   <Input type="date" max={today} className="w-44" {...field} />
                                 </FormControl>
                                 <Button type="button" variant="outline" size="sm" onClick={() => field.onChange(today)}>
-                                  Today
+                                  {t("invoices.sheet.today")}
                                 </Button>
                                 <Button type="button" variant="ghost" size="sm" onClick={() => field.onChange("")}>
-                                  Clear
+                                  {t("invoices.sheet.clear")}
                                 </Button>
                               </div>
                               <FormDescription>
-                                {credit ? "When refunded or deducted. Until then it lowers what is owed." : "Empty = not paid yet."}
+                                {credit ? t("invoices.sheet.settledHint") : t("invoices.sheet.paidHint")}
                               </FormDescription>
                               <FormMessage />
                             </div>
@@ -1154,7 +1161,7 @@ function InvoiceForm({
                         name="paidAccountId"
                         render={({ field }) => (
                           <FormItem className={ROW}>
-                            <FormLabel className={LABEL}>{credit ? "Refunded from" : "Into account"}</FormLabel>
+                            <FormLabel className={LABEL}>{credit ? t("invoices.sheet.refundedFrom") : t("invoices.sheet.intoAccount")}</FormLabel>
                             <div className="min-w-0 space-y-1.5">
                               <Select value={field.value || NOT_RECORDED} onValueChange={(v) => field.onChange(v === NOT_RECORDED ? "" : v)}>
                                 <FormControl>
@@ -1168,11 +1175,11 @@ function InvoiceForm({
                                       {a.name}
                                     </SelectItem>
                                   ))}
-                                  <SelectItem value={NON_CASH}>Offset, No Bank Payment</SelectItem>
-                                  <SelectItem value={NOT_RECORDED}>Not Recorded</SelectItem>
+                                  <SelectItem value={NON_CASH}>{t("invoices.offset")}</SelectItem>
+                                  <SelectItem value={NOT_RECORDED}>{t("invoices.sheet.notRecorded")}</SelectItem>
                                 </SelectContent>
                               </Select>
-                              <FormDescription>Where the Cash Book shows it. Offset: no money moved.</FormDescription>
+                              <FormDescription>{t("invoices.sheet.accountHint")}</FormDescription>
                               <FormMessage />
                             </div>
                           </FormItem>
@@ -1182,20 +1189,20 @@ function InvoiceForm({
                   </Group>
                 )}
 
-                <Group title="Invoice Files">
+                <Group title={t("invoices.sheet.files")}>
                   <InvoiceFileSlot stored={opened?.files ?? []} draft={fileDraft} onDraftChange={setFileDraft} noun="invoice" viewHref={opened ? `/invoices/${opened.id}/file` : undefined} unsaved={dirty} disabled={pending} />
                 </Group>
 
                 <div className={cn(ROW, "rounded-lg bg-surface-subtle px-3 py-2.5")}>
-                  <p className="text-sm font-medium">After saving</p>
+                  <p className="text-sm font-medium">{t("invoices.sheet.afterSaving")}</p>
                   <p aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
                     {toInvoice(current) === toInvoice(after ?? current) && unpaidNow === unpaidAfter ? (
-                      "No change to To invoice or Unpaid."
+                      t("invoices.sheet.noChange")
                     ) : (
                       <>
                         {current.toInvoice !== null &&
-                          `To invoice ${eurCents(toInvoice(current))} → ${eurCents(toInvoice(after ?? current))} net · `}
-                        Unpaid {eurCents(unpaidNow)} → {eurCents(unpaidAfter)} incl. VAT
+                          `${t("invoices.sheet.toInvoiceChange", { from: eurCents(toInvoice(current)), to: eurCents(toInvoice(after ?? current)) })} · `}
+                        {t("invoices.sheet.unpaidChange", { from: eurCents(unpaidNow), to: eurCents(unpaidAfter) })}
                       </>
                     )}
                   </p>
@@ -1209,37 +1216,37 @@ function InvoiceForm({
             {opened && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon-lg" aria-label="More actions">
+                  <Button type="button" variant="ghost" size="icon-lg" aria-label={t("invoices.sheet.moreActions")}>
                     <MoreHorizontal aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" side="top">
                   {!credit && (
                     <DropdownMenuItem onSelect={() => onStateChange({ kind: "credit", invoiceId: opened.id })}>
-                      Issue Credit Note
+                      {t("invoices.sheet.issueCredit")}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                    Delete {credit ? "Credit Note" : "Invoice"}
+                    {t("invoices.sheet.delete", { kind })}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
             <div className="ml-auto flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={close}>
-                Cancel
+                {t("kit.cancel")}
               </Button>
               {/* Never silently disabled: a click shows every error and focuses the first. */}
               <Button type="submit" disabled={pending}>
                 {pending
                   ? opened
-                    ? "Saving…"
-                    : "Recording…"
+                    ? t("kit.saving")
+                    : t("invoices.sheet.recording")
                   : opened
-                    ? "Save Changes"
+                    ? t("invoices.sheet.save")
                     : credit
-                      ? "Record Credit Note"
-                      : "Record Invoice"}
+                      ? t("invoices.sheet.recordCredit")
+                      : t("invoices.sheet.titleRecord")}
               </Button>
             </div>
           </SheetFooter>
@@ -1250,13 +1257,13 @@ function InvoiceForm({
         <ConfirmDeleteDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title={`Delete ${credit ? "Credit Note" : "Invoice"} ${opened.number}?`}
-          description={`This removes the app's copy only; the ${noun} in your invoicing software is untouched.${
+          title={t("invoices.sheet.deleteTitle", { kind, number: opened.number })}
+          description={`${t("invoices.sheet.deleteBody", { kind })}${
             current.toInvoice !== null
-              ? ` To invoice for ${name} goes from ${eurCents(toInvoice(current))} to ${eurCents(toInvoice(base))}.`
+              ? ` ${t("invoices.sheet.deleteEffect", { name, from: eurCents(toInvoice(current)), to: eurCents(toInvoice(base)) })}`
               : ""
           }`}
-          confirmLabel={`Delete ${credit ? "Credit Note" : "Invoice"}`}
+          confirmLabel={t("invoices.sheet.delete", { kind })}
           isPending={deleteInvoice.isPending}
           onConfirm={remove}
         />

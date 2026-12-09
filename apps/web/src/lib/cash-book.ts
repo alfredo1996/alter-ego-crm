@@ -409,7 +409,11 @@ export function checkDetail(check: StatementCheck, money: (n: number) => string)
  * the day's month; with no check yet, every row since the account opened.
  * `since` says which, for the list's heading.
  */
-export function rowsSinceCheck(account: CompanyAccount, counted: CashRow[], day: string): { rows: CashRow[]; since: string } {
+export function rowsSinceCheck(
+  account: CompanyAccount,
+  counted: CashRow[],
+  day: string,
+): { rows: CashRow[]; since: string; /** Where it starts, for a UI that words `since` itself: null = from the account's opening. */ from: string | null; afterLast: boolean } {
   const last = account.statementDate ? isoDate(account.statementDate) : null
   const afterLast = last !== null && last < day
   const from = last === null ? null : afterLast ? last : `${day.slice(0, 7)}-01`
@@ -417,6 +421,8 @@ export function rowsSinceCheck(account: CompanyAccount, counted: CashRow[], day:
     rows: counted.filter(
       (r) => r.accountId === account.id && (from === null || (afterLast ? r.day > from : r.day >= from)) && r.day <= day,
     ),
+    from,
+    afterLast,
     since:
       from === null
         ? "since the account opened"

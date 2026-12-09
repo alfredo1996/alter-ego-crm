@@ -97,6 +97,7 @@ export const TYPE = {
 
 /** Generated descriptions, where the owner typed none. */
 export const DESCRIPTION = {
+  unknownClient: "Cliente sconosciuto",
   receipt: (number: string, client: string) => `Incasso fattura ${number}${client ? ` – ${client}` : ""}`,
   refund: (number: string, client: string) => `Rimborso nota di credito ${number}${client ? ` – ${client}` : ""}`,
   issued: (number: string, client: string) => `Emessa fattura ${number}${client ? ` – ${client}` : ""}`,

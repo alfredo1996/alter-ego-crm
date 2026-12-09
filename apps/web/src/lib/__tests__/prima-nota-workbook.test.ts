@@ -70,6 +70,13 @@ const sheet = (name: string, o = opts, dt = data) => buildWorkbook(dt, o).sheets
 /** A month sheet as objects keyed by its header. */
 const records = (s: SheetModel) => s.rows.slice(1).map((r) => Object.fromEntries(s.rows[0].map((h, i) => [String(h && typeof h === "object" ? (h as CellObject).v : h), val(r[i])])))
 
+describe("a client the app cannot name", () => {
+  it("is Cliente sconosciuto in the workbook, whatever the language of the app", () => {
+    const names = sheet("Giugno", { ...opts, customerOf: () => null }).rows.map((r) => String(val(r[2]))).filter((d) => /fattura 1\/2026/.test(d))
+    expect(names).toEqual(["Incasso fattura 1/2026 – Cliente sconosciuto"])
+  })
+})
+
 describe("round trip: the workbook the importer reads", () => {
   it("is read back by readXlsx and detect with no error and no rejected row, and the balances agree to the cent", async () => {
     // With the zip's links, so Documento holds HYPERLINK formulas: readXlsx reads them by their cached value (none), detect never looks.

@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
@@ -11,10 +11,12 @@ import { Checkbox } from "@alter-ego/ui/ui/checkbox"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { cn } from "@alter-ego/ui/utils"
-import { format, parseISO } from "date-fns"
+import { parseISO } from "date-fns"
 import { SlidersHorizontal } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 import { dayLabel, monthEnd, rowTypeLabel } from "@/lib/cash-book"
+import { rowTypeText } from "@/lib/cash-words"
 import { eurCents } from "@/lib/invoices"
 
 import type { CashRow, MonthSheet, SheetLine } from "@/lib/cash-book"
@@ -50,34 +52,36 @@ export function MovementFilterFields({
   filters: MovementFilters
   onChange: (filters: MovementFilters) => void
 }) {
-  const types = [...new Set(sheet.lines.map((l) => rowTypeLabel(l.row)))].sort()
+  const t = useTranslations()
+  // The filter's value is the English type name (the same in every language); its label is said in the language.
+  const types = [...new Map(sheet.lines.map((l) => [rowTypeLabel(l.row), rowTypeText(t, l.row)] as const))].sort((a, b) => a[1].localeCompare(b[1]))
   const projects = [...new Set(sheet.lines.map((l) => l.row.project).filter((p): p is string => !!p))].sort()
   return (
     <div className="flex flex-col gap-3">
       <FilterSelect
-        label="Type"
-        allLabel="All types"
+        label={t("cashBook.movements.type")}
+        allLabel={t("cashBook.movements.allTypes")}
         value={filters.type}
-        options={types.map((t) => ({ value: t, label: t }))}
+        options={types.map(([value, label]) => ({ value, label }))}
         onValueChange={(type) => onChange({ ...filters, type })}
         className="sm:w-full sm:max-w-none"
       />
       <FilterSelect
-        label="Cost Centre"
-        allLabel="All cost centres"
+        label={t("cashBook.movements.centre")}
+        allLabel={t("cashBook.movements.allCentres")}
         value={filters.project}
-        options={[...projects.map((p) => ({ value: p, label: p })), { value: UNTAGGED, label: "Untagged" }]}
+        options={[...projects.map((p) => ({ value: p, label: p })), { value: UNTAGGED, label: t("accounting.untagged") }]}
         onValueChange={(project) => onChange({ ...filters, project })}
         className="sm:w-full sm:max-w-none"
       />
       {/* Wrapped, not tied by id: the phone's sheet renders a second copy. */}
       <Label className="flex items-center gap-2 font-normal pointer-coarse:min-h-11">
         <Checkbox checked={filters.noDocument} onCheckedChange={(on) => onChange({ ...filters, noDocument: on === true })} />
-        No Document
+        {t("cashBook.movements.noDocument")}
       </Label>
       <Label className="flex items-center gap-2 font-normal pointer-coarse:min-h-11">
         <Checkbox checked={filters.estimated} onCheckedChange={(on) => onChange({ ...filters, estimated: on === true })} />
-        Date Estimated
+        {t("cashBook.movements.dateEstimated")}
       </Label>
     </div>
   )
@@ -85,7 +89,6 @@ export function MovementFilterFields({
 
 /** "07/10": the month is in the toolbar. */
 const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 const NONE = <span className="text-muted-foreground">—</span>
 
 /**
@@ -117,7 +120,8 @@ export function MovementsTab({
   onFilters: (filters: MovementFilters) => void
   onOpen: (row: CashRow) => void
 }) {
-  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Unknown account"
+  const t = useTranslations()
+  const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? t("cashBook.summary.unknownAccount")
   const all = accountId === null
   const month = formatYearMonth(ym)
   // ponytail: movements and payments can't be dated after today, so the month-end figure is today's balance.
@@ -145,15 +149,15 @@ export function MovementsTab({
       {/* A phone's card starts at the table: the tab names it, and its filters sit in the toolbar. */}
       <SectionHeader
         variant="card"
-        title="Movements"
-        description={`${plural(sheet.lines.length, "movement")}${transfers ? ` · ${plural(transfers, "transfer")}` : ""}`}
+        title={t("cashBook.movements.title")}
+        description={`${t("cashBook.movements.count", { n: sheet.lines.length })}${transfers ? ` · ${t("cashBook.movements.transferCount", { n: transfers })}` : ""}`}
         className="py-3.5 pr-4 pl-[22px] max-sm:hidden"
         actions={
           <Popover>
             <PopoverTrigger asChild>
               <Button variant="ghost" size="lg" className="px-3.5 text-subtle-foreground">
                 <SlidersHorizontal aria-hidden />
-                {count > 0 ? `Filters (${count})` : "Filters"}
+                {count > 0 ? t("cashBook.movements.filtersCount", { count }) : t("cashBook.movements.filters")}
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80">
@@ -164,9 +168,9 @@ export function MovementsTab({
       />
       {filtered && (
         <p className="border-t border-hairline px-3.5 py-2 text-sm text-muted-foreground sm:px-[22px]">
-          Showing {lines.length} of {sheet.lines.length} rows.{" "}
+          {t("cashBook.movements.showing", { shown: lines.length, total: sheet.lines.length })}{" "}
           <Button type="button" variant="link" className="h-auto p-0" onClick={() => onFilters(NO_FILTERS)}>
-            Clear Filters
+            {t("cashBook.movements.clear")}
           </Button>
         </p>
       )}
@@ -177,29 +181,29 @@ export function MovementsTab({
       <div className="@container overflow-x-auto">
         <table className="w-full border-collapse text-sm tabular-nums">
           <caption className="sr-only">
-            Movements, {month}, {all ? "all accounts" : name(accountId)}
+            {t("cashBook.movements.caption", { month, scope: all ? t("cashBook.movements.allAccounts") : name(accountId) })}
           </caption>
           <thead className="@max-4xl:sr-only">
             <tr className="border-y border-t-hairline">
               <th scope="col" className={head}>
-                Description
+                {t("cashBook.movements.description")}
               </th>
               <th scope="col" className={cn(head, "w-[120px] @max-4xl:hidden")}>
-                Cost Centre
+                {t("cashBook.movements.centre")}
               </th>
               {all && (
                 <th scope="col" className={cn(head, "w-[130px] @max-4xl:hidden")}>
-                  Account
+                  {t("cashBook.movements.account")}
                 </th>
               )}
               <th scope="col" className={cn(head, "w-[100px] @max-4xl:hidden")}>
-                Document
+                {t("cashBook.movements.document")}
               </th>
               <th scope="col" className={cn(head, "w-[140px] text-right @max-4xl:hidden")}>
-                Amount
+                {t("cashBook.movements.amount")}
               </th>
               <th scope="col" className={cn(head, "w-[130px] text-right @max-4xl:hidden")}>
-                Balance
+                {t("cashBook.movements.balance")}
               </th>
             </tr>
           </thead>
@@ -209,7 +213,7 @@ export function MovementsTab({
                 <div className="flex items-baseline justify-between gap-3 @4xl:flex-wrap @4xl:justify-start @4xl:gap-x-3.5 @4xl:gap-y-1.5">
                   <span className="flex flex-row-reverse items-baseline justify-end gap-2 @4xl:contents">
                     <span className="font-mono text-xs text-muted-foreground @4xl:text-meta">01/{ym.slice(5, 7)}</span>
-                    <span className="text-[14.5px] font-medium @4xl:order-1 @4xl:text-sm">Opening balance</span>
+                    <span className="text-[14.5px] font-medium @4xl:order-1 @4xl:text-sm">{t("cashBook.movements.opening")}</span>
                   </span>
                   {openings.length > 0 && (
                     <span className="text-meta text-muted-foreground @max-4xl:hidden @4xl:order-2">
@@ -230,7 +234,7 @@ export function MovementsTab({
                   colSpan={columns}
                   className="border-t border-hairline bg-sidebar px-3.5 py-1.5 text-left text-[12.5px] font-normal text-muted-foreground sm:py-2 sm:text-meta"
                 >
-                  <span className="font-mono text-subtle-foreground">{dayMonth(day)}</span> {format(parseISO(day), "EEEE")}
+                  <span className="font-mono text-subtle-foreground">{dayMonth(day)}</span> {formatDate(parseISO(day), "EEEE")}
                 </th>
               </tr>
               {dayLines.map((line) => (
@@ -250,8 +254,8 @@ export function MovementsTab({
               <tr className="border-t border-hairline">
                 <td colSpan={columns} className="px-3.5 py-4 text-sm text-muted-foreground sm:px-[22px]">
                   {sheet.lines.length === 0
-                    ? `No movements in ${month}. Add one with Add Movement, or mark an invoice paid into an account.`
-                    : "No movement matches these filters."}
+                    ? t("cashBook.movements.empty", { month })
+                    : t("cashBook.movements.noMatch")}
                 </td>
               </tr>
             </tbody>
@@ -260,31 +264,31 @@ export function MovementsTab({
       </div>
       {lines.some((l) => l.row.dateEstimated) && (
         <p className="border-t border-hairline px-3.5 py-2 text-xs text-muted-foreground sm:px-[22px]">
-          ~ Date estimated: set the real day from the bank (To Chase lists them).
+          {t("cashBook.movements.estimatedNote")}
         </p>
       )}
 
       <section
-        aria-label={`${month} totals`}
+        aria-label={t("cashBook.movements.totalsLabel", { month })}
         className="flex flex-col gap-3.5 border-t bg-sidebar px-3.5 pt-4 pb-[18px] sm:px-[22px] sm:pt-[18px] sm:pb-5"
       >
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:items-end sm:gap-x-11 sm:gap-y-4">
-          <h3 className="col-span-2 text-[15px] font-semibold sm:flex-[1_1_180px] sm:self-center">{month} Totals</h3>
-          <Figure label="In">
+          <h3 className="col-span-2 text-[15px] font-semibold sm:flex-[1_1_180px] sm:self-center">{t("cashBook.movements.totals", { month })}</h3>
+          <Figure label={t("cashBook.summary.in")}>
             <SignedAmount amount={sheet.in} kind="in" format={eurCents} className="font-semibold" />
           </Figure>
-          <Figure label="Out">
+          <Figure label={t("cashBook.summary.out")}>
             <SignedAmount amount={sheet.out} kind="out" format={eurCents} className="font-semibold" />
           </Figure>
-          <Figure label="Net">
+          <Figure label={t("cashBook.summary.net")}>
             <SignedAmount amount={sheet.net} format={eurCents} className="font-semibold" />
           </Figure>
-          <Figure label="Transfers (net)">
+          <Figure label={t("cashBook.movements.transfersNet")}>
             <span className="text-muted-foreground">{eurCents(sheet.transfers)}</span>
           </Figure>
           <div className="col-span-2 flex items-baseline justify-between gap-3 border-t pt-3 sm:flex-col sm:items-end sm:gap-0.5 sm:border-0 sm:pt-0">
             <p className="text-meta text-subtle-foreground sm:text-muted-foreground">
-              {soFar ? `Balance so far, ${dayLabel(today)}` : `Closing balance, ${dayLabel(monthEnd(ym))}`}
+              {soFar ? t("cashBook.movements.balanceSoFar", { date: dayLabel(today) }) : t("cashBook.movements.closing", { date: dayLabel(monthEnd(ym)) })}
             </p>
             <p className="text-xl font-semibold tracking-[-0.01em] whitespace-nowrap">{eurCents(sheet.closing)}</p>
           </div>
@@ -295,15 +299,14 @@ export function MovementsTab({
               [...sheet.closingByAccount].map(([id, v]) => (
                 <li key={id} className="flex justify-between gap-3 sm:gap-2">
                   <span>
-                    {name(id)}, {soFar ? "so far" : "closing balance"}
+                    {t(soFar ? "cashBook.movements.accountSoFar" : "cashBook.movements.accountClosing", { name: name(id) })}
                   </span>
                   <span className="font-medium whitespace-nowrap text-foreground">{eurCents(v)}</span>
                 </li>
               ))}
             {sheet.opened.map((o) => (
               <li key={o.accountId} className="text-muted-foreground sm:basis-full sm:text-right">
-                {name(o.accountId)} opened on {dayLabel(o.day)} with {eurCents(o.balance)}: in the balances from that day, not in
-                the opening balance.
+                {t("cashBook.movements.opened", { name: name(o.accountId), date: dayLabel(o.day), balance: eurCents(o.balance) })}
               </li>
             ))}
           </ul>
@@ -341,6 +344,7 @@ function MovementRow({
   balance: number | null
   onOpen: (row: CashRow) => void
 }) {
+  const t = useTranslations()
   const transfer = row.kind === "transfer"
   const other = row.otherAccountId ? name(row.otherAccountId) : undefined
   const meta = transfer
@@ -369,12 +373,12 @@ function MovementRow({
             </button>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <TagChip mono={false} className="@max-4xl:py-px">
-                {rowTypeLabel(row)}
+                {rowTypeText(t, row)}
               </TagChip>
               {row.counterparty && <span className="text-meta text-muted-foreground">{row.counterparty}</span>}
               {row.dateEstimated && (
                 <span className="text-meta text-warning-soft-foreground">
-                  <span aria-hidden>~ </span>Date estimated
+                  <span aria-hidden>~ </span>{t("cashBook.movements.dateEstimatedShort")}
                 </span>
               )}
             </span>
@@ -387,12 +391,12 @@ function MovementRow({
             {!transfer && (
               <>
                 {meta && " · "}
-                {row.documentRef ? <span className="font-mono text-xs">{row.documentRef}</span> : "No document"}
+                {row.documentRef ? <span className="font-mono text-xs">{row.documentRef}</span> : t("cashBook.movements.noDocumentShort")}
               </>
             )}
           </span>
           <span className="text-right text-[12.5px] whitespace-nowrap text-muted-foreground @4xl:hidden">
-            {balance !== null && `Bal. ${eurCents(balance)}`}
+            {balance !== null && t("cashBook.movements.bal", { amount: eurCents(balance) })}
           </span>
         </div>
       </td>

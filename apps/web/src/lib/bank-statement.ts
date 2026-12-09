@@ -27,6 +27,17 @@ export const bankStatementSchema = z.object({
 
 export type BankStatement = z.infer<typeof bankStatementSchema>
 
+/** A statement refused: `code` says why (and `figures` what the sentence quotes) so the dialog words it in the app's language; `message` stays the English. */
+export class StatementError extends Error {
+  constructor(
+    message: string,
+    readonly code: "notCamt" | "noAmount" | "several" | "noBalance" | "notEur" | "noSum",
+    readonly figures?: { opening: number; sum: number; closing: number },
+  ) {
+    super(message)
+    this.name = "StatementError"
+  }
+}
 const NOT_CAMT = "This isn't a CAMT.053 bank statement. Export the statement as CAMT.053 (ISO 20022 XML) from your bank."
 
 // By local name: the usual unprefixed export and a prefixed one (ns2:Stmt) both occur. (getElementsByTagNameNS("*")
@@ -41,7 +52,7 @@ function signed(el: Element): { amount: number; currency: string } {
   const amt = first(el, "Amt")
   const raw = amt?.textContent?.trim() ?? ""
   const value = Number(raw)
-  if (!amt || raw === "" || !Number.isFinite(value)) throw new Error("A line in this statement has no amount.")
+  if (!amt || raw === "" || !Number.isFinite(value)) throw new StatementError("A line in this statement has no amount.", "noAmount")
   return { amount: text(el, "CdtDbtInd") === "DBIT" ? -value : value, currency: amt.getAttribute("Ccy") ?? "" }
 }
 
@@ -52,15 +63,15 @@ function signed(el: Element): { amount: number; currency: string } {
 export function parseCamt053(xml: string): BankStatement {
   const doc = new DOMParser().parseFromString(xml, "application/xml")
   const statements = all(doc, "Stmt")
-  if (doc.getElementsByTagName("parsererror").length > 0 || statements.length === 0) throw new Error(NOT_CAMT)
-  if (statements.length > 1) throw new Error("This file holds several statements. Export one account at a time.")
+  if (doc.getElementsByTagName("parsererror").length > 0 || statements.length === 0) throw new StatementError(NOT_CAMT, "notCamt")
+  if (statements.length > 1) throw new StatementError("This file holds several statements. Export one account at a time.", "several")
   const stmt = statements[0]
 
   const balance = (...codes: string[]) =>
     all(stmt, "Bal").find((b) => codes.includes(text(b, "Cd")))
   const open = balance("OPBD", "PRCD")
   const close = balance("CLBD")
-  if (!open || !close) throw new Error("This statement has no opening or closing balance.")
+  if (!open || !close) throw new StatementError("This statement has no opening or closing balance.", "noBalance")
 
   const entries = all(stmt, "Ntry").map((n) => {
     const { amount, currency } = signed(n)
@@ -76,11 +87,15 @@ export function parseCamt053(xml: string): BankStatement {
   const o = signed(open)
   const c = signed(close)
   if ([o.currency, c.currency, ...entries.map((e) => e.currency)].some((cur) => cur !== "EUR")) {
-    throw new Error("Only EUR statements are supported.")
+    throw new StatementError("Only EUR statements are supported.", "notEur")
   }
   const sum = round2(entries.reduce((t, e) => t + e.amount, o.amount))
   if (sum !== round2(c.amount)) {
-    throw new Error(`The statement doesn't add up: ${money(o.amount)} plus its lines is ${money(sum)}, but it closes at ${money(c.amount)}.`)
+    throw new StatementError(
+      `The statement doesn't add up: ${money(o.amount)} plus its lines is ${money(sum)}, but it closes at ${money(c.amount)}.`,
+      "noSum",
+      { opening: o.amount, sum, closing: c.amount },
+    )
   }
   const period = first(stmt, "FrToDt")
   // A previous-closing balance is dated the day before the statement starts.
@@ -92,6 +107,6 @@ export function parseCamt053(xml: string): BankStatement {
     closing: c.amount,
     entries: entries.map(({ day, amount, description }) => ({ day, amount, description })),
   })
-  if (!parsed.success) throw new Error(NOT_CAMT)
+  if (!parsed.success) throw new StatementError(NOT_CAMT, "notCamt")
   return parsed.data
 }
