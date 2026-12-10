@@ -1,7 +1,7 @@
 "use client"
 
 import { eurShort } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
   Dialog,
@@ -12,7 +12,8 @@ import {
 } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
-import { addDays, format, parseISO } from "date-fns"
+import { addDays, parseISO } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useId, useRef, useState, type ReactNode } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -32,56 +33,26 @@ import {
   toContractUnit,
 } from "@/lib/engagements"
 import { amendmentEffects, monthRun } from "@/lib/invoices"
+import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, ContractAmendment, ContractUnit, Engagement, Invoice, Timecard, UpdateEngagementInput } from "@/types"
 
 const HEADING = "text-xs font-medium uppercase tracking-wide text-muted-foreground"
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
-const day = (iso: string) => format(parseISO(iso), "d MMM yyyy")
+const day = (iso: string) => formatDate(parseISO(iso), "d MMM yyyy")
 
 /** "€800/day · +40 days · until 31 Jan 2027 · Addendum 2": one history row, and a merge's before and after. Told in the contract's unit. */
-export function amendmentTerms(a: ContractAmendment, unit: ContractUnit = "day"): string {
+export function amendmentTerms(a: ContractAmendment, unit: ContractUnit = "day", t: Translator = english): string {
   return [
     a.dailyRate !== null ? rateIn(a.dailyRate, unit) : null,
     a.addedDays !== null ? `+${countIn(a.addedDays, unit)}` : null,
-    a.lastDay ? `until ${day(a.lastDay)}` : null,
+    a.lastDay ? say(t)("amend.untilDay", { date: day(a.lastDay) }) : null,
     a.note,
   ]
     .filter(Boolean)
     .join(" · ")
 }
-
-// amendContract and amendmentEffects speak to chat: ISO dates, the tool's parameters, the other
-// tools, the engine's words. The same refusals and warnings here, in this dialog's words.
-const ISO_DATE = /\b(\d{4}-(?:0[1-9]|1[0-2]))(-(?:0[1-9]|[12]\d|3[01]))?\b/g
-const SCREEN_WORDS: [RegExp, string][] = [
-  [/^dailyRate/, "New Day Rate"],
-  [/^addDays/, "Add Days"],
-  [/^from is a month as YYYY-MM, 01 to 12:/, "From is a month as YYYY-MM:"],
-  [/Pass a new end \(endDate or endMonth\)/, "Set a New End Date"],
-  [/use update_engagement/g, "use Edit Contract"],
-  [/with update_engagement/g, "with Edit Contract"],
-  [/in the web app's Edit Contract \(Clients\)/, "in Edit Contract"],
-  [/fixed in the app/, "fixed in Edit Contract"],
-  [/use remove\./, "use Remove."],
-  // A refused Remove, its month named by the dialog: which amendment goes first, and why.
-  [
-    /^Removing (\w{3} \d{4}) puts the end back to ([^,]+), and the (.+) (amendments?) would then never apply: remove (?:them|it) first\./,
-    "Remove the $3 $4 first: without $1 the contract ends $2, before $3.",
-  ],
-  // The month's invoice is the client's, every contract's days: not this contract's price.
-  [/ is invoiced( ahead)? at (€[\d,.]+)/g, " is invoiced$1 ($2 across the client's contracts)"],
-  [/reads as invoiced ahead/g, "is invoiced ahead"],
-  [/\bstays capped\b/g, "bills less than planned"],
-  [/\bstay capped\b/g, "bill less than planned"],
-  [/the gap months/g, "the months in between"],
-]
-export const inDialogWords = (text: string) =>
-  SCREEN_WORDS.reduce(
-    (s, [from, to]) => s.replace(from, to),
-    text.replace(ISO_DATE, (_, ym: string, d?: string) => (d ? day(ym + d) : mon(ym))),
-  )
 
 interface Props {
   /** The contract to amend; null keeps the dialog closed. */
@@ -102,8 +73,8 @@ interface Props {
 
 /**
  * Same work, new terms from a month on: a new day rate, more days, a later end. The
- * rules, the preview's warnings and their wording are amend_contract's (amendContract,
- * amendmentEffects), so the app and chat refuse and warn alike.
+ * rules and the preview's warnings are amend_contract's (amendContract, amendmentEffects), so the
+ * app and chat refuse and warn alike; given the dialog's translator they say it in the dialog's words.
  */
 export function AmendContractDialog({ engagement, onOpenChange, ...rest }: Props) {
   return (
@@ -143,6 +114,7 @@ function AmendForm({
   onSubmit,
   onCloseAutoFocus,
 }: Omit<Props, "engagement"> & { engagement: Engagement }) {
+  const t = useTranslations()
   const today = isoDate(new Date())
   const currentMonth = today.slice(0, 7)
   const nextMonth = monthsFrom(currentMonth, 2)[1]
@@ -165,7 +137,6 @@ function AmendForm({
   const firstMonth = e.startMonth && e.startMonth > nextMonth ? e.startMonth : nextMonth
   const timeAndMaterials = e.contractedDays === null
   const unit = contractUnit(e)
-  const hourly = unit === "hour"
   // Typed in the contract's unit, written in days.
   const shownRate = (dailyRate: number) => toContractUnit({ dailyRate, contractedDays: null, defaultDaysPerMonth: 0, unit }).rate
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s))
@@ -180,7 +151,7 @@ function AmendForm({
     note: note.trim() || undefined,
   }
   const empty = input.dailyRate === undefined && input.addDays === undefined && input.lastDay === undefined
-  const context = { today, allocations }
+  const context = { today, allocations, t }
   const result = empty ? null : amendContract(e, input, context)
   const ok = result && "changes" in result ? result : null
   // Only a whole month is shown in words: a browser without a month picker hands over what is typed so far.
@@ -193,7 +164,7 @@ function AmendForm({
   }
 
   const effectsOf = (after: Engagement, at: string) =>
-    amendmentEffects({ before: e, after, from: at, engagements, allocations, timecards, invoices, today })
+    amendmentEffects({ before: e, after, from: at, engagements, allocations, timecards, invoices, today, t })
   const after = ok ? { ...e, ...ok.changes } : null
   const effects = ok?.entry && after ? effectsOf(after, ok.entry.from) : null
   const repriced = effects?.invoicedRepriced ?? []
@@ -201,11 +172,11 @@ function AmendForm({
   // The outcome in one sentence, beside the button that confirms it: amendmentEffects' lines carry the detail.
   const repricedTotal = Math.round(repriced.reduce((sum, r) => sum + r.delta, 0) * 100) / 100
   const summary = lastRepriced
-    ? `Saving reprices ${monthRun(repriced.map((r) => r.yearMonth))}, already invoiced` +
-      (repricedTotal === 0
-        ? "."
-        : `: ${eurShort(Math.abs(repricedTotal))} ${repricedTotal > 0 ? "more" : "less"} for this contract.`) +
-      " Issued invoices stay as they are; the difference shows in your next invoice suggestion."
+    ? t("amend.summary", {
+        run: monthRun(repriced.map((r) => r.yearMonth)),
+        dir: repricedTotal === 0 ? "zero" : repricedTotal > 0 ? "more" : "less",
+        amount: eurShort(Math.abs(repricedTotal)),
+      })
     : null
 
   // The live preview: the amended contract through the resolver the Clients row and the Plan use.
@@ -222,14 +193,13 @@ function AmendForm({
     const runOut = runOutMonth(usage, burn?.exhaustionMonth ?? null)
     const lastNow = contractEndDate(after)
     preview = [
-      `From ${mon(ok.entry.from)}: ${rateIn(rateAt(after, ok.entry.from), unit)}`,
+      t("amend.preview.from", { month: mon(ok.entry.from), rate: rateIn(rateAt(after, ok.entry.from), unit) }),
       total === null
-        ? "time and materials"
+        ? t("amend.tm")
         : `${countIn(total, unit)}${total !== after.contractedDays ? ` (${inContractUnit(after.contractedDays ?? 0, unit)} + ${inContractUnit(total - (after.contractedDays ?? 0), unit)})` : ""}`,
       // Used stays what it is: an amendment moves the budget, not the hours. Past it, nothing runs out.
-      runOut &&
-        `${runOut < currentMonth ? "ran out" : "runs out"} ${mon(runOut)}`,
-      lastNow && `ends ${day(lastNow)}`,
+      runOut && t(runOut < currentMonth ? "amend.preview.ranOut" : "amend.preview.runsOut", { month: mon(runOut) }),
+      lastNow && t("amend.preview.ends", { date: day(lastNow) }),
     ]
       .filter(Boolean)
       .join(" · ")
@@ -240,17 +210,14 @@ function AmendForm({
   const afterRemoval = removalOk ? { ...e, ...removalOk.changes } : null
   const removalEffects = afterRemoval && removing ? effectsOf(afterRemoval, removing.from) : null
   const endBack = afterRemoval && removalOk?.changes.endDate !== undefined ? contractEndDate(afterRemoval) : null
-  const refused =
-    removing && removal && "error" in removal
-      ? inDialogWords(removal.error.replace(/^Removing it/, `Removing ${mon(removing.from)}`))
-      : null
+  const refused = removing && removal && "error" in removal ? removal.error : null
 
   const signedEnd = list.find((a) => a.lastDay)?.lastDayBefore ?? end
   const signed = [
     rateIn(e.dailyRate, unit),
-    e.contractedDays === null ? "time and materials" : countIn(e.contractedDays, unit),
-    e.startMonth && `from ${mon(e.startMonth)}`,
-    signedEnd && `until ${day(signedEnd)}`,
+    e.contractedDays === null ? t("amend.tm") : countIn(e.contractedDays, unit),
+    e.startMonth && t("amend.fromMonth", { month: mon(e.startMonth) }),
+    signedEnd && t("amend.untilDay", { date: day(signedEnd) }),
   ]
     .filter(Boolean)
     .join(" · ")
@@ -258,33 +225,32 @@ function AmendForm({
   return (
     <DialogContent size="lg" className="gap-5" onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader className="pr-6 text-left">
-        <DialogTitle>Amend Contract</DialogTitle>
+        <DialogTitle>{t("amend.title")}</DialogTitle>
         <DialogDescription>
-          {clientName} · {engagementLabel(e)}. New terms from a month on: a new {hourly ? "hourly" : "day"} rate, more {hourly ? "hours" : "days"} or a later end.
-          Earlier months keep their price on invoices and in the Plan.
+          {t("amend.description", { client: clientName, name: engagementLabel(e), unit })}
         </DialogDescription>
       </DialogHeader>
 
-      <section aria-label="History" className="space-y-1.5">
+      <section aria-label={t("amend.history")} className="space-y-1.5">
         <h3 ref={historyHeading} tabIndex={-1} className={HEADING}>
-          History
+          {t("amend.history")}
         </h3>
         <ol className="divide-y rounded-md border text-sm">
           <li className="px-3 py-2">
-            <span className="font-medium">Signed</span> <span className="text-muted-foreground">· {signed}</span>
+            <span className="font-medium">{t("amend.signed")}</span> <span className="text-muted-foreground">· {signed}</span>
           </li>
           {list.map((a) => (
             <li key={a.from} className="flex items-center justify-between gap-2 py-1 pl-3 pr-1">
               <span className="min-w-0 py-1">
                 <span className="font-medium">{mon(a.from)}</span>{" "}
-                <span className="text-muted-foreground">· {amendmentTerms(a, unit)}</span>
+                <span className="text-muted-foreground">· {amendmentTerms(a, unit, t)}</span>
               </span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 className="shrink-0"
-                aria-label={`Remove the ${mon(a.from)} amendment`}
+                aria-label={t("amend.removeName", { month: mon(a.from) })}
                 // Off while a write lands: the list it would rewrite is the one before it.
                 disabled={isPending}
                 onClick={(ev) => {
@@ -292,12 +258,12 @@ function AmendForm({
                   setRemoving(a)
                 }}
               >
-                Remove
+                {t("amend.removeRow")}
               </Button>
             </li>
           ))}
         </ol>
-        {list.length === 0 && <p className="text-[0.8rem] text-muted-foreground">No amendments yet.</p>}
+        {list.length === 0 && <p className="text-[0.8rem] text-muted-foreground">{t("amend.none")}</p>}
       </section>
 
       <form
@@ -308,14 +274,12 @@ function AmendForm({
           if (ok) onSubmit(ok.changes, () => onOpenChange(false))
         }}
       >
-        <h3 className={HEADING}>New Amendment</h3>
+        <h3 className={HEADING}>{t("amend.new")}</h3>
         <Field
-          label="From"
+          label={t("amend.from")}
           help={
-            `Months before ${mon(shownFrom)} keep their terms. Amendments start on the 1st.` +
-            (followsEnd
-              ? ` Set to ${mon(shownFrom)}, ${shownFrom === afterEnd ? "the month after the current end" : "the new end's month"}: change it if the new terms start earlier.`
-              : "")
+            t("amend.fromHelp", { month: mon(shownFrom) }) +
+            (followsEnd ? t("amend.fromFollows", { month: mon(shownFrom), afterEnd: shownFrom === afterEnd ? "yes" : "no" }) : "")
           }
         >
           {({ id, describedBy }) => (
@@ -333,8 +297,8 @@ function AmendForm({
           )}
         </Field>
         <Field
-          label={hourly ? "New Hourly Rate" : "New Day Rate"}
-          help={`Empty keeps ${rateIn(rateAt(e, shownFrom), unit)}, the rate in force in ${mon(shownFrom)}.`}
+          label={t("amend.rate", { unit })}
+          help={t("amend.rateHelp", { rate: rateIn(rateAt(e, shownFrom), unit), month: mon(shownFrom) })}
         >
           {({ id, describedBy }) => (
             <Input
@@ -355,12 +319,12 @@ function AmendForm({
           )}
         </Field>
         <Field
-          label={hourly ? "Add Hours" : "Add Days"}
+          label={t("amend.add", { unit })}
           help={
             timeAndMaterials
-              ? "Time and materials has no budget to add to."
-              : `Added to the ${countIn(contractDays(e) ?? 0, unit)}, from ${mon(shownFrom)}.` +
-                (end && !lastDay ? ` If they won't fit by ${day(end)}, also set a New End Date.` : "")
+              ? t("amend.addTm")
+              : t("amend.addHelp", { count: countIn(contractDays(e) ?? 0, unit), month: mon(shownFrom) }) +
+                (end && !lastDay ? t("amend.addFit", { date: day(end) }) : "")
           }
         >
           {({ id, describedBy }) => (
@@ -373,7 +337,7 @@ function AmendForm({
               step="0.5"
               className="w-44"
               disabled={timeAndMaterials}
-              placeholder={timeAndMaterials ? undefined : hourly ? "e.g. 80" : "e.g. 10"}
+              placeholder={timeAndMaterials ? undefined : t("amend.addPlaceholder", { unit })}
               value={timeAndMaterials ? "" : days}
               onChange={(ev) => {
                 pinFrom()
@@ -383,8 +347,8 @@ function AmendForm({
           )}
         </Field>
         <Field
-          label="New End Date"
-          help={end ? `Ends ${day(end)} now. An amendment only moves it later.` : "It has no end to extend."}
+          label={t("amend.end")}
+          help={end ? t("amend.endHelp", { date: day(end) }) : t("amend.endNone")}
         >
           {({ id, describedBy }) => (
             <Input
@@ -399,13 +363,13 @@ function AmendForm({
             />
           )}
         </Field>
-        <Field label="Note" help="What the client signed, such as an addendum or a PO number. Shown in the history.">
+        <Field label={t("amend.note")} help={t("amend.noteHelp")}>
           {({ id, describedBy }) => (
             <Input
               id={id}
               aria-describedby={describedBy}
               maxLength={200}
-              placeholder="Addendum 2"
+              placeholder={t("amend.notePlaceholder")}
               value={note}
               onChange={(ev) => setNote(ev.target.value)}
             />
@@ -414,20 +378,20 @@ function AmendForm({
 
         <div aria-live="polite" className="space-y-1 rounded-md border bg-muted/40 px-3 py-2 text-sm">
           {empty ? (
-            <p className="text-muted-foreground">Fill in a new {hourly ? "hourly" : "day"} rate, {hourly ? "hours" : "days"} to add or a new end date to see the result.</p>
+            <p className="text-muted-foreground">{t("amend.empty", { unit })}</p>
           ) : result && "error" in result ? (
             <p role="alert" className="text-destructive">
-              {inDialogWords(result.error)}
+              {result.error}
             </p>
           ) : (
             <>
               <p className="font-medium">{preview}</p>
               {ok?.before && ok.entry && (
                 <p className="text-[0.8rem] text-muted-foreground">
-                  The {mon(ok.entry.from)} amendment now reads {amendmentTerms(ok.entry, unit)} (was {amendmentTerms(ok.before, unit)}).
+                  {t("amend.reads", { month: mon(ok.entry.from), now: amendmentTerms(ok.entry, unit, t), was: amendmentTerms(ok.before, unit, t) })}
                 </p>
               )}
-              {ok?.changes.isActive && <p className="text-[0.8rem] text-muted-foreground">The contract is open again.</p>}
+              {ok?.changes.isActive && <p className="text-[0.8rem] text-muted-foreground">{t("amend.reopened")}</p>}
             </>
           )}
         </div>
@@ -438,10 +402,10 @@ function AmendForm({
             className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[0.8rem] text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300"
           >
             {effects.warnings.map((w) => (
-              <li key={w}>{inDialogWords(w)}</li>
+              <li key={w}>{w}</li>
             ))}
             {lastRepriced && (
-              <li className="font-medium">To leave invoiced months alone, start from {mon(monthsFrom(lastRepriced, 2)[1])}.</li>
+              <li className="font-medium">{t("amend.leaveAlone", { month: mon(monthsFrom(lastRepriced, 2)[1]) })}</li>
             )}
           </ul>
         )}
@@ -456,7 +420,7 @@ function AmendForm({
           {/* Not DialogFooter: this wrapper already pins the row and its summary. */}
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("consulting.common.cancel")}
             </Button>
             {/* The label is the confirmation: an invoiced month's price moves only on this click. */}
             <Button
@@ -464,7 +428,7 @@ function AmendForm({
               disabled={!ok || isPending}
               aria-describedby={summary ? `${ids}-summary ${ids}-warnings` : undefined}
             >
-              {isPending ? "Saving…" : lastRepriced ? "Save and Reprice" : "Save Amendment"}
+              {isPending ? t("consulting.common.saving") : lastRepriced ? t("amend.saveReprice") : t("amend.save")}
             </Button>
           </div>
         </div>
@@ -473,26 +437,26 @@ function AmendForm({
       <ConfirmDeleteDialog
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}
-        title={refused && removing ? `Can't Remove ${mon(removing.from)} Yet` : "Remove Amendment"}
+        title={refused && removing ? t("amend.cantRemove", { month: mon(removing.from) }) : t("amend.removeTitle")}
         description={
           !removing || !afterRemoval
             ? (refused ?? "")
             : [
-                `Removes the ${mon(removing.from)} amendment: ${amendmentTerms(removing, unit)}.`,
+                t("amend.remove.removes", { month: mon(removing.from), terms: amendmentTerms(removing, unit, t) }),
                 removing.dailyRate !== null
-                  ? `From ${mon(removing.from)} the rate goes back to ${rateIn(rateAt(afterRemoval, removing.from), unit)}.`
+                  ? t("amend.remove.rate", { month: mon(removing.from), rate: rateIn(rateAt(afterRemoval, removing.from), unit) })
                   : null,
-                endBack ? `The end goes back to ${day(endBack)}.` : null,
-                removalEffects?.invoicedRepriced.length ? null : "No invoiced month changes.",
-                ...(removalEffects?.warnings ?? []).map(inDialogWords),
+                endBack ? t("amend.remove.end", { date: day(endBack) }) : null,
+                removalEffects?.invoicedRepriced.length ? null : t("amend.remove.noChange"),
+                ...(removalEffects?.warnings ?? []),
               ]
                 .filter(Boolean)
                 .join(" ")
         }
         isPending={isPending}
-        confirmLabel="Remove Amendment"
-        pendingLabel="Removing…"
-        cancelLabel={refused ? "OK" : "Cancel"}
+        confirmLabel={t("amend.removeTitle")}
+        pendingLabel={t("amend.removing")}
+        cancelLabel={refused ? t("amend.ok") : t("consulting.common.cancel")}
         onCloseAutoFocus={(ev) => {
           ev.preventDefault()
           removeFocus.current?.focus()

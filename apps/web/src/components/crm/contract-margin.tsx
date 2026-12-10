@@ -1,6 +1,7 @@
 import { eur } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
+import { useTranslations } from "next-intl"
 
 import { marginPct } from "@/lib/assignment-plan"
 import { inContractUnit, unitMark } from "@/lib/engagements"
@@ -26,33 +27,35 @@ export interface ContractMargin {
 
 /** "Q margin 67%" for the card's head. */
 export function MarginPill({ margin, quarter }: { margin: Pick<MarginRow, "margin" | "revenue">; quarter: string }) {
+  const t = useTranslations("contractCard.margin")
   return (
     <StatusPill tone="neutral">
-      {quarter.split(" ")[0]} margin {marginPct(margin.margin, margin.revenue)}%
+      {t("pill", { quarter: quarter.split(" ")[0], pct: marginPct(margin.margin, margin.revenue) })}
     </StatusPill>
   )
 }
 
 /** Days used by person, and the quarter's months: days billed, revenue, theirs, their cost and the margin. */
 export function ContractMarginTable({ margin }: { margin: ContractMargin }) {
+  const t = useTranslations("contractCard.margin")
   const { rows, total } = margin
   const n = (days: number) => inContractUnit(days, margin.unit)
   const mark = unitMark(margin.unit)
   return (
     <div className="flex flex-col gap-2.5 border-t border-hairline pt-4 text-sm">
       <p className="tabular-nums text-subtle-foreground">
-        Used {n(margin.used.reduce((s, u) => s + u.days, 0))}: {margin.used.map((u) => `${u.name} ${n(u.days)}`).join(", ")}
+        {t("used", { total: n(margin.used.reduce((s, u) => s + u.days, 0)), list: margin.used.map((u) => `${u.name} ${n(u.days)}`).join(", ") })}
       </p>
       <div className="overflow-x-auto">
-        <table aria-label={`Margin, ${margin.quarter}`} className="w-full text-sm tabular-nums">
+        <table aria-label={t("table", { quarter: margin.quarter })} className="w-full text-sm tabular-nums">
           <thead>
             <tr className="text-left text-[12.5px] font-medium text-muted-foreground">
-              <th scope="col" className="py-1.5 pr-3 font-medium">Month</th>
-              <th scope="col" className="px-2 py-1.5 text-right font-medium">{margin.unit === "hour" ? "Hours" : "Days"} billed</th>
-              <th scope="col" className="px-2 py-1.5 text-right font-medium">Revenue</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">{t("month")}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t("billed", { unit: margin.unit })}</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t("revenue")}</th>
               <th scope="col" className="px-2 py-1.5 text-right font-medium">{margin.herName}</th>
-              <th scope="col" className="px-2 py-1.5 text-right font-medium">Their cost</th>
-              <th scope="col" className="py-1.5 pl-2 text-right font-medium">Margin</th>
+              <th scope="col" className="px-2 py-1.5 text-right font-medium">{t("cost")}</th>
+              <th scope="col" className="py-1.5 pl-2 text-right font-medium">{t("margin")}</th>
             </tr>
           </thead>
           <tbody>
@@ -60,7 +63,7 @@ export function ContractMarginTable({ margin }: { margin: ContractMargin }) {
               <tr key={r.yearMonth} className="border-t border-hairline">
                 <th scope="row" className="py-1.5 pr-3 text-left font-normal">
                   {formatYearMonth(r.yearMonth)}
-                  {r.logged && <span className="text-muted-foreground"> · logged</span>}
+                  {r.logged && <span className="text-muted-foreground">{t("logged")}</span>}
                 </th>
                 <td className="px-2 py-1.5 text-right">{n(r.days)}</td>
                 <td className="px-2 py-1.5 text-right">{eur(r.revenue)}</td>
@@ -86,7 +89,7 @@ export function ContractMarginTable({ margin }: { margin: ContractMargin }) {
           </tfoot>
         </table>
       </div>
-      <p className="text-meta text-muted-foreground">Planned figures. A month that has ended uses the days logged.</p>
+      <p className="text-meta text-muted-foreground">{t("note")}</p>
     </div>
   )
 }

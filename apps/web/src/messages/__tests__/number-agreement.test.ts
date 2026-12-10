@@ -63,6 +63,18 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "contracts.detail.logged", v1: { used: "1", total: 1 }, v2: { used: "1", total: 2 }, it1: "1 di 1 giorno registrato", it2: "1 di 2 giorni registrati", en1: "1 of 1 day logged", en2: "1 of 2 days logged" },
   { key: "contracts.detail.left", v1: { n: 1 }, v2: { n: 2 }, it1: " · 1 rimasto", it2: " · 2 rimasti", en1: " · 1 left", en2: " · 2 left" },
   { key: "contracts.detail.uncapped", v1: { used: "0", planned: 1 }, v2: { used: "0", planned: 6 }, it1: "Nessun tetto: 0 di 1 giorno pianificato registrato", it2: "Nessun tetto: 0 di 6 giorni pianificati registrati", en1: "No ceiling: 0 of 1 planned day logged", en2: "No ceiling: 0 of 6 planned days logged" },
+  { key: "clientPage.fig.billedOne", v1: { n: 1, from: "lug" }, v2: { n: 2, from: "lug" }, it1: "netto · 1 fattura, lug", it2: "netto · 2 fatture, lug", en1: "net · 1 invoice, lug", en2: "net · 2 invoices, lug" },
+  { key: "clientPage.fig.readyMany", v1: { n: 1 }, v2: { n: 2 }, it1: "1 fattura · pronta ora", it2: "2 fatture · pronte ora", en1: "1 invoice · ready now", en2: "2 invoices · ready now" },
+  { key: "clientPage.fig.ofMany", v1: { total: "20", n: 1 }, v2: { total: "20", n: 2 }, it1: "di 20 su 1 contratto", it2: "di 20 su 2 contratti", en1: "of 20 across 1 contract", en2: "of 20 across 2 contracts" },
+  { key: "clientPage.activeCount", v1: { n: 1 }, v2: { n: 2 }, it1: "1 attivo", it2: "2 attivi", en1: "1 active", en2: "2 active" },
+  { key: "clientPage.tasksDesc", v1: { open: 1, done: 1 }, v2: { open: 2, done: 2 }, it1: "1 aperta · 1 completata", it2: "2 aperte · 2 completate", en1: "1 open · 1 done", en2: "2 open · 2 done" },
+  { key: "clientPage.opp.won", v1: { n: 1 }, v2: { n: 2 }, it1: "1 vinta", it2: "2 vinte", en1: "1 won", en2: "2 won" },
+  { key: "clientPage.opp.lost", v1: { n: 1 }, v2: { n: 2 }, it1: "1 persa", it2: "2 perse", en1: "1 lost", en2: "2 lost" },
+  { key: "clientPage.showClosed", v1: { n: 1 }, v2: { n: 2 }, it1: "Mostra 1 contratto chiuso", it2: "Mostra 2 contratti chiusi", en1: "Show 1 Closed Contract", en2: "Show 2 Closed Contracts" },
+  { key: "clientPage.olderMeetings", v1: { n: 1 }, v2: { n: 2 }, it1: "Mostra 1 incontro precedente", it2: "Mostra 2 incontri precedenti", en1: "Show 1 Older Meeting", en2: "Show 2 Older Meetings" },
+  { key: "clientPage.month.older", v1: { n: 1 }, v2: { n: 2 }, it1: "Mostra 1 mese precedente", it2: "Mostra 2 mesi precedenti", en1: "Show 1 older month", en2: "Show 2 older months" },
+  { key: "clientPage.ready.planHours", v1: { hours: 3, planned: 1 }, v2: { hours: 3, planned: 8 }, it1: " · 3 di 1 ora pianificata", it2: " · 3 di 8 ore pianificate", en1: " · 3 of 1 planned hour", en2: " · 3 of 8 planned hours" },
+  { key: "contractForm.warn.start", v1: { months: "gen 2027", n: 1 }, v2: { months: "gen 2027, mar 2027", n: 2 }, it1: "L'inizio supera l'appendice di gen 2027: dall'inizio in poi si applica come se fosse datata allora.", it2: "L'inizio supera le appendici di gen 2027, mar 2027: dall'inizio in poi si applicano come se fossero datate allora.", en1: "Start moves past the gen 2027 amendment: from the start on, it applies as if dated then.", en2: "Start moves past the gen 2027, mar 2027 amendments: from the start on, they apply as if dated then." },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
 ]
 

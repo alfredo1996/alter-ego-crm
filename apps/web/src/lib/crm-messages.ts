@@ -54,6 +54,9 @@ export function crmMessages(t: (key: string, values?: Record<string, unknown>) =
     tooManyMonths: s("tooManyMonths"),
     daysNegative: s("daysNegative"),
     atMostDays: s("atMostDays"),
+    atMostDecisions: (n) => t("consulting.schema.atMostDecisions", { n }),
+    atMostLinks: (n) => t("consulting.schema.atMostLinks", { n }),
+    decisionOneLine: s("decisionOneLine"),
   }
 }
 

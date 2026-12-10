@@ -1,6 +1,7 @@
 "use client"
 
-import { formatYearMonth, isoDate, quarterMonths } from "@alter-ego/kernel/dates"
+import { decimal } from "@alter-ego/kernel/currency"
+import { formatDate, formatYearMonth, isoDate, quarterMonths } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
@@ -73,9 +74,10 @@ import {
   plannedBilling,
 } from "@/lib/invoices"
 import { MEETING_HEALTH, firstLine, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
-import { STAGE_LABELS, STAGE_TONE, closestToSigning, isActionOverdue, isOpen, monthlyValue, opportunityValue, weightedMonthlyValue } from "@/lib/opportunities"
+import { STAGE_TONE, closestToSigning, isActionOverdue, isOpen, monthlyValue, opportunityValue, weightedMonthlyValue } from "@/lib/opportunities"
 import { filterSolutions, shortDay } from "@/lib/solutions"
 import { isTaskOverdue, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
+import { sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { ContractMargin } from "@/components/crm/contract-margin"
@@ -92,14 +94,13 @@ const HORIZON_MONTHS = 36
 const MONEY = "text-right tabular-nums whitespace-nowrap"
 /** A task's pill: sentence case like every pill here ("In progress" billing), where the board's headings are Title Case. */
 const TASK_PILL = {
-  todo: { tone: "neutral", label: "To do" },
-  doing: { tone: "warning", label: "In progress" },
-  done: { tone: "success", label: "Done" },
+  todo: { tone: "neutral" },
+  doing: { tone: "warning" },
+  done: { tone: "success" },
 } as const
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const round = (n: number) => Math.round(n * 100) / 100
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /**
  * A client's own page (Client.dc): who they are, what they owe and what is next, then each part of
@@ -108,7 +109,6 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * open the same dialogs as the Clients list's New Contract (useContractActions).
  */
 export function ClientPage({ clientId }: { clientId: string }) {
-  // Only the delete dialog reads it so far; the page's own sweep (#93) moves the rest of its words.
   const t = useTranslations()
   const { user } = useAuth()
   const userId = user?.id
@@ -203,9 +203,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   if (!client) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">Client not found.</p>
+        <p className="text-muted-foreground">{t("clientPage.notFound")}</p>
         <Button asChild variant="link" className="mt-2">
-          <Link href="/clients">Back to Clients</Link>
+          <Link href="/clients">{t("clientPage.backToClients")}</Link>
         </Button>
       </div>
     )
@@ -251,14 +251,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
         total,
         unit: contractUnit(e),
         hasPeople: people.length > 0,
-        herName: people.length === 1 ? people[0].name : "Collaborators",
-        used: [{ name: "you", days: ofPerson(null) }, ...people.map((c) => ({ name: c.name, days: ofPerson(c.id) }))],
+        herName: people.length === 1 ? people[0].name : t("contractCard.margin.collaborators"),
+        used: [{ name: t("contractCard.margin.you"), days: ofPerson(null) }, ...people.map((c) => ({ name: c.name, days: ofPerson(c.id) }))],
       }
       return [e.id, margin] as const
     }),
   )
   const clientMargin = [...margins.values()].reduce(
-    (t, m) => ({ revenue: t.revenue + m.total.revenue, margin: t.margin + m.total.margin }),
+    (acc, m) => ({ revenue: acc.revenue + m.total.revenue, margin: acc.margin + m.total.margin }),
     { revenue: 0, margin: 0 },
   )
   const anyPeople = [...margins.values()].some((m) => m.hasPeople)
@@ -268,9 +268,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const ready = invoiceSuggestions(billing).sort((a, b) => b.amount - a.amount)
   const clientMeetings = sortMeetings(meetings.filter((m) => m.clientId === client.id))
   const healthById = healthByContract(meetings)
-  const clientTasks = sortTasks(tasks.filter((t) => taskClientId(t, engagements) === client.id))
-  const openTasks = clientTasks.filter((t) => !t.isDone)
-  const doneTasks = clientTasks.filter((t) => t.isDone)
+  const clientTasks = sortTasks(tasks.filter((k) => taskClientId(k, engagements) === client.id))
+  const openTasks = clientTasks.filter((k) => !k.isDone)
+  const doneTasks = clientTasks.filter((k) => k.isDone)
   const clientOpportunities = opportunities.filter((o) => o.clientId === client.id)
   const openDeals = clientOpportunities.filter(isOpen).sort(closestToSigning)
   const closedDeals = clientOpportunities
@@ -294,13 +294,13 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const more = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={moreButton} variant="outline" size="icon-lg" className="max-sm:border-transparent" aria-label="More actions">
+        <Button ref={moreButton} variant="outline" size="icon-lg" className="max-sm:border-transparent" aria-label={t("clientPage.moreActions")}>
           <MoreHorizontal aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}>
-          <Trash2 aria-hidden /> Delete Client
+          <Trash2 aria-hidden /> {t("clients.card.delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -331,7 +331,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
     count > SUMMARY_ROWS && (
       <Button asChild variant="ghost" className="pointer-coarse:min-h-11">
         <Link href={href}>
-          View All<span className="sr-only"> {what}</span> <ChevronRight aria-hidden />
+          {t("clientPage.viewAll")}<span className="sr-only"> {what}</span> <ChevronRight aria-hidden />
         </Link>
       </Button>
     )
@@ -347,11 +347,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
         size="detail"
-        back={{ href: "/clients", label: "Clients", current: client.name }}
+        back={{ href: "/clients", label: t("clients.title"), current: client.name }}
         pills={
           <>
-            <StatusPill tone={CLIENT_STATUS[status].tone}>{CLIENT_STATUS[status].label}</StatusPill>
-            <span className="text-meta text-muted-foreground">Client since {formatYearMonth(since, "MMM yyyy")}</span>
+            <StatusPill tone={CLIENT_STATUS[status].tone}>{t(`consulting.clientStatus.${status}`)}</StatusPill>
+            <span className="text-meta text-muted-foreground">{t("clientPage.since", { month: formatYearMonth(since, "MMM yyyy") })}</span>
           </>
         }
         title={client.name}
@@ -375,7 +375,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                 {/* An identifier, so mono (plan §0.4), and labelled, so it does not read as an internal id. */}
                 {client.vatNumber && (
                   <span>
-                    VAT <span className="font-mono text-meta">{client.vatNumber}</span>
+                    {t.rich("clientPage.vat", { vat: client.vatNumber, mono: (chunks) => <span className="font-mono text-meta">{chunks}</span> })}
                   </span>
                 )}
               </MetaRow>
@@ -385,7 +385,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
         }
         actions={
           <Button variant="outline" size="lg" onClick={() => setEditingClient(true)}>
-            <Pencil aria-hidden /> Edit Client
+            <Pencil aria-hidden /> {t("clients.card.edit")}
           </Button>
         }
         more={more}
@@ -396,44 +396,51 @@ export function ClientPage({ clientId }: { clientId: string }) {
         <MetaRow className="gap-x-6 text-foreground">
           <span>
             {active.length === 0 ? (
-              <span className="font-medium">No active contract</span>
+              <span className="font-medium">{t("clients.card.noActiveContract")}</span>
             ) : (
               <>
-                <span className="font-medium">{count(active.length, "active contract")}</span>
+                <span className="font-medium">{t("clients.summary.active", { n: active.length })}</span>
                 <span className="tabular-nums text-subtle-foreground">
                   {" · "}
-                  <span className="font-medium text-foreground">{eurCents(atPlan)}</span> a month at plan
+                  <span className="font-medium text-foreground">{eurCents(atPlan)}</span> {t("clients.summary.atPlan")}
                 </span>
               </>
             )}
           </span>
           {anyPeople && (
             <span className="tabular-nums">
-              <span className="font-medium">{quarterLabel.split(" ")[0]} margin {marginPct(clientMargin.margin, clientMargin.revenue)}%</span>
-              <span className="text-subtle-foreground"> · {eurCents(clientMargin.margin)} on {eurCents(clientMargin.revenue)} billed</span>
+              <span className="font-medium">{t("contractCard.margin.pill", { quarter: quarterLabel.split(" ")[0], pct: marginPct(clientMargin.margin, clientMargin.revenue) })}</span>
+              <span className="text-subtle-foreground"> · {t("clientPage.marginLine", { margin: eurCents(clientMargin.margin), revenue: eurCents(clientMargin.revenue) })}</span>
             </span>
           )}
           {hasInvoicing && (
             <StatusDot tone={overdue ? "danger" : unpaid ? "warning" : "success"}>
               {unpaid === 0 ? (
-                "Nothing owed"
+                t("clients.summary.nothingOwed")
               ) : (
                 <span>
-                  {count(unpaid, "invoice")} unpaid, {overdue ? `${overdue} overdue` : "nothing overdue"} ·{" "}
-                  <a href="#invoices" className="underline underline-offset-4 hover:decoration-2">
-                    See Invoices
-                  </a>
+                  {t.rich("clientPage.unpaid", {
+                    n: unpaid,
+                    late: overdue ? t("clients.summary.overdue", { n: overdue }) : t("clients.summary.nothingOverdue"),
+                    link: (chunks) => (
+                      <a href="#invoices" className="underline underline-offset-4 hover:decoration-2">
+                        {chunks}
+                      </a>
+                    ),
+                  })}
                 </span>
               )}
             </StatusDot>
           )}
           {clientMeetings[0] ? (
             <StatusDot tone={clientMeetings[0].health ? MEETING_HEALTH[clientMeetings[0].health].tone : "neutral"}>
-              Last meeting{clientMeetings[0].health && ` ${MEETING_HEALTH[clientMeetings[0].health].label.toLowerCase()}`} ·{" "}
-              {formatMeetingDate(clientMeetings[0].date, "d MMM")}
+              {t("clientPage.lastMeeting", {
+                health: clientMeetings[0].health ? t(`consulting.health.${clientMeetings[0].health}`).toLowerCase() : "none",
+                date: formatMeetingDate(clientMeetings[0].date, "d MMM"),
+              })}
             </StatusDot>
           ) : (
-            <StatusDot outline>No meetings yet</StatusDot>
+            <StatusDot outline>{t("clients.card.noMeetings")}</StatusDot>
           )}
         </MetaRow>
       </div>
@@ -454,32 +461,37 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-12">
         <OnThisPage
-          aria-label="Sections"
+          aria-label={t("clientPage.sections")}
           items={[
-            { id: "contracts", label: "Contracts", count: own.length },
+            { id: "contracts", label: t("nav.item.contracts"), count: own.length },
             ...(hasInvoicing
               ? [
-                  { id: "billing", label: "Billing", count: formatYearMonth(currentMonth, "MMM") },
-                  { id: "invoices", label: "Invoices", count: clientInvoices.length },
+                  { id: "billing", label: t("clientPage.sec.billing"), count: formatYearMonth(currentMonth, "MMM") },
+                  { id: "invoices", label: t("nav.item.invoices"), count: clientInvoices.length },
                 ]
               : []),
-            { id: "tasks", label: "Tasks", count: openTasks.length },
-            { id: "meetings", label: "Meetings", count: clientMeetings.length },
-            { id: "opportunities", label: "Opportunities", count: clientOpportunities.length },
-            { id: "solutions", label: "Solutions", count: clientSolutions.length },
+            { id: "tasks", label: t("nav.item.tasks"), count: openTasks.length },
+            { id: "meetings", label: t("clientPage.sec.meetings"), count: clientMeetings.length },
+            { id: "opportunities", label: t("clientPage.sec.opportunities"), count: clientOpportunities.length },
+            { id: "solutions", label: t("nav.item.solutions"), count: clientSolutions.length },
           ]}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-8 sm:gap-11">
           {section(
             "contracts",
-            "Contracts",
-            [active.length && `${active.length} active`, own.length - active.length && `${own.length - active.length} closed`].filter(Boolean).join(" · "),
-            add("New Contract", (el) => contracts.newContract(el, client.id)),
+            t("nav.item.contracts"),
+            [
+              active.length && t("clientPage.activeCount", { n: active.length }),
+              own.length - active.length && t("clientPage.closedCount", { n: own.length - active.length }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            add(t("clients.newContract"), (el) => contracts.newContract(el, client.id)),
             own.length === 0 ? (
-              <EmptyPrompt variant="inline" title="No contracts yet." />
+              <EmptyPrompt variant="inline" title={t("clientPage.noContracts")} />
             ) : (
               <>
-              {active.length === 0 && !showClosedContracts && <EmptyPrompt variant="inline" title="No active contracts." />}
+              {active.length === 0 && !showClosedContracts && <EmptyPrompt variant="inline" title={t("clientPage.noActive")} />}
               {(showClosedContracts ? own : active).map((engagement) => (
                 <ContractCard
                   key={engagement.id}
@@ -500,7 +512,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   aria-expanded={showClosedContracts}
                   onClick={() => setShowClosedContracts((s) => !s)}
                 >
-                  {showClosedContracts ? "Hide Closed Contracts" : `Show ${own.length - active.length} Closed Contract${own.length - active.length === 1 ? "" : "s"}`}
+                  {showClosedContracts ? t("clientPage.hideClosed") : t("clientPage.showClosed", { n: own.length - active.length })}
                 </Button>
               )}
               </>
@@ -509,7 +521,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
           {hasInvoicing && (<>
           <section id="billing" aria-labelledby="billing-title" className="flex scroll-mt-20 flex-col gap-4">
-            <SectionHeader id="billing-title" title="Billing" description="Hours against what you invoiced · net, before VAT" />
+            <SectionHeader id="billing-title" title={t("clientPage.sec.billing")} description={t("clientPage.billingDesc")} />
             <BillingHero
               billing={billing}
               ready={ready}
@@ -527,12 +539,12 @@ export function ClientPage({ clientId }: { clientId: string }) {
           <section id="invoices" tabIndex={-1} aria-labelledby="invoices-title" className="flex scroll-mt-20 flex-col gap-4 outline-none">
             <SectionHeader
               id="invoices-title"
-              title="Invoices"
-              description={tail(clientInvoices.length, " · open one to edit it or issue a credit note")}
+              title={t("nav.item.invoices")}
+              description={tail(clientInvoices.length, ` · ${t("invoices.listOpen")}`)}
               actions={
                 <Button asChild variant="ghost" className="-mr-3 pointer-coarse:min-h-11">
                   <Link href="/invoices">
-                    All Invoices <ChevronRight aria-hidden />
+                    {t("clientPage.allInvoices")} <ChevronRight aria-hidden />
                   </Link>
                 </Button>
               }
@@ -543,18 +555,18 @@ export function ClientPage({ clientId }: { clientId: string }) {
               engagements={engagements}
               firstMonth={format(subMonths(new Date(), 11), "yyyy-MM")}
               onOpen={openInvoice}
-              empty={<EmptyPrompt variant="inline" title="No invoices recorded yet." />}
+              empty={<EmptyPrompt variant="inline" title={t("invoices.empty")} />}
             />
           </section>
           </>)}
 
           {section(
             "tasks",
-            "Tasks",
-            `${openTasks.length} open · ${doneTasks.length} done`,
-            add("Add Task", () => setTaskForm(true)),
+            t("nav.item.tasks"),
+            t("clientPage.tasksDesc", { open: openTasks.length, done: doneTasks.length }),
+            add(t("clientPage.addTask"), () => setTaskForm(true)),
             clientTasks.length === 0 ? (
-              <EmptyPrompt variant="inline" title="No tasks yet." />
+              <EmptyPrompt variant="inline" title={t("clientPage.noTasks")} />
             ) : (
               <ContentCard as="div" padding="none" className="overflow-hidden">
                 {(openTasks.length > 0 || showDone) && (
@@ -581,7 +593,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                     )}
                   >
                     <ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", showDone && "rotate-180")} />
-                    {showDone ? "Hide Done Tasks" : `Show Done Tasks (${doneTasks.length})`}
+                    {showDone ? t("clientPage.hideDone") : t("clientPage.showDone", { n: doneTasks.length })}
                   </button>
                 )}
               </ContentCard>
@@ -590,11 +602,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
           {section(
             "meetings",
-            "Meetings",
-            tail(clientMeetings.length, " · newest first"),
-            add("Log Meeting", () => setMeetingOpen({ meeting: null })),
+            t("clientPage.sec.meetings"),
+            tail(clientMeetings.length, t("clientPage.meetingsDesc")),
+            add(t("consulting.meeting.log"), () => setMeetingOpen({ meeting: null })),
             clientMeetings.length === 0 ? (
-              <EmptyPrompt variant="inline" title="No meetings yet." />
+              <EmptyPrompt variant="inline" title={t("clientPage.noMeetings")} />
             ) : (
               <>
               <Timeline
@@ -609,17 +621,17 @@ export function ClientPage({ clientId }: { clientId: string }) {
                       <>
                         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                           <span className="font-semibold">{firstLine(m.text)}</span>
-                          {m.health && <StatusPill tone={MEETING_HEALTH[m.health].tone}>{MEETING_HEALTH[m.health].label}</StatusPill>}
+                          {m.health && <StatusPill tone={MEETING_HEALTH[m.health].tone}>{t(`consulting.health.${m.health}`)}</StatusPill>}
                         </span>
                         {rest && <span className="block whitespace-pre-line text-subtle-foreground">{rest}</span>}
-                        <span className="block text-meta text-muted-foreground">{contract ? engagementLabel(contract) : "About the client"}</span>
+                        <span className="block text-meta text-muted-foreground">{contract ? engagementLabel(contract) : t("clientPage.aboutClient")}</span>
                       </>
                     ),
                     actions: (
                       <Button
                         variant="ghost"
                         size="icon"
-                        aria-label={`Edit meeting of ${formatMeetingDate(m.date, "d MMM")}`}
+                        aria-label={t("clientPage.editMeeting", { date: formatMeetingDate(m.date, "d MMM") })}
                         onClick={() => setMeetingOpen({ meeting: m })}
                       >
                         <Pencil aria-hidden />
@@ -630,7 +642,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
               />
               {!showOlderMeetings && clientMeetings.length > SUMMARY_ROWS && (
                 <Button variant="link" className="h-11 justify-start px-0 text-subtle-foreground" onClick={() => setShowOlderMeetings(true)}>
-                  Show {clientMeetings.length - SUMMARY_ROWS} Older {clientMeetings.length - SUMMARY_ROWS === 1 ? "Meeting" : "Meetings"}
+                  {t("clientPage.olderMeetings", { n: clientMeetings.length - SUMMARY_ROWS })}
                 </Button>
               )}
               </>
@@ -639,14 +651,16 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
           {section(
             "opportunities",
-            "Opportunities",
-            [`${openDeals.length} open`, won && `${won} won`, closedDeals.length - won && `${closedDeals.length - won} lost`].filter(Boolean).join(" · "),
+            t("clientPage.sec.opportunities"),
+            [t("clientPage.opp.open", { n: openDeals.length }), won && t("clientPage.opp.won", { n: won }), closedDeals.length - won && t("clientPage.opp.lost", { n: closedDeals.length - won })]
+              .filter(Boolean)
+              .join(" · "),
             <>
-              {viewAll(clientOpportunities.length, `/pipeline?client=${client.id}`, "opportunities")}
-              {add("New Opportunity", () => setOpportunityForm(true), "New")}
+              {viewAll(clientOpportunities.length, `/pipeline?client=${client.id}`, t("clientPage.viewAllOpportunities"))}
+              {add(t("clientPage.newOpportunity"), () => setOpportunityForm(true), t("clientPage.newShort"))}
             </>,
             clientOpportunities.length === 0 ? (
-              <EmptyPrompt variant="inline" title="No opportunities yet." />
+              <EmptyPrompt variant="inline" title={t("clientPage.noOpportunities")} />
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 sm:gap-5">
                 {[...openDeals, ...closedDeals].slice(0, SUMMARY_ROWS).map((o) => (
@@ -658,14 +672,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
           {section(
             "solutions",
-            "Solutions",
-            tail(clientSolutions.length, " · what you built for them"),
+            t("nav.item.solutions"),
+            tail(clientSolutions.length, t("clientPage.solutionsDesc")),
             <>
-              {viewAll(clientSolutions.length, `/solutions?client=${client.id}`, "solutions")}
-              {add("New Solution", () => setSolutionForm(true), "New")}
+              {viewAll(clientSolutions.length, `/solutions?client=${client.id}`, t("clientPage.viewAllSolutions"))}
+              {add(t("clientPage.newSolution"), () => setSolutionForm(true), t("clientPage.newShort"))}
             </>,
             clientSolutions.length === 0 ? (
-              <EmptyPrompt variant="inline" title="No solutions yet." />
+              <EmptyPrompt variant="inline" title={t("clientPage.noSolutions")} />
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 sm:gap-5">
                 {clientSolutions.slice(0, SUMMARY_ROWS).map((s) => (
@@ -716,8 +730,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>New Task</DialogTitle>
-            <DialogDescription>Every task belongs to a client and, if you like, to one of its contracts.</DialogDescription>
+            <DialogTitle>{t("clientPage.newTask")}</DialogTitle>
+            <DialogDescription>{t("clientPage.newTaskHint")}</DialogDescription>
           </DialogHeader>
           {/* Mounted only while open, so every opening starts from a blank form. */}
           <NewTaskForm
@@ -732,10 +746,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
       </Dialog>
       <TaskDetailDialog
         userId={userId}
-        task={tasks.find((t) => t.id === openTaskId) ?? null}
+        task={tasks.find((k) => k.id === openTaskId) ?? null}
         clients={clients}
         engagements={engagements}
-        allLabels={[...new Set(tasks.flatMap((t) => t.labels))].sort()}
+        allLabels={[...new Set(tasks.flatMap((k) => k.labels))].sort()}
         onClose={() => setOpenTaskId(null)}
       />
       <MeetingDialog
@@ -795,6 +809,7 @@ function Figures({
   /** Invoicing is on: without it the money figures (billed, unpaid, next invoice) are not shown. */
   invoicing: boolean
 }) {
+  const t = useTranslations()
   const year = currentMonth.slice(0, 4)
   const billed = invoices.filter((i) => i.yearMonth.startsWith(year))
   const issued = billed.filter((i) => i.amount > 0)
@@ -804,57 +819,64 @@ function Figures({
   const unit: ContractUnit = usages.length > 0 && usages.every((u) => u.unit === "hour") ? "hour" : "day"
   const left = round(inContractUnit(sum(usages.map((u) => u.usage.left)), unit))
   const total = round(inContractUnit(sum(usages.map((u) => u.usage.total)), unit))
-  const lastDay = format(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
+  const lastDay = formatDate(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
   return (
     // A 2×2 grid on a phone, as drawn (Client-phone.dc), so the values step down a size there.
-    <section aria-label="Summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-sm:**:data-[slot=stat-value]:text-[22px]">
+    <section aria-label={t("clientPage.summary")} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-sm:**:data-[slot=stat-value]:text-[22px]">
       {invoicing && <StatCard
-        label={`Billed in ${year}`}
+        label={t("clientPage.fig.billed", { year })}
         value={eurCents(sum(billed.map((i) => i.amount)))}
         detail={
           issued.length === 0
-            ? "net · no invoices yet"
-            : `net · ${count(issued.length, "invoice")}, ${formatYearMonth(from!, "MMM")}${from !== to ? ` to ${formatYearMonth(to!, "MMM")}` : ""}`
+            ? t("clientPage.fig.noInvoices")
+            : from !== to
+              ? t("clientPage.fig.billedRange", { n: issued.length, from: formatYearMonth(from!, "MMM"), to: formatYearMonth(to!, "MMM") })
+              : t("clientPage.fig.billedOne", { n: issued.length, from: formatYearMonth(from!, "MMM") })
         }
       />}
       {invoicing && <StatCard
-        label="Unpaid"
+        label={t("invoices.stat.unpaid")}
         value={eurCents(owed)}
         detail={
           <>
-            incl. VAT ·{" "}
+            {t("invoices.inclVat")} ·{" "}
             {overdue > 0 ? (
               <a href="#invoices" className="font-medium text-destructive underline-offset-4 hover:underline pointer-coarse:-my-3.5 pointer-coarse:inline-block pointer-coarse:py-3.5">
-                {overdue} overdue
+                {t("clients.summary.overdue", { n: overdue })}
               </a>
             ) : (
-              "none overdue"
+              t("clientPage.noneOverdue")
             )}
           </>
         }
       />}
       <StatCard
-        label={unit === "hour" ? "Hours left on contracts" : "Days left on contracts"}
-        value={usages.length ? count(left, unit) : "—"}
+        label={t("clientPage.fig.left", { unit })}
+        value={usages.length ? t("consulting.common.quantity", { unit, n: left }) : "—"}
         detail={
           usages.length === 0
-            ? "no contract with a day cap"
+            ? t("clientPage.fig.noCap")
             : usages.length === 1
-              ? `of ${total}${usages[0].exhaustionMonth ? ` · ${usages[0].exhaustionMonth < currentMonth ? "ran" : "runs"} out ${formatYearMonth(usages[0].exhaustionMonth, "MMM yyyy")}` : ""}`
-              : `of ${total} across ${usages.length} contracts`
+              ? usages[0].exhaustionMonth
+                ? t(usages[0].exhaustionMonth < currentMonth ? "clientPage.fig.ofRan" : "clientPage.fig.ofRuns", {
+                    total: decimal(total),
+                    month: formatYearMonth(usages[0].exhaustionMonth, "MMM yyyy"),
+                  })
+                : t("clientPage.fig.of", { total: decimal(total) })
+              : t("clientPage.fig.ofMany", { total: decimal(total), n: usages.length })
         }
       />
       {invoicing && <StatCard
-        label="Next invoice"
+        label={t("clientPage.fig.next")}
         value={ready.length ? eurCents(sum(ready.map((s) => s.amount))) : billing.thisMonth !== null ? eurCents(billing.thisMonth) : "—"}
         detail={
           ready.length === 1
-            ? `${invoicePeriodLabel(ready[0])} · ${ready[0].hours} h · ready now`
+            ? t("clientPage.fig.readyOne", { period: invoicePeriodLabel(ready[0]), hours: ready[0].hours })
             : ready.length > 1
-              ? `${ready.length} invoices · ready now`
+              ? t("clientPage.fig.readyMany", { n: ready.length })
               : billing.thisMonth !== null
-                ? `${formatYearMonth(currentMonth, "MMMM")} so far · ${billing.thisMonthHours ?? 0} h · on ${lastDay}`
-                : "no hours logged yet"
+                ? sentenceCase(t("clientPage.fig.soFar", { month: formatYearMonth(currentMonth, "MMMM"), hours: billing.thisMonthHours ?? 0, day: lastDay }))
+                : t("invoices.stat.noHours")
         }
       />}
     </section>
@@ -886,49 +908,58 @@ function BillingHero({
   onRecord: (s: InvoiceSuggestion) => void
   onCreate: () => void
 }) {
+  const t = useTranslations()
   const { toInvoice, loggedSince } = billing
   const month = formatYearMonth(currentMonth, "MMMM")
-  const lastDay = format(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
+  const lastDay = formatDate(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
   const hours = billing.thisMonthHours ?? 0
   const balance =
     toInvoice === null || loggedSince === null
-      ? "No hours logged yet: log them on Plan, or ask Claude (log_time)."
+      ? t("clientPage.ready.noHours")
       : loggedSince >= currentMonth
-        ? "No ended month logged yet."
+        ? t("clientPage.ready.noEnded")
         : toInvoice === 0
-          ? "Ended months are all invoiced."
-          : `Invoiced ${eurCents(-toInvoice)} more than the hours, usually an invoice in advance.`
+          ? t("clientPage.ready.allInvoiced")
+          : t("clientPage.ready.ahead", { amount: eurCents(-toInvoice) })
   const one = ready.length === 1 ? ready[0] : undefined
   return (
     <ContentCard id="ready" as="div" className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-col items-start gap-1.5">
         <p className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-          {ready.length ? "Ready to invoice" : "Ready to invoice this month"}
+          {ready.length ? t("clientPage.ready.label") : t("clientPage.ready.labelMonth")}
         </p>
         <p className="text-[28px] leading-tight font-semibold tracking-[-0.02em] tabular-nums">
           {eurCents(ready.length ? sum(ready.map((s) => s.amount)) : (billing.thisMonth ?? 0))}
         </p>
         <p className="text-sm tabular-nums">
           {one
-            ? `${invoicePeriodLabel(one)} · ${one.hours} h${one.vat > 0 ? ` · + VAT ${eurCents(one.vat)}` : ""}`
+            ? t("clientPage.ready.one", { period: invoicePeriodLabel(one), hours: one.hours, vat: one.vat > 0 ? t("clientPage.ready.vat", { amount: eurCents(one.vat) }) : "" })
             : ready.length
-              ? `${ready.length} invoices · ${round(sum(ready.map((s) => s.hours)))} h`
-              : `${formatYearMonth(currentMonth)} · ${hours} h${thisMonthPlan ? (hourly ? ` · ${hours} of ${inContractUnit(thisMonthPlan, "hour")} planned hours` : ` · ${round(hoursToDays(hours))} of ${round(thisMonthPlan)} planned days`) : ""}`}
+              ? t("clientPage.ready.many", { n: ready.length, hours: round(sum(ready.map((s) => s.hours))) })
+              : t("clientPage.ready.month", {
+                  month: formatYearMonth(currentMonth),
+                  hours,
+                  plan: thisMonthPlan
+                    ? hourly
+                      ? t("clientPage.ready.planHours", { hours, planned: inContractUnit(thisMonthPlan, "hour") })
+                      : t("clientPage.ready.planDays", { days: round(hoursToDays(hours)), planned: round(thisMonthPlan) })
+                    : "",
+                })}
         </p>
         <p className="text-meta text-subtle-foreground">
           {ready.length
-            ? "From the hours in ended months."
-            : `${balance}${thisMonthValue > 0 ? ` At plan ${month} closes at ${eurCents(thisMonthValue)} on ${lastDay}.` : ""}`}
+            ? t("clientPage.ready.fromHours")
+            : `${balance}${thisMonthValue > 0 ? t("clientPage.ready.closesAt", { month, amount: eurCents(thisMonthValue), day: lastDay }) : ""}`}
         </p>
         {one ? (
           <Button size="lg" className="mt-3" onClick={() => onRecord(one)}>
-            <Plus aria-hidden /> Create Invoice
+            <Plus aria-hidden /> {t("invoices.create")}
           </Button>
         ) : ready.length ? (
           <ReadyList items={ready} onRecord={onRecord} />
         ) : (
           <Button size="lg" className="mt-3" onClick={onCreate}>
-            <Plus aria-hidden /> Create Invoice
+            <Plus aria-hidden /> {t("invoices.create")}
           </Button>
         )}
       </div>
@@ -959,20 +990,21 @@ function monthStatus(m: BillingMonth, currentMonth: string): MonthStatus {
 }
 
 function StatusText({ month: m, status }: { month: BillingMonth; status: MonthStatus }) {
+  const t = useTranslations()
   switch (status) {
     case "current":
-      return <StatusPill>In progress</StatusPill>
+      return <StatusPill>{t("clientPage.month.inProgress")}</StatusPill>
     case "none":
-      return <span className="text-muted-foreground">No hours</span>
+      return <span className="text-muted-foreground">{t("clientPage.month.noHours")}</span>
     case "unbilled":
-      return <StatusPill tone="warning">{eurCents(m.unbilled)} to invoice</StatusPill>
+      return <StatusPill tone="warning">{t("clientPage.month.toInvoice", { amount: eurCents(m.unbilled) })}</StatusPill>
     case "midMonth":
-      return <span className="text-muted-foreground">Started mid-month</span>
+      return <span className="text-muted-foreground">{t("clientPage.month.midMonth")}</span>
     case "invoiced":
-      return <StatusPill tone="success">Invoiced</StatusPill>
+      return <StatusPill tone="success">{t("clientPage.month.invoicedWord")}</StatusPill>
     case "more":
       // Muted, not red: usually one invoice covering several months.
-      return <span className="text-muted-foreground">{eurCents(-(m.left ?? 0))} more than the hours</span>
+      return <span className="text-muted-foreground">{t("clientPage.month.more", { amount: eurCents(-(m.left ?? 0)) })}</span>
   }
 }
 
@@ -985,6 +1017,7 @@ function invoiceLabel(i: Invoice): string {
 
 /** Each month worked against its invoices, newest first, and the total since hours were first logged. */
 function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling; currentMonth: string; onOpen: (invoiceId: string) => void }) {
+  const t = useTranslations()
   const [showOlder, setShowOlder] = useState(false)
   const firstMonth = format(subMonths(new Date(`${currentMonth}-01T00:00:00`), 11), "yyyy-MM")
   const older = billing.months.filter((m) => m.yearMonth < firstMonth).length
@@ -1005,11 +1038,11 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead scope="col">Month</TableHead>
-                <TableHead scope="col" className="hidden text-right sm:table-cell">Hours</TableHead>
-                <TableHead scope="col" className="hidden text-right sm:table-cell">Hours value</TableHead>
-                <TableHead scope="col" className="hidden text-right sm:table-cell">Invoiced</TableHead>
-                <TableHead scope="col">Status</TableHead>
+                <TableHead scope="col">{t("invoices.sheet.month")}</TableHead>
+                <TableHead scope="col" className="hidden text-right sm:table-cell">{t("invoices.sheet.hours")}</TableHead>
+                <TableHead scope="col" className="hidden text-right sm:table-cell">{t("invoices.sheet.hoursValue")}</TableHead>
+                <TableHead scope="col" className="hidden text-right sm:table-cell">{t("invoices.chart.invoiced")}</TableHead>
+                <TableHead scope="col">{t("invoices.table.status")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1019,14 +1052,14 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                     <span className="whitespace-nowrap">{formatYearMonth(m.yearMonth, "MMM yyyy")}</span>
                     {/* The three hidden columns, on one line under the month. */}
                     <span className="block text-xs font-normal text-muted-foreground sm:hidden">
-                      {m.hours !== null && `${m.hours} h · ${eurCents(m.logged ?? 0)} worked · `}
-                      {eurCents(m.invoiced)} invoiced
+                      {m.hours !== null && t("clientPage.month.worked", { hours: m.hours, amount: eurCents(m.logged ?? 0) })}
+                      {t("clientPage.month.invoiced", { amount: eurCents(m.invoiced) })}
                     </span>
                   </TableHead>
                   <TableCell className={cn("hidden align-top sm:table-cell", MONEY)}>{m.hours === null ? "—" : `${m.hours} h`}</TableCell>
                   <TableCell className={cn("hidden align-top sm:table-cell", MONEY)}>{m.logged === null ? "—" : eurCents(m.logged)}</TableCell>
                   <TableCell className={cn("hidden align-top sm:table-cell", MONEY, m.invoices.length === 0 && "text-muted-foreground")}>
-                    {m.invoices.length > 0 ? eurCents(m.invoiced) : status === "current" ? "Not yet" : "—"}
+                    {m.invoices.length > 0 ? eurCents(m.invoiced) : status === "current" ? t("clientPage.month.notYet") : "—"}
                   </TableCell>
                   <TableCell className="align-top">
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -1041,7 +1074,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                           onClick={() => onOpen(invoice.id)}
                         >
                           {invoiceLabel(invoice)}
-                          {isInvoiceOverdue(invoice) && <span className="font-sans text-destructive"> overdue</span>}
+                          {isInvoiceOverdue(invoice) && <span className="font-sans text-destructive">{t("clientPage.month.overdue")}</span>}
                         </Button>
                       ))}
                     </div>
@@ -1053,13 +1086,13 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
               <TableFooter className="bg-surface-subtle">
                 <TableRow className="hover:bg-transparent">
                   <TableHead scope="row" className="text-sm font-medium tracking-normal text-subtle-foreground normal-case">
-                    Since {formatYearMonth(since, since.startsWith(currentMonth.slice(0, 4)) ? "MMMM" : "MMMM yyyy")}
+                    {t("clientPage.month.since", { month: formatYearMonth(since, since.startsWith(currentMonth.slice(0, 4)) ? "MMMM" : "MMMM yyyy") })}
                   </TableHead>
                   <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{round(sum(tracked.map((m) => m.hours ?? 0)))} h</TableCell>
                   <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{eurCents(logged)}</TableCell>
                   <TableCell className={cn("hidden font-semibold sm:table-cell", MONEY)}>{eurCents(invoiced)}</TableCell>
                   <TableCell className="text-sm text-subtle-foreground tabular-nums">
-                    {left > 0 ? `${eurCents(left)} still to invoice` : left < 0 ? `${eurCents(-left)} invoiced ahead` : "All invoiced"}
+                    {left > 0 ? t("clientPage.month.stillToInvoice", { amount: eurCents(left) }) : left < 0 ? t("clientPage.month.aheadAmount", { amount: eurCents(-left) }) : t("clientPage.month.allInvoiced")}
                   </TableCell>
                 </TableRow>
               </TableFooter>
@@ -1069,7 +1102,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
       )}
       {rows.some((r) => r.status === "midMonth") && (
         <p className="text-xs text-muted-foreground">
-          Started mid-month: hours begin part-way through the month, and its invoice also pays the days before.
+          {t("clientPage.month.midNote")}
         </p>
       )}
       {older > 0 && !showOlder && (
@@ -1078,7 +1111,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
           className="self-start text-xs text-muted-foreground underline-offset-4 hover:underline pointer-coarse:min-h-11"
           onClick={() => setShowOlder(true)}
         >
-          Show {older} older {older === 1 ? "month" : "months"}
+          {t("clientPage.month.older", { n: older })}
         </button>
       )}
     </>
@@ -1097,6 +1130,7 @@ function TaskRow({
   onToggle: (done: boolean) => void
   onOpen: () => void
 }) {
+  const t = useTranslations()
   const status = statusOf(task)
   const overdue = isTaskOverdue(task)
   return (
@@ -1104,7 +1138,7 @@ function TaskRow({
       <Checkbox
         className="mt-0.5"
         checked={task.isDone}
-        aria-label={`${task.isDone ? "Reopen" : "Complete"} task: ${task.title}`}
+        aria-label={t(task.isDone ? "clientPage.task.reopen" : "clientPage.task.complete", { title: task.title })}
         onCheckedChange={(checked) => onToggle(checked === true)}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -1132,13 +1166,12 @@ function TaskRow({
         <div className="flex shrink-0 items-center gap-3 max-sm:flex-row-reverse max-sm:justify-end">
           {task.dueDate && (
             <span className={cn("font-mono text-meta whitespace-nowrap", overdue ? "font-medium text-destructive" : "text-subtle-foreground")}>
-              {overdue ? "Overdue · " : "Due "}
-              {shortDay(task.dueDate)}
+              {t(overdue ? "clientPage.task.overdue" : "clientPage.task.due", { date: shortDay(task.dueDate) })}
             </span>
           )}
           <StatusPill tone={TASK_PILL[status].tone}>
             {status === "done" && <Check aria-hidden className="mr-1 size-3" />}
-            {TASK_PILL[status].label}
+            {t(`clientPage.task.pill.${status}`)}
           </StatusPill>
         </div>
       </div>
@@ -1151,20 +1184,23 @@ function TaskRow({
  * became; lost, why. Its title leads to the Pipeline, where deals are worked.
  */
 function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunity; contract: Engagement | undefined }) {
+  const t = useTranslations()
   const titleId = `opportunity-${o.id}`
   const open = isOpen(o)
   const overdue = isActionOverdue(o, new Date())
-  const months = count(o.estimatedDurationMonths, "month")
+  const months = t("pipeline.card.months", { n: o.estimatedDurationMonths })
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-3">
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 text-meta text-muted-foreground">
           {open
-            ? `${o.expectedStartMonth ? `Starts ${formatYearMonth(o.expectedStartMonth, "MMM yyyy")}` : "Start not set"} · ${months}`
-            : `Closed ${o.closedAt ? format(o.closedAt, "d MMM yyyy") : "—"}`}
+            ? o.expectedStartMonth
+              ? t("clientPage.oppStarts", { month: formatYearMonth(o.expectedStartMonth, "MMM yyyy"), months })
+              : t("clientPage.oppNoStart", { months })
+            : t("clientPage.oppClosed", { date: o.closedAt ? formatDate(o.closedAt, "d MMM yyyy") : "—" })}
         </span>
         <StatusPill tone={STAGE_TONE[o.stage]} className="shrink-0">
-          {STAGE_LABELS[o.stage]}
+          {t(`consulting.stage.${o.stage}`)}
         </StatusPill>
       </div>
       <h3 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em]">
@@ -1180,8 +1216,8 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
           o.nextActionDate || o.nextActionNote ? (
             <StatusDot tone="warning" outline={!overdue}>
               <span className="[overflow-wrap:anywhere]">
-                {overdue && <span className="font-medium text-warning-soft-foreground">Overdue · </span>}
-                Next: {o.nextActionNote || "follow up"}
+                {overdue && <span className="font-medium text-warning-soft-foreground">{t("clientPage.oppOverdue")}</span>}
+                {t("pipeline.card.next", { note: o.nextActionNote || t("pipeline.card.followUp") })}
                 {o.nextActionDate && (
                   <>
                     {" · "}
@@ -1191,36 +1227,40 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
               </span>
             </StatusDot>
           ) : (
-            <StatusDot outline>No follow-up set</StatusDot>
+            <StatusDot outline>{t("pipeline.card.noFollowUp")}</StatusDot>
           )
         ) : o.stage === "won" ? (
           contract ? (
             <StatusDot tone="success">
               <span>
-                Became the contract{" "}
-                <a href="#contracts" className="text-foreground underline underline-offset-4 hover:decoration-2">
-                  {engagementLabel(contract)}
-                </a>
+                {t.rich("clientPage.oppBecame", {
+                  name: engagementLabel(contract),
+                  link: (chunks) => (
+                    <a href="#contracts" className="text-foreground underline underline-offset-4 hover:decoration-2">
+                      {chunks}
+                    </a>
+                  ),
+                })}
               </span>
             </StatusDot>
           ) : (
-            <StatusDot tone="success">Won</StatusDot>
+            <StatusDot tone="success">{t("pipeline.card.won")}</StatusDot>
           )
         ) : (
-          <StatusDot outline>{o.lostReason || "No reason given"}</StatusDot>
+          <StatusDot outline>{o.lostReason || t("clientPage.oppNoReason")}</StatusDot>
         )}
       </MetaRow>
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-3 text-sm">
         <span className="tabular-nums">
           <span className="font-semibold">{eurCents(open ? weightedMonthlyValue(o) : monthlyValue(o))}</span>
-          <span className="text-subtle-foreground">{open ? "/month weighted" : "/month"}</span>
+          <span className="text-subtle-foreground">{open ? t("pipeline.card.weighted") : t("consulting.common.perMonth")}</span>
         </span>
         {open ? (
           <SegmentedProgress
             done={o.probability / 10}
             total={10}
             text={`${o.probability}%`}
-            label={`${o.probability}% likely to close`}
+            label={t("pipeline.card.likely", { p: o.probability })}
             className="text-meta text-subtle-foreground"
           />
         ) : (
@@ -1228,11 +1268,13 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
         )}
       </div>
       <p className="text-[12.5px] leading-normal text-muted-foreground tabular-nums">
-        {rateIn(o.dailyRate, contractUnit(o))} × {countIn(o.estimatedDaysPerMonth, contractUnit(o))}/month
+        {rateIn(o.dailyRate, contractUnit(o))} × {countIn(o.estimatedDaysPerMonth, contractUnit(o))}{t("consulting.common.perMonth")}
         {open
-          ? ` = ${eurCents(monthlyValue(o))} × ${o.probability}% · ${eurCents(opportunityValue(o))} over ${months}`
+          ? t("clientPage.oppFormula", { monthly: eurCents(monthlyValue(o)), p: o.probability, total: eurCents(opportunityValue(o)), months })
           : contract?.startMonth
-            ? ` · ${formatYearMonth(contract.startMonth, "MMM yyyy")}${contract.endMonth ? ` to ${formatYearMonth(contract.endMonth, "MMM yyyy")}` : ""}`
+            ? contract.endMonth
+              ? t("clientPage.oppSpanTo", { start: formatYearMonth(contract.startMonth, "MMM yyyy"), end: formatYearMonth(contract.endMonth, "MMM yyyy") })
+              : t("clientPage.oppSpan", { start: formatYearMonth(contract.startMonth, "MMM yyyy") })
             : ""}
       </p>
     </ContentCard>
@@ -1241,6 +1283,7 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
 
 /** A client's ready invoices when there are several, one line each with its Create Invoice: the period leads. */
 function ReadyList({ items, onRecord }: { items: InvoiceSuggestion[]; onRecord: (s: InvoiceSuggestion) => void }) {
+  const t = useTranslations()
   return (
     <ul className="divide-y text-sm">
       {items.map((s) => (
@@ -1253,11 +1296,11 @@ function ReadyList({ items, onRecord }: { items: InvoiceSuggestion[]; onRecord: 
             {invoicePeriodLabel(s)} · {s.hours} h
           </span>
           <span className="text-right tabular-nums sm:text-left">
-            <span className="whitespace-nowrap font-medium">{eurCents(s.amount)} net</span>
-            {s.vat > 0 && <span className="block whitespace-nowrap text-xs text-muted-foreground sm:inline sm:text-sm"> + VAT {eurCents(s.vat)}</span>}
+            <span className="whitespace-nowrap font-medium">{t("clientPage.ready.net", { amount: eurCents(s.amount) })}</span>
+            {s.vat > 0 && <span className="block whitespace-nowrap text-xs text-muted-foreground sm:inline sm:text-sm"> {t("invoices.plusVat")} {eurCents(s.vat)}</span>}
           </span>
           <Button variant="outline" size="sm" className="col-span-2 justify-self-end sm:ml-auto" onClick={() => onRecord(s)}>
-            Create Invoice
+            {t("invoices.create")}
           </Button>
         </li>
       ))}

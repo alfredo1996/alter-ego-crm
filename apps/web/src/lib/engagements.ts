@@ -1,9 +1,10 @@
 import { decimal, eur, eurShort } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { getAppLanguage } from "@alter-ego/kernel/locale"
-import { endOfMonth } from "date-fns"
+import { endOfMonth, parseISO } from "date-fns"
 
 import { monthsFrom, rateAt, type AllocationCell, type DatedTerms } from "@/lib/engagement-burndown"
+import { english, say, type Translator } from "@/lib/translate"
 import { contractAmendmentSchema, MAX_ADDED_DAYS, MAX_AMENDMENT_RATE, MAX_AMENDMENTS } from "@/types/schemas"
 
 import type { Allocation, ContractAmendment, ContractUnit, Engagement, Opportunity, Timecard, UpdateEngagementInput } from "@/types"
@@ -64,6 +65,7 @@ export type AmendContractResult =
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
+const day = (iso: string) => formatDate(parseISO(iso), "d MMM yyyy")
 
 /**
  * Validates an amendment against the stored contract and returns the update that
@@ -76,18 +78,22 @@ const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
  * on time and materials a budget would cap months already past, and without a start
  * the budget restarts at every window (#155). A new end only extends, and from the
  * month after the old end at the latest, so no gap fills with default days.
+ *
+ * Its refusals are in chat's words (ISO dates, the tool's parameters). Given `t`, the dialog's: the same refusal in
+ * the app's words and language, from the catalog's `amend.refusal`.
  */
 export function amendContract(
   e: Pick<Engagement, "id" | "dailyRate" | "contractedDays" | "startMonth" | "endMonth" | "endDate" | "isActive" | "amendments"> &
     Partial<Pick<Engagement, "unit">>,
   input: AmendContractInput,
-  { today, allocations }: { today: string; allocations: Pick<Allocation, "engagementId">[] },
+  { today, allocations, t }: { today: string; allocations: Pick<Allocation, "engagementId">[]; t?: Translator },
 ): AmendContractResult {
+  const refuse = (key: string, values: Record<string, string | number>, chat: string): { error: string } => ({ error: t ? say(t)(key, values) : chat })
   const list = e.amendments ?? []
   const end = contractEndDate(e)
   const unit = contractUnit(e)
   if (input.from !== undefined && !MONTH.test(input.from)) {
-    return { error: `from is a month as YYYY-MM, 01 to 12: "${input.from}" is not one.` }
+    return refuse("amend.refusal.fromFormat", { from: input.from }, `from is a month as YYYY-MM, 01 to 12: "${input.from}" is not one.`)
   }
 
   if (input.remove) {
@@ -109,11 +115,12 @@ export function amendContract(
     const stranded = restored ? list.filter((a) => a !== gone && a.from > restored.slice(0, 7)) : []
     if (restored && stranded.length > 0) {
       const many = stranded.length > 1
-      return {
-        error:
-          `Removing it puts the end back to ${restored}, and the ${stranded.map((a) => mon(a.from)).join(", ")} ` +
+      return refuse(
+        "amend.refusal.removeStranded",
+        { stranded: stranded.map((a) => mon(a.from)).join(", "), n: stranded.length, removing: mon(gone.from), end: day(restored) },
+        `Removing it puts the end back to ${restored}, and the ${stranded.map((a) => mon(a.from)).join(", ")} ` +
           `${many ? "amendments" : "amendment"} would then never apply: remove ${many ? "them" : "it"} first.`,
-      }
+      )
     }
     return {
       changes: { amendments: list.filter((a) => a !== gone), ...(restored ? endFields(restored) : {}) },
@@ -126,29 +133,29 @@ export function amendContract(
     return { error: "Nothing to amend: pass dailyRate, addDays or a new end (endDate or endMonth). A note alone changes nothing." }
   }
   if (input.dailyRate !== undefined && !(input.dailyRate > 0 && input.dailyRate <= MAX_AMENDMENT_RATE)) {
-    return {
-      error:
-        unit === "hour"
-          ? `The hourly rate is more than 0 and at most ${rateIn(MAX_AMENDMENT_RATE, unit)}.`
-          : `dailyRate is more than 0 and at most ${MAX_AMENDMENT_RATE} €/day.`,
-    }
+    return unit === "hour"
+      ? refuse("amend.refusal.rateHour", { max: rateIn(MAX_AMENDMENT_RATE, unit) }, `The hourly rate is more than 0 and at most ${rateIn(MAX_AMENDMENT_RATE, unit)}.`)
+      : refuse("amend.refusal.rateDay", { max: MAX_AMENDMENT_RATE }, `dailyRate is more than 0 and at most ${MAX_AMENDMENT_RATE} €/day.`)
   }
   if (input.addDays !== undefined && !(input.addDays > 0 && input.addDays <= MAX_ADDED_DAYS)) {
-    return {
-      error:
-        unit === "hour"
-          ? `The hours added are more than 0 and at most ${inContractUnit(MAX_ADDED_DAYS, unit)}. To cut hours, set an earlier end with update_engagement.`
-          : `addDays is more than 0 and at most ${MAX_ADDED_DAYS}. To cut days, set an earlier end with update_engagement.`,
-    }
+    return unit === "hour"
+      ? refuse(
+          "amend.refusal.addHour",
+          { max: inContractUnit(MAX_ADDED_DAYS, unit) },
+          `The hours added are more than 0 and at most ${inContractUnit(MAX_ADDED_DAYS, unit)}. To cut hours, set an earlier end with update_engagement.`,
+        )
+      : refuse("amend.refusal.addDay", { max: MAX_ADDED_DAYS }, `addDays is more than 0 and at most ${MAX_ADDED_DAYS}. To cut days, set an earlier end with update_engagement.`)
   }
   if (input.lastDay !== undefined) {
     if (end === null) {
       return { error: "This contract has no end to extend: it runs open-ended. To give it one use update_engagement." }
     }
     if (input.lastDay <= end) {
-      return {
-        error: `The new end ${input.lastDay} is not later than the current one (${end}): an amendment only extends a contract. To shorten it use update_engagement.`,
-      }
+      return refuse(
+        "amend.refusal.notLater",
+        { newEnd: day(input.lastDay), end: day(end) },
+        `The new end ${input.lastDay} is not later than the current one (${end}): an amendment only extends a contract. To shorten it use update_engagement.`,
+      )
     }
   }
   const afterEnd = end && monthsFrom(end.slice(0, 7), 2)[1]
@@ -157,27 +164,31 @@ export function amendContract(
     input.from ?? (input.lastDay && afterEnd ? [afterEnd, input.lastDay.slice(0, 7)].sort()[0] : null)
   if (!from) return { error: "Pass from (YYYY-MM), the first month the new rate or days apply." }
   if (e.startMonth && from < e.startMonth) {
-    return {
-      error:
-        `${mon(from)} is before the contract's start (${mon(e.startMonth)}): an amendment starts in a month the contract runs. ` +
+    return refuse(
+      "amend.refusal.beforeStart",
+      { from: mon(from), start: mon(e.startMonth) },
+      `${mon(from)} is before the contract's start (${mon(e.startMonth)}): an amendment starts in a month the contract runs. ` +
         "A typo in the signed rate is fixed in the app before any hours, else with an amendment from the start month.",
-    }
+    )
   }
   if (input.lastDay !== undefined && afterEnd) {
     if (from > input.lastDay.slice(0, 7)) {
-      return { error: `The new end ${input.lastDay} is before ${mon(from)}, the amendment's first month.` }
+      return refuse("amend.refusal.endBeforeFrom", { newEnd: day(input.lastDay), from: mon(from) }, `The new end ${input.lastDay} is before ${mon(from)}, the amendment's first month.`)
     }
     if (from > afterEnd) {
-      return {
-        error:
-          `The contract ends on ${end}: extending it from ${mon(from)} leaves a gap that would fill with default days. ` +
+      return refuse(
+        "amend.refusal.gap",
+        { end: day(end!), from: mon(from), renewal: mon(afterEnd) },
+        `The contract ends on ${end}: extending it from ${mon(from)} leaves a gap that would fill with default days. ` +
           `Start the renewal from ${afterEnd} and set the gap months to 0 in the Plan, or make it a new contract.`,
-      }
+      )
     }
   } else if (end && from > end.slice(0, 7)) {
-    return {
-      error: `The contract ends on ${end}: an amendment from ${mon(from)} would never apply. Pass a new end (endDate or endMonth) to extend it too.`,
-    }
+    return refuse(
+      "amend.refusal.neverApplies",
+      { end: day(end), from: mon(from) },
+      `The contract ends on ${end}: an amendment from ${mon(from)} would never apply. Pass a new end (endDate or endMonth) to extend it too.`,
+    )
   }
   if (input.addDays !== undefined) {
     if (e.contractedDays === null) {
@@ -189,9 +200,7 @@ export function amendContract(
     }
     if (!e.startMonth && !allocations.some((a) => a.engagementId === e.id)) {
       // update_engagement has no start, so the fix is named where it lives for chat and the app alike.
-      return {
-        error: "Set the contract's Start first, in the web app's Edit Contract (Clients): without one the budget restarts every month.",
-      }
+      return refuse("amend.refusal.startFirst", {}, "Set the contract's Start first, in the web app's Edit Contract (Clients): without one the budget restarts every month.")
     }
   }
 
@@ -202,12 +211,17 @@ export function amendContract(
     const inForce = rateAt({ dailyRate: e.dailyRate, amendments: others }, from)
     if (input.dailyRate === inForce) {
       if (input.addDays === undefined && input.lastDay === undefined) {
-        return {
-          error:
-            prev?.dailyRate != null
-              ? `${rateIn(inForce, unit)} is the rate in force before the ${mon(from)} amendment: to undo that amendment use remove.`
-              : `The ${unit === "hour" ? "hourly" : "day"} rate in force in ${mon(from)} is already ${rateIn(inForce, unit)}: nothing to amend.`,
-        }
+        return prev?.dailyRate != null
+          ? refuse(
+              "amend.refusal.rateBefore",
+              { rate: rateIn(inForce, unit), from: mon(from) },
+              `${rateIn(inForce, unit)} is the rate in force before the ${mon(from)} amendment: to undo that amendment use remove.`,
+            )
+          : refuse(
+              "amend.refusal.rateAlready",
+              { unit, from: mon(from), rate: rateIn(inForce, unit) },
+              `The ${unit === "hour" ? "hourly" : "day"} rate in force in ${mon(from)} is already ${rateIn(inForce, unit)}: nothing to amend.`,
+            )
       }
       // Re-sent beside days or an end ("renewed at the same rate"): no rate change, so the month records none.
       dailyRate = null
@@ -224,10 +238,10 @@ export function amendContract(
     note: input.note ?? prev?.note ?? null,
   }
   if (prev && (Object.keys(entry) as (keyof ContractAmendment)[]).every((k) => entry[k] === prev[k])) {
-    return { error: `The ${mon(from)} amendment already says this: nothing to change.` }
+    return refuse("amend.refusal.alreadySays", { from: mon(from) }, `The ${mon(from)} amendment already says this: nothing to change.`)
   }
   if (!prev && list.length >= MAX_AMENDMENTS) {
-    return { error: `A contract holds at most ${MAX_AMENDMENTS} amendments: make the next change a new contract.` }
+    return refuse("amend.refusal.maxAmendments", { max: MAX_AMENDMENTS }, `A contract holds at most ${MAX_AMENDMENTS} amendments: make the next change a new contract.`)
   }
   // An entry the read guard would drop must never be written: it would vanish silently.
   const parsed = contractAmendmentSchema.safeParse(entry)
@@ -257,15 +271,14 @@ export function endBeforeAmendmentError(
   e: { amendments?: readonly Pick<ContractAmendment, "from">[] },
   endMonth: string | null,
   via: "app" | "chat",
+  t: Translator = english,
 ): string | null {
   const stranded = endMonth ? (e.amendments ?? []).filter((a) => a.from > endMonth) : []
   if (stranded.length === 0) return null
   const many = stranded.length > 1
   const them = many ? "them" : "it"
-  const fix =
-    via === "app"
-      ? `Remove ${them} with Amend Contract first.`
-      : `Remove ${them} first${many ? ", the latest first" : ""}: amend_contract remove with from ${stranded.map((a) => a.from).reverse().join(", then ")}.`
+  if (via === "app") return say(t)("contractForm.endBeforeAmendment", { months: stranded.map((a) => mon(a.from)).join(", "), n: stranded.length })
+  const fix = `Remove ${them} first${many ? ", the latest first" : ""}: amend_contract remove with from ${stranded.map((a) => a.from).reverse().join(", then ")}.`
   return (
     `The end moves before the ${stranded.map((a) => mon(a.from)).join(", ")} amendment${many ? "s" : ""}: ` +
     `${many ? "they" : "it"} would never apply. ${fix}`

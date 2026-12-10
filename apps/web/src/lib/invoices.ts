@@ -14,6 +14,7 @@ import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid }
 import { contractDays, contractUnit, countIn, hoursToDays, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
 import { taskClientId } from "@/lib/tasks"
+import { say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Engagement, Invoice, Timecard } from "@/types"
 
@@ -409,8 +410,11 @@ export function amendmentEffects(input: {
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
   invoices: Invoice[]
   today: string
+  /** The dialog's: the warnings in the app's words and language. Without it they are chat's. */
+  t?: Translator
 }): AmendmentEffects {
-  const { before, after, from, today } = input
+  const { before, after, from, today, t } = input
+  const s = t ? say(t) : null
   const currentMonth = today.slice(0, 7)
   const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
   const months = monthRun
@@ -464,26 +468,45 @@ export function amendmentEffects(input: {
   // "settled", never a credit note.
   const warnings = repriced.map(({ m, worked, rateWas, rate, dayCount, delta, invoiced }) => {
     const period = m.invoices.find((i) => periodMonths(i).length > 1)
-    const head =
-      `${mon(m.yearMonth)} is invoiced${worked ? "" : " ahead"} ` +
-      (period ? `with ${months(periodMonths(period))} (${eurShort(period.amount)})` : `at ${eurShort(invoiced)}`)
-    const at = `at ${rateIn(rate, unit)} instead of ${unit === "hour" ? rateIn(rateWas, unit) : eurShort(rateWas)}`
+    const ahead = worked ? "no" : "yes"
+    const was$ = unit === "hour" ? rateIn(rateWas, unit) : eurShort(rateWas)
+    const head = s
+      ? period
+        ? s("amend.warning.headPeriod", { month: mon(m.yearMonth), ahead, months: months(periodMonths(period)), amount: eurShort(period.amount) })
+        : s("amend.warning.headAt", { month: mon(m.yearMonth), ahead, amount: eurShort(invoiced) })
+      : `${mon(m.yearMonth)} is invoiced${worked ? "" : " ahead"} ` +
+        (period ? `with ${months(periodMonths(period))} (${eurShort(period.amount)})` : `at ${eurShort(invoiced)}`)
+    const at = s ? s("amend.warning.at", { rate: rateIn(rate, unit), was: was$ }) : `at ${rateIn(rate, unit)} instead of ${was$}`
     if (!worked) {
-      return dayCount > 0
-        ? `${head}, with no hours on this contract yet: ${at} its ${countIn(round2(dayCount), unit)} planned come to ` +
-            `${eurShort(Math.abs(delta))} ${delta > 0 ? "more, a top-up" : "less, a credit note"} once worked.`
+      if (dayCount > 0) {
+        return s
+          ? s("amend.warning.planned", { head, at, qty: countIn(round2(dayCount), unit), amount: eurShort(Math.abs(delta)), dir: delta > 0 ? "more" : "less" })
+          : `${head}, with no hours on this contract yet: ${at} its ${countIn(round2(dayCount), unit)} planned come to ` +
+              `${eurShort(Math.abs(delta))} ${delta > 0 ? "more, a top-up" : "less, a credit note"} once worked.`
+      }
+      return s
+        ? s("amend.warning.unplanned", { head, unit, noun: unitNoun(unit), at })
         : `${head}, with no hours or planned ${unitNoun(unit)} on this contract yet: its hours will be priced ${at}.`
     }
     const rest = m.left ?? 0
-    const change =
-      delta > 0
+    const change = s
+      ? delta > 0
+        ? rest > 0
+          ? s("amend.warning.topUp", { amount: eurShort(delta) })
+          : s("amend.warning.lessAhead", { amount: eurShort(delta) })
+        : rest < 0
+          ? s("amend.warning.credit", { amount: eurShort(-delta), rest: eurShort(-rest) })
+          : s("amend.warning.less", { amount: eurShort(-delta) })
+      : delta > 0
         ? rest > 0
           ? `${eurShort(delta)} more to invoice (a top-up)`
           : `${eurShort(delta)} less invoiced ahead`
         : rest < 0
           ? `${eurShort(-delta)} less, so ${eurShort(-rest)} reads as invoiced ahead: issue a credit note, or it comes off your next invoice suggestion`
           : `${eurShort(-delta)} less to invoice`
-    return `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${rest === 0 ? ": it is settled" : ""}.`
+    return s
+      ? s("amend.warning.worked", { head, qty: countIn(round2(dayCount), unit), at, change, settled: rest === 0 ? "yes" : "no" })
+      : `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${rest === 0 ? ": it is settled" : ""}.`
   })
 
   const daysBefore = contractDays(before)
@@ -497,8 +520,17 @@ export function amendmentEffects(input: {
       : []
   if (cappedWithHours.length > 0) {
     warnings.push(
-      cappedWithHours.map((c) => `${mon(c.yearMonth)} has ${c.hours} h logged but plans ${countIn(c.billableDays, unit)}`).join(", ") +
-        `: if the added ${unitNoun(unit)} cover ${cappedWithHours.length > 1 ? "them" : "it"}, date the amendment from ${cappedWithHours[0].yearMonth}.`,
+      s
+        ? s("amend.warning.cappedHours", {
+            list: cappedWithHours
+              .map((c) => s("amend.warning.cappedItem", { month: mon(c.yearMonth), hours: c.hours, qty: countIn(c.billableDays, unit) }))
+              .join(", "),
+            unit,
+            n: cappedWithHours.length,
+            month: mon(cappedWithHours[0].yearMonth),
+          })
+        : cappedWithHours.map((c) => `${mon(c.yearMonth)} has ${c.hours} h logged but plans ${countIn(c.billableDays, unit)}`).join(", ") +
+          `: if the added ${unitNoun(unit)} cover ${cappedWithHours.length > 1 ? "them" : "it"}, date the amendment from ${cappedWithHours[0].yearMonth}.`,
     )
   }
 
@@ -506,16 +538,20 @@ export function amendmentEffects(input: {
     reshaped && end ? cells.filter((c) => c.yearMonth >= currentMonth && c.yearMonth <= end && c.capped).map((c) => c.yearMonth) : []
   if (cappedAhead.length > 0) {
     warnings.push(
-      `The budget runs out before the end: ${months(cappedAhead)} ${cappedAhead.length > 1 ? "stay" : "stays"} capped. ` +
-        `Add ${unitNoun(unit)} from ${cappedAhead[0]} if the contract includes them.`,
+      s
+        ? s("amend.warning.cappedAhead", { months: months(cappedAhead), n: cappedAhead.length, unit, first: mon(cappedAhead[0]) })
+        : `The budget runs out before the end: ${months(cappedAhead)} ${cappedAhead.length > 1 ? "stay" : "stays"} capped. ` +
+          `Add ${unitNoun(unit)} from ${cappedAhead[0]} if the contract includes them.`,
     )
   }
   const endCell = end ? cells.find((c) => c.yearMonth === end) : undefined
   const daysLeftAtEnd = reshaped && endCell && Number.isFinite(endCell.remainingDays) ? round2(endCell.remainingDays) : 0
   if (endCell && daysLeftAtEnd > 0) {
     warnings.push(
-      `${countIn(daysLeftAtEnd, unit)} of the budget ${daysLeftAtEnd === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
-        `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
+      s
+        ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: daysLeftAtEnd, month: mon(endCell.yearMonth), unit })
+        : `${countIn(daysLeftAtEnd, unit)} of the budget ${daysLeftAtEnd === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
+          `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
     )
   }
   const oldEnd = before.endMonth
@@ -528,8 +564,10 @@ export function amendmentEffects(input: {
       : []
   if (zeroRowsInExtension.length > 0) {
     warnings.push(
-      `${zeroRowsInExtension.map(mon).join(", ")} ${zeroRowsInExtension.length > 1 ? "hold" : "holds"} 0 ${unitNoun(unit)} in the Plan, ` +
-        `so the extension bills nothing there: set their ${unitNoun(unit)} in the Plan.`,
+      s
+        ? s("amend.warning.zeroRows", { months: zeroRowsInExtension.map(mon).join(", "), n: zeroRowsInExtension.length, unit })
+        : `${zeroRowsInExtension.map(mon).join(", ")} ${zeroRowsInExtension.length > 1 ? "hold" : "holds"} 0 ${unitNoun(unit)} in the Plan, ` +
+          `so the extension bills nothing there: set their ${unitNoun(unit)} in the Plan.`,
     )
   }
 
@@ -544,11 +582,14 @@ export function amendmentEffects(input: {
       : []
   if (pastMonthsPlanned.length > 0) {
     const many = pastMonthsPlanned.length > 1
+    const planned = countIn(round2(pastMonthsPlanned.reduce((sum, c) => sum + c.days, 0)), unit)
+    const worth = eurShort(round2(pastMonthsPlanned.reduce((sum, c) => sum + c.value, 0)))
     warnings.push(
-      `${months(pastMonthsPlanned.map((c) => c.yearMonth))} ${many ? "are past and now plan" : "is past and now plans"} ` +
-        `${countIn(round2(pastMonthsPlanned.reduce((sum, c) => sum + c.days, 0)), unit)} by default ` +
-        `(${eurShort(round2(pastMonthsPlanned.reduce((sum, c) => sum + c.value, 0)))}) in the Plan: ` +
-        `if no work happened there, set ${many ? "them" : "it"} to 0 in the Plan, or make the renewal a new contract.`,
+      s
+        ? s("amend.warning.pastMonths", { months: months(pastMonthsPlanned.map((c) => c.yearMonth)), n: pastMonthsPlanned.length, qty: planned, amount: worth })
+        : `${months(pastMonthsPlanned.map((c) => c.yearMonth))} ${many ? "are past and now plan" : "is past and now plans"} ` +
+          `${planned} by default (${worth}) in the Plan: ` +
+          `if no work happened there, set ${many ? "them" : "it"} to 0 in the Plan, or make the renewal a new contract.`,
     )
   }
 

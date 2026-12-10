@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { crmMessages } from "@/lib/crm-messages"
 import { catalogs } from "@/messages"
-import { clientSchemas, collaboratorSchemas, crmEnglish, engagementSchemas, opportunitySchemas, solutionSchemas, taskSchemas } from "@/types/schemas"
+import { clientSchemas, collaboratorSchemas, crmEnglish, engagementSchemas, journalEntrySchemas, opportunitySchemas, solutionSchemas, taskSchemas } from "@/types/schemas"
 
 const words = (language: "en" | "it") =>
   crmMessages(createTranslator({ locale: language, messages: catalogs[language] }) as unknown as Parameters<typeof crmMessages>[0])
@@ -30,16 +30,22 @@ describe("the Consulting schema messages", () => {
     expect(first(taskSchemas(it_).create.safeParse({ clientId: "c", title: "" }))).toBe("Il titolo è obbligatorio")
     expect(first(engagementSchemas(it_).create.safeParse({ clientId: "c", dailyRate: 0 }))).toBe("La tariffa deve essere maggiore di zero")
     expect(first(engagementSchemas(it_).amendment.safeParse({ from: "2026-09", dailyRate: null, addedDays: null, lastDay: null, lastDayBefore: null, note: null }))).toBe(
-      "Un addendum cambia la tariffa giornaliera, i giorni o la fine",
+      "Un'appendice cambia la tariffa giornaliera, i giorni o la fine",
     )
     expect(first(collaboratorSchemas(it_).create.safeParse({ name: "", type: "freelancer" }))).toBe("Il nome è obbligatorio")
     expect(first(solutionSchemas(it_).step.safeParse({ title: "" }))).toBe("Dai un nome al passo")
+    const entry = { solutionId: "s1", clientId: "c1", date: "2026-09-01", text: "Did it" }
+    expect(first(journalEntrySchemas(it_).create.safeParse({ ...entry, text: "" }))).toBe("Scrivi cosa è successo")
+    expect(first(journalEntrySchemas(it_).create.safeParse({ ...entry, date: "1 settembre" }))).toBe("Data non valida: usa AAAA-MM-GG")
+    expect(first(journalEntrySchemas(it_).create.safeParse({ ...entry, kind: "decision", decisions: ["a"] }))).toBe("Una decisione è una sola riga")
+    expect(first(journalEntrySchemas(it_).create.safeParse({ ...entry, links: Array(11).fill("x") }))).toBe("Al massimo 10 link")
   })
 
   it("agree in number under Italiano at one and at many", () => {
     const it_ = words("it")
     expect([it_.atMostChars(1), it_.atMostChars(5000)]).toEqual(["Al massimo 1 carattere", "Al massimo 5000 caratteri"])
     expect([it_.atMostSteps(1), it_.atMostSteps(20)]).toEqual(["Al massimo 1 passo", "Al massimo 20 passi"])
+    expect([it_.atMostDecisions(1), it_.atMostDecisions(10)]).toEqual(["Al massimo 1 decisione", "Al massimo 10 decisioni"])
   })
 
   it("stay English from the plain constants, whatever the app language", () => {

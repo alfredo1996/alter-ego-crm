@@ -84,6 +84,7 @@ const read = (files: string[]) => files.map((f) => stripComments(readFileSync(f,
 // The templates the source writes, and the keys each reaches, from the nav table and the module registry.
 const slugs = [...NAV_GROUPS.flatMap((g) => g.items), ...BOTTOM_ITEMS].map((i) => i.href.slice(1))
 const dynamic: DynamicKeys = {
+  "clientPage.task.pill.*": ["todo", "doing", "done"].map((x) => `clientPage.task.pill.${x}`),
   "nav.item.*": slugs.map((s) => `nav.item.${s}`),
   "nav.group.*": NAV_GROUPS.flatMap((g) => (g.module ? [`nav.group.${g.module}`] : [])),
   "modules.*.label": MODULES.map((m) => `modules.${m.id}.label`),

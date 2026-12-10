@@ -265,6 +265,9 @@ export type CrmMessages = {
   tooManyMonths: string
   daysNegative: string
   atMostDays: string
+  atMostDecisions: (n: number) => string
+  atMostLinks: (n: number) => string
+  decisionOneLine: string
 }
 
 export const crmEnglish: CrmMessages = {
@@ -309,6 +312,9 @@ export const crmEnglish: CrmMessages = {
   tooManyMonths: "Too many months",
   daysNegative: "Days can't be negative",
   atMostDays: "At most 31 days a month",
+  atMostDecisions: (n) => `At most ${n} decisions`,
+  atMostLinks: (n) => `At most ${n} links`,
+  decisionOneLine: "A decision is one line",
 }
 
 const yearMonthWith = (m: CrmMessages) => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, m.yearMonth)
@@ -792,26 +798,30 @@ export const JOURNAL_SOURCE_MAX = 100
 export const journalLines = (max: number, size: number, what: string) =>
   z.array(z.string().trim().min(1).max(size, `At most ${size} characters`)).max(max, `At most ${max} ${what}`)
 
-const journalShape = {
-  date: z.iso.date("Invalid date: use YYYY-MM-DD"),
-  stepTitle: z.string().trim().min(1).max(200).nullish(),
-  text: z.string().trim().min(1, "Write what happened").max(JOURNAL_TEXT_MAX, `At most ${JOURNAL_TEXT_MAX} characters`),
-  decisions: journalLines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, "decisions").optional(),
-  links: journalLines(MAX_JOURNAL_LINKS, JOURNAL_LINK_MAX, "links").optional(),
-  next: z.string().trim().min(1).max(JOURNAL_LINE_MAX, `At most ${JOURNAL_LINE_MAX} characters`).nullish(),
-  source: z.string().trim().min(1).max(JOURNAL_SOURCE_MAX).nullish(),
+export const journalEntrySchemas = (m: CrmMessages = crmEnglish) => {
+  const lines = (max: number, size: number, tooMany: string) => z.array(z.string().trim().min(1).max(size, m.atMostChars(size))).max(max, tooMany)
+  const shape = {
+    date: z.iso.date(m.invalidDate),
+    stepTitle: z.string().trim().min(1).max(200).nullish(),
+    text: z.string().trim().min(1, m.writeWhat).max(JOURNAL_TEXT_MAX, m.atMostChars(JOURNAL_TEXT_MAX)),
+    decisions: lines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, m.atMostDecisions(MAX_JOURNAL_DECISIONS)).optional(),
+    links: lines(MAX_JOURNAL_LINKS, JOURNAL_LINK_MAX, m.atMostLinks(MAX_JOURNAL_LINKS)).optional(),
+    next: z.string().trim().min(1).max(JOURNAL_LINE_MAX, m.atMostChars(JOURNAL_LINE_MAX)).nullish(),
+    source: z.string().trim().min(1).max(JOURNAL_SOURCE_MAX).nullish(),
+  }
+  return {
+    create: z
+      .object({
+        solutionId: z.string().min(1),
+        clientId: z.string().min(1),
+        kind: z.enum(["work", "decision"]).optional(),
+        ...shape,
+      })
+      .refine((v) => v.kind !== "decision" || !v.decisions?.length, { path: ["decisions"], message: m.decisionOneLine }),
+    update: z.object(shape).partial(),
+  }
 }
-
-export const createJournalEntrySchema = z
-  .object({
-    solutionId: z.string().min(1),
-    clientId: z.string().min(1),
-    kind: z.enum(["work", "decision"]).optional(),
-    ...journalShape,
-  })
-  .refine((v) => v.kind !== "decision" || !v.decisions?.length, { path: ["decisions"], message: "A decision is one line" })
-
-export const updateJournalEntrySchema = z.object(journalShape).partial()
+export const { create: createJournalEntrySchema, update: updateJournalEntrySchema } = journalEntrySchemas()
 
 /**
  * What a journal entry stores, parsed (a create input, or a stored entry with an update on top; the
