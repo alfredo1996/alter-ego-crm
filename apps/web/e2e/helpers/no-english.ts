@@ -1,0 +1,120 @@
+import it from "../../src/messages/it.json" with { type: "json" }
+
+import type { Page } from "@playwright/test"
+
+/**
+ * The no-English scan the Consulting specs share (language-consulting.spec.ts): the text of the page that is neither
+ * Italian from the app's catalog nor a number, a date, a quantity or the brand. The same idea as language-rent.spec.ts
+ * and language-accounting.spec.ts, which keep their own copies and read the rent package's catalog too.
+ */
+type Catalog = { [key: string]: string | Catalog }
+const values = (c: Catalog): string[] => Object.values(c).flatMap((v) => (typeof v === "string" ? [v] : values(v)))
+
+/** Every text node of the page, and the words its elements carry in their attributes. Runs in the page. */
+function textRuns(): string[] {
+  const runs: string[] = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (["SCRIPT", "STYLE"].includes(node.parentElement?.tagName ?? "")) continue
+    const text = node.textContent?.replace(/\s+/g, " ").trim()
+    if (text) runs.push(text)
+  }
+  for (const el of document.body.querySelectorAll("*")) {
+    for (const attr of ["aria-label", "placeholder", "title", "alt"]) {
+      const value = el.getAttribute(attr)?.trim()
+      if (value) runs.push(value)
+    }
+  }
+  return runs
+}
+
+/** A catalog message as a pattern: its {placeholders} match anything. */
+function pattern(message: string): RegExp {
+  let out = ""
+  for (let i = 0, depth = 0; i < message.length; i++) {
+    const ch = message[i]
+    if (ch === "{") depth++
+    else if (ch === "}") {
+      depth--
+      if (depth === 0) out += ".*"
+    } else if (depth === 0) out += ch.replace(/[.*+?^$()|[\]\\]/g, "\\$&")
+  }
+  return new RegExp(`^${out.replace(/\s+/g, "\\s*")}$`)
+}
+
+const closing = (s: string, open: number): number => {
+  for (let i = open, depth = 0; i < s.length; i++) {
+    if (s[i] === "{") depth++
+    else if (s[i] === "}" && --depth === 0) return i
+  }
+  return s.length - 1
+}
+
+/**
+ * A message with its ICU plural and select branches written out, one flat message per branch ("#" a placeholder).
+ * Left whole, "{n, plural, one {# deal} other {# deals}}" reads as one placeholder and its pattern matches any text
+ * at all, so English left on a screen would pass the scan.
+ */
+function flatten(message: string): string[] {
+  const start = message.indexOf("{")
+  if (start < 0) return [message]
+  const end = closing(message, start)
+  const head = message.slice(0, start)
+  const tail = message.slice(end + 1)
+  const kind = /^\{[^,{}]+,\s*(?:plural|select|selectordinal),/.exec(message.slice(start))
+  if (!kind) return flatten(tail).map((rest) => `${head}${message.slice(start, end + 1)}${rest}`)
+  const out: string[] = []
+  for (let i = start + kind[0].length; i < end; ) {
+    const open = message.indexOf("{", i)
+    if (open < 0 || open > end) break
+    const close = closing(message, open)
+    out.push(...flatten(`${head}${message.slice(open + 1, close).replace(/#/g, "{n}")}${tail}`))
+    i = close + 1
+  }
+  return out
+}
+
+// A message with <tags> is several text nodes on the page: each piece between the tags is read on its own.
+const MESSAGES = values(it as Catalog).flatMap(flatten).flatMap((m) => m.split(/<\/?[a-z]+>/)).map((v) => v.replace(/\s+/g, " ").trim())
+// The signed-in mock user's own name, email and initial (data); the brand; the acronyms CLAUDE.md keeps; Personal
+// Finance's quick-add button, which #95 translates (remove it here then); the client form's example VAT number and email.
+const OTHERS = ["T", "test", "test@example.com", "New Transaction", "Alter Ego", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", "IT01234567890", "accounts@…"]
+const EXACT = new Set(MESSAGES.concat(OTHERS))
+// A message that is mostly placeholders ("{name}", "{a} · {b}") would match any text: only those with six letters
+// of their own, or a word of their own at the start or the end, count.
+const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
+const anchored = (m: string) => /\p{L}{2,}/u.test(m.slice(0, m.indexOf("{"))) || /\p{L}{2,}/u.test(m.slice(m.lastIndexOf("}") + 1))
+const PATTERNS = MESSAGES.filter((m) => m.includes("{") && ((literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6 || anchored(m))).map(pattern)
+const NO_WORDS = /^[^A-Za-z]*$/
+// A contract's quantity and rate ("80 ore/mese × 62,50 €/h", "12,5 gg") come from lib/engagements.ts, not the catalog:
+// only the unit words below, numbers and the signs between them.
+const UNIT_WORDS = new Set(["giorno", "giorni", "ora", "ore", "gg", "h", "mese", "mesi", "×"])
+// A date as the Italian locale writes it: only the Italian month and weekday names and their abbreviations,
+// lower case, numbers and punctuation. "Settings", "March" and "November" are not in it.
+const DATE_WORDS = new Set(
+  (
+    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre " +
+    "gen feb mar apr mag giu lug ago set ott nov dic " +
+    "lunedì martedì mercoledì giovedì venerdì sabato domenica lun mer gio ven sab dom"
+  ).split(" "),
+)
+const onlyWords = (run: string, words: Set<string>) => {
+  const tokens = run.split(/[\s,·–./:€-]+/).filter(Boolean)
+  return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || words.has(t.toLowerCase()))
+}
+// A placeholder-only message ("{type}: {category}") cannot be a pattern: each side of it must be a catalog message.
+const joined = (run: string) => run.includes(": ") && run.split(": ").every((part) => EXACT.has(part))
+
+/**
+ * The text of the page that is not Italian. `own` is what the test itself created (a client, a deal): data, never
+ * translated, taken out of a run before it is read. Longest first, so a whole name goes before its surname.
+ */
+export async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
+  const known = (run: string) =>
+    EXACT.has(run) || NO_WORDS.test(run) || joined(run) || onlyWords(run, DATE_WORDS) || onlyWords(run, UNIT_WORDS) || PATTERNS.some((p) => p.test(run))
+  // A line the page joins from parts in code ("<deal> · <when>", "<amount>/mese <message>", ", <message>", "· <message>"): each part is read on its own.
+  const parts = (run: string) => run.replace(/^[\d.,\s]+€(\/mese)?\s+/, "").replace(/^[,·]\s*/, "").split(" · ").every((part) => part === "" || known(part))
+  const clean = (run: string) => known(run) || parts(run)
+  const runs = [...new Set(await page.evaluate(textRuns))]
+  return runs.filter((run) => !clean(run) && !clean(own.reduce((r, o) => r.split(o).join("0"), run)))
+}
