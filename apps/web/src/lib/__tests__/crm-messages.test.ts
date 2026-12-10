@@ -30,7 +30,7 @@ describe("the Consulting schema messages", () => {
     expect(first(taskSchemas(it_).create.safeParse({ clientId: "c", title: "" }))).toBe("Il titolo è obbligatorio")
     expect(first(engagementSchemas(it_).create.safeParse({ clientId: "c", dailyRate: 0 }))).toBe("La tariffa deve essere maggiore di zero")
     expect(first(engagementSchemas(it_).amendment.safeParse({ from: "2026-09", dailyRate: null, addedDays: null, lastDay: null, lastDayBefore: null, note: null }))).toBe(
-      "Un'appendice cambia la tariffa giornaliera, i giorni o la fine",
+      "Un addendum cambia la tariffa giornaliera, i giorni o la fine",
     )
     expect(first(collaboratorSchemas(it_).create.safeParse({ name: "", type: "freelancer" }))).toBe("Il nome è obbligatorio")
     expect(first(solutionSchemas(it_).step.safeParse({ title: "" }))).toBe("Dai un nome al passo")

@@ -73,7 +73,7 @@ const SCANNED: ScannedPage[] = [
 /** A client's own page, reached from the list: its dialogs are the contract's and the amendment's. */
 const CLIENT_DIALOGS: ScannedPage["dialogs"] = [
   { open: (p) => p.getByRole("button", { name: "Nuovo contratto" }).first().click(), dialog: "Nuovo contratto", submit: "Crea contratto" },
-  { open: (p) => p.getByRole("button", { name: "Integra contratto" }).first().click(), dialog: "Integra contratto" },
+  { open: (p) => p.getByRole("button", { name: "Aggiungi addendum" }).first().click(), dialog: "Aggiungi addendum" },
   // "Nuova attività" (the task form) joins this list with the Tasks sweep, slice 3 of #93.
 ]
 
@@ -209,11 +209,11 @@ test.describe("Italiano: Consulenza", () => {
     const card = page.getByRole("article", { name: "Retainer" })
     await expect(card.getByText("10 giorni/mese × 450 €")).toBeVisible()
 
-    await card.getByRole("button", { name: "Integra contratto" }).click()
-    const amend = await dialogOf(page, "Integra contratto")
+    await card.getByRole("button", { name: "Aggiungi addendum" }).click()
+    const amend = await dialogOf(page, "Aggiungi addendum")
     await expect(amend.getByText(/450[^/]*\/gg/).first()).toBeVisible()
     await amend.getByLabel("Nuova tariffa giornaliera").fill("500")
-    await amend.getByRole("button", { name: /^Salva appendice|Salva e ricalcola$/ }).click()
+    await amend.getByRole("button", { name: /^Salva addendum|Salva e ricalcola$/ }).click()
     await expect(amend).toBeHidden()
   })
 })

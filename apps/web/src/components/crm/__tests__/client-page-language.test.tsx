@@ -101,7 +101,7 @@ const CASES = [
     index: ["Contratti", "Fatturazione", "Fatture", "Attività", "Incontri", "Opportunità", "Soluzioni"],
     contract: [
       "1 attivo · 1 chiuso", "Nuovo contratto", "Margine Q3 86%", "Verde · 9 set", "5 giorni/mese × 520 € · 20 giorni · si esaurisce ott 2026",
-      "Registra ore", "Integra contratto", "14 di 20 giorni usati · 70%", "Restano 6 giorni a piano · si esaurisce ott 2026",
+      "Registra ore", "Aggiungi addendum", "14 di 20 giorni usati · 70%", "Restano 6 giorni a piano · si esaurisce ott 2026",
       "lug7 gg", "set2 di 5", "Usato", "Pianificato", "lug 2026 – ott 2026, un blocco al mese, larghezza in base a giorni",
       "Usati 14: tu 12, Giulia Neri 2", "MeseGiorni fatturatiRicaviGiulia NeriCostoMargine", "luglio 2026 · registrato", "Q3 2026",
       "Cifre pianificate. Un mese concluso usa i giorni registrati.", "Settembre in corso: 16 h · 2 gg di 5 gg a piano",
@@ -124,10 +124,10 @@ const CASES = [
       rate: "Tariffa giornaliera", error: "La tariffa deve essere maggiore di zero", cancel: "Annulla", submit: "Crea contratto",
     },
     amend: {
-      title: "Integra contratto", sections: ["Storico", "Firmato · 520 €/gg · 20 giorni · da lug 2026", "Nuova appendice", "Ancora nessuna appendice."],
+      title: "Aggiungi addendum", sections: ["Storico", "Firmato · 520 €/gg · 20 giorni · da lug 2026", "Nuovo addendum", "Ancora nessun addendum."],
       labels: ["Da", "Nuova tariffa giornaliera", "Aggiungi giorni", "Nuova data di fine", "Nota"], empty: "Compila una nuova tariffa giornaliera, i giorni da aggiungere o una nuova data di fine per vedere il risultato.",
       rate: "Nuova tariffa giornaliera", days: "Aggiungi giorni", rateError: "La nuova tariffa giornaliera deve essere maggiore di 0 e al massimo 100000 €/giorno.",
-      preview: "Da ott 2026: 520 €/gg · 30 giorni (20 + 10)", cancel: "Annulla", submit: "Salva appendice",
+      preview: "Da ott 2026: 520 €/gg · 30 giorni (20 + 10)", cancel: "Annulla", submit: "Salva addendum",
     },
     close: {
       more: "Altre azioni per Graph", item: "Elimina contratto", title: "Chiudi contratto",
