@@ -4,8 +4,7 @@
  * solution's own status (the two are separate on purpose: a delivered solution
  * on a closed contract is the normal end of the story).
  */
-import { formatYearMonth } from "@alter-ego/kernel/dates"
-import { format } from "date-fns"
+import { formatShortDate, formatYearMonth } from "@alter-ego/kernel/dates"
 
 import { contractUnit, contractUsage, countIn, inContractUnit, isOverBudget } from "@/lib/engagements"
 import { STAGE_LABELS, isOpen } from "@/lib/opportunities"
@@ -203,7 +202,7 @@ export function contractState(contract: Pick<Engagement, "isActive"> | undefined
 
 /** "14 Oct", with the year once it is not this one: a card's "updated 14 Oct", the page's meta line. */
 export function shortDay(date: Date): string {
-  return format(date, date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")
+  return formatShortDate(date)
 }
 
 /** One History entry: "2026-07-15 Go-live." */

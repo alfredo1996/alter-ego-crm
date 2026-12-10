@@ -1,5 +1,6 @@
-import { eur } from "@alter-ego/kernel/currency"
-import { describe, expect, it } from "vitest"
+import { eur, eurShort } from "@alter-ego/kernel/currency"
+import { setAppLanguage } from "@alter-ego/kernel/locale"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { monthsFrom } from "@/lib/engagement-burndown"
 import {
@@ -10,6 +11,7 @@ import {
   contractEndDate,
   contractRemaining,
   contractUsage,
+  countIn,
   conversionTerm,
   endBeforeAmendmentError,
   endFields,
@@ -20,6 +22,9 @@ import {
   fromContractUnit,
   hoursToDays,
   inContractUnit,
+  rateIn,
+  unitMark,
+  unitNoun,
   isOverBudget,
   normalizeAmendments,
   runOutMonth,
@@ -816,5 +821,39 @@ describe("two people's hours on one contract", () => {
   it("contractUsage and its run-out count both", () => {
     const u = contractUsage({ engagement, timecards: both, cells: [], today })
     expect(u).toMatchObject({ used: 2, left: 58 })
+  })
+})
+
+// The unit's words follow the app language, as money and dates do (the kernel's setting); a caller that never
+// sets one (the MCP server) reads English. None of these strings is saved: every caller shows them.
+describe("the unit words in each language", () => {
+  afterEach(() => setAppLanguage("en"))
+  const hour = { unit: "hour" as const }
+
+  it("reads English until a language is set", () => {
+    expect([unitMark("day"), unitMark("hour"), unitNoun("day"), unitNoun("hour")]).toEqual(["d", "h", "days", "hours"])
+    expect([countIn(1, "day"), countIn(5, "day"), countIn(0.125, "hour"), countIn(5, "hour")]).toEqual(["1 day", "5 days", "1 hour", "40 hours"])
+    expect(rateIn(500, "day")).toBe(`${eurShort(500)}/day`)
+  })
+
+  it("writes gg for days and h for hours under Italiano", () => {
+    setAppLanguage("it")
+    expect([unitMark("day"), unitMark("hour")]).toEqual(["gg", "h"])
+    expect([formatContractQuantity({}, 12.5), formatContractQuantity(hour, 1.25)]).toEqual(["12,5 gg", "10 h"])
+  })
+
+  it("counts, names and rates in Italian, with the plural agreeing", () => {
+    setAppLanguage("it")
+    expect([unitNoun("day"), unitNoun("hour")]).toEqual(["giorni", "ore"])
+    expect([countIn(1, "day"), countIn(5, "day"), countIn(0.125, "hour"), countIn(5, "hour")]).toEqual(["1 giorno", "5 giorni", "1 ora", "40 ore"])
+    expect([rateIn(500, "day"), rateIn(500, "hour")]).toEqual([`${eurShort(500)}/gg`, `${eurShort(62.5)}/h`])
+  })
+
+  it("words a contract's rate fallback in Italian", () => {
+    setAppLanguage("it")
+    expect(engagementLabel({ ...base, name: null })).toBe(`10 giorni/mese × ${eur(700)}`)
+    expect(engagementRateLabel({ ...base, dailyRate: 500, unit: "hour" })).toBe(`80 ore/mese × ${eurShort(62.5)}/h`)
+    // A name the user typed is data: it never changes.
+    expect(engagementLabel({ ...base, name: "Migrazione cloud" })).toBe("Migrazione cloud")
   })
 })

@@ -1,4 +1,4 @@
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { format } from "date-fns"
 
 
@@ -39,7 +39,7 @@ export const MEETING_HEALTH: Record<
  * no timezone moves it. Not formatShortDate, which drops the year in the current year.
  */
 export function formatMeetingDate(date: string, pattern = "d MMM yyyy"): string {
-  return format(new Date(`${date}T00:00:00`), pattern)
+  return formatDate(new Date(`${date}T00:00:00`), pattern)
 }
 
 // "2026-09-12 10:30". An untimed verbale written on its own day sorts at the

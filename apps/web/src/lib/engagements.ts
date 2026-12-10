@@ -1,5 +1,6 @@
-import { eur, eurShort } from "@alter-ego/kernel/currency"
+import { decimal, eur, eurShort } from "@alter-ego/kernel/currency"
 import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { getAppLanguage } from "@alter-ego/kernel/locale"
 import { endOfMonth } from "date-fns"
 
 import { monthsFrom, rateAt, type AllocationCell, type DatedTerms } from "@/lib/engagement-burndown"
@@ -279,7 +280,8 @@ export function engagementRateLabel(e: Rated): string {
   const unit = contractUnit(e)
   const { rate, perMonth } = toContractUnit({ ...e, contractedDays: null })
   // An hourly rate keeps its cents: €62.50/h is not €63/h.
-  return `${perMonth} ${unit}s/month × ${unit === "hour" ? `${eurShort(rate)}/h` : eur(rate)}`
+  const per = getAppLanguage() === "it" ? `${unitNoun(unit)}/mese` : `${unit}s/month`
+  return `${decimal(perMonth)} ${per} × ${unit === "hour" ? `${eurShort(rate)}/h` : eur(rate)}`
 }
 
 /** The contract's name when it has one, otherwise its rate label. */
@@ -423,7 +425,7 @@ export function toContractUnit(
 }
 
 /** What a contract counts in, as a plural noun: "hours" or "days". */
-export const unitNoun = (unit: ContractUnit) => (unit === "hour" ? "hours" : "days")
+export const unitNoun = (unit: ContractUnit) => (getAppLanguage() === "it" ? (unit === "hour" ? "ore" : "giorni") : unit === "hour" ? "hours" : "days")
 
 /** A stored amount of days, in the contract's unit, unlabelled: 12.5 days is 100 on an hourly contract. */
 export const inContractUnit = (days: number, unit: ContractUnit) => round2(days * perDay(unit))
@@ -431,21 +433,22 @@ export const inContractUnit = (days: number, unit: ContractUnit) => round2(days 
 /** "1 day", "10 days", "1 hour", "40 hours": a stored amount of days, counted in the contract's unit. */
 export function countIn(days: number, unit: ContractUnit): string {
   const n = inContractUnit(days, unit)
+  if (getAppLanguage() === "it") return `${decimal(n)} ${unit === "hour" ? (n === 1 ? "ora" : "ore") : n === 1 ? "giorno" : "giorni"}`
   return `${n} ${unit === "hour" ? "hour" : "day"}${n === 1 ? "" : "s"}`
 }
 
 /** A stored day rate in the contract's unit: "€75/h", "€500/day", "€62.50/h". */
 export function rateIn(dailyRate: number, unit: ContractUnit): string {
-  return `${eurShort(round2(dailyRate / perDay(unit)))}${unit === "hour" ? "/h" : "/day"}`
+  return `${eurShort(round2(dailyRate / perDay(unit)))}${unit === "hour" ? "/h" : getAppLanguage() === "it" ? "/gg" : "/day"}`
 }
 
-/** Stored days, shown in the contract's unit with its short mark: "10 h", "1.25 d". The one place a display turns days into text. */
-/** A unit's short mark: "h" or "d". */
-export const unitMark = (unit: ContractUnit) => (unit === "hour" ? "h" : "d")
+/** A unit's short mark: "h", and "d" or, under Italiano, "gg". */
+export const unitMark = (unit: ContractUnit) => (unit === "hour" ? "h" : getAppLanguage() === "it" ? "gg" : "d")
 
+/** Stored days, shown in the contract's unit with its short mark: "10 h", "1.25 d". The one place a display turns days into text. */
 export function formatContractQuantity(e: { unit?: ContractUnit | null }, days: number): string {
   const unit = contractUnit(e)
-  return `${inContractUnit(days, unit)} ${unitMark(unit)}`
+  return `${decimal(inContractUnit(days, unit))} ${unitMark(unit)}`
 }
 
 /** Hours to days, unrounded: 6 h is 0.75 gg. */
