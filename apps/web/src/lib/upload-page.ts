@@ -12,7 +12,9 @@ export type UploadPageState =
       target: "cost" | "invoice"
       /** A cost's description or an invoice's number. */
       label: string
+      /** Net of VAT, as the Costs table and the invoices show it. */
       amount: number
+      vat: number
       /** ISO day of a cost; for an invoice the first day of its month. */
       date: string
       name: string
@@ -36,13 +38,13 @@ export async function uploadPageState(token: string, now: Date = new Date()): Pr
   const upload = await db.getUpload(uploadIdOf(token))
   if (!upload || (upload.status !== "pending" && upload.status !== "received") || upload.expiresAt <= now) return invalid
 
-  let row: { label: string; amount: number; date: Date } | null = null
+  let row: { label: string; amount: number; vat: number; date: Date } | null = null
   if (upload.target === "cost") {
     const e = (await db.getCompanyExpenses(upload.userId)).find((x) => x.id === upload.rowId)
-    if (e) row = { label: e.description, amount: e.amount, date: e.date }
+    if (e) row = { label: e.description, amount: e.amount, vat: e.vat ?? 0, date: e.date }
   } else {
     const i = (await db.getInvoices(upload.userId)).find((x) => x.id === upload.rowId)
-    if (i) row = { label: i.number, amount: i.amount, date: new Date(`${i.yearMonth}-01T00:00:00.000Z`) }
+    if (i) row = { label: i.number, amount: i.amount, vat: i.vat, date: new Date(`${i.yearMonth}-01T00:00:00.000Z`) }
   }
   if (!row) return invalid
 
@@ -51,6 +53,7 @@ export async function uploadPageState(token: string, now: Date = new Date()): Pr
     target: upload.target,
     label: row.label,
     amount: row.amount,
+    vat: row.vat,
     date: row.date.toISOString(),
     name: upload.name,
     kind: upload.kind,

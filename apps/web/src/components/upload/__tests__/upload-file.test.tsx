@@ -12,7 +12,7 @@ import type { UploadPageState } from "@/lib/upload-page"
 const MB = 1024 * 1024
 const TOKEN = "A".repeat(43)
 const ready: Extract<UploadPageState, { state: "ready" }> = {
-  state: "ready", target: "cost", label: "Office Chair", amount: 123.4, date: "2026-11-20T00:00:00.000Z",
+  state: "ready", target: "cost", label: "Office Chair", amount: 123.4, vat: 27.15, date: "2026-11-20T00:00:00.000Z",
   name: "IT01_0003.pdf", kind: "pdf", maxBytes: 10 * MB, declaredSize: null, received: false, minutesLeft: 14,
 }
 
@@ -65,6 +65,8 @@ describe("the upload page", () => {
     render(<UploadFile token={TOKEN} view={ready} />)
     expect(screen.getByRole("heading", { level: 1, name: "Upload the File" })).toBeInTheDocument()
     expect(screen.getByText("Office Chair")).toBeInTheDocument()
+    // The amount as the Costs table shows it: net, to the cent, plus VAT.
+    expect(screen.getByText("Office Chair").nextElementSibling?.textContent).toMatch(/^€123\.40 \+ VAT €27\.15( · .+)?$/)
     expect(screen.getByText("IT01_0003.pdf")).toBeInTheDocument()
     expect(screen.getByText("Choose a file or drop it here")).toBeInTheDocument()
     expect(screen.getByText("The link expires in 14 minutes and takes one file.")).toBeInTheDocument()
@@ -153,5 +155,12 @@ describe("the upload page", () => {
     expect(screen.getByText("Ask Claude for a new link.", { exact: false })).toBeInTheDocument()
     expect(screen.queryByLabelText("File")).toBeNull()
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull()
+    // The note about "this row" has no row to speak of here.
+    expect(screen.queryByText(/needs no sign-in/)).toBeNull()
+  })
+
+  it("a cost with no VAT shows its amount alone", () => {
+    render(<UploadFile token={TOKEN} view={{ ...ready, vat: 0 }} />)
+    expect(screen.getByText("Office Chair").nextElementSibling?.textContent).toMatch(/^€123\.40( · .+)?$/)
   })
 })

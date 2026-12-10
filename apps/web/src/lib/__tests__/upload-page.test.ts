@@ -30,11 +30,11 @@ afterEach(() => vi.useRealTimers())
 
 describe("uploadPageState", () => {
   it("a pending link for a cost says what the file is for, and leaves the status alone", async () => {
-    const cost = await getServerDb().createCompanyExpense(USER, { description: "Office Chair", category: "other", amount: 123.4, date: new Date("2026-11-20T00:00:00.000Z") })
+    const cost = await getServerDb().createCompanyExpense(USER, { description: "Office Chair", category: "other", amount: 123.4, vat: 27.15, date: new Date("2026-11-20T00:00:00.000Z") })
     const { token, id } = await link({}, cost.id)
     vi.setSystemTime(new Date(NOW.getTime() + 60_000))
     expect(await uploadPageState(token)).toEqual({
-      state: "ready", target: "cost", label: "Office Chair", amount: 123.4, date: "2026-11-20T00:00:00.000Z",
+      state: "ready", target: "cost", label: "Office Chair", amount: 123.4, vat: 27.15, date: "2026-11-20T00:00:00.000Z",
       name: "IT01_0003.pdf", kind: "pdf", maxBytes: 10 * 1024 * 1024, declaredSize: null, received: false, minutesLeft: 14,
     })
     expect((await getServerDb().getUpload(id))!.status).toBe("pending")
@@ -44,7 +44,7 @@ describe("uploadPageState", () => {
     const [client] = await Promise.all([getServerDb().createClient(USER, { name: "Acme" } as never)])
     const inv = await getServerDb().createInvoice(USER, { clientId: client.id, number: "14/2026", yearMonth: "2026-10", amount: 500, vat: 110 } as never)
     const { token } = await link({ target: "invoice", name: "a.xml", kind: "xml", declaredSize: 2048 }, inv.id)
-    expect(await uploadPageState(token)).toMatchObject({ state: "ready", target: "invoice", label: "14/2026", amount: 500, maxBytes: 2048, declaredSize: 2048 })
+    expect(await uploadPageState(token)).toMatchObject({ state: "ready", target: "invoice", label: "14/2026", amount: 500, vat: 110, maxBytes: 2048, declaredSize: 2048 })
   })
 
   it("a link whose file arrived still reads as ready, flagged received, until it expires", async () => {

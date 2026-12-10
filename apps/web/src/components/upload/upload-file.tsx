@@ -1,6 +1,6 @@
 "use client"
 
-import { eur } from "@alter-ego/kernel/currency"
+import { eurCents } from "@alter-ego/kernel/currency"
 import { formatDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -51,7 +51,7 @@ export function UploadFile({ token, view }: { token: string; view: UploadPageSta
   if (phase.at === "invalid" || view.state === "invalid") {
     return (
       <AuthShell>
-        <AuthCard title={t("upload.invalidTitle")} subtitle={t("upload.invalid")} footer={t("upload.footer")}>
+        <AuthCard title={t("upload.invalidTitle")} subtitle={t("upload.invalid")}>
           {null}
         </AuthCard>
       </AuthShell>
@@ -100,7 +100,12 @@ export function UploadFile({ token, view }: { token: string; view: UploadPageSta
         <div className="mb-4 rounded-lg bg-muted px-3 py-3 text-sm">
           <div className="text-xs text-muted-foreground">{link.target === "cost" ? t("upload.kind.cost") : t("upload.kind.invoice")}</div>
           <div className="font-medium">{link.label}</div>
-          <div className="text-muted-foreground">{eur(link.amount)}{date && ` · ${date}`}</div>
+          <div className="text-muted-foreground">
+            {/* As the Costs table shows a row: net, to the cent, plus VAT. */}
+            {eurCents(link.amount)}
+            {link.vat !== 0 && ` ${t("costs.recurring.plusVat", { amount: eurCents(link.vat) })}`}
+            {date && ` · ${date}`}
+          </div>
           <div className="mt-2 break-all font-mono text-xs">{link.name}</div>
           <div className="sr-only">{t("upload.expected", { name: link.name })}</div>
         </div>
