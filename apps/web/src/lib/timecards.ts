@@ -474,22 +474,32 @@ export function hoursLine(input: {
   unit?: ContractUnit | null
   /** The month's time off (Plan → Your time); 0 for none. */
   daysOff: number
+  /** The words of the title; English for the MCP. */
+  t?: Translator
 }): HoursLine | null {
   const { engagementId, end, yearMonth, today, cells, hours } = input
+  const t = say(input.t ?? english)
   const key = `${engagementId}:${yearMonth}`
   const h = hours.byCell.get(key)
   if (!h) return null
   const cell = cells.get(key)
   if (!cell) {
-    return { h, planned: null, action: "outside", title: "Not in the plan this month: set the contract's start month on Clients." }
+    return { h, planned: null, action: "outside", title: t("timecards.line.outside") }
   }
   const covered = hours.covered.get(yearMonth) ?? 0
-  const scheduled = h.scheduled > 0 ? ` (${num(h.scheduled)} h scheduled)` : ""
+  const scheduled = h.scheduled > 0 ? t("timecards.line.scheduled", { hours: num(h.scheduled) }) : ""
   return {
     h,
     planned: cell.plannedDays,
     action: hoursAction({ yearMonth, today, end, planned: cell.plannedDays, days: h.days, covered, daysOff: input.daysOff }),
-    title: `${contractUnit(input) === "hour" ? "" : `${formatContractQuantity(input, h.days)} from `}${num(h.worked + h.scheduled)} h${scheduled}; hours on ${covered} of ${weekdaysInMonth(yearMonth)} weekdays${input.daysOff ? `, ${input.daysOff} off` : ""}`,
+    title: t("timecards.line.title", {
+      from: contractUnit(input) === "hour" ? "" : t("timecards.line.from", { days: formatContractQuantity(input, h.days) }),
+      hours: num(h.worked + h.scheduled),
+      scheduled,
+      covered,
+      weekdays: weekdaysInMonth(yearMonth),
+      off: input.daysOff ? t("timecards.line.off", { n: input.daysOff }) : "",
+    }),
   }
 }
 

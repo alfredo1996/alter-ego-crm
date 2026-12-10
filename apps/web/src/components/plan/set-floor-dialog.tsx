@@ -6,25 +6,28 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { withFloor } from "@/lib/runway"
+import { say, type Translator } from "@/lib/translate"
 
 import type { Runway } from "@/lib/runway"
 
 const month = (ym: string) => formatYearMonth(ym, "MMM yyyy")
 
 /** What the typed floor would show, in a sentence: null while the field is empty or not a floor. */
-function previewOf(runway: Runway, floor: number): string {
+function previewOf(runway: Runway, floor: number, t: Translator): string {
+  const s = say(t)
   const r = withFloor(runway, floor)
   const under =
     r.floorState === "now"
-      ? "the balance is under it today"
+      ? s("plan.floor.underNow")
       : r.belowFloor
-        ? `under it from ${month(r.belowFloor)} (${eur(r.belowFloorBalance!)})`
-        : "the balance never goes under it"
-  const out = r.runsOut ? ` Money runs out in ${month(r.runsOut)}.` : ""
-  return `With this floor: ${under}.${out}`
+        ? s("plan.floor.underFrom", { month: month(r.belowFloor), balance: eur(r.belowFloorBalance!) })
+        : s("plan.floor.underNever")
+  const out = r.runsOut ? s("plan.floor.runsOut", { month: month(r.runsOut) }) : ""
+  return s("plan.floor.preview", { under, out })
 }
 
 /** The floor is one amount, saved for the company. Empty removes it. */
@@ -49,6 +52,7 @@ export function SetFloorDialog({
 }
 
 function FloorForm({ runway, onSave, onClose }: { runway: Runway; onSave: (floor: number | null) => Promise<unknown>; onClose: () => void }) {
+  const t = useTranslations()
   const [typed, setTyped] = useState(runway.floor == null ? "" : String(runway.floor))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -62,14 +66,14 @@ function FloorForm({ runway, onSave, onClose }: { runway: Runway; onSave: (floor
       await onSave(floor)
       onClose()
     } catch {
-      setError("Could not save the floor. Try again.")
+      setError(t("plan.floor.saveError"))
     } finally {
       setSaving(false)
     }
   }
 
   const submit = () => {
-    if (!valid) return setError("Enter 0 or more, or leave it empty for no floor.")
+    if (!valid) return setError(t("plan.floor.invalid"))
     void save(empty ? null : amount)
   }
 
@@ -82,13 +86,13 @@ function FloorForm({ runway, onSave, onClose }: { runway: Runway; onSave: (floor
       }}
     >
       <DialogHeader>
-        <DialogTitle>Set Floor</DialogTitle>
+        <DialogTitle>{t("plan.floor.title")}</DialogTitle>
         <DialogDescription>
-          The Runway marks the first month the balance would go under this amount. Leave it empty for no floor.
+          {t("plan.floor.description")}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-1.5">
-        <Label htmlFor="runway-floor">Floor</Label>
+        <Label htmlFor="runway-floor">{t("plan.floor.label")}</Label>
         <Input
           id="runway-floor"
           type="number"
@@ -101,11 +105,11 @@ function FloorForm({ runway, onSave, onClose }: { runway: Runway; onSave: (floor
             setTyped(e.target.value)
           }}
         />
-        <p className="text-meta text-muted-foreground">Saved for the company, so the phone and the laptop agree.</p>
+        <p className="text-meta text-muted-foreground">{t("plan.floor.hint")}</p>
       </div>
       {/* Always mounted: a live region that arrives with its text is often not read. */}
       <div aria-live="polite" className="text-sm text-subtle-foreground">
-        {!empty && valid && previewOf(runway, amount)}
+        {!empty && valid && previewOf(runway, amount, t)}
       </div>
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
@@ -115,17 +119,17 @@ function FloorForm({ runway, onSave, onClose }: { runway: Runway; onSave: (floor
       <DialogFooter className="gap-2 sm:justify-between">
         {runway.floor != null ? (
           <Button type="button" variant="ghost" className="text-danger" disabled={saving} onClick={() => void save(null)}>
-            Remove Floor
+            {t("plan.floor.remove")}
           </Button>
         ) : (
           <span />
         )}
         <div className="flex gap-2 max-sm:flex-col-reverse">
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("consulting.common.cancel")}
           </Button>
           <Button type="button" disabled={saving} onClick={submit}>
-            Save
+            {t("consulting.common.save")}
           </Button>
         </div>
       </DialogFooter>

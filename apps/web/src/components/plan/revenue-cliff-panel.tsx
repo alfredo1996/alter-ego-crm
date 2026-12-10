@@ -5,7 +5,10 @@ import { formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { format, subMonths } from "date-fns"
 import { ArrowRight, TrendingDown } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { Fragment } from "react"
+
+import { sentenceCase } from "@/lib/translate"
 
 
 import type { RevenueCliff } from "@/lib/engagement-burndown"
@@ -28,13 +31,14 @@ export function RevenueCliffPanel({
   pipelineRecovery,
   levelBefore,
 }: Props) {
+  const t = useTranslations()
   if (cliffs.length === 0) {
-    return <p className="text-sm text-muted-foreground">No budget runs out in the next 12 months.</p>
+    return <p className="text-sm text-muted-foreground">{t("plan.cliff.none")}</p>
   }
 
   const [first] = cliffs
   const names = (c: RevenueCliff) => c.sources.map((s) => s.clientName).join(", ")
-  const before = format(subMonths(parseYearMonth(first.yearMonth), 1), "MMMM yyyy")
+  const before = sentenceCase(formatYearMonth(format(subMonths(parseYearMonth(first.yearMonth), 1), "yyyy-MM")))
   const steps = [
     ...(levelBefore === null
       ? []
@@ -43,28 +47,28 @@ export function RevenueCliffPanel({
             key: "before",
             month: before,
             level: levelBefore,
-            detail: "Before billing stops",
+            detail: t("plan.cliff.before"),
           },
         ]),
     ...cliffs.map((c) => ({
       key: c.yearMonth,
-      month: formatYearMonth(c.yearMonth),
+      month: sentenceCase(formatYearMonth(c.yearMonth)),
       level: c.grossRemainingPerMonth,
-      detail: `−${eur(c.grossLostPerMonth)} · ${names(c)}, billing stops`,
+      detail: t("plan.cliff.step", { amount: eur(c.grossLostPerMonth), names: names(c) }),
     })),
   ]
 
   return (
-    <ContentCard as="section" variant="warning" aria-label="When billing drops" className="space-y-4">
+    <ContentCard as="section" variant="warning" aria-label={t("plan.cliff.label")} className="space-y-4">
       <div className="flex items-start gap-3">
         <TrendingDown aria-hidden className="mt-0.5 size-5 shrink-0" />
         <div className="space-y-1">
           <p className="text-[17px] font-semibold tracking-tight">
-            From {formatYearMonth(first.yearMonth)} you bill {eur(first.grossLostPerMonth)} a month less
+            {t("plan.cliff.headline", { month: formatYearMonth(first.yearMonth), amount: eur(first.grossLostPerMonth) })}
           </p>
           <p className="text-sm text-subtle-foreground">
-            Billing stops for {names(first)}.
-            {pipelineRecovery > 0 && ` The weighted pipeline could win back ${eur(pipelineRecovery)} a month.`}
+            {t("plan.cliff.stopsFor", { names: names(first) })}
+            {pipelineRecovery > 0 && t("plan.cliff.recover", { amount: eur(pipelineRecovery) })}
           </p>
         </div>
       </div>
@@ -74,7 +78,7 @@ export function RevenueCliffPanel({
             {i > 0 && <li aria-hidden className="hidden items-center text-muted-foreground sm:flex"><ArrowRight className="size-4" /></li>}
             <li className="flex min-w-48 flex-1 flex-col gap-0.5 rounded-[10px] border border-warning/25 bg-card px-3.5 py-3 text-card-foreground">
               <span className="text-[12.5px] text-muted-foreground">{step.month}</span>
-              <span className="text-lg font-semibold tracking-tight tabular-nums">{eur(step.level)} a month</span>
+              <span className="text-lg font-semibold tracking-tight tabular-nums">{t("plan.cliff.level", { amount: eur(step.level) })}</span>
               <span className="text-[12.5px] text-subtle-foreground tabular-nums">{step.detail}</span>
             </li>
           </Fragment>

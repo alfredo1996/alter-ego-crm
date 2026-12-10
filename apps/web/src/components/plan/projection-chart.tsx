@@ -1,6 +1,8 @@
 "use client"
 
-import { eur } from "@alter-ego/kernel/currency"
+import { decimal, eur } from "@alter-ego/kernel/currency"
+import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "@/hooks/use-element-width"
 
@@ -14,8 +16,8 @@ const CHART_H = 180
 const LABEL_ROOM = 28
 
 function abbreviate(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`
-  if (v >= 1_000) return `${(v / 1_000).toFixed(v % 1_000 === 0 || v >= 10_000 ? 0 : 1)}k`
+  if (v >= 1_000_000) return `${decimal(+(v / 1_000_000).toFixed(1))}M`
+  if (v >= 1_000) return `${decimal(+(v / 1_000).toFixed(v % 1_000 === 0 || v >= 10_000 ? 0 : 1))}k`
   return v.toFixed(0)
 }
 
@@ -34,12 +36,13 @@ interface ProjectionChartProps {
  * costs pass its gross is all Costs (ponytail: the table below carries the negative Net).
  */
 export function ProjectionChart({ timeline }: ProjectionChartProps) {
+  const t = useTranslations()
   const [measure, width] = useElementWidth<HTMLDivElement>()
 
   if (timeline.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center rounded-xl border text-sm text-muted-foreground">
-        No data. Allocate days to clients to see the projection.
+        {t("plan.chart.empty")}
       </div>
     )
   }
@@ -66,17 +69,17 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
   return (
     <figure className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-[17px] font-semibold tracking-tight">Monthly Projection</h3>
+        <h3 className="text-[17px] font-semibold tracking-tight">{t("plan.chart.title")}</h3>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-subtle-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
-            Net
+            {t("plan.chart.net")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
-            Costs
+            {t("plan.chart.costs")}
           </span>
-          <span>The whole bar is Gross</span>
+          <span>{t("plan.chart.whole")}</span>
         </figcaption>
       </div>
 
@@ -102,7 +105,7 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
           {bars.map((b, i) => (
             <g key={b.month.yearMonth}>
               <title>
-                {b.month.yearMonth}: {eur(b.month.revenue)} gross, {eur(b.month.costs)} costs, {eur(b.month.revenue - b.month.costs)} net
+                {t("plan.chart.bar", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), costs: eur(b.month.costs), net: eur(b.month.revenue - b.month.costs) })}
               </title>
               <rect x={b.x} y={b.costTop} width={barW} height={Math.max(0, b.netTop - b.costTop)} rx={2} className="fill-border-strong" />
               <rect x={b.x} y={b.netTop} width={barW} height={Math.max(0, b.base - b.netTop)} rx={2} className="fill-primary" />

@@ -2,6 +2,7 @@
 
 import { eur } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "@/hooks/use-element-width"
 
@@ -33,6 +34,7 @@ export interface RunwayPoint {
  * under the floor is a hollow square, one under zero a cross; the table below says it in words.
  */
 export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: number | null }) {
+  const t = useTranslations()
   const [measure, width] = useElementWidth<HTMLDivElement>()
   const values = points.map((p) => p.balance)
   const lo = Math.min(0, ...values, floor ?? 0)
@@ -48,12 +50,12 @@ export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: n
   const toY = (v: number) => PAD.top + CHART_H - ((v - yMin) / (yMax - yMin)) * CHART_H
   const toX = (i: number) => PAD.left + (points.length === 1 ? innerW / 2 : (i / (points.length - 1)) * innerW)
   const labelStep = Math.ceil(points.length / Math.max(1, Math.floor(innerW / LABEL_ROOM)))
-  const label = (p: RunwayPoint) => (p.yearMonth ? formatYearMonth(p.yearMonth, "MMM yyyy") : "Today")
+  const label = (p: RunwayPoint) => (p.yearMonth ? formatYearMonth(p.yearMonth, "MMM yyyy") : t("plan.chart.today"))
   const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)} ${toY(p.balance).toFixed(1)}`).join(" ")
 
   return (
     <div ref={measure}>
-      <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full" role="img" aria-label="Balance at month end, today and each month ahead">
+      <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full" role="img" aria-label={t("plan.chart.runwayLabel")}>
         {ticks.map((t) => (
           <g key={t}>
             <line
@@ -89,7 +91,7 @@ export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: n
               )}
               {i % labelStep === 0 && (
                 <text x={x} y={totalH - 8} textAnchor="middle" className="fill-muted-foreground text-[11px]">
-                  {p.yearMonth ? formatYearMonth(p.yearMonth, "MMM yy") : "Today"}
+                  {p.yearMonth ? formatYearMonth(p.yearMonth, "MMM yy") : t("plan.chart.today")}
                 </text>
               )}
             </g>
