@@ -10,9 +10,10 @@ import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { cn } from "@alter-ego/ui/utils"
 import { format, subMonths } from "date-fns"
 import { ArrowLeft, ArrowRight } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
-import { STEP_STATE } from "@/components/crm/solution-road"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { monthsFrom } from "@/lib/engagement-burndown"
 import { saveStep, type StepDraft } from "@/lib/solutions"
 
@@ -24,14 +25,15 @@ export interface StepPayerOption extends SolutionStepPayer {
 }
 
 const NONE = "none"
-const STATES = Object.entries(STEP_STATE) as [StepDraft["state"], string][]
+const STATES: StepDraft["state"][] = ["done", "now", "next", "later"]
 
 /** State as four segments: a radio group, so the arrow keys move and choose. */
 function StateRadios({ value, onChange }: { value: StepDraft["state"]; onChange: (state: StepDraft["state"]) => void }) {
+  const t = useTranslations()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   return (
     <div role="radiogroup" aria-labelledby="step-state" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
-      {STATES.map(([state, label], i) => (
+      {STATES.map((state, i) => (
         <button
           key={state}
           ref={(el) => {
@@ -47,7 +49,7 @@ function StateRadios({ value, onChange }: { value: StepDraft["state"]; onChange:
             if (!step) return
             e.preventDefault()
             const to = (i + step + STATES.length) % STATES.length
-            onChange(STATES[to][0])
+            onChange(STATES[to])
             refs.current[to]?.focus()
           }}
           className={cn(
@@ -55,7 +57,7 @@ function StateRadios({ value, onChange }: { value: StepDraft["state"]; onChange:
             value === state ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {label}
+          {t(`solutionPage.state.${state}`)}
         </button>
       ))}
     </div>
@@ -64,6 +66,7 @@ function StateRadios({ value, onChange }: { value: StepDraft["state"]; onChange:
 
 /** A month as a Select (a month input is a free-text box in some desktop browsers): a year back to three ahead, and the value it holds. */
 function MonthSelect({ id, value, today, optional, onChange }: { id: string; value: string; today: string; optional?: boolean; onChange: (month: string) => void }) {
+  const t = useTranslations()
   const start = format(subMonths(parseYearMonth(today.slice(0, 7)), 12), "yyyy-MM")
   const months = [...new Set([...monthsFrom(start, 49), ...(value ? [value] : [])])].sort()
   return (
@@ -72,7 +75,7 @@ function MonthSelect({ id, value, today, optional, onChange }: { id: string; val
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {optional && <SelectItem value={NONE}>No end</SelectItem>}
+        {optional && <SelectItem value={NONE}>{t("solutionPage.step.noEnd")}</SelectItem>}
         {months.map((m) => (
           <SelectItem key={m} value={m}>
             {formatYearMonth(m)}
@@ -114,6 +117,8 @@ export function StepDialog({ index, session, ...rest }: Props) {
 }
 
 function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today, onSave, onMove, onDelete, onClose }: Omit<Props, "session" | "index"> & { index: number | "new" }) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
   const step = index === "new" ? undefined : steps[index]
   const [draft, setDraft] = useState<StepDraft>({
     title: step?.title ?? "",
@@ -132,21 +137,23 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
   const options = step?.paidBy && !payers.some((p) => key(p) === key(step.paidBy!)) ? [...payers, { ...step.paidBy, label: payerLabel(step.paidBy) }] : payers
 
   async function submit() {
-    const result = saveStep(steps, index === "new" ? null : index, draft, today)
+    const result = saveStep(steps, index === "new" ? null : index, draft, today, t, messages)
     if ("errors" in result) return setErrors(result.errors)
     setErrors([])
     setSaving(true)
     const saved = await onSave(result.steps)
     setSaving(false)
-    if (!saved) setErrors(["Save failed. Try again."])
+    if (!saved) setErrors([t("consulting.meeting.saveFailed")])
   }
 
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle className="pr-6">{index === "new" ? "Add Step" : "Edit Step"}</DialogTitle>
+        <DialogTitle className="pr-6">{index === "new" ? t("solutionPage.step.add") : t("solutionPage.step.edit")}</DialogTitle>
         <DialogDescription>
-          {index === "new" ? `Step ${position} on ${solutionName}, at the end of the road.` : `Step ${position} of ${steps.length} on ${solutionName}. Drag steps on the roadmap to reorder them.`}
+          {index === "new"
+            ? t("solutionPage.step.descNew", { position, name: solutionName })
+            : t("solutionPage.step.descEdit", { position, total: steps.length, name: solutionName })}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -158,30 +165,30 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
         }}
       >
         <div className="space-y-2">
-          <Label htmlFor="step-title">Title</Label>
+          <Label htmlFor="step-title">{t("solutionPage.step.title")}</Label>
           <Input id="step-title" value={draft.title} maxLength={200} autoFocus={index === "new"} onChange={(e) => set({ title: e.target.value })} />
         </div>
         <div className="space-y-2">
           <span id="step-state" className="text-sm leading-none font-medium">
-            State
+            {t("solutionPage.step.state")}
           </span>
           <StateRadios value={draft.state} onChange={(state) => set({ state })} />
           <p className="text-xs text-muted-foreground">
-            One step is Now at a time. Marking it Done asks for its outcome and moves Now to the next step.
+            {t("solutionPage.step.stateHint")}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="step-from">From</Label>
+            <Label htmlFor="step-from">{t("solutionPage.step.from")}</Label>
             <MonthSelect id="step-from" value={draft.fromMonth} today={today} onChange={(fromMonth) => set({ fromMonth })} />
           </div>
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="step-to">To (optional)</Label>
+            <Label htmlFor="step-to">{t("solutionPage.step.to")}</Label>
             <MonthSelect id="step-to" value={draft.toMonth} today={today} optional onChange={(toMonth) => set({ toMonth })} />
           </div>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="step-paid-by">Paid by (optional)</Label>
+          <Label htmlFor="step-paid-by">{t("solutionPage.step.paidBy")}</Label>
           <Select
             value={draft.paidBy ? key(draft.paidBy) : NONE}
             onValueChange={(v) => {
@@ -193,7 +200,7 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE}>Nobody yet</SelectItem>
+              <SelectItem value={NONE}>{t("solutionPage.step.nobody")}</SelectItem>
               {options.map((p) => (
                 <SelectItem key={key(p)} value={key(p)}>
                   {p.label}
@@ -202,21 +209,21 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            A contract or an opportunity of this client. When the opportunity is won, the step follows its contract: days, invoices and health.
+            {t("solutionPage.step.paidByHint")}
           </p>
         </div>
         <div className="space-y-2">
-          <Label htmlFor="step-goal">Goal</Label>
+          <Label htmlFor="step-goal">{t("solutionPage.step.goal")}</Label>
           <Textarea id="step-goal" rows={2} maxLength={1000} value={draft.goal} onChange={(e) => set({ goal: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="step-outcome">Outcome</Label>
+          <Label htmlFor="step-outcome">{t("solutionPage.step.outcome")}</Label>
           <Textarea
             id="step-outcome"
             rows={2}
             maxLength={1000}
             value={draft.outcome}
-            placeholder="What came of it. Asked for when the step is Done."
+            placeholder={t("solutionPage.step.outcomePlaceholder")}
             onChange={(e) => set({ outcome: e.target.value })}
           />
         </div>
@@ -230,27 +237,27 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
         {index !== "new" && (
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" disabled={busy || index === 0} onClick={() => onMove(index, index - 1)}>
-              <ArrowLeft aria-hidden /> Move Earlier
+              <ArrowLeft aria-hidden /> {t("solutionPage.step.earlier")}
             </Button>
             <Button type="button" variant="outline" disabled={busy || index === steps.length - 1} onClick={() => onMove(index, index + 1)}>
-              Move Later <ArrowRight aria-hidden />
+              {t("solutionPage.step.later")} <ArrowRight aria-hidden />
             </Button>
           </div>
         )}
         <DialogFooter className="sm:justify-between">
           {index !== "new" ? (
             <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(index)}>
-              Delete Step
+              {t("solutionPage.step.delete")}
             </Button>
           ) : (
             <span />
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("consulting.common.cancel")}
             </Button>
             <Button type="submit" disabled={saving}>
-              Save Step
+              {t("solutionPage.step.save")}
             </Button>
           </div>
         </DialogFooter>

@@ -3128,5 +3128,341 @@
       "delete": "Elimina attività",
       "deleteDescription": "\"{title}\" è rimossa dalla bacheca, dal cliente e dal calendario."
     }
+  },
+  "solutions": {
+    "title": "Soluzioni",
+    "subtitle": "Dove sta andando ogni cliente e a che punto è il percorso.",
+    "new": "Nuova soluzione",
+    "empty": {
+      "title": "Ancora nessuna soluzione",
+      "description": "Creane una per un cliente: ne compili le sezioni man mano che il lavoro va avanti."
+    },
+    "filter": {
+      "search": "Cerca soluzioni",
+      "placeholder": "Cerca per nome, obiettivo, stack, sezioni…",
+      "client": "Cliente",
+      "allClients": "Tutti i clienti",
+      "kind": "Tipo",
+      "allKinds": "Tutti i tipi",
+      "stack": "Stack",
+      "allStack": "Tutte le tecnologie",
+      "noMatch": "Nessuna soluzione corrisponde a questi filtri."
+    },
+    "kind": {
+      "product": "Prodotto",
+      "advisory": "Consulenza"
+    },
+    "tabs": {
+      "aria": "Stato",
+      "all": "Tutte"
+    },
+    "status": {
+      "proposed": "Proposta",
+      "building": "In sviluppo",
+      "delivered": "Consegnata",
+      "retired": "Dismessa"
+    },
+    "contractState": {
+      "pre-sales": "Pre-vendita",
+      "active": "Attivo",
+      "closed": "Chiuso"
+    },
+    "unknownClient": "Cliente sconosciuto",
+    "card": {
+      "noPurpose": "Ancora nessuno scopo. Aprila per iniziare l'intervista.",
+      "sectionsWritten": "{filled} di {total} {total, plural, one {sezione scritta} other {sezioni scritte}}",
+      "noModel": "Ancora nessun modello dati",
+      "entities": "{n, plural, one {# entità} other {# entità}}",
+      "relations": "{n, plural, one {# relazione} other {# relazioni}}",
+      "updated": "aggiornata {day}",
+      "created": "creata {day}"
+    },
+    "row": {
+      "allDone": "{n, plural, one {Il passo è fatto, obiettivo raggiunto} other {Tutti i # passi fatti, obiettivo raggiunto}}",
+      "someDone": "{done} di {total} {total, plural, one {passo fatto} other {passi fatti}}",
+      "reached": "Raggiunto:",
+      "reachedIn": "Obiettivo raggiunto in {month}.",
+      "targetReached": "Obiettivo raggiunto.",
+      "result": "Risultato:",
+      "now": "Adesso:",
+      "nowStep": "(passo {number} di {total})",
+      "next": "Dopo:",
+      "noStep": "Nessun passo in corso",
+      "lastActivity": "Ultima attività {day}",
+      "noActivity": "Ancora nessuna attività",
+      "theTarget": "L'obiettivo",
+      "inStage": "{title}, in {stage}"
+    },
+    "usage": {
+      "of": "{used} di {total}",
+      "over": ", oltre il budget",
+      "pipeline": "{n, plural, one {# passo in pipeline} other {# passi in pipeline}}"
+    },
+    "form": {
+      "edit": "Modifica soluzione",
+      "editDescription": "Le sezioni e il modello dati si modificano nella soluzione stessa.",
+      "newDescription": "Cosa hai costruito, o stai proponendo, a un cliente. Le sezioni le scrivi dopo averla creata.",
+      "name": "Nome",
+      "namePlaceholder": "Knowledge graph di prodotto",
+      "client": "Cliente",
+      "staysWithClient": "· una soluzione resta con il suo cliente",
+      "contract": "Contratto",
+      "preSales": "Nessuno (pre-vendita)",
+      "status": "Stato",
+      "kind": "Tipo",
+      "target": "Obiettivo (facoltativo)",
+      "targetPlaceholder": "Dove finisce il percorso, in una frase",
+      "domain": "Dominio",
+      "domainPlaceholder": "retail",
+      "stack": "Stack",
+      "remove": "Rimuovi {tag}",
+      "stackMax": "{n, plural, one {Al massimo # tecnologia} other {Al massimo # tecnologie}}",
+      "stackHint": "Scrivine una, poi premi Invio o virgola",
+      "saveChanges": "Salva modifiche",
+      "create": "Crea soluzione",
+      "nameTaken": "{client} ha già una soluzione chiamata \"{name}\"."
+    }
+  },
+  "solutionPage": {
+    "notFound": {
+      "title": "Soluzione non trovata",
+      "subtitle": "È stata eliminata, o il link è sbagliato."
+    },
+    "section": {
+      "purpose": {
+        "label": "Scopo e obiettivo",
+        "question": "Perché il cliente la voleva, e cosa doveva cambiare per lui?"
+      },
+      "requirements": {
+        "label": "Requisiti",
+        "question": "Cosa doveva fare, punto per punto, e con quali vincoli?"
+      },
+      "kpis": {
+        "label": "KPI",
+        "question": "Come si misurava il successo, e da quale valore a quale?"
+      },
+      "sources": {
+        "label": "Fonti dati",
+        "question": "Da quali sistemi del cliente venivano i dati, in che formato e con quale frequenza?"
+      },
+      "model": {
+        "label": "Modello dati",
+        "question": "Quali scelte di modellazione hai fatto, e perché? Le entità e le relazioni vanno nel grafo."
+      },
+      "architecture": {
+        "label": "Architettura",
+        "question": "Quali componenti ci sono, chi parla con chi, e dove gira ciascuno?"
+      },
+      "steps": {
+        "label": "Passi",
+        "question": "Come l'hai costruita, in ordine?"
+      },
+      "history": {
+        "label": "Storia",
+        "question": "Quali decisioni hanno cambiato rotta, e quando? Una riga datata ciascuna."
+      },
+      "results": {
+        "label": "Risultati",
+        "question": "Cosa ha consegnato, quali numeri ha raggiunto, e cosa faresti diversamente?"
+      },
+      "resultsAdvisory": "Risultati e lezioni"
+    },
+    "short": {
+      "purpose": "Scopo",
+      "sources": "Fonti"
+    },
+    "notWritten": {
+      "kpis": "Non ancora scritto.",
+      "results": "La sezione che la pre-vendita legge per prima. Non ancora scritta."
+    },
+    "hint": {
+      "prose": "Testo semplice: ogni riga resta una riga a sé, e un'\"Etichetta:\" a inizio riga compare in grassetto.",
+      "history": "Una riga per voce, che inizia con la data: 2026-07-15 Messa in produzione."
+    },
+    "page": {
+      "blocked": "Salva o annulla prima le modifiche.",
+      "logWork": "Registra lavoro",
+      "editDetails": "Modifica dettagli",
+      "more": "Altre azioni",
+      "deleteSolution": "Elimina soluzione",
+      "healthOn": "{health} il {date}",
+      "lastMeeting": "Ultimo incontro {day} · ",
+      "target": "Obiettivo",
+      "roadFailed": "Salvataggio del percorso non riuscito. Riprova.",
+      "whatWeKnow": "Cosa sappiamo",
+      "stillToWrite": "Ancora da scrivere:",
+      "stillToWriteN": "Ancora da scrivere: {n}",
+      "sections": "Sezioni",
+      "addSection": "Aggiungi sezione",
+      "write": "Scrivi {label}",
+      "writeModelling": "Scrivi le scelte di modellazione",
+      "modelling": "Scelte di modellazione",
+      "editSection": "Modifica {label}",
+      "addEntry": "Aggiungi una voce",
+      "addShort": "Aggiungi",
+      "addLong": " una voce",
+      "save": "Salva {name}",
+      "unsaved": "Modifiche non salvate",
+      "payerContract": "Contratto · {name} · {state}",
+      "payerOpportunity": "Trattativa · {title} · {stage}",
+      "payerWon": "Vinta · Contratto {name}",
+      "payerGone": "Non più in elenco",
+      "modellingTitle": "Scelte di modellazione"
+    },
+    "now": {
+      "eyebrow": "Adesso · Passo {n}",
+      "used": "{unit, select, hour {{used} di {total} usate} other {{used} di {total} usati}}",
+      "barLabel": "{unit, select, hour {Ore usate} other {Giorni usati}}",
+      "tm": "A consumo, senza tetto",
+      "contract": "Contratto · {rest}",
+      "lastCall": " · ultima chiamata {date}",
+      "openTasks": "Attività aperte",
+      "noTasks": "Nessuna attività aperta su questo contratto.",
+      "openInTasks": "Apri in Attività",
+      "noContract": "Ancora nessun contratto: giorni e attività seguono quando la trattativa è vinta.",
+      "nobody": "Ancora nessuno paga questo passo."
+    },
+    "pipeline": {
+      "title": "Prossimi passi in pipeline",
+      "explain": "Ogni passo indica la trattativa che c'è dietro. Una volta vinta, il passo segue il suo contratto: giorni, fatture e andamento.",
+      "open": "Apri in Pipeline"
+    },
+    "model": {
+      "title": "Modello dati",
+      "view": "Vista del modello dati",
+      "graph": "Grafo",
+      "entities": "Entità",
+      "relations": "Relazioni",
+      "graphSaved": "Il grafo mostra il modello salvato.",
+      "empty": "Ancora nessuna entità: aggiungile in Entità, poi come sono collegate.",
+      "addEntity": "Aggiungi entità",
+      "noEntities": "Ancora nessuna entità.",
+      "name": "Nome",
+      "source": "Fonte",
+      "notes": "Note",
+      "entityName": "Nome dell'entità {n}",
+      "entitySource": "Fonte dell'entità {n}",
+      "entityNotes": "Note dell'entità {n}",
+      "sourcePlaceholder": "Fonte, es. SAP MARA",
+      "removeEntity": "Rimuovi entità {n}",
+      "addRelation": "Aggiungi relazione",
+      "addEntityFirst": "Aggiungi prima un'entità: una relazione ne collega due.",
+      "noRelations": "Ancora nessuna relazione.",
+      "from": "Da",
+      "to": "A",
+      "type": "Tipo",
+      "relationEnd": "Relazione {n}: {end}",
+      "unnamed": "Entità {n} (senza nome)",
+      "relationType": "Tipo della relazione {n}",
+      "typePlaceholder": "Tipo, es. IN_CATEGORY",
+      "removeRelation": "Rimuovi relazione {n}",
+      "save": "Salva modello dati",
+      "pickEnds": "Relazione {n}: scegli un'entità a ogni estremo",
+      "rowEntity": "Entità {n}: {message}",
+      "rowRelation": "Relazione {n}: {message}"
+    },
+    "deleteStep": {
+      "title": "Elimina passo",
+      "description": "\"{title}\" viene tolto dal percorso. Non si può annullare."
+    },
+    "deleteSolution": {
+      "description": "\"{name}\" viene eliminata, con le sue nove sezioni, il suo modello dati e il suo diario. Non si può annullare.",
+      "toast": "Soluzione \"{name}\" eliminata."
+    },
+    "discard": {
+      "title": "Scarta modifiche",
+      "description": "Alcune modifiche in questa pagina non sono salvate. Uscendo ora le perdi.",
+      "keep": "Continua a modificare"
+    },
+    "road": {
+      "title": "Percorso",
+      "stepOf": "Passo {n} di {total}",
+      "steps": "{n, plural, one {# passo} other {# passi}}",
+      "noSteps": "Ancora nessun passo",
+      "addSteps": "Aggiungi in ordine i passi che portano all'obiettivo.",
+      "stepSr": "Passo {n}: ",
+      "target": "Obiettivo",
+      "noTarget": "Nessun obiettivo impostato",
+      "notSet": "Non ancora impostato. Aggiungilo in Modifica dettagli.",
+      "add": "Aggiungi passo",
+      "contract": "Contratto · {state}",
+      "contractGone": "Contratto · non trovato",
+      "opportunity": "Trattativa · {stage}",
+      "opportunityGone": "Trattativa · non trovata",
+      "from": "Da {month}"
+    },
+    "state": {
+      "done": "Fatto",
+      "now": "Adesso",
+      "next": "Dopo",
+      "later": "Più avanti"
+    },
+    "journal": {
+      "title": "Diario",
+      "description": "Sessioni di lavoro, chiamate, decisioni e passi, dai più recenti.",
+      "show": "Mostra",
+      "older": "Mostra le precedenti",
+      "today": "Oggi",
+      "nothing": "Ancora niente registrato",
+      "stepChip": "Passo {n}",
+      "workSession": "Sessione di lavoro",
+      "next": "Dopo:",
+      "filedFrom": "Registrata da {source}",
+      "decision": "Decisione",
+      "call": "Chiamata: {title}",
+      "fromMeetings": "Dagli incontri",
+      "stepDone": "Passo {number} fatto: {title}",
+      "edit": "{what, select, decision {Modifica la decisione del {name}} other {Modifica la sessione del {name}}}",
+      "delete": "{what, select, decision {Elimina la decisione del {name}} other {Elimina la sessione del {name}}}",
+      "editShort": "Modifica",
+      "deleteShort": "Elimina",
+      "deleteDecision": "Elimina decisione",
+      "deleteSession": "Elimina sessione di lavoro",
+      "deleteDescription": "La voce del {date} viene tolta dal diario. Non si può annullare.",
+      "filter": {
+        "all": "Tutto",
+        "work": "Lavoro",
+        "calls": "Chiamate",
+        "decisions": "Decisioni",
+        "steps": "Passi"
+      },
+      "empty": {
+        "all": "Ancora niente registrato. Registra lavoro aggiunge la prima voce.",
+        "work": "Ancora nessuna sessione di lavoro.",
+        "calls": "Ancora nessuna chiamata. Le chiamate sono gli incontri del suo contratto e dei contratti che i suoi passi seguono.",
+        "decisions": "Ancora nessuna decisione.",
+        "steps": "Nessun passo è ancora Fatto."
+      }
+    },
+    "graph": {
+      "summary": "Grafo del modello dati: {entities}, {relations}",
+      "from": "{name}, da {source}",
+      "derived": "{name}, derivata",
+      "derivedWord": "derivata"
+    },
+    "step": {
+      "add": "Aggiungi passo",
+      "edit": "Modifica passo",
+      "descNew": "Passo {position} su {name}, in fondo al percorso.",
+      "descEdit": "Passo {position} di {total} su {name}. Trascina i passi sul percorso per riordinarli.",
+      "title": "Titolo",
+      "state": "Stato",
+      "stateHint": "Un solo passo alla volta è Adesso. Segnarlo Fatto chiede il suo esito e sposta Adesso al passo successivo.",
+      "from": "Da",
+      "to": "A (facoltativo)",
+      "noEnd": "Nessuna fine",
+      "paidBy": "Pagato da (facoltativo)",
+      "nobody": "Ancora nessuno",
+      "paidByHint": "Un contratto o una trattativa di questo cliente. Quando la trattativa è vinta, il passo segue il suo contratto: giorni, fatture e andamento.",
+      "goal": "Meta",
+      "outcome": "Esito",
+      "outcomePlaceholder": "Com'è andata. Richiesto quando il passo è Fatto.",
+      "earlier": "Anticipa",
+      "later": "Posticipa",
+      "delete": "Elimina passo",
+      "save": "Salva passo",
+      "needOutcome": "Di' com'è andata per segnare il passo Fatto",
+      "otherNow": "Il passo {number} è Adesso: segnalo Fatto o impostalo a Dopo prima"
+    }
   }
 }

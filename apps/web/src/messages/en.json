@@ -3128,5 +3128,341 @@
       "delete": "Delete Task",
       "deleteDescription": "\"{title}\" is removed from the board, the client and the calendar."
     }
+  },
+  "solutions": {
+    "title": "Solutions",
+    "subtitle": "Where each client is going, and how far along the road is.",
+    "new": "New Solution",
+    "empty": {
+      "title": "No solutions yet",
+      "description": "Start one for a client: you fill in its sections as the work goes on."
+    },
+    "filter": {
+      "search": "Search solutions",
+      "placeholder": "Search name, target, stack, sections…",
+      "client": "Client",
+      "allClients": "All clients",
+      "kind": "Kind",
+      "allKinds": "All kinds",
+      "stack": "Stack",
+      "allStack": "All technologies",
+      "noMatch": "No solutions match these filters."
+    },
+    "kind": {
+      "product": "Product",
+      "advisory": "Advisory"
+    },
+    "tabs": {
+      "aria": "Status",
+      "all": "All"
+    },
+    "status": {
+      "proposed": "Proposed",
+      "building": "Building",
+      "delivered": "Delivered",
+      "retired": "Retired"
+    },
+    "contractState": {
+      "pre-sales": "Pre-sales",
+      "active": "Active",
+      "closed": "Closed"
+    },
+    "unknownClient": "Unknown client",
+    "card": {
+      "noPurpose": "No purpose yet. Open it to start the interview.",
+      "sectionsWritten": "{filled} of {total} sections written",
+      "noModel": "No data model yet",
+      "entities": "{n, plural, one {# entity} other {# entities}}",
+      "relations": "{n, plural, one {# relation} other {# relations}}",
+      "updated": "updated {day}",
+      "created": "created {day}"
+    },
+    "row": {
+      "allDone": "{n, plural, one {The step is done, target reached} other {All # steps done, target reached}}",
+      "someDone": "{done} of {total} {total, plural, one {step} other {steps}} done",
+      "reached": "Reached:",
+      "reachedIn": "Target reached in {month}.",
+      "targetReached": "Target reached.",
+      "result": "Result:",
+      "now": "Now:",
+      "nowStep": "(step {number} of {total})",
+      "next": "Next:",
+      "noStep": "No step in progress",
+      "lastActivity": "Last activity {day}",
+      "noActivity": "No activity yet",
+      "theTarget": "The target",
+      "inStage": "{title}, in {stage}"
+    },
+    "usage": {
+      "of": "{used} of {total}",
+      "over": ", over budget",
+      "pipeline": "{n, plural, one {# step in the pipeline} other {# steps in the pipeline}}"
+    },
+    "form": {
+      "edit": "Edit Solution",
+      "editDescription": "The sections and the data model are edited on the solution itself.",
+      "newDescription": "What you built, or are proposing, for a client. You write the sections once it is created.",
+      "name": "Name",
+      "namePlaceholder": "Product knowledge graph",
+      "client": "Client",
+      "staysWithClient": "· a solution stays with its client",
+      "contract": "Contract",
+      "preSales": "None (pre-sales)",
+      "status": "Status",
+      "kind": "Kind",
+      "target": "Target (optional)",
+      "targetPlaceholder": "Where the road ends, in a sentence",
+      "domain": "Domain",
+      "domainPlaceholder": "retail",
+      "stack": "Stack",
+      "remove": "Remove {tag}",
+      "stackMax": "{n, plural, one {At most # technology} other {At most # technologies}}",
+      "stackHint": "Type one, then press Enter or comma",
+      "saveChanges": "Save Changes",
+      "create": "Create Solution",
+      "nameTaken": "{client} already has a solution named \"{name}\"."
+    }
+  },
+  "solutionPage": {
+    "notFound": {
+      "title": "Solution not found",
+      "subtitle": "It was deleted, or the link is wrong."
+    },
+    "section": {
+      "purpose": {
+        "label": "Purpose and Target",
+        "question": "Why did the client want it, and what had to change for them?"
+      },
+      "requirements": {
+        "label": "Requirements",
+        "question": "What did it have to do, point by point, and under which constraints?"
+      },
+      "kpis": {
+        "label": "KPIs",
+        "question": "How was success measured, and from which value to which?"
+      },
+      "sources": {
+        "label": "Data Sources",
+        "question": "Which of the client's systems did the data come from, in what format and how often?"
+      },
+      "model": {
+        "label": "Data Model",
+        "question": "Which modelling choices did you make, and why? The entities and relations go in the graph."
+      },
+      "architecture": {
+        "label": "Architecture",
+        "question": "Which components are there, who talks to whom, and where does each one run?"
+      },
+      "steps": {
+        "label": "Steps",
+        "question": "How did you build it, in order?"
+      },
+      "history": {
+        "label": "History",
+        "question": "Which decisions changed course, and when? One dated line each."
+      },
+      "results": {
+        "label": "Results",
+        "question": "What did it deliver, which numbers did it reach, and what would you do differently?"
+      },
+      "resultsAdvisory": "Results and Lessons"
+    },
+    "short": {
+      "purpose": "Purpose",
+      "sources": "Sources"
+    },
+    "notWritten": {
+      "kpis": "Not written yet.",
+      "results": "The section pre-sales reads first. Not written yet."
+    },
+    "hint": {
+      "prose": "Plain text: each line shows as its own line, and a \"Label:\" at its start shows in bold.",
+      "history": "One line per entry, opening on its date: 2026-07-15 Go-live."
+    },
+    "page": {
+      "blocked": "Save or cancel your edits first.",
+      "logWork": "Log Work",
+      "editDetails": "Edit Details",
+      "more": "More actions",
+      "deleteSolution": "Delete Solution",
+      "healthOn": "{health} on {date}",
+      "lastMeeting": "Last meeting {day} · ",
+      "target": "Target",
+      "roadFailed": "Saving the roadmap failed. Try again.",
+      "whatWeKnow": "What We Know",
+      "stillToWrite": "Still to write:",
+      "stillToWriteN": "Still to write: {n}",
+      "sections": "Sections",
+      "addSection": "Add Section",
+      "write": "Write {label}",
+      "writeModelling": "Write Modelling Choices",
+      "modelling": "Modelling choices",
+      "editSection": "Edit {label}",
+      "addEntry": "Add an Entry",
+      "addShort": "Add",
+      "addLong": " an Entry",
+      "save": "Save {name}",
+      "unsaved": "Unsaved changes",
+      "payerContract": "Contract · {name} · {state}",
+      "payerOpportunity": "Opportunity · {title} · {stage}",
+      "payerWon": "Won · Contract {name}",
+      "payerGone": "No longer listed",
+      "modellingTitle": "Modelling Choices"
+    },
+    "now": {
+      "eyebrow": "Now · Step {n}",
+      "used": "{unit, select, hour {{used} of {total} used} other {{used} of {total} used}}",
+      "barLabel": "{unit, select, hour {Hours used} other {Days used}}",
+      "tm": "Time and materials, no cap",
+      "contract": "Contract · {rest}",
+      "lastCall": " · last call {date}",
+      "openTasks": "Open tasks",
+      "noTasks": "No open tasks on this contract.",
+      "openInTasks": "Open in Tasks",
+      "noContract": "No contract yet: days and tasks follow once the opportunity is won.",
+      "nobody": "Nothing pays for this step yet."
+    },
+    "pipeline": {
+      "title": "Next Steps in the Pipeline",
+      "explain": "Each step names the opportunity behind it. Once won, the step follows its contract: days, invoices and health.",
+      "open": "Open in Pipeline"
+    },
+    "model": {
+      "title": "Data Model",
+      "view": "Data model view",
+      "graph": "Graph",
+      "entities": "Entities",
+      "relations": "Relations",
+      "graphSaved": "The graph shows the saved model.",
+      "empty": "No entities yet: add them under Entities, then how they relate.",
+      "addEntity": "Add Entity",
+      "noEntities": "No entities yet.",
+      "name": "Name",
+      "source": "Source",
+      "notes": "Notes",
+      "entityName": "Entity {n} name",
+      "entitySource": "Entity {n} source",
+      "entityNotes": "Entity {n} notes",
+      "sourcePlaceholder": "Source, e.g. SAP MARA",
+      "removeEntity": "Remove entity {n}",
+      "addRelation": "Add Relation",
+      "addEntityFirst": "Add an entity first: a relation joins two of them.",
+      "noRelations": "No relations yet.",
+      "from": "From",
+      "to": "To",
+      "type": "Type",
+      "relationEnd": "Relation {n} {end}",
+      "unnamed": "Entity {n} (no name)",
+      "relationType": "Relation {n} type",
+      "typePlaceholder": "Type, e.g. IN_CATEGORY",
+      "removeRelation": "Remove relation {n}",
+      "save": "Save Data Model",
+      "pickEnds": "Relation {n}: pick an entity at each end",
+      "rowEntity": "Entity {n}: {message}",
+      "rowRelation": "Relation {n}: {message}"
+    },
+    "deleteStep": {
+      "title": "Delete Step",
+      "description": "\"{title}\" is removed from the road. This can't be undone."
+    },
+    "deleteSolution": {
+      "description": "\"{name}\" is deleted, with its nine sections, its data model and its journal. This can't be undone.",
+      "toast": "Solution \"{name}\" deleted."
+    },
+    "discard": {
+      "title": "Discard Changes",
+      "description": "Some edits on this page are not saved. Leaving now loses them.",
+      "keep": "Keep Editing"
+    },
+    "road": {
+      "title": "Roadmap",
+      "stepOf": "Step {n} of {total}",
+      "steps": "{n, plural, one {# step} other {# steps}}",
+      "noSteps": "No steps yet",
+      "addSteps": "Add the steps that lead to the target, in order.",
+      "stepSr": "Step {n}: ",
+      "target": "Target",
+      "noTarget": "No target set",
+      "notSet": "Not set yet. Add it in Edit Details.",
+      "add": "Add Step",
+      "contract": "Contract · {state}",
+      "contractGone": "Contract · not found",
+      "opportunity": "Opportunity · {stage}",
+      "opportunityGone": "Opportunity · not found",
+      "from": "From {month}"
+    },
+    "state": {
+      "done": "Done",
+      "now": "Now",
+      "next": "Next",
+      "later": "Later"
+    },
+    "journal": {
+      "title": "Journal",
+      "description": "Work sessions, calls, decisions and steps, newest first.",
+      "show": "Show",
+      "older": "Show Older",
+      "today": "Today",
+      "nothing": "Nothing logged yet",
+      "stepChip": "Step {n}",
+      "workSession": "Work session",
+      "next": "Next:",
+      "filedFrom": "Filed from {source}",
+      "decision": "Decision",
+      "call": "Call: {title}",
+      "fromMeetings": "From Meetings",
+      "stepDone": "Step {number} done: {title}",
+      "edit": "{what, select, decision {Edit decision of {name}} other {Edit session of {name}}}",
+      "delete": "{what, select, decision {Delete decision of {name}} other {Delete session of {name}}}",
+      "editShort": "Edit",
+      "deleteShort": "Delete",
+      "deleteDecision": "Delete Decision",
+      "deleteSession": "Delete Work Session",
+      "deleteDescription": "The entry of {date} is removed from the Journal. This can't be undone.",
+      "filter": {
+        "all": "All",
+        "work": "Work",
+        "calls": "Calls",
+        "decisions": "Decisions",
+        "steps": "Steps"
+      },
+      "empty": {
+        "all": "Nothing is logged yet. Log Work adds the first entry.",
+        "work": "No work sessions yet.",
+        "calls": "No calls yet. Calls are the meetings of its contract and of the contracts its steps follow.",
+        "decisions": "No decisions yet.",
+        "steps": "No step is Done yet."
+      }
+    },
+    "graph": {
+      "summary": "Data model graph: {entities}, {relations}",
+      "from": "{name}, from {source}",
+      "derived": "{name}, derived",
+      "derivedWord": "derived"
+    },
+    "step": {
+      "add": "Add Step",
+      "edit": "Edit Step",
+      "descNew": "Step {position} on {name}, at the end of the road.",
+      "descEdit": "Step {position} of {total} on {name}. Drag steps on the roadmap to reorder them.",
+      "title": "Title",
+      "state": "State",
+      "stateHint": "One step is Now at a time. Marking it Done asks for its outcome and moves Now to the next step.",
+      "from": "From",
+      "to": "To (optional)",
+      "noEnd": "No end",
+      "paidBy": "Paid by (optional)",
+      "nobody": "Nobody yet",
+      "paidByHint": "A contract or an opportunity of this client. When the opportunity is won, the step follows its contract: days, invoices and health.",
+      "goal": "Goal",
+      "outcome": "Outcome",
+      "outcomePlaceholder": "What came of it. Asked for when the step is Done.",
+      "earlier": "Move Earlier",
+      "later": "Move Later",
+      "delete": "Delete Step",
+      "save": "Save Step",
+      "needOutcome": "Say what came of it to mark the step Done",
+      "otherNow": "Step {number} is Now: mark it Done or set it to Next first"
+    }
   }
 }

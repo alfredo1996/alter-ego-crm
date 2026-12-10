@@ -5,30 +5,31 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
 import { Check, Flag, Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useRef } from "react"
 
 import { countIn } from "@/lib/engagements"
-import { OPEN_STAGES, STAGE_LABELS } from "@/lib/opportunities"
-import { contractState, stepContract, stepWhen } from "@/lib/solutions"
+import { OPEN_STAGES } from "@/lib/opportunities"
+import { contractStateLabel, stepContract, stepWhen } from "@/lib/solutions"
+import { english, type Translator } from "@/lib/translate"
 
 import type { Engagement, Opportunity, SolutionStep } from "@/types"
-
-export const STEP_STATE = { done: "Done", now: "Now", next: "Next", later: "Later" } as const
 
 /** What pays for a step, as the road says it: "Contract · closed", "Opportunity · Proposal", or null. */
 export function payerLine(
   step: Pick<SolutionStep, "paidBy">,
   engagements: Pick<Engagement, "id" | "isActive">[],
   opportunities: Pick<Opportunity, "id" | "stage" | "engagementId">[],
+  t: Translator = english,
 ): string | null {
   const payer = stepContract(step, opportunities)
   if (!payer) return null
   if (payer.type === "contract") {
     const contract = engagements.find((e) => e.id === payer.id)
-    return contract ? `Contract · ${contractState(contract).toLowerCase()}` : "Contract · not found"
+    return contract ? t("solutionPage.road.contract", { state: contractStateLabel(contract, t).toLowerCase() }) : t("solutionPage.road.contractGone")
   }
   const opportunity = opportunities.find((o) => o.id === payer.id)
-  return opportunity ? `Opportunity · ${STAGE_LABELS[opportunity.stage]}` : "Opportunity · not found"
+  return opportunity ? t("solutionPage.road.opportunity", { stage: t(`consulting.stage.${opportunity.stage}`) }) : t("solutionPage.road.opportunityGone")
 }
 
 /** The size of the open opportunity behind a Next or Later step, as the pipeline counts it: "15 days". */
@@ -107,22 +108,23 @@ export function SolutionRoad({
   /** Presenting: a step opens nothing, drags nowhere, and there is no Add Step. */
   readOnly?: boolean
 }) {
+  const t = useTranslations()
   const dragging = useRef<number | null>(null)
   const now = steps.findIndex((s) => s.state === "now")
   return (
     <section aria-labelledby="solution-roadmap" className="relative flex flex-col gap-3">
       <SectionHeader
         id="solution-roadmap"
-        title="Roadmap"
+        title={t("solutionPage.road.title")}
         variant="card"
-        description={steps.length === 0 ? null : now >= 0 ? `Step ${now + 1} of ${steps.length}` : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
+        description={steps.length === 0 ? null : now >= 0 ? t("solutionPage.road.stepOf", { n: now + 1, total: steps.length }) : t("solutionPage.road.steps", { n: steps.length })}
       />
       {steps.length === 0 ? (
-        <EmptyPrompt title="No steps yet" description={readOnly ? null : "Add the steps that lead to the target, in order."} />
+        <EmptyPrompt title={t("solutionPage.road.noSteps")} description={readOnly ? null : t("solutionPage.road.addSteps")} />
       ) : (
         <ol className="flex flex-col sm:grid sm:grid-flow-col sm:auto-cols-[minmax(11rem,1fr)] sm:overflow-x-auto sm:pb-2">
           {steps.map((step, i) => {
-            const payer = payerLine(step, engagements, opportunities)
+            const payer = payerLine(step, engagements, opportunities, t)
             const detail = readOnly ? null : step.state === "now" ? nowLine : estimateLine(step, opportunities)
             const isNow = step.state === "now"
             return (
@@ -161,12 +163,12 @@ export function SolutionRoad({
                   )}
                 >
                   <span className="text-meta text-muted-foreground">
-                    <span className={cn("font-semibold", isNow && "text-warning-soft-foreground")}>{STEP_STATE[step.state]}</span>
+                    <span className={cn("font-semibold", isNow && "text-warning-soft-foreground")}>{t(`solutionPage.state.${step.state}`)}</span>
                     {" · "}
-                    {stepWhen(step)}
+                    {stepWhen(step, t)}
                   </span>
                   <span className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">
-                    <span className="sr-only">Step {i + 1}: </span>
+                    <span className="sr-only">{t("solutionPage.road.stepSr", { n: i + 1 })}</span>
                     {step.title}
                   </span>
                   {step.state === "done" && step.outcome && <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{step.outcome}</span>}
@@ -183,15 +185,15 @@ export function SolutionRoad({
               </span>
             </div>
             <div className="flex min-w-0 flex-col gap-1 p-2.5">
-              <span className="text-[15px] font-semibold">Target</span>
-              <span className="line-clamp-3 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{target ?? (readOnly ? "No target set" : "Not set yet. Add it in Edit Details.")}</span>
+              <span className="text-[15px] font-semibold">{t("solutionPage.road.target")}</span>
+              <span className="line-clamp-3 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{target ?? (readOnly ? t("solutionPage.road.noTarget") : t("solutionPage.road.notSet"))}</span>
             </div>
           </li>
         </ol>
       )}
       {/* Top right of the section from sm up (over the header's row), full width under the road on a phone. */}
       {!readOnly && <Button id="solution-add-step" variant="outline" size="lg" disabled={!canAdd} onClick={onAdd} className="max-sm:w-full sm:absolute sm:top-0 sm:right-0">
-        <Plus aria-hidden /> Add Step
+        <Plus aria-hidden /> {t("solutionPage.road.add")}
       </Button>}
     </section>
   )

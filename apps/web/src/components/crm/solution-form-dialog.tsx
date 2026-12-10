@@ -16,19 +16,20 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { X } from "lucide-react"
-import { useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { useTranslations } from "next-intl"
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateSolution, useUpdateSolution } from "@/hooks/use-solutions"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
-import { SOLUTION_STATUS, SOLUTION_STATUSES, solutionNameTaken } from "@/lib/solutions"
+import { SOLUTION_STATUSES, solutionNameTaken } from "@/lib/solutions"
 import {
   MAX_SOLUTION_STACK,
   SOLUTION_TARGET_MAX,
-  createSolutionSchema,
   normalizeSolutionStack,
-  updateSolutionSchema,
+  solutionSchemas,
 } from "@/types/schemas"
 
 import type { Client, Engagement, Solution, SolutionKind, SolutionStatus, UpdateSolutionInput } from "@/types"
@@ -179,6 +180,9 @@ function SolutionFormBody({
   onCreated: (solutionId: string) => void
   restoreFocus: (e: Event) => void
 }) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const { create: createSolutionSchema, update: updateSolutionSchema } = useMemo(() => solutionSchemas(messages), [messages])
   const createSolution = useCreateSolution(userId)
   const updateSolution = useUpdateSolution(userId)
   const createClient = useCreateClient(userId)
@@ -201,7 +205,7 @@ function SolutionFormBody({
     ? Object.keys(solutionUpdate(solution, values)).length > 0
     : JSON.stringify(values) !== JSON.stringify(initial)
   const contracts = engagements.filter((e) => e.clientId === form.clientId)
-  const clientName = clients.find((c) => c.id === form.clientId)?.name ?? "Unknown client"
+  const clientName = clients.find((c) => c.id === form.clientId)?.name ?? t("solutions.unknownClient")
   const full = form.stack.length >= MAX_SOLUTION_STACK
   const pending = createSolution.isPending || updateSolution.isPending
   const failed = createSolution.isError || updateSolution.isError
@@ -209,7 +213,7 @@ function SolutionFormBody({
   /** The refusal MCP create/update_solution give, in the page's words; renaming a solution to its own name in another case is no clash. */
   const nameTaken = (name: string | undefined) => {
     const taken = name === undefined ? undefined : solutionNameTaken(solutions, form.clientId, name, solution?.id)
-    if (taken) setErrors({ name: `${clientName} already has a solution named "${taken.name}".` })
+    if (taken) setErrors({ name: t("solutions.form.nameTaken", { client: clientName, name: taken.name }) })
     return !!taken
   }
 
@@ -243,11 +247,9 @@ function SolutionFormBody({
   return (
     <DialogContent onInteractOutside={keepEdits} onEscapeKeyDown={keepEdits} onCloseAutoFocus={restoreFocus}>
       <DialogHeader>
-        <DialogTitle className="pr-6">{solution ? "Edit Solution" : "New Solution"}</DialogTitle>
+        <DialogTitle className="pr-6">{solution ? t("solutions.form.edit") : t("solutions.new")}</DialogTitle>
         <DialogDescription>
-          {solution
-            ? "The sections and the data model are edited on the solution itself."
-            : "What you built, or are proposing, for a client. You write the sections once it is created."}
+          {solution ? t("solutions.form.editDescription") : t("solutions.form.newDescription")}
         </DialogDescription>
       </DialogHeader>
 
@@ -261,13 +263,13 @@ function SolutionFormBody({
         }}
       >
         <div className="space-y-2">
-          <Label htmlFor="solution-name">Name</Label>
+          <Label htmlFor="solution-name">{t("solutions.form.name")}</Label>
           <Input
             id="solution-name"
             value={form.name}
             maxLength={200}
             autoFocus={!solution}
-            placeholder="Product knowledge graph"
+            placeholder={t("solutions.form.namePlaceholder")}
             aria-invalid={!!errors.name}
             aria-describedby={errors.name ? "solution-name-error" : undefined}
             onChange={(e) => set({ name: e.target.value })}
@@ -277,10 +279,10 @@ function SolutionFormBody({
 
         <div className="space-y-2">
           {/* Editing, the client is text: a label can only name a field. */}
-          <Label htmlFor={solution ? undefined : "solution-client"}>Client</Label>
+          <Label htmlFor={solution ? undefined : "solution-client"}>{t("solutions.form.client")}</Label>
           {solution ? (
             <p className="text-sm">
-              {clientName} <span className="text-muted-foreground">· a solution stays with its client</span>
+              {clientName} <span className="text-muted-foreground">{t("solutions.form.staysWithClient")}</span>
             </p>
           ) : (
             <ClientCombobox
@@ -300,7 +302,7 @@ function SolutionFormBody({
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="solution-contract">Contract</Label>
+            <Label htmlFor="solution-contract">{t("solutions.form.contract")}</Label>
             <Select
               value={form.engagementId ?? PRE_SALES}
               disabled={!form.clientId}
@@ -314,11 +316,11 @@ function SolutionFormBody({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={PRE_SALES}>None (pre-sales)</SelectItem>
+                <SelectItem value={PRE_SALES}>{t("solutions.form.preSales")}</SelectItem>
                 {contracts.map((e) => (
                   <SelectItem key={e.id} value={e.id}>
                     {engagementLabel(e)}
-                    {!e.isActive && " (closed)"}
+                    {!e.isActive && t("consulting.meeting.closed")}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -327,7 +329,7 @@ function SolutionFormBody({
           </div>
 
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="solution-status">Status</Label>
+            <Label htmlFor="solution-status">{t("solutions.form.status")}</Label>
             <Select value={form.status} onValueChange={(value) => set({ status: value as SolutionStatus })}>
               <SelectTrigger id="solution-status">
                 <SelectValue />
@@ -335,7 +337,7 @@ function SolutionFormBody({
               <SelectContent>
                 {SOLUTION_STATUSES.map((s) => (
                   <SelectItem key={s} value={s}>
-                    {SOLUTION_STATUS[s].label}
+                    {t(`solutions.status.${s}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -344,25 +346,25 @@ function SolutionFormBody({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="solution-kind">Kind</Label>
+          <Label htmlFor="solution-kind">{t("solutions.form.kind")}</Label>
           <Select value={form.kind} onValueChange={(value) => set({ kind: value as SolutionKind })}>
             <SelectTrigger id="solution-kind">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="product">Product</SelectItem>
-              <SelectItem value="advisory">Advisory</SelectItem>
+              <SelectItem value="product">{t("solutions.kind.product")}</SelectItem>
+              <SelectItem value="advisory">{t("solutions.kind.advisory")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="solution-target">Target (optional)</Label>
+          <Label htmlFor="solution-target">{t("solutions.form.target")}</Label>
           <Textarea
             id="solution-target"
             rows={2}
             value={form.target}
-            placeholder="Where the road ends, in a sentence"
+            placeholder={t("solutions.form.targetPlaceholder")}
             aria-invalid={!!errors.target}
             aria-describedby={errors.target ? "solution-target-error" : undefined}
             onChange={(e) => set({ target: e.target.value })}
@@ -374,12 +376,12 @@ function SolutionFormBody({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="solution-domain">Domain</Label>
+          <Label htmlFor="solution-domain">{t("solutions.form.domain")}</Label>
           <Input
             id="solution-domain"
             value={form.domain}
             maxLength={60}
-            placeholder="retail"
+            placeholder={t("solutions.form.domainPlaceholder")}
             aria-invalid={!!errors.domain}
             aria-describedby={errors.domain ? "solution-domain-error" : undefined}
             onChange={(e) => set({ domain: e.target.value })}
@@ -389,7 +391,7 @@ function SolutionFormBody({
 
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
-            <Label htmlFor="solution-stack">Stack</Label>
+            <Label htmlFor="solution-stack">{t("solutions.form.stack")}</Label>
             <span className="text-xs tabular-nums text-muted-foreground">
               {form.stack.length} / {MAX_SOLUTION_STACK}
             </span>
@@ -403,8 +405,8 @@ function SolutionFormBody({
                     <button
                       type="button"
                       className="-mr-1 rounded-sm opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:inline-flex pointer-coarse:size-11 pointer-coarse:items-center pointer-coarse:justify-center"
-                      aria-label={`Remove ${tag}`}
-                      onClick={() => set({ stack: form.stack.filter((t) => t !== tag) })}
+                      aria-label={t("solutions.form.remove", { tag })}
+                      onClick={() => set({ stack: form.stack.filter((x) => x !== tag) })}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -420,7 +422,7 @@ function SolutionFormBody({
             disabled={full}
             aria-invalid={!!errors.stack}
             aria-describedby={errors.stack ? "solution-stack-error" : undefined}
-            placeholder={full ? `At most ${MAX_SOLUTION_STACK} technologies` : "Type one, then press Enter or comma"}
+            placeholder={full ? t("solutions.form.stackMax", { n: MAX_SOLUTION_STACK }) : t("solutions.form.stackHint")}
             onChange={(e) => {
               // A comma, typed or pasted, confirms what comes before it.
               const parts = e.target.value.split(",")
@@ -440,16 +442,16 @@ function SolutionFormBody({
 
         {failed && (
           <p role="alert" className="text-sm text-destructive">
-            Save failed. Try again.
+            {t("consulting.meeting.saveFailed")}
           </p>
         )}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {t("consulting.common.cancel")}
           </Button>
           <Button type="submit" disabled={pending}>
-            {solution ? "Save Changes" : "Create Solution"}
+            {solution ? t("solutions.form.saveChanges") : t("solutions.form.create")}
           </Button>
         </DialogFooter>
       </form>
