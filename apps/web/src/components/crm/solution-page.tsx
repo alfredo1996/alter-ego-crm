@@ -1013,7 +1013,7 @@ function SolutionBody({
                     {nowTasks.slice(0, 5).map((task) => (
                       <li key={task.id} className="flex justify-between gap-3">
                         <span className="[overflow-wrap:anywhere]">{task.title}</span>
-                        {task.dueDate && <span className="shrink-0 tabular-nums">{format(task.dueDate, "d MMM")}</span>}
+                        {task.dueDate && <span className="shrink-0 tabular-nums">{shortDay(task.dueDate)}</span>}
                       </li>
                     ))}
                   </ul>

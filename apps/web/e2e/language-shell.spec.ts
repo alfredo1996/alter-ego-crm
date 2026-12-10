@@ -54,7 +54,7 @@ test.describe("Italiano: sign-in, the shared kit and the app frame", () => {
     expect(await englishLeft(page)).toEqual([])
   })
 
-  test("signs in, and a delete on a page nobody translated yet is confirmed with the kit's Italian words", async ({ page, isMobile }) => {
+  test("signs in, and a delete is confirmed with the kit's Italian words", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "Dropdown menus tested on desktop only")
     await page.goto("/login?next=%2Fsettings")
     await page.getByLabel("Email").fill("test@example.com")
@@ -63,21 +63,20 @@ test.describe("Italiano: sign-in, the shared kit and the app frame", () => {
     await page.waitForURL("/settings")
     await expect(page.getByRole("heading", { level: 1, name: "Impostazioni" })).toBeVisible()
 
-    // Clients is not translated yet: its words stay English, the shared dialogs' do not.
     await navigateTo(page, "Clienti", "/clients")
     const name = uniqueName("Cliente di prova")
-    await page.getByRole("button", { name: "New Client", exact: true }).click()
-    const form = page.getByRole("dialog", { name: "New Client" })
+    await page.getByRole("button", { name: "Nuovo cliente", exact: true }).click()
+    const form = page.getByRole("dialog", { name: "Nuovo cliente" })
     await expect(form.getByRole("button", { name: "Chiudi" })).toBeVisible()
-    await form.getByLabel("Name").fill(name)
-    await form.getByRole("button", { name: /^create client$/i }).click()
+    await form.getByLabel("Nome", { exact: true }).fill(name)
+    await form.getByRole("button", { name: "Crea cliente" }).click()
     await expect(form).toBeHidden()
 
-    const rowActions = page.getByRole("button", { name: /^More actions for / })
+    const rowActions = page.getByRole("button", { name: /^Altre azioni per / })
     await expect(rowActions.first()).toBeVisible()
     const rows = await rowActions.count()
-    await page.getByRole("button", { name: `More actions for ${name}` }).click()
-    await page.getByRole("menuitem", { name: "Delete Client" }).click()
+    await page.getByRole("button", { name: `Altre azioni per ${name}` }).click()
+    await page.getByRole("menuitem", { name: "Elimina cliente" }).click()
     const dialog = page.getByRole("alertdialog")
     await expect(dialog.getByRole("button", { name: "Annulla" })).toBeVisible()
     await dialog.getByRole("button", { name: "Elimina" }).click()

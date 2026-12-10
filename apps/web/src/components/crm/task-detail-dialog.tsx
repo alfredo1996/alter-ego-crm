@@ -1,6 +1,7 @@
 "use client"
 
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -358,7 +359,7 @@ function TaskDetails({
               {dates.map(({ label, date }) => (
                 <div key={label} className="contents">
                   <dt>{label}</dt>
-                  <dd>{date ? format(date, "d MMM yyyy") : "—"}</dd>
+                  <dd>{date ? formatDate(date, "d MMM yyyy") : "—"}</dd>
                 </div>
               ))}
             </dl>

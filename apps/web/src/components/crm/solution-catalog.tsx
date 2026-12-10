@@ -1,5 +1,6 @@
 "use client"
 
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard, stretchedLink } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
@@ -216,7 +217,7 @@ export function SolutionRow({
           {road.reached ? (
             <>
               <span>
-                <span className="font-semibold text-success-soft-foreground">{t("solutions.row.reached")}</span> {road.reachedOn ? t("solutions.row.reachedIn", { month: format(new Date(`${road.reachedOn}T00:00:00`), "MMM yyyy") }) : t("solutions.row.targetReached")}
+                <span className="font-semibold text-success-soft-foreground">{t("solutions.row.reached")}</span> {road.reachedOn ? t("solutions.row.reachedIn", { month: formatYearMonth(road.reachedOn.slice(0, 7), "MMM yyyy") }) : t("solutions.row.targetReached")}
               </span>
               {road.result && (
                 <span className="text-subtle-foreground">

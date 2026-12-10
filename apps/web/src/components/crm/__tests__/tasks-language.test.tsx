@@ -156,6 +156,7 @@ describe.each([
     expect(within(dialog).getByText(w.detail.used)).toBeInTheDocument()
     expect(within(dialog).getByRole("button", { name: w.detail.add })).toBeInTheDocument()
     for (const d of w.detail.dates) expect(within(dialog).getByText(d)).toBeInTheDocument()
+    expect(dialog.textContent).toContain(w.detail.dates[0] === "Creata" ? "1 gen 2026" : "1 Jan 2026")
     expect(within(dialog).getByRole("button", { name: w.detail.del })).toBeInTheDocument()
     expect(within(dialog).getByRole("button", { name: w.detail.save })).toBeInTheDocument()
     expect(within(dialog).getByRole("button", { name: w.detail.cancel })).toBeInTheDocument()
