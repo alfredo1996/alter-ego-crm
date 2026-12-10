@@ -86,7 +86,9 @@ const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
 const anchored = (m: string) => /\p{L}{2,}/u.test(m.slice(0, m.indexOf("{"))) || /\p{L}{2,}/u.test(m.slice(m.lastIndexOf("}") + 1))
 const PATTERNS = MESSAGES.filter((m) => m.includes("{") && ((literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6 || anchored(m))).map(pattern)
 // A quarter as Italian writes it ("T3 2026"): a letter and numbers, the way "Q3 2026" is not.
-const NO_WORDS = /^([^A-Za-z]*|T[1-4] \d{4})$/
+// A quarter alone ("T1"), the Quarters stat's label ("T4 · in corso": the status lower-cased in code) and a chart axis's
+// thousands ("2k") are figures, not copy.
+const NO_WORDS = /^([^A-Za-z]*|T[1-4]( \d{4})?|T[1-4] · (chiuso|in corso|pianificato)|[-−]?[\d.,]+k)$/
 // A contract's quantity and rate ("80 ore/mese × 62,50 €/h", "12,5 gg") come from lib/engagements.ts, not the catalog:
 // only the unit words below, numbers and the signs between them.
 const UNIT_WORDS = new Set(["giorno", "giorni", "ora", "ore", "gg", "h", "mese", "mesi", "×"])

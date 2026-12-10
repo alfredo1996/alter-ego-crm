@@ -95,6 +95,13 @@ const SCANNED: ScannedPage[] = [
     path: "/solutions",
     dialogs: [{ open: (p) => p.getByRole("button", { name: "Nuova soluzione" }).click(), dialog: "Nuova soluzione", submit: "Crea soluzione" }],
   },
+  // The plan's dialogs (the Runway floor) need a company account: its page is scanned open, its wording by plan-language.test.tsx.
+  { name: "Piano", path: "/plan", dialogs: [] },
+  {
+    name: "Scadenze",
+    path: "/deadlines",
+    dialogs: [{ open: (p) => p.getByRole("button", { name: "Nuova scadenza" }).click(), dialog: "Nuova scadenza", submit: "Aggiungi scadenza" }],
+  },
   {
     name: "Attività",
     path: "/tasks",
@@ -310,6 +317,32 @@ test.describe("Italiano: Consulenza", () => {
     await amend.getByRole("button", { name: /^Salva addendum|Salva e ricalcola$/ }).click()
     await expect(amend).toBeHidden()
   })
+  test("hours are logged in the Plan and a deadline is created in Italian", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The flow is checked on desktop")
+    const client = uniqueName("Eta Srl")
+    const title = uniqueName("Parcella commercialista")
+    await signIn(page)
+    await seed(page, { client, deals: ["a", "b", "c", "d", "e"].map((d) => uniqueName(d)) as [string, string, string, string, string] })
+
+    await navigateTo(page, "Piano", "/plan")
+    await expect(page.getByRole("heading", { level: 1, name: "Piano" })).toBeVisible()
+    const week = page.getByRole("table", { name: /^Ore dal / })
+    const row = week.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(client) }) })
+    await row.getByRole("textbox").first().fill("8")
+    await row.getByRole("textbox").first().blur()
+    await expect(row.getByRole("cell").last()).toContainText("8 h")
+
+    await navigateTo(page, "Scadenze", "/deadlines")
+    await page.getByRole("button", { name: "Nuova scadenza" }).click()
+    const form = await dialogOf(page, "Nuova scadenza")
+    await form.getByRole("button", { name: "Aggiungi scadenza" }).click()
+    await expect(form.getByText("Il titolo è obbligatorio")).toBeVisible()
+    await form.getByLabel("Cosa scade").fill(title)
+    await form.getByRole("button", { name: "Aggiungi scadenza" }).click()
+    await expect(form).toBeHidden()
+    await expect(page.getByRole("button", { name: title })).toBeVisible()
+  })
+
   test("a task is created from the client page and moved across the board, and a step joins a solution, in Italian", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "The flow is checked on desktop")
     const client = uniqueName("Delta Srl")
