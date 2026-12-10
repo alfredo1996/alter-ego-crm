@@ -42,7 +42,7 @@ export function estimateLine(
   return o && (OPEN_STAGES as readonly string[]).includes(o.stage) ? countIn(o.estimatedDaysPerMonth * o.estimatedDurationMonths, o.unit ?? "day") : null
 }
 
-/** A step state's shape, shared by the rail's markers and the list row's small track: filled, amber ring, ring, dashed ring. */
+/** A step state's shape, shared by the rail's markers and the list row's small track: filled, sky ring, ring, dashed ring. */
 export const STEP_MARK = {
   done: "bg-foreground",
   now: "border-2 border-info-soft-foreground bg-background",
@@ -50,7 +50,7 @@ export const STEP_MARK = {
   later: "border-2 border-dashed border-muted-foreground bg-background",
 } as const
 
-/** The marker on the rail: a check for Done, an amber ring with a dot for Now, a numbered circle for Next, a dashed one for Later. */
+/** The marker on the rail: a check for Done, a sky ring with a dot for Now, a numbered circle for Next, a dashed one for Later. */
 function Marker({ step, number }: { step: SolutionStep; number: number }) {
   return (
     <span

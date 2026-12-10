@@ -5,7 +5,7 @@
  * again on its own. Pure, no I/O.
  *
  * Five steps block (Hours, Invoices, Bank, To Chase, Deadlines); four only warn,
- * in amber (Waiting for Payment, Supplier Invoices Owed, Recurring Costs, Invoice Files).
+ * in sky (Waiting for Payment, Supplier Invoices Owed, Recurring Costs, Invoice Files).
  */
 
 import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
@@ -63,7 +63,7 @@ export type ItemStatus = "done" | "todo" | "check"
 /** The page's order: hours change the plan, invoices rest on the hours, the bank on the payments. */
 export const STEP_ORDER: StepKey[] = ["hours", "invoices", "waiting", "suppliers", "recurring", "files", "bank", "chase", "deadlines"]
 
-/** The steps that keep a month open. The others warn, in amber, and never block. */
+/** The steps that keep a month open. The others warn, in sky, and never block. */
 export const BLOCKING: StepKey[] = ["hours", "invoices", "bank", "chase", "deadlines"]
 
 /** The module each step belongs to: off, the step is not on the page and does not keep a month open. */
@@ -482,7 +482,7 @@ function recurringStep(ctx: Context, month: string, end: string): MonthEndStep {
 }
 
 /**
- * Invoice Files, M only and amber: each one-off cost dated in M and each invoice
+ * Invoice Files, M only and sky: each one-off cost dated in M and each invoice
  * of M with the files it keeps, or without any (the item to attach). A recurring
  * estimate is no document. Never blocking, so a month closed before stays closed.
  */

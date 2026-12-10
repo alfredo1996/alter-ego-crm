@@ -3,7 +3,7 @@ import { cn } from "@alter-ego/ui/utils"
 import type { Category } from "../../types"
 
 interface CategoryChipProps {
-  /** null or undefined reads "Uncategorized", in amber. */
+  /** null or undefined reads "Uncategorized", in sky. */
   category: Pick<Category, "name" | "color"> | null | undefined
   /** Dot and name only, no chip background: for option lists and inline text. */
   plain?: boolean

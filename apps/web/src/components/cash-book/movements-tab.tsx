@@ -26,9 +26,11 @@ import type { ReactNode } from "react"
 export const IN_TONE = "text-money-in"
 export const OUT_TONE = "text-money-out"
 
-/** A movement's type chip by kind: a cost red, a loan sky, income green (a refund or a payment in); none for the rest. */
+/** A movement's type chip by kind: money out red (a cost, a supplier payment), a loan sky, money in green; none for the rest. */
 export function chipTone(row: CashRow) {
   if (row.kind === "loan") return "info"
+  if (row.kind === "income" || row.kind === "client_income") return "success"
+  if (row.kind === "supplier_payment") return "danger"
   if (row.kind === "cost" || row.kind === "invoice") return row.delta < 0 ? "danger" : "success"
   return undefined
 }

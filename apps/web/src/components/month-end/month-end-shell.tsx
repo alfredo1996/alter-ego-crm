@@ -832,7 +832,7 @@ function StepCard({
     )
   }
 
-  // A blocking item and an amber one can share a step (Invoices): each is counted as what it is.
+  // A blocking item and a sky one can share a step (Invoices): each is counted as what it is.
   const todo = open.filter((i) => i.status === "todo").length
   const toCheck = open.length - todo
   return (

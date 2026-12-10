@@ -166,7 +166,7 @@ function Card({ title, total, help, flow, children }: { title: string; total: nu
       <div className="flex flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
-          <span className={cn("text-lg font-semibold tracking-[-0.01em] whitespace-nowrap tabular-nums", FLOW[flow])}>{eurCents(total)}</span>
+          <span className={cn("text-lg font-semibold tracking-[-0.01em] whitespace-nowrap tabular-nums", total > 0 && FLOW[flow])}>{eurCents(total)}</span>
         </div>
         <p className="text-meta text-muted-foreground">{help}</p>
       </div>
@@ -183,7 +183,7 @@ function Line({ label, value, flow }: { label: string; value: number; flow?: Flo
   return (
     <li className="flex justify-between gap-3 py-2.5">
       <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-      <span className={cn("shrink-0 tabular-nums", flow && FLOW[flow])}>{eurCents(value)}</span>
+      <span className={cn("shrink-0 tabular-nums", flow && value > 0 && FLOW[flow])}>{eurCents(value)}</span>
     </li>
   )
 }

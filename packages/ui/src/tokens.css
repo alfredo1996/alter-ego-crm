@@ -113,6 +113,7 @@
   /* red-600: white on it and it on white both keep AA (4.8:1); red-500 was 3.8:1. */
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
+  --destructive-text: 0 72% 46%; /* error text: the red that reads on every surface; --destructive stays the button's fill */
   --border: 222 22% 88%;
   --input: 222 22% 86%;
   --ring: 243 75% 59%;
@@ -151,7 +152,7 @@
   --income-foreground: 0 0% 98%;
 
   /* Money: in green, out red, as text on a card (AA). */
-  --money-in: 142 72% 29%;
+  --money-in: 142 72% 27%;
   --money-out: 0 72% 42%;
   /* Each company account's own colour, on its marker and its slice of the balance bar. */
   --acc-1: 217 80% 50%;
@@ -195,6 +196,7 @@
   /* Red text on the page reads (4.1:1, was 2:1) and white on red keeps AA (4.6:1). */
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
+  --destructive-text: 0 84% 68%;
   --border: 225 20% 18%;
   --input: 225 20% 20%;
   --ring: 235 90% 74%;
@@ -275,13 +277,27 @@
   --area-soft: var(--area-rent-soft);
   --area-ink: var(--area-rent-ink);
 }
-main[data-area] {
+/* The primary, the ring and the page label follow the page's area. AppMain puts data-area and data-take-area
+   on <html>, so a dialog, a sheet or a popover (portalled to <body>) wears it too; data-take-area on a
+   wrapper (the phone's New Transaction button) does the same for that subtree. */
+[data-take-area] {
   --primary: var(--area);
   --primary-foreground: var(--area-foreground);
   --ring: var(--area);
 }
+/* Error text takes its own red: --destructive is the fill white button text sits on, so it cannot also be
+   the text colour on a dark surface (3.8:1). */
+.text-destructive,
+.hover\:text-destructive:hover,
+.focus-visible\:text-destructive:focus-visible {
+  color: hsl(var(--destructive-text));
+}
+/* Presenting a solution hides the chrome, and the area's name over the title with it. */
+[data-present] [data-area-label] {
+  display: none;
+}
 /* Outside an area (Settings) the area tokens are the indigo primary's own. */
-:root {
+:root:not([data-area]) {
   --area: var(--primary);
   --area-soft: var(--accent);
   --area-ink: var(--accent-foreground);

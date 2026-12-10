@@ -30,7 +30,7 @@ const GROUP_COLORS: Record<CategoryGroup, string> = {
   income: "bg-success",
   housing: "bg-blue-500",
   transportation: "bg-sky-500",
-  food: "bg-info",
+  food: "bg-fuchsia-500",
   utilities: "bg-slate-500",
   healthcare: "bg-rose-500",
   personal: "bg-purple-500",

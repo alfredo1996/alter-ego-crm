@@ -57,6 +57,11 @@ const pairs: [string, string, string][] = [
   ["money-out", "card", "money out on card"],
   ["money-in", "background", "money in on background"],
   ["money-out", "background", "money out on background"],
+  ["money-in", "muted", "money in on a selected row"],
+  ["money-out", "muted", "money out on a selected row"],
+  ["destructive-text", "background", "error text on background"],
+  ["destructive-text", "card", "error text on card"],
+  ["destructive-text", "muted", "error text on muted"],
   ["sidebar-foreground", "sidebar", "sidebar text"],
   ["sidebar-accent-foreground", "sidebar-accent", "current link in the sidebar"],
   ...AREAS.flatMap((a): [string, string, string][] => [

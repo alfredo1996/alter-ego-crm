@@ -68,6 +68,7 @@ export function PageHeader({ title, subtitle, actions, back, pills, meta, more, 
           {/* The area's name over the title: the app puts --area-label and data-area on <main> (a page in no area has neither). */}
           <span
             aria-hidden
+            data-area-label
             className="hidden text-xs font-semibold tracking-[0.06em] text-area-ink uppercase before:content-[var(--area-label)] group-data-[area]/area:block"
           />
           {pills && <div className="flex flex-wrap items-center gap-2">{pills}</div>}

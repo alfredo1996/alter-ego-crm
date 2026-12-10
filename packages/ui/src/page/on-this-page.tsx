@@ -51,7 +51,7 @@ function Mark({ state }: { state: OnThisPageItem["state"] }) {
   )
 }
 
-/** A state's mark (MonthEnd.dc): a red disc with "!", an amber triangle with "!", a green disc with a check, a ring. */
+/** A state's mark (MonthEnd.dc): a red disc with "!", a sky triangle with "!", a green disc with a check, a ring. */
 function StatusMark({ tone }: { tone: StatusTone }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="size-[13px] shrink-0 lg:size-3.5">

@@ -620,7 +620,7 @@ describe("the road", () => {
     })
   })
 
-  it("keeps the Now card neutral: only its label is amber, its title is the card's heading", async () => {
+  it("keeps the Now card neutral: only its label is sky, its title is the card's heading", async () => {
     await withSolution(ROAD, async () => {
       const card = nowCard()
       expect(card).not.toHaveClass("border-info")

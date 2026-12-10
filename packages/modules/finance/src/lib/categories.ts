@@ -32,17 +32,17 @@ export const defaultCategories: CategorySeed[] = [
   { name: "Home Maintenance", group: "housing", icon: "Wrench", color: "#1e3a8a" },
 
   // Transportation
-  { name: "Gas", group: "transportation", icon: "Fuel", color: "#f97316" },
-  { name: "Public Transit", group: "transportation", icon: "Bus", color: "#ea580c" },
-  { name: "Car Payment", group: "transportation", icon: "Car", color: "#c2410c" },
-  { name: "Car Insurance", group: "transportation", icon: "ShieldCheck", color: "#9a3412" },
-  { name: "Parking", group: "transportation", icon: "ParkingCircle", color: "#7c2d12" },
+  { name: "Gas", group: "transportation", icon: "Fuel", color: "#0ea5e9" },
+  { name: "Public Transit", group: "transportation", icon: "Bus", color: "#0284c7" },
+  { name: "Car Payment", group: "transportation", icon: "Car", color: "#0369a1" },
+  { name: "Car Insurance", group: "transportation", icon: "ShieldCheck", color: "#075985" },
+  { name: "Parking", group: "transportation", icon: "ParkingCircle", color: "#0c4a6e" },
 
   // Food
-  { name: "Groceries", group: "food", icon: "ShoppingCart", color: "#eab308" },
-  { name: "Restaurants", group: "food", icon: "UtensilsCrossed", color: "#ca8a04" },
-  { name: "Coffee", group: "food", icon: "Coffee", color: "#a16207" },
-  { name: "Delivery", group: "food", icon: "Truck", color: "#854d0e" },
+  { name: "Groceries", group: "food", icon: "ShoppingCart", color: "#d946ef" },
+  { name: "Restaurants", group: "food", icon: "UtensilsCrossed", color: "#c026d3" },
+  { name: "Coffee", group: "food", icon: "Coffee", color: "#a21caf" },
+  { name: "Delivery", group: "food", icon: "Truck", color: "#86198f" },
 
   // Utilities
   { name: "Electricity", group: "utilities", icon: "Zap", color: "#06b6d4" },

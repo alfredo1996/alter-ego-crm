@@ -596,7 +596,7 @@ function DueLine({ task }: { task: Task }) {
   if (task.isDone) {
     return (
       <span className="inline-flex items-center gap-2 text-meta">
-        <span className="inline-flex items-center gap-1.5 font-medium text-green-700 dark:text-green-400">
+        <span className="inline-flex items-center gap-1.5 font-medium text-success-soft-foreground">
           <CircleCheck aria-hidden className="size-[15px] fill-success text-card" />
           Done
         </span>

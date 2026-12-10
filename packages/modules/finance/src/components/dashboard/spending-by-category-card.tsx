@@ -18,10 +18,10 @@ interface SpendingByCategoryCardProps {
 }
 
 /**
- * Distinct hues by rank (Okabe-Ito, colour-blind safe), not each category's own colour: two
+ * Distinct hues by rank (Okabe-Ito, colour-blind safe, its orange swapped for violet), not each category's own colour: two
  * categories that share a colour made two slices of one hue. The legend carries every name.
  */
-export const HUES = ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#56b4e9"]
+export const HUES = ["#0072b2", "#7c3aed", "#009e73", "#cc79a7", "#56b4e9"]
 export const REST = "#d4d4d4"
 export const SHOWN = HUES.length
 

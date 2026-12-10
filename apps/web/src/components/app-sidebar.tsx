@@ -158,7 +158,7 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
         className={cn(
           "flex h-9 items-center gap-3 rounded-lg px-2 text-sm text-subtle-foreground transition-colors motion-reduce:transition-none pointer-coarse:min-h-11",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          active && "bg-area-soft font-medium text-area-ink",
+          active && "bg-area-soft font-medium text-area-ink hover:bg-area-soft hover:text-area-ink",
           collapsed && "justify-center px-0",
           className,
         )}

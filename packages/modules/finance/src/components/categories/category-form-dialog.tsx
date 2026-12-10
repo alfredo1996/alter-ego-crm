@@ -36,7 +36,7 @@ import { createCategorySchema, type CategoryFormValues } from "../../schemas"
 import type { Category } from "../../types"
 
 const presetColors = [
-  "#22c55e", "#3b82f6", "#f97316", "#eab308", "#06b6d4",
+  "#22c55e", "#3b82f6", "#6366f1", "#d946ef", "#06b6d4",
   "#ec4899", "#8b5cf6", "#f43f5e", "#14b8a6", "#ef4444",
   "#10b981", "#6b7280",
 ]

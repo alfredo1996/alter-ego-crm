@@ -121,6 +121,7 @@ test.describe("Cash Book", () => {
     // colour, and an amount out (the €10 bank fee) is red.
     await expect(page.getByRole("main")).toHaveAttribute("data-area", "accounting")
     await expect(page.getByRole("button", { name: "Accounting" })).toHaveCSS("color", await token(page, "--area-accounting"))
+    await expect(page.getByRole("button", { name: "Consulting" })).toHaveCSS("color", await token(page, "--area-consulting"))
     const fee = sheet.getByRole("row").filter({ hasText: "Bank fee on invoice 16/2026" })
     await expect(fee.locator('[data-sign="out"]').first()).toHaveCSS("color", await token(page, "--money-out"))
     await expect(page.getByRole("region", { name: /totals/ }).getByText("€1,650.00")).toBeVisible()
