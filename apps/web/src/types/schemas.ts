@@ -218,7 +218,101 @@ export const createCompanyMovementSchema = z
 
 // ─── CRM Schemas ────────────────────────────────────────────────────────────
 
-export const yearMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Must be YYYY-MM format")
+/**
+ * The words the Consulting schemas put in their errors. The schemas below are built from them (`clientSchemas(messages)`
+ * and the like): a form hands in the catalog's words, in the app's language. The adapters, the rules mirror and the
+ * MCP tools call the plain constants (`createClientSchema`, built from `crmEnglish`), so their errors stay English.
+ */
+export type CrmMessages = {
+  clientRequired: string
+  clientName: string
+  invalidEmail: string
+  titleRequired: string
+  nameRequired: string
+  rateMustBePositive: string
+  mustBePositive: string
+  yearMonth: string
+  pickMonth: string
+  invalidDate: string
+  invalidTime: string
+  endBeforeStartMonth: string
+  amendmentChanges: string
+  writeWhat: string
+  atMostChars: (n: number) => string
+  nameStep: string
+  endBeforeStart: string
+  oneNow: string
+  atMostSteps: (n: number) => string
+  nameEntity: string
+  nameRelation: string
+  atMostTechnologies: (n: number) => string
+  listOnce: string
+  atMostEntities: (n: number) => string
+  atMostRelations: (n: number) => string
+  listedTwice: (name: string) => string
+  noEntity: (name: string) => string
+  nameTooLong: string
+  notesTooLong: string
+  feeMore: string
+  feeLarge: string
+  changeAfterFee: string
+  changeAfterEnd: string
+  changesSameMonth: string
+  pickCollaborator: string
+  pickContract: string
+  rateMore: string
+  rateLarge: string
+  tooManyMonths: string
+  daysNegative: string
+  atMostDays: string
+}
+
+export const crmEnglish: CrmMessages = {
+  clientRequired: "Client is required",
+  clientName: "Client name is required",
+  invalidEmail: "Invalid email",
+  titleRequired: "Title is required",
+  nameRequired: "Name is required",
+  rateMustBePositive: "Rate must be positive",
+  mustBePositive: "Must be positive",
+  yearMonth: "Must be YYYY-MM format",
+  pickMonth: "Pick a month",
+  invalidDate: "Invalid date: use YYYY-MM-DD",
+  invalidTime: "Invalid time: use HH:MM",
+  endBeforeStartMonth: "The end date cannot be before the start month",
+  amendmentChanges: "An amendment changes the day rate, the days or the end",
+  writeWhat: "Write what happened",
+  atMostChars: (n) => `At most ${n} characters`,
+  nameStep: "Name the step",
+  endBeforeStart: "The end is before the start",
+  oneNow: "Only one step can be Now",
+  atMostSteps: (n) => `At most ${n} steps`,
+  nameEntity: "Name the entity",
+  nameRelation: "Name the relation",
+  atMostTechnologies: (n) => `At most ${n} technologies`,
+  listOnce: "List each technology once",
+  atMostEntities: (n) => `At most ${n} entities`,
+  atMostRelations: (n) => `At most ${n} relations`,
+  listedTwice: (name) => `"${name}" is listed twice`,
+  noEntity: (name) => `No entity is named "${name}"`,
+  nameTooLong: "Name is too long",
+  notesTooLong: "Notes are too long",
+  feeMore: "The fee is more than 0",
+  feeLarge: "The fee is too large",
+  changeAfterFee: "A change starts after the fee does",
+  changeAfterEnd: "A change falls after the end",
+  changesSameMonth: "Two changes start in the same month",
+  pickCollaborator: "Pick a collaborator",
+  pickContract: "Pick a contract",
+  rateMore: "The rate is more than 0",
+  rateLarge: "The rate is too large",
+  tooManyMonths: "Too many months",
+  daysNegative: "Days can't be negative",
+  atMostDays: "At most 31 days a month",
+}
+
+const yearMonthWith = (m: CrmMessages) => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, m.yearMonth)
+export const yearMonthSchema = yearMonthWith(crmEnglish)
 
 export const opportunityStageSchema = z.enum([
   "lead",
@@ -228,57 +322,72 @@ export const opportunityStageSchema = z.enum([
   "lost",
 ])
 
-export const createClientSchema = z.object({
-  name: z.string().min(1, "Client name is required").max(200),
-  vatNumber: z.string().max(20).nullish(),
-  email: z.string().email("Invalid email").max(200).nullish(),
-  contactName: z.string().max(200).nullish(),
-  contactPhone: z.string().max(40).nullish(),
-  notes: z.string().max(1000).nullish(),
-})
-
-export const updateClientSchema = createClientSchema.partial().extend({
-  isActive: z.boolean().optional(),
-})
+export const clientSchemas = (m: CrmMessages = crmEnglish) => {
+  const create = z.object({
+    name: z.string().min(1, m.clientName).max(200),
+    vatNumber: z.string().max(20).nullish(),
+    email: z.string().email(m.invalidEmail).max(200).nullish(),
+    contactName: z.string().max(200).nullish(),
+    contactPhone: z.string().max(40).nullish(),
+    notes: z.string().max(1000).nullish(),
+  })
+  return { create, update: create.partial().extend({ isActive: z.boolean().optional() }) }
+}
+export const { create: createClientSchema, update: updateClientSchema } = clientSchemas()
 
 export const contractUnitSchema = z.enum(["day", "hour"])
 
-export const createOpportunitySchema = z.object({
-  clientId: z.string().min(1, "Client is required"),
-  title: z.string().min(1, "Title is required").max(200),
+export const opportunitySchemas = (m: CrmMessages = crmEnglish) => {
+  const create = z.object({
+  clientId: z.string().min(1, m.clientRequired),
+  title: z.string().min(1, m.titleRequired).max(200),
   stage: opportunityStageSchema,
   probability: z.number().min(0).max(100).finite(),
-  dailyRate: z.number().positive("Rate must be positive").finite(),
+  dailyRate: z.number().positive(m.rateMustBePositive).finite(),
   estimatedDaysPerMonth: z.number().min(0).max(31).finite(),
   unit: contractUnitSchema.optional(),
   estimatedDurationMonths: z.number().int().positive().max(120).finite(),
-  expectedStartMonth: yearMonthSchema.nullish(),
+  expectedStartMonth: yearMonthWith(m).nullish(),
   vatApplicable: z.boolean(),
   nextActionDate: z.date().nullish(),
   nextActionNote: z.string().max(500).nullish(),
   notes: z.string().max(1000).nullish(),
   // On the form so a deal marked lost can say why — the pipeline renders it.
   lostReason: z.string().max(500).nullish(),
-})
+  })
+  return { create, update: create.partial().extend({ closedAt: z.date().nullish(), engagementId: z.string().nullish() }) }
+}
+export const { create: createOpportunitySchema, update: updateOpportunitySchema } = opportunitySchemas()
 
-export const updateOpportunitySchema = createOpportunitySchema.partial().extend({
-  closedAt: z.date().nullish(),
-  engagementId: z.string().nullish(),
-})
+// Not in engagementFields: the Edit form re-sends every field it has on each save,
+// so it must never carry the list. Every field is present, null when unused.
+const contractAmendmentSchemaWith = (m: CrmMessages) => z
+  .object({
+    from: yearMonthWith(m),
+    dailyRate: z.number().positive().finite().nullable(),
+    addedDays: z.number().positive().finite().nullable(),
+    lastDay: z.iso.date().nullable(),
+    lastDayBefore: z.iso.date().nullable(),
+    note: z.string().max(200).nullable(),
+  })
+  .refine((a) => a.dailyRate !== null || a.addedDays !== null || a.lastDay !== null, {
+    message: m.amendmentChanges,
+  })
+export const contractAmendmentSchema = contractAmendmentSchemaWith(crmEnglish)
 
-const engagementFields = z.object({
-  clientId: z.string().min(1, "Client is required"),
+const engagementFields = (m: CrmMessages) => z.object({
+  clientId: z.string().min(1, m.clientRequired),
   name: z.string().trim().max(120).nullish(),
   opportunityId: z.string().nullish(),
-  dailyRate: z.number().positive("Rate must be positive").finite(),
+  dailyRate: z.number().positive(m.rateMustBePositive).finite(),
   unit: contractUnitSchema.optional(),
   vatApplicable: z.boolean(),
-  contractedDays: z.number().positive("Must be positive").finite().nullable().optional(),
+  contractedDays: z.number().positive(m.mustBePositive).finite().nullable().optional(),
   defaultDaysPerMonth: z.number().min(0).max(31).finite(),
-  startMonth: yearMonthSchema.nullish(),
-  endMonth: yearMonthSchema.nullish(),
+  startMonth: yearMonthWith(m).nullish(),
+  endMonth: yearMonthWith(m).nullish(),
   // The last day hours go on; endMonth is its month (endFields writes both).
-  endDate: z.iso.date("Invalid date: use YYYY-MM-DD").nullish(),
+  endDate: z.iso.date(m.invalidDate).nullish(),
   notes: z.string().max(1000).nullish(),
 })
 
@@ -291,15 +400,18 @@ const endNotBeforeStart = (v: { startMonth?: string | null; endMonth?: string | 
   const end = v.endDate?.slice(0, 7) ?? v.endMonth
   return !v.startMonth || !end || end >= v.startMonth
 }
-const endBeforeStart = { path: ["endDate"], message: "The end date cannot be before the start month" }
+const endBeforeStart = (m: CrmMessages) => ({ path: ["endDate"], message: m.endBeforeStartMonth })
 
-export const createEngagementSchema = engagementFields.refine(endNotBeforeStart, endBeforeStart)
-
-export const updateEngagementSchema = engagementFields
-  .partial()
-  .omit({ opportunityId: true })
-  .extend({ isActive: z.boolean().optional() })
-  .refine(endNotBeforeStart, endBeforeStart)
+export const engagementSchemas = (m: CrmMessages = crmEnglish) => ({
+  create: engagementFields(m).refine(endNotBeforeStart, endBeforeStart(m)),
+  update: engagementFields(m)
+    .partial()
+    .omit({ opportunityId: true })
+    .extend({ isActive: z.boolean().optional() })
+    .refine(endNotBeforeStart, endBeforeStart(m)),
+  amendment: contractAmendmentSchemaWith(m),
+})
+export const { create: createEngagementSchema, update: updateEngagementSchema } = engagementSchemas()
 
 /** Kept in step with the size guard on engagements in firestore/crm.rules. */
 export const MAX_AMENDMENTS = 24
@@ -307,33 +419,19 @@ export const MAX_AMENDMENTS = 24
 export const MAX_AMENDMENT_RATE = 100_000
 export const MAX_ADDED_DAYS = 1000
 
-// Not in engagementFields: the Edit form re-sends every field it has on each save,
-// so it must never carry the list. Every field is present, null when unused.
-export const contractAmendmentSchema = z
-  .object({
-    from: yearMonthSchema,
-    dailyRate: z.number().positive().finite().nullable(),
-    addedDays: z.number().positive().finite().nullable(),
-    lastDay: z.iso.date().nullable(),
-    lastDayBefore: z.iso.date().nullable(),
-    note: z.string().max(200).nullable(),
-  })
-  .refine((a) => a.dailyRate !== null || a.addedDays !== null || a.lastDay !== null, {
-    message: "An amendment changes the day rate, the days or the end",
-  })
 
-export const createTaskSchema = z.object({
-  clientId: z.string().min(1, "Client is required"),
-  // null or omitted = a client-level task (#164)
-  engagementId: z.string().min(1).nullish(),
-  title: z.string().min(1, "Title is required").max(200),
-  dueDate: z.date().nullish(),
-  notes: z.string().max(1000).nullish(),
-})
-
-export const updateTaskSchema = createTaskSchema
-  .partial()
-  .extend({ isDone: z.boolean().optional() })
+export const taskSchemas = (m: CrmMessages = crmEnglish) => {
+  const create = z.object({
+    clientId: z.string().min(1, m.clientRequired),
+    // null or omitted = a client-level task (#164)
+    engagementId: z.string().min(1).nullish(),
+    title: z.string().min(1, m.titleRequired).max(200),
+    dueDate: z.date().nullish(),
+    notes: z.string().max(1000).nullish(),
+  })
+  return { create, update: create.partial().extend({ isDone: z.boolean().optional() }) }
+}
+export const { create: createTaskSchema, update: updateTaskSchema } = taskSchemas()
 
 // Neither amount nor vat is constrained to be positive: a nota di credito is a
 // negative invoice, which is the entire credit-note feature for no extra code.
@@ -356,17 +454,17 @@ export const updateInvoiceSchema = createInvoiceSchema.partial().omit({ clientId
 
 export const companyDeadlineKindSchema = z.enum(["tax", "contract", "admin", "other"])
 
-export const createCompanyDeadlineSchema = z.object({
-  title: z.string().min(1, "Title is required").max(200),
-  date: z.date(),
-  kind: companyDeadlineKindSchema,
-  amount: z.number().min(0).finite().nullish(),
-  notes: z.string().max(1000).nullish(),
-})
-
-export const updateCompanyDeadlineSchema = createCompanyDeadlineSchema.partial().extend({
-  isDone: z.boolean().optional(),
-})
+export const deadlineSchemas = (m: CrmMessages = crmEnglish) => {
+  const create = z.object({
+    title: z.string().min(1, m.titleRequired).max(200),
+    date: z.date(),
+    kind: companyDeadlineKindSchema,
+    amount: z.number().min(0).finite().nullish(),
+    notes: z.string().max(1000).nullish(),
+  })
+  return { create, update: create.partial().extend({ isDone: z.boolean().optional() }) }
+}
+export const { create: createCompanyDeadlineSchema, update: updateCompanyDeadlineSchema } = deadlineSchemas()
 
 export const createAllocationSchema = z.object({
   engagementId: z.string().min(1, "Engagement is required"),
@@ -398,24 +496,23 @@ export const setTimecardSchema = z.object({
 // and the tools, not here: the browser's "today" and the server's can differ.
 export const MEETING_TEXT_MAX = 5000
 
-const meetingFields = {
+const meetingFields = (m: CrmMessages) => ({
   engagementId: z.string().min(1).nullable(),
-  date: z.iso.date("Invalid date: use YYYY-MM-DD"),
-  time: z.iso.time({ precision: -1, error: "Invalid time: use HH:MM" }).nullable(),
+  date: z.iso.date(m.invalidDate),
+  time: z.iso.time({ precision: -1, error: m.invalidTime }).nullable(),
   health: z.enum(["green", "yellow", "red"]).nullable(),
   text: z
     .string()
     .trim()
-    .min(1, "Write what happened")
-    .max(MEETING_TEXT_MAX, `At most ${MEETING_TEXT_MAX} characters`),
-}
-
-export const createMeetingSchema = z.object({
-  clientId: z.string().min(1, "Client is required"),
-  ...meetingFields,
+    .min(1, m.writeWhat)
+    .max(MEETING_TEXT_MAX, m.atMostChars(MEETING_TEXT_MAX)),
 })
 
-export const updateMeetingSchema = z.object(meetingFields).partial()
+export const meetingSchemas = (m: CrmMessages = crmEnglish) => ({
+  create: z.object({ clientId: z.string().min(1, m.clientRequired), ...meetingFields(m) }),
+  update: z.object(meetingFields(m)).partial(),
+})
+export const { create: createMeetingSchema, update: updateMeetingSchema } = meetingSchemas()
 
 // ─── Solution Schemas ───────────────────────────────────────────────────────
 //
@@ -460,97 +557,109 @@ export const SOLUTION_KIND_SECTIONS: Record<SolutionKind, readonly SolutionSecti
   advisory: ["purpose", "kpis", "results"],
 }
 
-const stepMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month")
-
-// Every field present, null when unused, like a contract amendment.
-export const solutionStepSchema = z
-  .object({
-    title: z.string().trim().min(1, "Name the step").max(200),
-    state: z.enum(["done", "now", "next", "later"]),
-    fromMonth: stepMonth,
-    toMonth: stepMonth.nullable(),
-    paidBy: z.object({ type: z.enum(["contract", "opportunity"]), id: z.string().min(1) }).nullable(),
-    goal: z.string().trim().min(1).max(1000).nullable(),
-    outcome: z.string().trim().min(1).max(1000).nullable(),
-    doneOn: z.iso.date().nullable(),
-  })
-  .superRefine((s, ctx) => {
-    if (s.toMonth && s.toMonth < s.fromMonth) ctx.addIssue({ code: "custom", path: ["toMonth"], message: "The end is before the start" })
-  })
-
-export const solutionStepsSchema = z
-  .array(solutionStepSchema)
-  .max(MAX_SOLUTION_STEPS, `At most ${MAX_SOLUTION_STEPS} steps`)
-  .superRefine((steps, ctx) => {
-    const now = steps.flatMap((s, i) => (s.state === "now" ? [i] : []))
-    if (now.length > 1) ctx.addIssue({ code: "custom", path: [now[1], "state"], message: "Only one step can be Now" })
-  })
-
 /** One of the nine section keys, for the sections map and the MCP tools' section input. */
 export const solutionSectionKeySchema = z.enum(SOLUTION_SECTIONS.map((s) => s.key) as [SolutionSectionKey, ...SolutionSectionKey[]])
 
-// Every field present, null when unused, like a contract amendment.
-export const solutionEntitySchema = z.object({
-  name: z.string().trim().min(1, "Name the entity").max(100),
-  source: z.string().trim().max(200).nullable(),
-  notes: z.string().trim().max(1000).nullable(),
-})
-
-export const solutionRelationSchema = z.object({
-  from: z.string().trim().min(1).max(100),
-  to: z.string().trim().min(1).max(100),
-  type: z.string().trim().min(1, "Name the relation").max(60),
-})
-
 const solutionTagSchema = z.string().trim().toLowerCase().min(1).max(40)
-
-const solutionShape = z.object({
-  clientId: z.string().min(1, "Client is required"),
-  name: z.string().trim().min(1, "Name is required").max(200),
-  engagementId: z.string().min(1).nullish(),
-  status: solutionStatusSchema.optional(),
-  kind: solutionKindSchema.optional(),
-  target: z.string().trim().min(1).max(SOLUTION_TARGET_MAX, `At most ${SOLUTION_TARGET_MAX} characters`).nullish(),
-  steps: solutionStepsSchema.optional(),
-  domain: z.string().trim().min(1).max(60).nullish(),
-  stack: z
-    .array(solutionTagSchema)
-    .max(MAX_SOLUTION_STACK, `At most ${MAX_SOLUTION_STACK} technologies`)
-    .refine((tags) => new Set(tags).size === tags.length, "List each technology once")
-    .optional(),
-  // A key outside the nine is refused, not dropped: it would be a section nothing shows.
-  sections: z
-    .partialRecord(
-      solutionSectionKeySchema,
-      z.string().max(SOLUTION_SECTION_MAX, `At most ${SOLUTION_SECTION_MAX} characters`).nullable(),
-    )
-    .optional(),
-  entities: z.array(solutionEntitySchema).max(MAX_SOLUTION_ENTITIES, `At most ${MAX_SOLUTION_ENTITIES} entities`).optional(),
-  relations: z.array(solutionRelationSchema).max(MAX_SOLUTION_RELATIONS, `At most ${MAX_SOLUTION_RELATIONS} relations`).optional(),
-})
 
 type Graph = { entities?: { name: string }[]; relations?: { from: string; to: string }[] }
 
-// Entity names are unique, and a relation names two of them. An update carrying
-// relations without entities cannot see the stored ones: solutionFields parses
-// the merged document with the create schema, as the mock does for costs.
-const checkGraph = ({ entities, relations }: Graph, ctx: z.RefinementCtx) => {
-  if (!entities) return
-  const names = new Set<string>()
-  entities.forEach((e, i) => {
-    if (names.has(e.name)) ctx.addIssue({ code: "custom", path: ["entities", i, "name"], message: `"${e.name}" is listed twice` })
-    names.add(e.name)
+export const solutionSchemas = (m: CrmMessages = crmEnglish) => {
+  const stepMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, m.pickMonth)
+
+  // Every field present, null when unused, like a contract amendment.
+  const step = z
+    .object({
+      title: z.string().trim().min(1, m.nameStep).max(200),
+      state: z.enum(["done", "now", "next", "later"]),
+      fromMonth: stepMonth,
+      toMonth: stepMonth.nullable(),
+      paidBy: z.object({ type: z.enum(["contract", "opportunity"]), id: z.string().min(1) }).nullable(),
+      goal: z.string().trim().min(1).max(1000).nullable(),
+      outcome: z.string().trim().min(1).max(1000).nullable(),
+      doneOn: z.iso.date().nullable(),
+    })
+    .superRefine((s, ctx) => {
+      if (s.toMonth && s.toMonth < s.fromMonth) ctx.addIssue({ code: "custom", path: ["toMonth"], message: m.endBeforeStart })
+    })
+
+  const steps = z
+    .array(step)
+    .max(MAX_SOLUTION_STEPS, m.atMostSteps(MAX_SOLUTION_STEPS))
+    .superRefine((list, ctx) => {
+      const now = list.flatMap((s, i) => (s.state === "now" ? [i] : []))
+      if (now.length > 1) ctx.addIssue({ code: "custom", path: [now[1], "state"], message: m.oneNow })
+    })
+
+  // Every field present, null when unused, like a contract amendment.
+  const entity = z.object({
+    name: z.string().trim().min(1, m.nameEntity).max(100),
+    source: z.string().trim().max(200).nullable(),
+    notes: z.string().trim().max(1000).nullable(),
   })
-  relations?.forEach((r, i) => {
-    for (const end of ["from", "to"] as const) {
-      if (!names.has(r[end])) ctx.addIssue({ code: "custom", path: ["relations", i, end], message: `No entity is named "${r[end]}"` })
-    }
+
+  const relation = z.object({
+    from: z.string().trim().min(1).max(100),
+    to: z.string().trim().min(1).max(100),
+    type: z.string().trim().min(1, m.nameRelation).max(60),
   })
+
+  const shape = z.object({
+    clientId: z.string().min(1, m.clientRequired),
+    name: z.string().trim().min(1, m.nameRequired).max(200),
+    engagementId: z.string().min(1).nullish(),
+    status: solutionStatusSchema.optional(),
+    kind: solutionKindSchema.optional(),
+    target: z.string().trim().min(1).max(SOLUTION_TARGET_MAX, m.atMostChars(SOLUTION_TARGET_MAX)).nullish(),
+    steps: steps.optional(),
+    domain: z.string().trim().min(1).max(60).nullish(),
+    stack: z
+      .array(solutionTagSchema)
+      .max(MAX_SOLUTION_STACK, m.atMostTechnologies(MAX_SOLUTION_STACK))
+      .refine((tags) => new Set(tags).size === tags.length, m.listOnce)
+      .optional(),
+    // A key outside the nine is refused, not dropped: it would be a section nothing shows.
+    sections: z
+      .partialRecord(solutionSectionKeySchema, z.string().max(SOLUTION_SECTION_MAX, m.atMostChars(SOLUTION_SECTION_MAX)).nullable())
+      .optional(),
+    entities: z.array(entity).max(MAX_SOLUTION_ENTITIES, m.atMostEntities(MAX_SOLUTION_ENTITIES)).optional(),
+    relations: z.array(relation).max(MAX_SOLUTION_RELATIONS, m.atMostRelations(MAX_SOLUTION_RELATIONS)).optional(),
+  })
+
+  // Entity names are unique, and a relation names two of them. An update carrying
+  // relations without entities cannot see the stored ones: solutionFields parses
+  // the merged document with the create schema, as the mock does for costs.
+  const checkGraph = ({ entities, relations }: Graph, ctx: z.RefinementCtx) => {
+    if (!entities) return
+    const names = new Set<string>()
+    entities.forEach((e, i) => {
+      if (names.has(e.name)) ctx.addIssue({ code: "custom", path: ["entities", i, "name"], message: m.listedTwice(e.name) })
+      names.add(e.name)
+    })
+    relations?.forEach((r, i) => {
+      for (const end of ["from", "to"] as const) {
+        if (!names.has(r[end])) ctx.addIssue({ code: "custom", path: ["relations", i, end], message: m.noEntity(r[end]) })
+      }
+    })
+  }
+
+  return {
+    step,
+    steps,
+    entity,
+    relation,
+    create: shape.superRefine((v, ctx) => checkGraph({ ...v, entities: v.entities ?? [] }, ctx)),
+    update: shape.omit({ clientId: true }).partial().superRefine(checkGraph),
+  }
 }
-
-export const createSolutionSchema = solutionShape.superRefine((v, ctx) => checkGraph({ ...v, entities: v.entities ?? [] }, ctx))
-
-export const updateSolutionSchema = solutionShape.omit({ clientId: true }).partial().superRefine(checkGraph)
+export const {
+  step: solutionStepSchema,
+  steps: solutionStepsSchema,
+  entity: solutionEntitySchema,
+  relation: solutionRelationSchema,
+  create: createSolutionSchema,
+  update: updateSolutionSchema,
+} = solutionSchemas()
 
 /**
  * What a solution stores, parsed: a create input, or a stored solution with an
@@ -753,36 +862,41 @@ export function normalizeJournalEntry(d: Record<string, unknown>): Omit<JournalE
 export const MAX_FEE_CHANGES = 24
 export const MAX_FEE = 1_000_000
 
-const feeMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month")
-const feeAmount = z.number().gt(0, "The fee is more than 0").max(MAX_FEE, "The fee is too large")
+const feeMonthWith = (m: CrmMessages) => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, m.pickMonth)
+// What the stored-data readers below parse with: English, since they never show a message.
+const feeMonth = feeMonthWith(crmEnglish)
+const feeAmount = z.number().gt(0, crmEnglish.feeMore).max(MAX_FEE, crmEnglish.feeLarge)
 
-export const collaboratorFeeSchema = z
-  .object({
-    amount: feeAmount,
-    from: feeMonth,
-    until: feeMonth.nullable(),
-    changes: z.array(z.object({ from: feeMonth, amount: feeAmount })).max(MAX_FEE_CHANGES),
-  })
-  .superRefine((fee, ctx) => {
-    if (fee.until && fee.until < fee.from) ctx.addIssue({ code: "custom", path: ["until"], message: "The end is before the start" })
-    const seen = new Set<string>()
-    fee.changes.forEach((c, i) => {
-      if (c.from <= fee.from) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: "A change starts after the fee does" })
-      if (fee.until && c.from > fee.until) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: "A change falls after the end" })
-      if (seen.has(c.from)) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: "Two changes start in the same month" })
-      seen.add(c.from)
+export const collaboratorSchemas = (m: CrmMessages = crmEnglish) => {
+  const feeMonth = feeMonthWith(m)
+  const feeAmount = z.number().gt(0, m.feeMore).max(MAX_FEE, m.feeLarge)
+  const fee = z
+    .object({
+      amount: feeAmount,
+      from: feeMonth,
+      until: feeMonth.nullable(),
+      changes: z.array(z.object({ from: feeMonth, amount: feeAmount })).max(MAX_FEE_CHANGES),
     })
+    .superRefine((f, ctx) => {
+      if (f.until && f.until < f.from) ctx.addIssue({ code: "custom", path: ["until"], message: m.endBeforeStart })
+      const seen = new Set<string>()
+      f.changes.forEach((c, i) => {
+        if (c.from <= f.from) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: m.changeAfterFee })
+        if (f.until && c.from > f.until) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: m.changeAfterEnd })
+        if (seen.has(c.from)) ctx.addIssue({ code: "custom", path: ["changes", i, "from"], message: m.changesSameMonth })
+        seen.add(c.from)
+      })
+    })
+  const create = z.object({
+    name: z.string().trim().min(1, m.nameRequired).max(200, m.nameTooLong),
+    type: z.enum(["freelancer", "company"]),
+    notes: z.string().max(2000, m.notesTooLong).nullable().optional(),
+    isActive: z.boolean().optional(),
+    fee: fee.nullable().optional(),
   })
-
-export const createCollaboratorSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(200, "Name is too long"),
-  type: z.enum(["freelancer", "company"]),
-  notes: z.string().max(2000, "Notes are too long").nullable().optional(),
-  isActive: z.boolean().optional(),
-  fee: collaboratorFeeSchema.nullable().optional(),
-})
-
-export const updateCollaboratorSchema = createCollaboratorSchema.partial()
+  return { fee, create, update: create.partial() }
+}
+export const { fee: collaboratorFeeSchema, create: createCollaboratorSchema, update: updateCollaboratorSchema } = collaboratorSchemas()
 
 /**
  * What a collaborator stores, parsed (a create input, or a stored one with an
@@ -850,19 +964,25 @@ export function normalizePriceChanges(raw: unknown): FeeChange[] {
 
 export const MAX_ASSIGNMENT_MONTHS = 120
 
-const assignmentDays = z.number().finite().min(0, "Days can't be negative").max(31, "At most 31 days a month")
-
-export const createAssignmentSchema = z
-  .object({
-    collaboratorId: z.string().min(1, "Pick a collaborator"),
-    engagementId: z.string().min(1, "Pick a contract"),
-    dailyRate: z.number().gt(0, "The rate is more than 0").max(MAX_FEE, "The rate is too large"),
-    from: feeMonth,
-    until: feeMonth.nullable().optional(),
-    defaultDays: assignmentDays,
-    monthDays: z.record(feeMonth, assignmentDays).refine((m) => Object.keys(m).length <= MAX_ASSIGNMENT_MONTHS, "Too many months").optional(),
-  })
-  .refine((a) => !a.until || a.until >= a.from, { path: ["until"], message: "The end is before the start" })
+export const assignmentSchemas = (m: CrmMessages = crmEnglish) => {
+  const feeMonth = feeMonthWith(m)
+  const assignmentDays = z.number().finite().min(0, m.daysNegative).max(31, m.atMostDays)
+  return {
+    create: z
+      .object({
+        collaboratorId: z.string().min(1, m.pickCollaborator),
+        engagementId: z.string().min(1, m.pickContract),
+        dailyRate: z.number().gt(0, m.rateMore).max(MAX_FEE, m.rateLarge),
+        from: feeMonth,
+        until: feeMonth.nullable().optional(),
+        defaultDays: assignmentDays,
+        monthDays: z.record(feeMonth, assignmentDays).refine((md) => Object.keys(md).length <= MAX_ASSIGNMENT_MONTHS, m.tooManyMonths).optional(),
+      })
+      .refine((a) => !a.until || a.until >= a.from, { path: ["until"], message: m.endBeforeStart }),
+  }
+}
+export const { create: createAssignmentSchema } = assignmentSchemas()
+const assignmentDays = z.number().finite().min(0, crmEnglish.daysNegative).max(31, crmEnglish.atMostDays)
 
 /**
  * What an assignment stores, parsed (a create input, or a stored one with an update on top): the
