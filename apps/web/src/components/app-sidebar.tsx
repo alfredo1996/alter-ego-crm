@@ -197,7 +197,7 @@ export function AppSidebar() {
         {/* The links scroll; Settings and the user stay pinned below them, so a short
             screen never pushes them out of sight. */}
         <nav aria-label={t("nav.main")} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-none px-3 pt-0.5 pb-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-none px-3 pt-0.5 pb-3">
             {navGroups.map((group) =>
               collapsed ? (
                 // The icon rail shows every icon, the groups set apart by the gap.

@@ -230,6 +230,6 @@
      with it (macOS, iOS; #109). On both, since browsers differ on which one governs the viewport. */
   html,
   body {
-    overscroll-behavior: none;
+    overscroll-behavior-y: none;
   }
 }
