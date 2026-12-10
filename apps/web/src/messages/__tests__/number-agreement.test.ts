@@ -85,6 +85,17 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "solutions.row.allDone", v1: { n: 1 }, v2: { n: 2 }, it1: "Il passo è fatto, obiettivo raggiunto", it2: "Tutti i 2 passi fatti, obiettivo raggiunto", en1: "The step is done, target reached", en2: "All 2 steps done, target reached" },
   { key: "solutions.usage.pipeline", v1: { n: 1 }, v2: { n: 2 }, it1: "1 passo in pipeline", it2: "2 passi in pipeline", en1: "1 step in the pipeline", en2: "2 steps in the pipeline" },
   { key: "solutionPage.road.steps", v1: { n: 1 }, v2: { n: 2 }, it1: "1 passo", it2: "2 passi", en1: "1 step", en2: "2 steps" },
+  { key: "plan.load.free", v1: { n: 1 }, v2: { n: 2.5 }, it1: "1 libero", it2: "2,5 liberi", en1: "1 free", en2: "2.5 free" },
+  { key: "plan.grid.timeOffDays", v1: { month: "set", n: 1, hasReason: "no", reason: "" }, v2: { month: "set", n: 5, hasReason: "yes", reason: "ferie" }, it1: "Assenze, set: 1 giorno", it2: "Assenze, set: 5 giorni, ferie", en1: "Time off, set: 1 day", en2: "Time off, set: 5 days, ferie" },
+  { key: "plan.runway.accounts", v1: { n: 1, date: "14 lug", held: "no", amount: "€1" }, v2: { n: 2, date: "14 lug", held: "no", amount: "€1" }, it1: "1 conto della società · 14 lug", it2: "2 conti della società · 14 lug", en1: "1 company account · 14 lug", en2: "2 company accounts · 14 lug" },
+  { key: "plan.runway.staysBelow", v1: { below: "X.", n: 1 }, v2: { below: "X.", n: 4 }, it1: "X. Restano sotto per il mese.", it2: "X. Restano sotto per tutti i 4 mesi.", en1: "X. They stay below it for all the month.", en2: "X. They stay below it for all 4 months." },
+  { key: "plan.projection.monthsN", v1: { n: 1 }, v2: { n: 12 }, it1: "1 mese", it2: "12 mesi", en1: "1 month", en2: "12 months" },
+  { key: "plan.projection.showMonths", v1: { n: 1 }, v2: { n: 24 }, it1: "Mostra 1 mese", it2: "Mostra 24 mesi", en1: "Show 1 Month", en2: "Show 24 Months" },
+  { key: "timecards.line.title", v1: { from: "", hours: 8, scheduled: "", covered: 1, weekdays: 22, off: "" }, v2: { from: "", hours: 8, scheduled: "", covered: 2, weekdays: 22, off: "" }, it1: "8 h; ore in 1 giorno feriale su 22", it2: "8 h; ore in 2 giorni feriali su 22", en1: "8 h; hours on 1 of 22 weekdays", en2: "8 h; hours on 2 of 22 weekdays" },
+  { key: "deadlines.noun.invoice", v1: { n: 1 }, v2: { n: 2 }, it1: "1 fattura", it2: "2 fatture", en1: "1 invoice", en2: "2 invoices" },
+  { key: "deadlines.noun.manual", v1: { n: 1 }, v2: { n: 2 }, it1: "1 scadenza", it2: "2 scadenze", en1: "1 deadline", en2: "2 deadlines" },
+  { key: "deadlines.page.showAllDone", v1: { n: 1 }, v2: { n: 4 }, it1: "Mostra 1 fatta", it2: "Mostra tutte le 4 fatte", en1: "Show All 1 Done", en2: "Show All 4 Done" },
+  { key: "deadlines.calendar.day", v1: { date: "5 ott", n: 1, late: "no", count: 0 }, v2: { date: "5 ott", n: 2, late: "yes", count: 1 }, it1: "5 ott, 1 elemento", it2: "5 ott, 2 elementi, 1 in ritardo", en1: "5 ott, 1 item", en2: "5 ott, 2 items, 1 overdue" },
   { key: "collaborators.strip.active", v1: { n: 1 }, v2: { n: 2 }, it1: "1 attivo", it2: "2 attivi", en1: "1 active", en2: "2 active" },
   { key: "collaborators.card.daysPlanned", v1: { n: 1 }, v2: { n: 2.5 }, it1: "1 giorno pianificato", it2: "2,5 giorni pianificati", en1: "1 day planned", en2: "2.5 days planned" },
   { key: "collaborators.invoiced.missing", v1: { n: 1, months: "ott" }, v2: { n: 2, months: "ott, nov" }, it1: "ott non fatturato", it2: "ott, nov non fatturati", en1: "ott not invoiced", en2: "ott, nov not invoiced" },
@@ -110,7 +121,7 @@ it("says a recurring cost's state with the cost's gender", () => {
 
 describe("the Italian catalog", () => {
   // A count placeholder written straight before a word needs an ICU plural, so the word agrees at 1. Invariable words are listed.
-  const INVARIABLE = new Set(["di", "su", "da", "in", "e", "h", "file"])
+  const INVARIABLE = new Set(["di", "su", "da", "in", "e", "h", "file", "oltre"])
   // Messages where the placeholder is not a bare count: the kit's singular and plural keys, `n` as an invoice number, `rows` already worded.
   const NOT_A_COUNT = /^(kit\.older|cashBook\.import\.plan\.(line|why)\.|cashBook\.export\.workbookSummary$)/
   const bare = (msg: string) => {
