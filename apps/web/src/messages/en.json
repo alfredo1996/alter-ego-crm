@@ -2081,5 +2081,34 @@
     "nothingToDo": "Nothing to do",
     "whatItChecks": "What it checks",
     "nToCheck": "{n} to check"
+  },
+  "upload": {
+    "title": "Upload the File",
+    "lead": "The file goes on the row below: PDF, XML or .p7m, up to {limit}.",
+    "kind": {
+      "cost": "Cost",
+      "invoice": "Invoice"
+    },
+    "expected": "Expected file: {name}",
+    "drop": "Choose a file or drop it here",
+    "fileLabel": "File",
+    "submit": "Upload",
+    "chooseAnother": "Choose Another File",
+    "sending": "Sending {sent} of {total}",
+    "progress": "Upload progress",
+    "expires": "The link expires in {minutes, plural, one {# minute} other {# minutes}} and takes one file.",
+    "arrived": "Arrived",
+    "writeDone": "Write “{word}” to Claude",
+    "doneWord": "done",
+    "copy": "Copy",
+    "copied": "Copied",
+    "arrivedNote": "The row changes only when Claude calls complete_upload. If it does not, the file is discarded after 15 minutes.",
+    "tooBig": "{name} is over the {limit} limit.",
+    "wrongType": "The link is for {expected}: choose a file ending in {extension}.",
+    "unsupported": "{name} can't be attached: use the XML, the signed .p7m, or a PDF.",
+    "failed": "The upload failed. Choose the file again, or ask Claude for a new link.",
+    "invalidTitle": "Link No Longer Valid",
+    "invalid": "This link has expired, was already used or does not exist. Ask Claude for a new link.",
+    "footer": "This page needs no sign-in: whoever has the link can upload one file to this row, once, before it expires."
   }
 }

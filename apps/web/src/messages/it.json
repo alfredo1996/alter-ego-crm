@@ -2081,5 +2081,34 @@
     "nothingToDo": "Niente da fare",
     "whatItChecks": "Cosa controlla",
     "nToCheck": "{n} da controllare"
+  },
+  "upload": {
+    "title": "Carica il file",
+    "lead": "Il file va sulla riga qui sotto: PDF, XML o .p7m, fino a {limit}.",
+    "kind": {
+      "cost": "Costo",
+      "invoice": "Fattura"
+    },
+    "expected": "File atteso: {name}",
+    "drop": "Scegli un file o trascinalo qui",
+    "fileLabel": "File",
+    "submit": "Carica",
+    "chooseAnother": "Scegli un altro file",
+    "sending": "Invio di {sent} su {total}",
+    "progress": "Avanzamento del caricamento",
+    "expires": "Il link scade tra {minutes, plural, one {# minuto} other {# minuti}} e accetta un solo file.",
+    "arrived": "Arrivato",
+    "writeDone": "Scrivi «{word}» a Claude",
+    "doneWord": "fatto",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "arrivedNote": "La riga cambia solo quando Claude chiama complete_upload. Se non lo fa, il file viene scartato dopo 15 minuti.",
+    "tooBig": "{name} supera il limite di {limit}.",
+    "wrongType": "Il link è per {expected}: scegli un file che finisce con {extension}.",
+    "unsupported": "{name} non si può allegare: usa l'XML, il .p7m firmato o un PDF.",
+    "failed": "Il caricamento non è riuscito. Scegli di nuovo il file, o chiedi a Claude un nuovo link.",
+    "invalidTitle": "Link non più valido",
+    "invalid": "Questo link è scaduto, è già stato usato o non esiste. Chiedi a Claude un nuovo link.",
+    "footer": "Questa pagina non richiede l'accesso: chi ha il link può caricare un solo file su questa riga, una volta, prima che scada."
   }
 }

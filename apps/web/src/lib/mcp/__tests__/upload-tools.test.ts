@@ -87,6 +87,13 @@ describe("create_upload_url", () => {
     expect(await rowFile(cost.id)).toBeNull()
   })
 
+  it("also returns pageUrl: a page on the same origin and token, for a chat that cannot run curl", async () => {
+    const cost = await newCost()
+    const { body } = await call("create_upload_url", { target: "cost", id: cost.id, name: "a.pdf" })
+    const token = body.uploadUrl.split("/").pop()
+    expect(body.pageUrl).toBe(`${ORIGIN}/upload/${token}`)
+  })
+
   it("takes up to 10 MB when no size is declared", async () => {
     const cost = await newCost()
     expect((await call("create_upload_url", { target: "cost", id: cost.id, name: "a.pdf" })).body.maxBytes).toBe(10 * MB)
@@ -457,6 +464,9 @@ describe("attach_file", () => {
     }
     expect(descriptions.create_upload_url).toContain('curl -X PUT --data-binary @file "<uploadUrl>"')
     expect(descriptions.create_upload_url).toContain("changes only at complete_upload")
+    expect(descriptions.create_upload_url).toContain("pageUrl")
+    expect(descriptions.create_upload_url).toContain("cannot run curl")
+    expect(descriptions.complete_upload).toContain("the owner says the file has arrived")
     expect(descriptions.create_upload_url).toContain(`holds up to ${INVOICE_FILES_MAX} files`)
     for (const d of Object.values(descriptions)) expect(d).not.toContain("${")
   })
