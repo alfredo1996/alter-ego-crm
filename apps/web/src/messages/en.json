@@ -3040,5 +3040,93 @@
       "preview": "Variable cost preview",
       "previewLine": "Q{q} {year} planned <b>{cost}</b> ({days}) · margin on their days <b>{margin}</b>"
     }
+  },
+  "tasks": {
+    "title": "Tasks",
+    "subtitle": "What to do next for each client and contract.",
+    "new": "New Task",
+    "column": {
+      "todo": "To Do",
+      "doing": "In Progress",
+      "done": "Done"
+    },
+    "status": {
+      "todo": "To Do",
+      "doing": "In Progress",
+      "done": "Done"
+    },
+    "empty": {
+      "todo": "Nothing to do.",
+      "doing": "Nothing in progress.",
+      "done": "Nothing done yet."
+    },
+    "newest": "Newest first",
+    "noClients": {
+      "title": "No clients yet.",
+      "description": "A task always belongs to a client, and you have none yet.",
+      "add": "Add a Client"
+    },
+    "noTasks": {
+      "title": "No tasks yet.",
+      "description": "Add one with \"New Task\"."
+    },
+    "filter": {
+      "search": "Search tasks",
+      "placeholder": "Search tasks…",
+      "client": "Client",
+      "allClients": "All clients",
+      "contract": "Contract",
+      "allContracts": "All contracts",
+      "clientOnly": "Client only",
+      "label": "Label",
+      "allLabels": "All labels",
+      "noMatch": "No tasks match these filters."
+    },
+    "board": {
+      "status": "Status",
+      "showAllDone": "Show All Done",
+      "tap": "Tap ··· on a card to move it to {others}.",
+      "or": " or ",
+      "dialogDescription": "Every task belongs to a client and, if you like, to one of its contracts."
+    },
+    "card": {
+      "move": "Move Task: {title}",
+      "moveTo": "Move to",
+      "more": " more",
+      "hasDescription": "Has description",
+      "done": "Done",
+      "doneDue": "due {day}",
+      "overdue": "Overdue",
+      "dueToday": "Due today",
+      "dueTomorrow": "Due tomorrow",
+      "due": "Due "
+    },
+    "field": {
+      "title": "Title",
+      "contract": "Contract",
+      "contractOptional": "Contract (optional)",
+      "dueDate": "Due date",
+      "dueDateOptional": "Due date (optional)",
+      "chooseClient": "Choose a client"
+    },
+    "form": {
+      "add": "Add Task"
+    },
+    "detail": {
+      "description": "Description",
+      "descriptionPlaceholder": "Add a more detailed description…",
+      "labels": "Labels",
+      "removeLabel": "Remove Label {label}",
+      "labelsMax": "{n, plural, one {At most # label} other {At most # labels}}",
+      "labelHint": "Type, then press Enter or comma",
+      "used": "Already used:",
+      "addLabel": "Add Label {label}",
+      "status": "Status",
+      "created": "Created",
+      "started": "Started",
+      "updated": "Updated",
+      "delete": "Delete Task",
+      "deleteDescription": "\"{title}\" is removed from the board, the client and the calendar."
+    }
   }
 }

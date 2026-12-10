@@ -3040,5 +3040,93 @@
       "preview": "Anteprima del costo variabile",
       "previewLine": "T{q} {year} pianificato <b>{cost}</b> ({days}) · margine sui suoi giorni <b>{margin}</b>"
     }
+  },
+  "tasks": {
+    "title": "Attività",
+    "subtitle": "Cosa fare dopo per ogni cliente e contratto.",
+    "new": "Nuova attività",
+    "column": {
+      "todo": "Da fare",
+      "doing": "In corso",
+      "done": "Fatte"
+    },
+    "status": {
+      "todo": "Da fare",
+      "doing": "In corso",
+      "done": "Fatta"
+    },
+    "empty": {
+      "todo": "Niente da fare.",
+      "doing": "Niente in corso.",
+      "done": "Ancora niente di fatto."
+    },
+    "newest": "Prima le più recenti",
+    "noClients": {
+      "title": "Ancora nessun cliente.",
+      "description": "Un'attività appartiene sempre a un cliente, e non ne hai ancora.",
+      "add": "Aggiungi un cliente"
+    },
+    "noTasks": {
+      "title": "Ancora nessuna attività.",
+      "description": "Aggiungine una con \"Nuova attività\"."
+    },
+    "filter": {
+      "search": "Cerca attività",
+      "placeholder": "Cerca attività…",
+      "client": "Cliente",
+      "allClients": "Tutti i clienti",
+      "contract": "Contratto",
+      "allContracts": "Tutti i contratti",
+      "clientOnly": "Solo cliente",
+      "label": "Etichetta",
+      "allLabels": "Tutte le etichette",
+      "noMatch": "Nessuna attività corrisponde a questi filtri."
+    },
+    "board": {
+      "status": "Stato",
+      "showAllDone": "Mostra tutte le fatte",
+      "tap": "Tocca ··· su una scheda per spostarla in {others}.",
+      "or": " o ",
+      "dialogDescription": "Ogni attività appartiene a un cliente e, se vuoi, a uno dei suoi contratti."
+    },
+    "card": {
+      "move": "Sposta attività: {title}",
+      "moveTo": "Sposta in",
+      "more": " altre",
+      "hasDescription": "Ha una descrizione",
+      "done": "Fatta",
+      "doneDue": "scadenza {day}",
+      "overdue": "Scaduta",
+      "dueToday": "Scade oggi",
+      "dueTomorrow": "Scade domani",
+      "due": "Scadenza "
+    },
+    "field": {
+      "title": "Titolo",
+      "contract": "Contratto",
+      "contractOptional": "Contratto (facoltativo)",
+      "dueDate": "Scadenza",
+      "dueDateOptional": "Scadenza (facoltativa)",
+      "chooseClient": "Scegli un cliente"
+    },
+    "form": {
+      "add": "Aggiungi attività"
+    },
+    "detail": {
+      "description": "Descrizione",
+      "descriptionPlaceholder": "Aggiungi una descrizione più dettagliata…",
+      "labels": "Etichette",
+      "removeLabel": "Rimuovi etichetta {label}",
+      "labelsMax": "{n, plural, one {Al massimo # etichetta} other {Al massimo # etichette}}",
+      "labelHint": "Scrivi, poi premi Invio o virgola",
+      "used": "Già usate:",
+      "addLabel": "Aggiungi etichetta {label}",
+      "status": "Stato",
+      "created": "Creata",
+      "started": "Iniziata",
+      "updated": "Aggiornata",
+      "delete": "Elimina attività",
+      "deleteDescription": "\"{title}\" è rimossa dalla bacheca, dal cliente e dal calendario."
+    }
   }
 }

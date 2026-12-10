@@ -32,6 +32,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarDays } from "date-fns"
 import { AlignLeft, CalendarDays, CircleCheck, MoreHorizontal, Plus } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
@@ -109,11 +110,11 @@ export function newTaskInitial(
 /** Done shows this many, the most recent, until Show All Done. */
 const DONE_SHOWN = 10
 
-/** Each column's dot beside its heading, and its line when empty. */
-const COLUMN: Record<TaskStatus, { dot: string; empty: string }> = {
-  todo: { dot: "border-[1.5px] border-muted-foreground", empty: "Nothing to do." },
-  doing: { dot: DOT.warning, empty: "Nothing in progress." },
-  done: { dot: DOT.success, empty: "Nothing done yet." },
+/** Each column's dot beside its heading; its words (heading, line when empty) are the catalog's `tasks.column` and `tasks.empty`. */
+const COLUMN: Record<TaskStatus, { dot: string }> = {
+  todo: { dot: "border-[1.5px] border-muted-foreground" },
+  doing: { dot: DOT.warning },
+  done: { dot: DOT.success },
 }
 
 /**
@@ -128,6 +129,7 @@ const COLUMN: Record<TaskStatus, { dot: string; empty: string }> = {
  * gone, and nothing focusable or named after them is left around the columns.
  */
 export function TaskBoard() {
+  const t = useTranslations()
   const { user } = useAuth()
   const tasksQuery = useTasks(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -169,8 +171,9 @@ export function TaskBoard() {
     clientId === ALL ? engagements : engagements.filter((e) => e.clientId === clientId)
   const labels = usedLabels(tasks)
   const visible = filterBoardTasks(tasks, engagements, clientId, engagementId, label, search)
-  const columns = TASK_STATUSES.map(({ status, label: name }) => {
-    const mine = visible.filter((t) => statusOf(t) === status)
+  const columns = TASK_STATUSES.map(({ status }) => {
+    const name = t(`tasks.column.${status}`)
+    const mine = visible.filter((x) => statusOf(x) === status)
     return { status, name, tasks: status === "done" ? sortDoneTasks(mine) : sortTasks(mine) }
   })
 
@@ -195,11 +198,11 @@ export function TaskBoard() {
     if (clients.length === 0 && tasks.length === 0) {
       return (
         <EmptyPrompt
-          title="No clients yet."
-          description="A task always belongs to a client, and you have none yet."
+          title={t("tasks.noClients.title")}
+          description={t("tasks.noClients.description")}
           action={
             <Button asChild variant="outline">
-              <Link href="/clients">Add a Client</Link>
+              <Link href="/clients">{t("tasks.noClients.add")}</Link>
             </Button>
           }
         />
@@ -207,7 +210,7 @@ export function TaskBoard() {
     }
 
     if (tasks.length === 0) {
-      return <EmptyPrompt title="No tasks yet." description={'Add one with "New Task".'} />
+      return <EmptyPrompt title={t("tasks.noTasks.title")} description={t("tasks.noTasks.description")} />
     }
 
     return (
@@ -215,16 +218,16 @@ export function TaskBoard() {
         {/* On a phone the selects fold into the Filters sheet; the search stays. */}
         <FilterBar
           search={{
-            label: "Search tasks",
-            placeholder: "Search tasks…",
+            label: t("tasks.filter.search"),
+            placeholder: t("tasks.filter.placeholder"),
             value: search,
             onChange: setSearch,
           }}
           sheet={{ active: [clientId, engagementId, label].filter((v) => v !== ALL).length }}
         >
           <FilterSelect
-            label="Client"
-            allLabel="All clients"
+            label={t("tasks.filter.client")}
+            allLabel={t("tasks.filter.allClients")}
             value={filter(clientId)}
             options={clientOptions.map((c) => ({ value: c.id, label: c.name }))}
             onValueChange={(value) => {
@@ -233,21 +236,21 @@ export function TaskBoard() {
             }}
           />
           <FilterSelect
-            label="Contract"
-            allLabel="All contracts"
+            label={t("tasks.filter.contract")}
+            allLabel={t("tasks.filter.allContracts")}
             value={filter(engagementId)}
             options={[
-              { value: NO_CONTRACT, label: "Client only" },
+              { value: NO_CONTRACT, label: t("tasks.filter.clientOnly") },
               ...engagementOptions.map((e) => ({
                 value: e.id,
-                label: `${clientId === ALL ? contractName(e) : engagementLabel(e)}${e.isActive ? "" : " (closed)"}`,
+                label: `${clientId === ALL ? contractName(e) : engagementLabel(e)}${e.isActive ? "" : t("consulting.meeting.closed")}`,
               })),
             ]}
             onValueChange={(value) => setEngagementId(value ?? ALL)}
           />
           <FilterSelect
-            label="Label"
-            allLabel="All labels"
+            label={t("tasks.filter.label")}
+            allLabel={t("tasks.filter.allLabels")}
             value={filter(label)}
             options={labels.map((l) => ({ value: l, label: l }))}
             onValueChange={(value) => setLabel(value ?? ALL)}
@@ -257,7 +260,7 @@ export function TaskBoard() {
         {visible.length === 0 ? (
           <EmptyPrompt
             variant="inline"
-            title="No tasks match these filters."
+            title={t("tasks.filter.noMatch")}
             action={
               <Button
                 variant="outline"
@@ -268,7 +271,7 @@ export function TaskBoard() {
                   setSearch("")
                 }}
               >
-                Show All
+                {t("consulting.common.showAll")}
               </Button>
             }
           />
@@ -276,7 +279,7 @@ export function TaskBoard() {
           <div className="flex flex-col gap-4">
             {/* The tabs are a phone's: from sm up all three columns sit side by side (wrapping on a tablet). */}
             <StatusTabs
-              aria-label="Status"
+              aria-label={t("tasks.board.status")}
               className="sm:hidden"
               value={phoneColumn}
               onValueChange={(value) => setPhoneColumn(value as TaskStatus)}
@@ -317,12 +320,12 @@ export function TaskBoard() {
                               section?.querySelector<HTMLElement>(`li:nth-child(${DONE_SHOWN + 1}) button`)?.focus()
                             }}
                           >
-                            Show All Done
+                            {t("tasks.board.showAllDone")}
                           </Button>
                         )}
                         {column.tasks.length > 0 && (
                           <p className="text-meta text-muted-foreground sm:hidden">
-                            Tap ··· on a card to move it to {others.join(" or ")}.
+                            {t("tasks.board.tap", { others: others.join(t("tasks.board.or")) })}
                           </p>
                         )}
                       </>
@@ -351,12 +354,12 @@ export function TaskBoard() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Tasks"
-        subtitle="What to do next for each client and contract."
+        title={t("tasks.title")}
+        subtitle={t("tasks.subtitle")}
         actions={
           <Button size="lg" aria-haspopup="dialog" onClick={() => setFormOpen(true)} disabled={clients.length === 0}>
             <Plus className="mr-2 h-4 w-4" />
-            New Task
+            {t("tasks.new")}
           </Button>
         }
       />
@@ -366,10 +369,8 @@ export function TaskBoard() {
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>New Task</DialogTitle>
-            <DialogDescription>
-              Every task belongs to a client and, if you like, to one of its contracts.
-            </DialogDescription>
+            <DialogTitle>{t("tasks.new")}</DialogTitle>
+            <DialogDescription>{t("tasks.board.dialogDescription")}</DialogDescription>
           </DialogHeader>
           {/* Mounted only while open, so every opening starts from a blank form. */}
           <NewTaskForm
@@ -419,6 +420,7 @@ function BoardColumn({
   footer: React.ReactNode
   children: React.ReactNode
 }) {
+  const t = useTranslations()
   const headingId = useId()
   // dragenter/dragleave fire again for every card the pointer crosses, so a
   // plain boolean would flicker; the highlight goes off only when the depth
@@ -460,9 +462,9 @@ function BoardColumn({
           {name}
         </h2>
         <span className="font-mono text-meta text-muted-foreground">{count}</span>
-        {status === "done" && <span className="ml-auto text-meta text-muted-foreground">Newest first</span>}
+        {status === "done" && <span className="ml-auto text-meta text-muted-foreground">{t("tasks.newest")}</span>}
       </div>
-      {count === 0 && <p className="px-0.5 text-meta text-muted-foreground">{COLUMN[status].empty}</p>}
+      {count === 0 && <p className="px-0.5 text-meta text-muted-foreground">{t(`tasks.empty.${status}`)}</p>}
       {/* flex-1: the whole column is a place to drop onto, however short its list. */}
       <ul
         className={cn(
@@ -494,6 +496,7 @@ function TaskCard({
   onOpen: () => void
   onDrag: (dragging: boolean) => void
 }) {
+  const t = useTranslations()
   const titleId = useId()
   const status = statusOf(task)
   const hidden = task.labels.length - CARD_LABELS
@@ -544,17 +547,17 @@ function TaskCard({
                 variant="ghost"
                 size="icon"
                 className="-mt-2 -mr-2 size-9 shrink-0 text-subtle-foreground pointer-coarse:-mt-2.5 pointer-coarse:-mr-2.5 pointer-coarse:size-11"
-                aria-label={`Move Task: ${task.title}`}
+                aria-label={t("tasks.card.move", { title: task.title })}
               >
                 <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Move to</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("tasks.card.moveTo")}</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={status} onValueChange={(value) => onMove(value as TaskStatus)}>
                 {TASK_STATUSES.map((c) => (
                   <DropdownMenuRadioItem key={c.status} value={c.status}>
-                    {c.label}
+                    {t(`tasks.status.${c.status}`)}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
@@ -569,7 +572,7 @@ function TaskCard({
             {hidden > 0 && (
               <span className="px-1 text-xs text-muted-foreground">
                 +{hidden}
-                <span className="sr-only"> more</span>
+                <span className="sr-only">{t("tasks.card.more")}</span>
               </span>
             )}
           </div>
@@ -578,9 +581,9 @@ function TaskCard({
           <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
             <DueLine task={task} />
             {task.notes && (
-              <span className="text-muted-foreground" title="Has description">
+              <span className="text-muted-foreground" title={t("tasks.card.hasDescription")}>
                 <AlignLeft className="size-[15px]" aria-hidden />
-                <span className="sr-only">Has description</span>
+                <span className="sr-only">{t("tasks.card.hasDescription")}</span>
               </span>
             )}
           </div>
@@ -592,15 +595,16 @@ function TaskCard({
 
 /** Done in words; else the due date, with a pill once it is overdue, today or tomorrow. */
 function DueLine({ task }: { task: Task }) {
+  const t = useTranslations()
   const date = task.dueDate && <span className="font-mono text-meta text-subtle-foreground">{shortDay(task.dueDate)}</span>
   if (task.isDone) {
     return (
       <span className="inline-flex items-center gap-2 text-meta">
         <span className="inline-flex items-center gap-1.5 font-medium text-green-700 dark:text-green-400">
           <CircleCheck aria-hidden className="size-[15px] fill-success text-card" />
-          Done
+          {t("tasks.card.done")}
         </span>
-        {task.dueDate && <span className="font-mono text-muted-foreground">due {shortDay(task.dueDate)}</span>}
+        {task.dueDate && <span className="font-mono text-muted-foreground">{t("tasks.card.doneDue", { day: shortDay(task.dueDate) })}</span>}
       </span>
     )
   }
@@ -608,7 +612,7 @@ function DueLine({ task }: { task: Task }) {
   if (isTaskOverdue(task)) {
     return (
       <span className="inline-flex items-center gap-2">
-        <StatusPill tone="danger">Overdue</StatusPill>
+        <StatusPill tone="danger">{t("tasks.card.overdue")}</StatusPill>
         {date}
       </span>
     )
@@ -617,7 +621,7 @@ function DueLine({ task }: { task: Task }) {
   if (days <= 1) {
     return (
       <span className="inline-flex items-center gap-2">
-        <StatusPill tone="warning">{days === 0 ? "Due today" : "Due tomorrow"}</StatusPill>
+        <StatusPill tone="warning">{days === 0 ? t("tasks.card.dueToday") : t("tasks.card.dueTomorrow")}</StatusPill>
         {date}
       </span>
     )
@@ -625,7 +629,7 @@ function DueLine({ task }: { task: Task }) {
   return (
     <span className="inline-flex items-center gap-[7px] font-mono text-meta text-subtle-foreground">
       <CalendarDays aria-hidden className="size-3.5 text-muted-foreground" />
-      <span className="sr-only">Due </span>
+      <span className="sr-only">{t("tasks.card.due")}</span>
       {shortDay(task.dueDate)}
     </span>
   )
@@ -647,6 +651,7 @@ export function NewTaskForm({
   onCancel: () => void
   onSubmit: (input: CreateTaskInput) => void
 }) {
+  const t = useTranslations()
   const [clientId, setClientId] = useState(initial.clientId)
   const [engagementId, setEngagementId] = useState(initial.engagementId)
   const [title, setTitle] = useState("")
@@ -670,7 +675,7 @@ export function NewTaskForm({
       }}
     >
       <div className="space-y-2">
-        <Label htmlFor="new-task-client">Client</Label>
+        <Label htmlFor="new-task-client">{t("consulting.common.client")}</Label>
         <Select
           value={clientId}
           onValueChange={(value) => {
@@ -679,7 +684,7 @@ export function NewTaskForm({
           }}
         >
           <SelectTrigger id="new-task-client">
-            <SelectValue placeholder="Choose a client" />
+            <SelectValue placeholder={t("tasks.field.chooseClient")} />
           </SelectTrigger>
           <SelectContent>
             {clients.map((c) => (
@@ -691,24 +696,24 @@ export function NewTaskForm({
         </Select>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="new-task-engagement">Contract (optional)</Label>
+        <Label htmlFor="new-task-engagement">{t("tasks.field.contractOptional")}</Label>
         <Select value={engagementId} onValueChange={setEngagementId} disabled={!clientId}>
           <SelectTrigger id="new-task-engagement">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_CONTRACT}>No contract</SelectItem>
+            <SelectItem value={NO_CONTRACT}>{t("consulting.meeting.noContract")}</SelectItem>
             {clientEngagements.map((e) => (
               <SelectItem key={e.id} value={e.id}>
                 {engagementLabel(e)}
-                {!e.isActive && " (closed)"}
+                {!e.isActive && t("consulting.meeting.closed")}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-2">
-        <Label htmlFor="new-task-title">Title</Label>
+        <Label htmlFor="new-task-title">{t("tasks.field.title")}</Label>
         <Input
           id="new-task-title"
           value={title}
@@ -717,15 +722,15 @@ export function NewTaskForm({
         />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="new-task-due">Due date (optional)</Label>
+        <Label htmlFor="new-task-due">{t("tasks.field.dueDateOptional")}</Label>
         <Input id="new-task-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {t("consulting.common.cancel")}
         </Button>
         <Button type="submit" disabled={!ready || isPending}>
-          Add Task
+          {t("tasks.form.add")}
         </Button>
       </DialogFooter>
     </form>
