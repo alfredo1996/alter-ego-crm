@@ -1,7 +1,7 @@
 "use client"
 
-import { eurShort } from "@alter-ego/kernel/currency"
-import { isoDate } from "@alter-ego/kernel/dates"
+import { decimal, eurShort } from "@alter-ego/kernel/currency"
+import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusDot } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -12,9 +12,9 @@ import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
 import { cn } from "@alter-ego/ui/utils"
-import { format } from "date-fns"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useCallback, useRef, useState, useSyncExternalStore } from "react"
 
 import { useAllocations } from "@/hooks/use-allocations"
@@ -42,45 +42,53 @@ import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meeti
 import { num } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
+import type { Translator } from "@/lib/translate"
 import type { Meeting } from "@/types"
 
 /** A bar's look, by state. The state is said in words beside it as well: colour is never the only cue. */
-const BAR: Record<BarState, { track: string; fill: string; word: string }> = {
-  active: { track: "border border-border-strong bg-surface-subtle", fill: "bg-foreground", word: "Active" },
-  full: { track: "border border-warning bg-warning-soft", fill: "bg-warning", word: "Nearly full" },
-  ended: { track: "border border-border bg-muted", fill: "bg-muted-foreground/50", word: "Ended" },
-  open: { track: "border border-dashed border-border-strong bg-surface-subtle", fill: "bg-subtle-foreground", word: "Active" },
-  opportunity: { track: "border-2 border-dashed border-info bg-info-soft", fill: "bg-transparent", word: "Not signed yet" },
+const BAR: Record<BarState, { track: string; fill: string; word: "active" | "full" | "ended" | "opportunity" }> = {
+  active: { track: "border border-border-strong bg-surface-subtle", fill: "bg-foreground", word: "active" },
+  full: { track: "border border-warning bg-warning-soft", fill: "bg-warning", word: "full" },
+  ended: { track: "border border-border bg-muted", fill: "bg-muted-foreground/50", word: "ended" },
+  open: { track: "border border-dashed border-border-strong bg-surface-subtle", fill: "bg-subtle-foreground", word: "active" },
+  opportunity: { track: "border-2 border-dashed border-info bg-info-soft", fill: "bg-transparent", word: "opportunity" },
 }
 
 const percent = (n: number) => `${Math.round(n * 100)}%`
-const days = (n: number) => `${num(n)} ${num(n) === 1 ? "day" : "days"}`
+/** A quantity of days, as the language counts them ("1 day", "2,5 giorni"). */
+const days = (t: Translator, n: number) => t("contracts.days", { n: num(n) })
+/** A number as the language writes it. */
+const nf = (n: number) => decimal(num(n))
 
 /** Under a bar's name: how far it is and what it belongs to. */
-function barLine(b: TimelineBar): string {
-  const road = b.solution ? (b.solution.step ? `${b.solution.name}, step ${b.solution.step.number}` : b.solution.name) : null
+function barLine(t: Translator, b: TimelineBar): string {
+  const road = b.solution
+    ? b.solution.step
+      ? t("contracts.line.step", { name: b.solution.name, number: b.solution.step.number })
+      : b.solution.name
+    : null
   const lead =
     b.kind === "opportunity"
-      ? `${b.stage} · ${days(b.estimate ?? 0)}`
+      ? t("contracts.line.deal", { stage: t(`consulting.stage.${b.stage!}`), days: days(t, b.estimate ?? 0) })
       : b.total !== null
-        ? `${num(b.used)} of ${num(b.total)} days`
-        : `No ceiling · ${days(b.used)} logged`
-  return road ? `${lead} · ${road}` : lead
+        ? t("contracts.line.capped", { used: nf(b.used), total: num(b.total) })
+        : t("contracts.line.noCeiling", { n: num(b.used) })
+  return road ? t("contracts.line.road", { lead, road }) : lead
 }
 
-const monthName = (ym: string) => format(new Date(`${ym}-01T00:00:00`), "MMM yyyy")
+const monthName = (ym: string) => formatYearMonth(ym, "MMM yyyy")
 
 /** When a bar runs, in words; a bar with no end month says so. */
-function barWhen(b: TimelineBar): string {
-  if (b.start && b.end) return `${monthName(b.start)} – ${monthName(b.end)}`
-  if (b.start) return `from ${monthName(b.start)}, no end month`
-  return b.end ? `until ${monthName(b.end)}` : ""
+function barWhen(t: Translator, b: TimelineBar): string {
+  if (b.start && b.end) return t("contracts.when.range", { start: monthName(b.start), end: monthName(b.end) })
+  if (b.start) return t("contracts.when.from", { start: monthName(b.start) })
+  return b.end ? t("contracts.when.until", { end: monthName(b.end) }) : ""
 }
 
 /** The word after a bar: its fill, or its state. */
-function afterWord(b: TimelineBar): string {
-  if (b.state === "ended") return "Ended"
-  if (b.state === "full") return `${percent(b.fill ?? 1)} · nearly full`
+function afterWord(t: Translator, b: TimelineBar): string {
+  if (b.state === "ended") return t("contracts.state.ended")
+  if (b.state === "full") return t("contracts.after.full", { pct: percent(b.fill ?? 1) })
   if (b.state === "opportunity" || b.state === "open") return ""
   return b.fill === null ? "" : percent(b.fill)
 }
@@ -120,10 +128,11 @@ function Toggle({ pressed, onClick, children }: { pressed?: boolean; onClick: ()
 }
 
 function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: TimelineBar; selected: boolean; onPick: (opener: HTMLElement) => void; todayLeft: number | null; showClient: boolean }) {
+  const t = useTranslations()
   const look = BAR[bar.state]
-  const line = barLine(bar)
+  const line = barLine(t, bar)
   // A bar running to the window's edge has no room beside it: its figure is in the row line and the detail.
-  const after = bar.toEdge ? "" : afterWord(bar)
+  const after = bar.toEdge ? "" : afterWord(t, bar)
   const open = bar.toEdge
   return (
     <div className="grid grid-cols-[168px_minmax(0,1fr)] border-t border-hairline sm:grid-cols-[280px_minmax(0,1fr)]">
@@ -136,7 +145,7 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
         <button
           type="button"
           aria-pressed={selected}
-          aria-label={`${bar.name}, ${bar.clientName}: ${line}. ${look.word}${barWhen(bar) ? `, ${barWhen(bar)}` : ""}`}
+          aria-label={t("contracts.bar.label", { name: bar.name, client: bar.clientName, line, state: t(`contracts.state.${look.word}`) }) + (barWhen(t, bar) ? `, ${barWhen(t, bar)}` : "")}
           onClick={(e) => onPick(e.currentTarget)}
           // The button is the row's height, so a thumb finds it; the visible bar is the span inside.
           className="group absolute inset-y-0 flex items-center outline-hidden"
@@ -154,7 +163,7 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
             {bar.kind === "contract" && bar.fill !== null && (
               <span aria-hidden className={cn("h-full", look.fill)} style={{ width: `${Math.min(bar.fill, 1) * 100}%` }} />
             )}
-            {bar.kind === "opportunity" && <span className="absolute left-2.5 whitespace-nowrap text-info-soft-foreground">{bar.stage}</span>}
+            {bar.kind === "opportunity" && <span className="absolute left-2.5 whitespace-nowrap text-info-soft-foreground">{t(`consulting.stage.${bar.stage!}`)}</span>}
           </span>
         </button>
         {after && (
@@ -181,9 +190,10 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 
 /** One bar's detail: the facts, then its quarters, or what an unsigned deal is. */
 function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; health: Meeting | undefined; withInvoiced: boolean; sheet: boolean }) {
+  const t = useTranslations()
   const opportunity = bar.kind === "opportunity"
-  const light = health?.health ? MEETING_HEALTH[health.health] : null
-  const state = opportunity ? bar.stage : BAR[bar.state].word
+  const light = health?.health ?? null
+  const state = opportunity ? t(`consulting.stage.${bar.stage!}`) : t(`contracts.state.${BAR[bar.state].word}`)
   const left = bar.total !== null ? Math.max(0, bar.total - bar.used) : null
   return (
     <div className="grid min-w-0 gap-7 md:grid-cols-2">
@@ -200,28 +210,28 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
           </div>
         </div>
         <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-          <Fact label="Solution">
+          <Fact label={t("contracts.detail.solution")}>
             {bar.solution ? (
               <Link href={`/solutions/${bar.solution.id}`} className="font-medium underline-offset-4 hover:underline">
-                {bar.solution.step ? `${bar.solution.name} · Step ${bar.solution.step.number}, ${bar.solution.step.title}` : bar.solution.name}
+                {bar.solution.step ? t("contracts.detail.solutionStep", { name: bar.solution.name, number: bar.solution.step.number, title: bar.solution.step.title }) : bar.solution.name}
               </Link>
             ) : (
-              "None yet"
+              t("contracts.detail.none")
             )}
           </Fact>
-          <Fact label="Health">
+          <Fact label={t("contracts.detail.health")}>
             {opportunity ? (
-              "No contract yet"
+              t("contracts.detail.noContract")
             ) : light && health ? (
-              <StatusDot tone={light.tone}>
-                {light.label} · last call {formatMeetingDate(health.date, "d MMM")}
+              <StatusDot tone={MEETING_HEALTH[light].tone}>
+                {t("contracts.detail.lastCall", { health: t(`consulting.health.${light}`), date: formatMeetingDate(health.date, "d MMM") })}
               </StatusDot>
             ) : (
-              <StatusDot outline>No call logged yet</StatusDot>
+              <StatusDot outline>{t("contracts.detail.noCall")}</StatusDot>
             )}
           </Fact>
-          <Fact label={opportunity ? "Size" : "Rate"}>
-            <span className="tabular-nums">{opportunity ? days(bar.estimate ?? 0) : bar.rate}</span>
+          <Fact label={opportunity ? t("contracts.detail.size") : t("contracts.detail.rate")}>
+            <span className="tabular-nums">{opportunity ? days(t, bar.estimate ?? 0) : bar.rate}</span>
           </Fact>
         </dl>
         {!opportunity && bar.fill !== null && (
@@ -229,21 +239,21 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
             <div className="flex justify-between gap-3 text-[13px] text-subtle-foreground tabular-nums">
               <span>
                 {bar.total !== null
-                  ? `${num(bar.used)} of ${num(bar.total)} days logged${left ? ` · ${num(left)} left` : ""}`
-                  : `No ceiling: ${num(bar.used)} of ${num(bar.plannedToDate)} planned days logged`}
+                  ? t("contracts.detail.logged", { used: nf(bar.used), total: num(bar.total) }) + (left ? t("contracts.detail.left", { n: num(left) }) : "")
+                  : t("contracts.detail.uncapped", { used: nf(bar.used), planned: num(bar.plannedToDate) })}
               </span>
               <span className="font-semibold text-foreground">{percent(bar.fill)}</span>
             </div>
-            <ProgressBar value={bar.fill} tone={bar.state === "full" ? "warning" : "default"} label={`${bar.name} filled`} />
+            <ProgressBar value={bar.fill} tone={bar.state === "full" ? "warning" : "default"} label={t("contracts.detail.filled", { name: bar.name })} />
           </div>
         )}
         <div className="flex flex-wrap gap-2 pt-1">
           <Button asChild variant="outline" size="lg">
-            <Link href={opportunity ? "/pipeline" : `/clients/${bar.clientId}`}>{opportunity ? "Open Opportunity" : "Open Contract"}</Link>
+            <Link href={opportunity ? "/pipeline" : `/clients/${bar.clientId}`}>{opportunity ? t("contracts.detail.openOpportunity") : t("contracts.detail.openContract")}</Link>
           </Button>
           {bar.solution && (
             <Button asChild variant="outline" size="lg">
-              <Link href={`/solutions/${bar.solution.id}`}>Open Solution</Link>
+              <Link href={`/solutions/${bar.solution.id}`}>{t("contracts.detail.openSolution")}</Link>
             </Button>
           )}
         </div>
@@ -252,34 +262,38 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
       <div className="flex min-w-0 flex-col gap-2.5">
         {opportunity ? (
           <>
-            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">Not Signed Yet</h3>
+            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">{t("contracts.deal.title")}</h3>
             <p className="text-sm leading-relaxed">
-              Expected {bar.start && bar.end ? `${format(new Date(`${bar.start}-01T00:00:00`), "MMM yyyy")} – ${format(new Date(`${bar.end}-01T00:00:00`), "MMM yyyy")}` : "soon"}, about {days(bar.estimate ?? 0)}. It has no days or money until it is won; then its contract takes this place on the timeline{bar.solution?.step ? ", and the roadmap step follows it" : ""}.
+              {t("contracts.deal.body", {
+                when: bar.start && bar.end ? t("contracts.when.range", { start: monthName(bar.start), end: monthName(bar.end) }) : t("contracts.deal.soon"),
+                days: days(t, bar.estimate ?? 0),
+                road: bar.solution?.step ? "yes" : "no",
+              })}
             </p>
             <Link href="/pipeline" className="text-sm font-medium underline-offset-4 hover:underline">
-              Open in Pipeline
+              {t("contracts.deal.open")}
             </Link>
           </>
         ) : (
           <>
-            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">By Quarter</h3>
+            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">{t("contracts.quarters.title")}</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm tabular-nums">
                 <thead>
                   <tr className="text-xs text-muted-foreground">
-                    <th scope="col" className="py-2 text-left font-normal">Quarter</th>
-                    <th scope="col" className="py-2 text-right font-normal">Planned</th>
-                    <th scope="col" className="py-2 text-right font-normal">Logged</th>
-                    {withInvoiced && <th scope="col" className="py-2 text-right font-normal">Invoiced</th>}
-                    <th scope="col" className="py-2 text-right font-normal">Fill</th>
+                    <th scope="col" className="py-2 text-left font-normal">{t("contracts.quarters.quarter")}</th>
+                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.planned")}</th>
+                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.logged")}</th>
+                    {withInvoiced && <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.invoiced")}</th>}
+                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.fill")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {[...bar.quarters, bar.sum].map((q, i, all) => (
                     <tr key={q.label} className={cn("border-t border-hairline", i === all.length - 1 && "border-border-strong font-semibold")}>
-                      <th scope="row" className="py-2.5 text-left font-[inherit]">{q.label}</th>
-                      <td className="py-2.5 text-right">{num(q.planned)}</td>
-                      <td className="py-2.5 text-right">{num(q.logged)}</td>
+                      <th scope="row" className="py-2.5 text-left font-[inherit]">{i === all.length - 1 ? t("contracts.quarters.total") : q.label}</th>
+                      <td className="py-2.5 text-right">{nf(q.planned)}</td>
+                      <td className="py-2.5 text-right">{nf(q.logged)}</td>
                       {withInvoiced && <td className="py-2.5 text-right">{eurShort(q.invoiced ?? 0)}</td>}
                       <td className="py-2.5 text-right">{q.fill === null ? "–" : percent(q.fill)}</td>
                     </tr>
@@ -288,7 +302,7 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
               </table>
             </div>
             <p className="text-[13px] leading-normal text-muted-foreground">
-              Planned comes from the Plan, logged from the timecards{withInvoiced ? ", invoiced from Invoices" : ""}. Fill is logged over planned. Days.
+              {t("contracts.quarters.note", { invoiced: withInvoiced ? "yes" : "no" })}
             </p>
           </>
         )}
@@ -302,6 +316,7 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
  * position and state come from lib/contract-timeline; a click opens its detail below, or on a phone in a sheet.
  */
 export function ContractTimeline() {
+  const t = useTranslations()
   const { user } = useAuth()
   const hasInvoices = isModuleOn("accounting")
   const clientsQuery = useClients(user?.id)
@@ -351,7 +366,6 @@ export function ContractTimeline() {
   const todayLeft = todayAt(today, from)
   const nowQuarter = quarterLabel(today.slice(0, 7))
   const quarters = [0, 3, 6, 9].map((i) => quarterLabel(months[i]))
-  const plural = (n: number) => `${n} ${n === 1 ? "contract" : "contracts"}`
 
   const row = (b: TimelineBar, showClient: boolean) => (
     <BarRow key={b.id} bar={b} selected={(phone ? picked : shown?.id) === b.id} onPick={(el) => { opener.current = el; setPicked(b.id) }} todayLeft={todayLeft} showClient={showClient} />
@@ -368,72 +382,71 @@ export function ContractTimeline() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Contracts"
-        subtitle="Every contract across clients on one timeline. Click a bar for its days and money by quarter."
+        title={t("contracts.title")}
+        subtitle={t("contracts.subtitle")}
         actions={
           <>
             <div className="flex items-center rounded-lg border">
-              <Button type="button" variant="ghost" size="icon-lg" aria-label="Earlier" onClick={() => setShift(shift - 1)}>
+              <Button type="button" variant="ghost" size="icon-lg" aria-label={t("contracts.earlier")} onClick={() => setShift(shift - 1)}>
                 <ChevronLeft aria-hidden />
               </Button>
               <span className="px-1.5 text-sm font-medium whitespace-nowrap">{windowLabel(from)}</span>
-              <Button type="button" variant="ghost" size="icon-lg" aria-label="Later" onClick={() => setShift(shift + 1)}>
+              <Button type="button" variant="ghost" size="icon-lg" aria-label={t("contracts.later")} onClick={() => setShift(shift + 1)}>
                 <ChevronRight aria-hidden />
               </Button>
             </div>
             <Toggle pressed={grouped} onClick={() => setGrouped(!grouped)}>
-              Group by Client
+              {t("contracts.groupBy")}
             </Toggle>
             <Toggle onClick={() => setPipeline(!pipeline)}>
-              {pipeline ? "Hide Pipeline" : "Show Pipeline"}
+              {pipeline ? t("contracts.hidePipeline") : t("contracts.showPipeline")}
             </Toggle>
           </>
         }
       />
 
-      <StatStrip aria-label="Contracts summary">
-        <StatCard label="Active contracts" value={stats.active} />
-        <StatCard label={`${stats.quarter} planned`} value={days(stats.planned)} />
-        <StatCard label={`${stats.quarter} logged`} value={days(stats.logged)} />
-        <StatCard label="In the pipeline" value={stats.openDeals === 0 ? "None" : `${stats.openDeals} · ${days(stats.dealDays)}`} />
+      <StatStrip aria-label={t("contracts.summary.label")}>
+        <StatCard label={t("contracts.summary.active")} value={stats.active} />
+        <StatCard label={t("contracts.summary.planned", { quarter: stats.quarter })} value={days(t, stats.planned)} />
+        <StatCard label={t("contracts.summary.logged", { quarter: stats.quarter })} value={days(t, stats.logged)} />
+        <StatCard label={t("contracts.summary.pipeline")} value={stats.openDeals === 0 ? t("contracts.summary.none") : `${stats.openDeals} · ${days(t, stats.dealDays)}`} />
       </StatStrip>
 
       {rows.length === 0 && !hasAnything ? (
         <EmptyPrompt
-          title="No contracts yet"
-          description="Contracts and open deals show on this timeline once you have them."
+          title={t("contracts.empty.title")}
+          description={t("contracts.empty.description")}
           action={
             <Button asChild variant="outline">
-              <Link href="/clients">Open Clients</Link>
+              <Link href="/clients">{t("contracts.empty.action")}</Link>
             </Button>
           }
         />
       ) : rows.length === 0 ? (
         <EmptyPrompt
-          title="Nothing on the timeline in these months"
-          description="Contracts and open deals show here once they fall in the window. Try Earlier or Later."
+          title={t("contracts.window.title")}
+          description={t("contracts.window.description")}
         />
       ) : (
-        <section aria-label="Timeline" className="overflow-hidden rounded-xl border bg-card shadow-xs">
+        <section aria-label={t("contracts.timeline.label")} className="overflow-hidden rounded-xl border bg-card shadow-xs">
           <div ref={scrollToToday} className="overflow-x-auto">
             <div className="min-w-[760px] lg:min-w-0">
               <div className="grid grid-cols-[168px_minmax(0,1fr)] bg-surface-subtle sm:grid-cols-[280px_minmax(0,1fr)]">
                 <div className="sticky left-0 z-10 flex items-end bg-surface-subtle px-4 py-3 text-xs font-semibold tracking-[0.04em] text-muted-foreground">
-                  <span className="uppercase">Contract</span>
+                  <span className="uppercase">{t("contracts.timeline.contract")}</span>
                 </div>
                 <div className="relative">
                   <div className="grid grid-cols-4">
                     {quarters.map((q) => (
                       <span key={q} className={cn("border-l px-2.5 pt-2.5 pb-1 text-[13px] font-semibold", q === nowQuarter && "bg-muted")}>
-                        {q}
-                        {q === nowQuarter && " · now"}
+                        {q === nowQuarter ? t("contracts.timeline.now", { quarter: q }) : q}
                       </span>
                     ))}
                   </div>
                   <div className="grid grid-cols-12 text-xs text-muted-foreground">
                     {months.map((m, i) => (
                       <span key={m} className={cn("border-l px-2.5 pt-0.5 pb-7", i % 3 !== 0 && "border-hairline")}>
-                        {format(new Date(`${m}-01T00:00:00`), "MMM")}
+                        {formatYearMonth(m, "MMM")}
                       </span>
                     ))}
                   </div>
@@ -443,7 +456,7 @@ export function ContractTimeline() {
                       className="absolute bottom-0 -translate-x-1/2 rounded bg-destructive px-1.5 py-px text-[11px] font-semibold text-destructive-foreground"
                       style={{ left: `${todayLeft * 100}%` }}
                     >
-                      Today
+                      {t("contracts.timeline.today")}
                     </span>
                   )}
                 </div>
@@ -454,7 +467,7 @@ export function ContractTimeline() {
                       <div className="border-t border-hairline bg-surface-subtle">
                         <div className="sticky left-0 flex w-fit items-baseline gap-2 px-4 pt-2.5 pb-1.5">
                           <span className="text-[13px] font-semibold">{g.clientName}</span>
-                          <span className="text-xs text-muted-foreground">{plural(g.bars.length)}</span>
+                          <span className="text-xs text-muted-foreground">{t("contracts.group.count", { n: g.bars.length })}</span>
                         </div>
                       </div>
                       {g.bars.map((b) => row(b, false))}
@@ -464,18 +477,18 @@ export function ContractTimeline() {
             </div>
           </div>
           <ul className="flex flex-wrap gap-x-[18px] gap-y-2 border-t px-4 py-3 text-xs text-subtle-foreground">
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-foreground" />Days logged</li>
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border border-border-strong bg-surface-subtle" />Days left</li>
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-warning" />Nearly full</li>
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-muted-foreground/50" />Ended</li>
-            {pipeline && <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border-[1.5px] border-dashed border-info bg-info-soft" />Pipeline, not signed</li>}
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-0.5 bg-danger" />Today</li>
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-foreground" />{t("contracts.legend.logged")}</li>
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border border-border-strong bg-surface-subtle" />{t("contracts.legend.left")}</li>
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-warning" />{t("contracts.legend.full")}</li>
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-muted-foreground/50" />{t("contracts.legend.ended")}</li>
+            {pipeline && <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border-[1.5px] border-dashed border-info bg-info-soft" />{t("contracts.legend.deal")}</li>}
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-0.5 bg-danger" />{t("contracts.timeline.today")}</li>
           </ul>
         </section>
       )}
 
       {detail && !phone && (
-        <section aria-label="Contract detail" className="rounded-xl border bg-card p-6 shadow-xs">
+        <section aria-label={t("contracts.detail.label")} className="rounded-xl border bg-card p-6 shadow-xs">
           {detail}
         </section>
       )}

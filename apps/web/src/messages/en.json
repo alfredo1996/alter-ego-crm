@@ -2400,5 +2400,107 @@
       "phone": "Phone",
       "create": "Create Client"
     }
+  },
+  "contracts": {
+    "title": "Contracts",
+    "subtitle": "Every contract across clients on one timeline. Click a bar for its days and money by quarter.",
+    "earlier": "Earlier",
+    "later": "Later",
+    "groupBy": "Group by Client",
+    "hidePipeline": "Hide Pipeline",
+    "showPipeline": "Show Pipeline",
+    "days": "{n, plural, one {# day} other {# days}}",
+    "summary": {
+      "label": "Contracts summary",
+      "active": "Active contracts",
+      "planned": "{quarter} planned",
+      "logged": "{quarter} logged",
+      "pipeline": "In the pipeline",
+      "none": "None"
+    },
+    "empty": {
+      "title": "No contracts yet",
+      "description": "Contracts and open deals show on this timeline once you have them.",
+      "action": "Open Clients"
+    },
+    "window": {
+      "title": "Nothing on the timeline in these months",
+      "description": "Contracts and open deals show here once they fall in the window. Try Earlier or Later."
+    },
+    "timeline": {
+      "label": "Timeline",
+      "contract": "Contract",
+      "now": "{quarter} · now",
+      "today": "Today"
+    },
+    "group": {
+      "count": "{n, plural, one {# contract} other {# contracts}}"
+    },
+    "legend": {
+      "logged": "Days logged",
+      "left": "Days left",
+      "full": "Nearly full",
+      "ended": "Ended",
+      "deal": "Pipeline, not signed"
+    },
+    "state": {
+      "active": "Active",
+      "full": "Nearly full",
+      "ended": "Ended",
+      "opportunity": "Not signed yet"
+    },
+    "line": {
+      "deal": "{stage} · {days}",
+      "capped": "{used} of {total, plural, one {# day} other {# days}}",
+      "noCeiling": "No ceiling · {n, plural, one {# day logged} other {# days logged}}",
+      "road": "{lead} · {road}",
+      "step": "{name}, step {number}"
+    },
+    "when": {
+      "range": "{start} – {end}",
+      "from": "from {start}, no end month",
+      "until": "until {end}"
+    },
+    "after": {
+      "full": "{pct} · nearly full"
+    },
+    "bar": {
+      "label": "{name}, {client}: {line}. {state}"
+    },
+    "detail": {
+      "label": "Contract detail",
+      "solution": "Solution",
+      "none": "None yet",
+      "solutionStep": "{name} · Step {number}, {title}",
+      "health": "Health",
+      "noContract": "No contract yet",
+      "lastCall": "{health} · last call {date}",
+      "noCall": "No call logged yet",
+      "size": "Size",
+      "rate": "Rate",
+      "logged": "{used} of {total, plural, one {# day} other {# days}} logged",
+      "left": " · {n, plural, one {# left} other {# left}}",
+      "uncapped": "No ceiling: {used} of {planned, plural, one {# planned day} other {# planned days}} logged",
+      "filled": "{name} filled",
+      "openContract": "Open Contract",
+      "openOpportunity": "Open Opportunity",
+      "openSolution": "Open Solution"
+    },
+    "deal": {
+      "title": "Not Signed Yet",
+      "soon": "soon",
+      "body": "Expected {when}, about {days}. It has no days or money until it is won; then its contract takes this place on the timeline{road, select, yes {, and the roadmap step follows it} other {}}.",
+      "open": "Open in Pipeline"
+    },
+    "quarters": {
+      "title": "By Quarter",
+      "quarter": "Quarter",
+      "planned": "Planned",
+      "logged": "Logged",
+      "invoiced": "Invoiced",
+      "fill": "Fill",
+      "total": "Total",
+      "note": "Planned comes from the Plan, logged from the timecards{invoiced, select, yes {, invoiced from Invoices} other {}}. Fill is logged over planned. Days."
+    }
   }
 }

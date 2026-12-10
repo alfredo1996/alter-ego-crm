@@ -2400,5 +2400,107 @@
       "phone": "Telefono",
       "create": "Crea cliente"
     }
+  },
+  "contracts": {
+    "title": "Contratti",
+    "subtitle": "Tutti i contratti dei clienti su un'unica linea del tempo. Clicca una barra per vedere giorni e importi per trimestre.",
+    "earlier": "Periodo precedente",
+    "later": "Periodo successivo",
+    "groupBy": "Raggruppa per cliente",
+    "hidePipeline": "Nascondi pipeline",
+    "showPipeline": "Mostra pipeline",
+    "days": "{n, plural, one {# giorno} other {# giorni}}",
+    "summary": {
+      "label": "Riepilogo contratti",
+      "active": "Contratti attivi",
+      "planned": "Pianificati {quarter}",
+      "logged": "Registrati {quarter}",
+      "pipeline": "In pipeline",
+      "none": "Nessuna"
+    },
+    "empty": {
+      "title": "Ancora nessun contratto",
+      "description": "Contratti e trattative aperte compaiono su questa linea del tempo appena ne hai.",
+      "action": "Apri clienti"
+    },
+    "window": {
+      "title": "Nessun contratto in questi mesi",
+      "description": "Contratti e trattative aperte compaiono qui quando cadono nel periodo. Prova il periodo precedente o successivo."
+    },
+    "timeline": {
+      "label": "Linea del tempo",
+      "contract": "Contratto",
+      "now": "{quarter} · ora",
+      "today": "Oggi"
+    },
+    "group": {
+      "count": "{n, plural, one {# contratto} other {# contratti}}"
+    },
+    "legend": {
+      "logged": "Giorni registrati",
+      "left": "Giorni rimasti",
+      "full": "Quasi esaurito",
+      "ended": "Concluso",
+      "deal": "Pipeline, non firmato"
+    },
+    "state": {
+      "active": "Attivo",
+      "full": "Quasi esaurito",
+      "ended": "Concluso",
+      "opportunity": "Non ancora firmato"
+    },
+    "line": {
+      "deal": "{stage} · {days}",
+      "capped": "{used} di {total, plural, one {# giorno} other {# giorni}}",
+      "noCeiling": "Nessun tetto · {n, plural, one {# giorno registrato} other {# giorni registrati}}",
+      "road": "{lead} · {road}",
+      "step": "{name}, passo {number}"
+    },
+    "when": {
+      "range": "{start} – {end}",
+      "from": "da {start}, senza mese di fine",
+      "until": "fino a {end}"
+    },
+    "after": {
+      "full": "{pct} · quasi esaurito"
+    },
+    "bar": {
+      "label": "{name}, {client}: {line}. {state}"
+    },
+    "detail": {
+      "label": "Dettaglio contratto",
+      "solution": "Soluzione",
+      "none": "Ancora nessuna",
+      "solutionStep": "{name} · Passo {number}, {title}",
+      "health": "Stato",
+      "noContract": "Ancora nessun contratto",
+      "lastCall": "{health} · ultima chiamata {date}",
+      "noCall": "Nessuna chiamata registrata",
+      "size": "Dimensione",
+      "rate": "Tariffa",
+      "logged": "{used} di {total, plural, one {# giorno registrato} other {# giorni registrati}}",
+      "left": " · {n, plural, one {# rimasto} other {# rimasti}}",
+      "uncapped": "Nessun tetto: {used} di {planned, plural, one {# giorno pianificato registrato} other {# giorni pianificati registrati}}",
+      "filled": "{name}: utilizzo",
+      "openContract": "Apri contratto",
+      "openOpportunity": "Apri opportunità",
+      "openSolution": "Apri soluzione"
+    },
+    "deal": {
+      "title": "Non ancora firmato",
+      "soon": "presto",
+      "body": "Previsto {when}, circa {days}. Non ha giorni né importi finché non è vinta; poi il suo contratto prende il suo posto sulla linea del tempo{road, select, yes {, e il passo della roadmap lo segue} other {}}.",
+      "open": "Apri in Pipeline"
+    },
+    "quarters": {
+      "title": "Per trimestre",
+      "quarter": "Trimestre",
+      "planned": "Pianificati",
+      "logged": "Registrati",
+      "invoiced": "Fatturati",
+      "fill": "Utilizzo",
+      "total": "Totale",
+      "note": "I giorni pianificati vengono dal Piano, i registrati dalle schede ore{invoiced, select, yes {, i fatturati dalle Fatture} other {}}. L'utilizzo è il rapporto tra registrati e pianificati. Valori in giorni."
+    }
   }
 }

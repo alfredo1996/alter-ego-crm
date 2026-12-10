@@ -56,6 +56,13 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "clients.delete.invoices", v1: { n: 1 }, v2: { n: 2 }, it1: "1 fattura", it2: "2 fatture", en1: "1 invoice", en2: "2 invoices" },
   { key: "clients.delete.meetings", v1: { n: 1 }, v2: { n: 2 }, it1: "1 incontro", it2: "2 incontri", en1: "1 meeting", en2: "2 meetings" },
   { key: "consulting.schema.atMostChars", v1: { n: 1 }, v2: { n: 2 }, it1: "Al massimo 1 carattere", it2: "Al massimo 2 caratteri", en1: "At most 1 characters", en2: "At most 2 characters" },
+  { key: "contracts.days", v1: { n: 1 }, v2: { n: 2.5 }, it1: "1 giorno", it2: "2,5 giorni", en1: "1 day", en2: "2.5 days" },
+  { key: "contracts.group.count", v1: { n: 1 }, v2: { n: 2 }, it1: "1 contratto", it2: "2 contratti", en1: "1 contract", en2: "2 contracts" },
+  { key: "contracts.line.capped", v1: { used: "0", total: 1 }, v2: { used: "0", total: 20 }, it1: "0 di 1 giorno", it2: "0 di 20 giorni", en1: "0 of 1 day", en2: "0 of 20 days" },
+  { key: "contracts.line.noCeiling", v1: { n: 1 }, v2: { n: 2 }, it1: "Nessun tetto · 1 giorno registrato", it2: "Nessun tetto · 2 giorni registrati", en1: "No ceiling · 1 day logged", en2: "No ceiling · 2 days logged" },
+  { key: "contracts.detail.logged", v1: { used: "1", total: 1 }, v2: { used: "1", total: 2 }, it1: "1 di 1 giorno registrato", it2: "1 di 2 giorni registrati", en1: "1 of 1 day logged", en2: "1 of 2 days logged" },
+  { key: "contracts.detail.left", v1: { n: 1 }, v2: { n: 2 }, it1: " · 1 rimasto", it2: " · 2 rimasti", en1: " · 1 left", en2: " · 2 left" },
+  { key: "contracts.detail.uncapped", v1: { used: "0", planned: 1 }, v2: { used: "0", planned: 6 }, it1: "Nessun tetto: 0 di 1 giorno pianificato registrato", it2: "Nessun tetto: 0 di 6 giorni pianificati registrati", en1: "No ceiling: 0 of 1 planned day logged", en2: "No ceiling: 0 of 6 planned days logged" },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
 ]
 

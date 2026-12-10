@@ -96,6 +96,7 @@ const dynamic: DynamicKeys = {
   "consulting.clientStatus.*": ["active", "prospect", "inactive"].map((s) => `consulting.clientStatus.${s}`),
   "consulting.health.*": ["green", "yellow", "red", "none"].map((s) => `consulting.health.${s}`),
   "clients.tabs.*": ["active", "prospect", "inactive"].map((s) => `clients.tabs.${s}`),
+  "contracts.state.*": ["active", "full", "ended", "opportunity"].map((s) => `contracts.state.${s}`),
   "consulting.schema.*": Object.keys(crmEnglish).map((k) => `consulting.schema.${k}`),
   // The invoice form words a period problem by its code (lib/invoices.ts invoicePeriodProblem, and "pick" for no months).
   "invoices.sheet.errors.period.*": ["pick", "order", "span"].map((c) => `invoices.sheet.errors.period.${c}`),

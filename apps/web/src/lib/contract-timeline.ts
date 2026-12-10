@@ -4,13 +4,13 @@
  * (resolveAllocationGrid), logged days are the timecards up to today (the hours clientBilling reads), and
  * invoiced is clientBilling's, the engine Quarters reads too.
  */
-import { parseYearMonth, quarterMonths } from "@alter-ego/kernel/dates"
+import { formatYearMonth, parseYearMonth, quarterMonths } from "@alter-ego/kernel/dates"
 import { addMonths, differenceInCalendarMonths, format, getDaysInMonth } from "date-fns"
 
 import { monthsFrom, resolveAllocationGrid, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, engagementLabel, hoursToDays, rateIn } from "@/lib/engagements"
 import { clientBilling, invoiceClientId } from "@/lib/invoices"
-import { OPEN_STAGES, STAGE_LABELS } from "@/lib/opportunities"
+import { OPEN_STAGES } from "@/lib/opportunities"
 import { stepContract } from "@/lib/solutions"
 
 import type { Allocation, Client, Engagement, Invoice, Opportunity, Solution, Timecard } from "@/types"
@@ -31,7 +31,7 @@ export function windowFrom(today: string, shiftQuarters = 0): string {
 /** "Jul 2026 – Jun 2027". */
 export function windowLabel(from: string): string {
   const last = monthsFrom(from, WINDOW_MONTHS).at(-1)!
-  return `${format(parseYearMonth(from), "MMM yyyy")} – ${format(parseYearMonth(last), "MMM yyyy")}`
+  return `${formatYearMonth(from, "MMM yyyy")} – ${formatYearMonth(last, "MMM yyyy")}`
 }
 
 /** Where today falls in the window, 0–1; null when it is outside. */
@@ -96,8 +96,8 @@ export interface TimelineBar extends Span {
   fill: number | null
   /** Days planned from its first planned or logged month up to and including this month (a contract with no ceiling). */
   plannedToDate: number
-  /** An opportunity: its stage and its estimate in days. */
-  stage: string | null
+  /** An opportunity: its stage (the stored value; the page words it) and its estimate in days. */
+  stage: Opportunity["stage"] | null
   estimate: number | null
   /** A contract's rate, "€1,000/day"; null for an opportunity. */
   rate: string | null
@@ -302,7 +302,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     const empty: QuarterLine = { label: "Total", planned: 0, logged: 0, invoiced: null, fill: null }
     bars.push({
       ...span, id: o.id, kind: "opportunity", clientId: o.clientId, clientName: clientName.get(o.clientId) ?? "Unknown client",
-      name: o.title, state: "opportunity", start, end, used: 0, total: null, fill: null, plannedToDate: 0, stage: STAGE_LABELS[o.stage], estimate, rate: null,
+      name: o.title, state: "opportunity", start, end, used: 0, total: null, fill: null, plannedToDate: 0, stage: o.stage, estimate, rate: null,
       solution: solutionFor({ type: "opportunity", id: o.id }, input.solutions, opportunities), quarters: [], sum: empty,
     })
   }
