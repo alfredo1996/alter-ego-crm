@@ -504,14 +504,14 @@ export function EngagementFormDialog({
                       </p>
                     )}
                     {afterEnd.length > 0 && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-xs text-info-soft-foreground">
                         {inContractUnit(afterEnd.reduce((sum, a) => sum + a.days, 0), unit)} {noun} planned after the end month
                         ({afterEnd.map((a) => formatYearMonth(a.yearMonth, "MMM yyyy")).join(", ")}) still count
                         as revenue: zero them in the Plan grid if they won&apos;t happen.
                       </p>
                     )}
                     {hoursAfterEnd.length > 0 && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-xs text-info-soft-foreground">
                         {Number(hoursAfterEnd.reduce((sum, t) => sum + t.hours, 0).toFixed(2))} h logged{" "}
                         {end ? "after the end date" : "on this contract"} (
                         {[...new Set([hoursAfterEnd[0], hoursAfterEnd.at(-1)!].map((t) => format(parseISO(t.date), "d MMM")))].join(" – ")}
@@ -543,7 +543,7 @@ export function EngagementFormDialog({
             />
 
             {repriceWarnings.length > 0 && (
-              <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
+              <ul className="space-y-1 text-xs text-info-soft-foreground">
                 {repriceWarnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}

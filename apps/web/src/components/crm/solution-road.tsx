@@ -45,7 +45,7 @@ export function estimateLine(
 /** A step state's shape, shared by the rail's markers and the list row's small track: filled, amber ring, ring, dashed ring. */
 export const STEP_MARK = {
   done: "bg-foreground",
-  now: "border-2 border-warning-soft-foreground bg-background",
+  now: "border-2 border-info-soft-foreground bg-background",
   next: "border-2 border-muted-foreground bg-background",
   later: "border-2 border-dashed border-muted-foreground bg-background",
 } as const
@@ -64,7 +64,7 @@ function Marker({ step, number }: { step: SolutionStep; number: number }) {
         step.state === "later" && "text-subtle-foreground",
       )}
     >
-      {step.state === "done" ? <Check className="size-4" strokeWidth={2.5} /> : step.state === "now" ? <span className="size-3 rounded-full bg-warning-soft-foreground" /> : number}
+      {step.state === "done" ? <Check className="size-4" strokeWidth={2.5} /> : step.state === "now" ? <span className="size-3 rounded-full bg-info-soft-foreground" /> : number}
     </span>
   )
 }
@@ -156,12 +156,12 @@ export function SolutionRoad({
                   onClick={() => onOpen(i)}
                   className={cn(
                     "flex min-h-11 min-w-0 flex-1 flex-col items-start gap-1.5 rounded-lg border p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none max-sm:mb-4 sm:mr-3",
-                    isNow ? "border-warning/40 bg-warning-soft/60" : "border-transparent",
+                    isNow ? "border-info/40 bg-info-soft/60" : "border-transparent",
                     readOnly ? "cursor-default" : "cursor-grab hover:bg-muted/60",
                   )}
                 >
                   <span className="text-meta text-muted-foreground">
-                    <span className={cn("font-semibold", isNow && "text-warning-soft-foreground")}>{STEP_STATE[step.state]}</span>
+                    <span className={cn("font-semibold", isNow && "text-info-soft-foreground")}>{STEP_STATE[step.state]}</span>
                     {" · "}
                     {stepWhen(step)}
                   </span>

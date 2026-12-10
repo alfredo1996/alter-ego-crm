@@ -35,9 +35,9 @@ const sig = (e: { day: string; amount: number; description: string }) => `${e.da
 
 /** "matches" green, a difference amber, the rest muted: the one look of a check. */
 export function checkTone(check: StatementCheck): string {
-  if (check.status === "matches") return "text-green-700 dark:text-green-400"
+  if (check.status === "matches") return "text-success-soft-foreground"
   if (check.status === "not_checked") return "text-muted-foreground"
-  return "text-amber-700 dark:text-amber-400"
+  return "text-info-soft-foreground"
 }
 
 /**
@@ -371,7 +371,7 @@ function StatementDays({
   })
   return (
     <div className="space-y-3 text-sm">
-      <p aria-live="polite" className={cn("font-medium", count === 0 ? "text-green-700 dark:text-green-400" : "text-amber-700 dark:text-amber-400")}>
+      <p aria-live="polite" className={cn("font-medium", count === 0 ? "text-success-soft-foreground" : "text-info-soft-foreground")}>
         {t("cashBook.check.days", { n: count })}
       </p>
       {opening && (

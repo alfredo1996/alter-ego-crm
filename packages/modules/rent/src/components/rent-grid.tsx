@@ -34,7 +34,7 @@ function NotSet({ name, items, onClick, className }: { name: string; items: NotS
   const { notSetLine } = wordsOf(useTranslations("rent"))
   if (!items.length) return null
   return (
-    <button type="button" className={`block rounded-sm text-left text-meta text-warning-soft-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 ${className ?? ""}`} aria-label={`${name}: ${notSetLine(items)}`} onClick={onClick}>
+    <button type="button" className={`block rounded-sm text-left text-meta text-info-soft-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 ${className ?? ""}`} aria-label={`${name}: ${notSetLine(items)}`} onClick={onClick}>
       {notSetLine(items)}
     </button>
   )

@@ -75,7 +75,7 @@ const REFUSED = { type: "files.refused.type", name: "files.refused.name", size: 
 
 const ITEM_ICON = {
   todo: { Icon: AlertCircle, className: "text-danger", label: "monthEnd.item.srTodo" },
-  check: { Icon: AlertTriangle, className: "text-amber-600 dark:text-amber-400", label: "monthEnd.item.srCheck" },
+  check: { Icon: AlertTriangle, className: "text-info-soft-foreground", label: "monthEnd.item.srCheck" },
   done: { Icon: CheckCircle2, className: "text-success", label: "monthEnd.item.srDone" },
 } as const satisfies Record<ItemStatus, { Icon: typeof AlertCircle; className: string; label: string }>
 
@@ -672,7 +672,7 @@ export function MonthEndShell() {
                     <a
                       key={key}
                       href={`#${key}`}
-                      className="inline-flex min-h-8 items-center rounded-full bg-warning-soft px-2.5 text-[12.5px] font-semibold text-warning-soft-foreground transition-colors hover:bg-warning-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none sm:min-h-7"
+                      className="inline-flex min-h-8 items-center rounded-full bg-info-soft px-2.5 text-[12.5px] font-semibold text-info-soft-foreground transition-colors hover:bg-info-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none sm:min-h-7"
                     >
                       {text}
                     </a>

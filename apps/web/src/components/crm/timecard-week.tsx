@@ -797,7 +797,7 @@ function WeekGrid({
                   className={cn(
                     "px-1 py-2 text-center tabular-nums",
                     // Only a race between two saves gets here: each cell refuses to pass 24.
-                    hours > 24 && "text-amber-600 dark:text-amber-400",
+                    hours > 24 && "text-info-soft-foreground",
                     d !== shown && onlyWide,
                   )}
                 >
@@ -819,7 +819,7 @@ function WeekGrid({
         </p>
       )}
       {!error && planNote && (
-        <p role="status" className="text-sm text-amber-700 dark:text-amber-400">
+        <p role="status" className="text-sm text-info-soft-foreground">
           {planNote}
         </p>
       )}

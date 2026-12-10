@@ -226,7 +226,7 @@ export function SolutionRow({
             <>
               {road.now && (
                 <span>
-                  <span className="font-semibold text-warning-soft-foreground">Now:</span> {road.now.title} (step {road.now.number} of {road.total})
+                  <span className="font-semibold text-info-soft-foreground">Now:</span> {road.now.title} (step {road.now.number} of {road.total})
                 </span>
               )}
               {road.next && (

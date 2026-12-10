@@ -5,9 +5,11 @@ import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusPill, TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
+import { cn } from "@alter-ego/ui/utils"
 import { AlertTriangle } from "lucide-react"
 import { useTranslations } from "next-intl"
 
+import { IN_TONE, OUT_TONE } from "@/components/cash-book/movements-tab"
 import { clientsOweBy, dayLabel, deposits, ownerLoanBalance, round2, supplierDocuments } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
 
@@ -56,19 +58,20 @@ export function OwedHeldTab({
         {t("cashBook.owed.intro")}
       </p>
       <div className="grid gap-4 sm:gap-5 lg:grid-cols-2">
-        <Card title={t("cashBook.owed.clients.title")} total={sum(owe.map((c) => c.amount))} help={t("cashBook.owed.clients.help")}>
+        <Card flow="in" title={t("cashBook.owed.clients.title")} total={sum(owe.map((c) => c.amount))} help={t("cashBook.owed.clients.help")}>
           {owe.length === 0 ? (
             <EmptyPrompt variant="inline" title={t("cashBook.owed.clients.empty")} />
           ) : (
             <Lines>
               {owe.map((c) => (
-                <Line key={c.clientId ?? "none"} label={clientName(c.clientId)} value={c.amount} />
+                <Line key={c.clientId ?? "none"} flow="in" label={clientName(c.clientId)} value={c.amount} />
               ))}
             </Lines>
           )}
         </Card>
 
         <Card
+          flow="out"
           title={t("cashBook.owed.suppliers.title")}
           total={bills.owed}
           help={t("cashBook.owed.suppliers.help")}
@@ -90,7 +93,7 @@ export function OwedHeldTab({
                     </p>
                   </div>
                   <div className="flex items-center gap-2.5">
-                    <StatusPill tone="warning" className="tabular-nums">
+                    <StatusPill tone="danger" className="tabular-nums">
                       {t("cashBook.owed.suppliers.owed", { amount: eurCents(b.owed) })}
                     </StatusPill>
                     <Button size="sm" variant="outline" onClick={() => onPay(b)} aria-label={t("cashBook.owed.suppliers.payNamed", { ref: b.expense.documentRef ?? "" })}>
@@ -108,13 +111,13 @@ export function OwedHeldTab({
           )}
         </Card>
 
-        <Card title={t("cashBook.owed.deposits.title")} total={sum(toGiveBack.map((d) => d.amount))} help={t("cashBook.owed.deposits.help")}>
+        <Card flow="out" title={t("cashBook.owed.deposits.title")} total={sum(toGiveBack.map((d) => d.amount))} help={t("cashBook.owed.deposits.help")}>
           {toGiveBack.length === 0 ? (
             <EmptyPrompt variant="inline" title={t("cashBook.owed.deposits.empty")} />
           ) : (
             <Lines>
               {toGiveBack.map((d) => (
-                <Line key={d.counterparty} label={d.counterparty} value={d.amount} />
+                <Line key={d.counterparty} flow="out" label={d.counterparty} value={d.amount} />
               ))}
             </Lines>
           )}
@@ -123,7 +126,7 @@ export function OwedHeldTab({
               <h3 className="border-t border-hairline pt-3 text-meta font-medium text-subtle-foreground">{t("cashBook.owed.deposits.paid")}</h3>
               <Lines>
                 {toGetBack.map((d) => (
-                  <Line key={`paid-${d.counterparty}`} label={d.counterparty} value={d.amount} />
+                  <Line key={`paid-${d.counterparty}`} flow="in" label={d.counterparty} value={d.amount} />
                 ))}
               </Lines>
             </>
@@ -131,6 +134,7 @@ export function OwedHeldTab({
         </Card>
 
         <Card
+          flow="out"
           title={t("cashBook.owed.owner.title")}
           total={Math.max(0, owner.total)}
           help={t("cashBook.owed.owner.help")}
@@ -151,14 +155,18 @@ export function OwedHeldTab({
   )
 }
 
+/** Owed to the company is money in (green), owed by it is money out (red). */
+type Flow = "in" | "out"
+const FLOW = { in: IN_TONE, out: OUT_TONE } as const
+
 /** One of the four: its name, its total, one line of what it counts. Named by its title. */
-function Card({ title, total, help, children }: { title: string; total: number; help: string; children: ReactNode }) {
+function Card({ title, total, help, flow, children }: { title: string; total: number; help: string; flow: Flow; children: ReactNode }) {
   return (
     <ContentCard as="section" aria-label={title} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
-          <span className="text-lg font-semibold tracking-[-0.01em] whitespace-nowrap tabular-nums">{eurCents(total)}</span>
+          <span className={cn("text-lg font-semibold tracking-[-0.01em] whitespace-nowrap tabular-nums", FLOW[flow])}>{eurCents(total)}</span>
         </div>
         <p className="text-meta text-muted-foreground">{help}</p>
       </div>
@@ -171,18 +179,18 @@ function Lines({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-hairline border-t border-hairline text-sm">{children}</ul>
 }
 
-function Line({ label, value }: { label: string; value: number }) {
+function Line({ label, value, flow }: { label: string; value: number; flow?: Flow }) {
   return (
     <li className="flex justify-between gap-3 py-2.5">
       <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
-      <span className="shrink-0 tabular-nums">{eurCents(value)}</span>
+      <span className={cn("shrink-0 tabular-nums", flow && FLOW[flow])}>{eurCents(value)}</span>
     </li>
   )
 }
 
 function Warning({ children }: { children: ReactNode }) {
   return (
-    <p className="flex gap-1.5 text-meta text-warning-soft-foreground">
+    <p className="flex gap-1.5 text-meta text-info-soft-foreground">
       <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
       <span>{children}</span>
     </p>

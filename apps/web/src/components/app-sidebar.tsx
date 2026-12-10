@@ -63,9 +63,10 @@ export function getInitials(name: string | null): string {
     .slice(0, 2)
 }
 
-// Shared with the phone's nav sheet. Group labels are 11px eyebrows, spaced rather than ruled off.
+// Shared with the phone's nav sheet. Group labels are 11px eyebrows, spaced rather than ruled off, in the
+// group's area colour (the wrapper's data-area) with a dot.
 export const NAV_GROUP_LABEL =
-  "px-2 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+  "px-2 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-area"
 
 /**
  * Which group is open: the current page's, with one local pick that a navigation resets.
@@ -84,6 +85,16 @@ export function useOpenGroup(groups: NavGroup[]) {
   return { open, toggle: (label: string) => setPick({ path: pathname, label: open === label ? null : label }) }
 }
 
+/** A group's name with the dot of its area: the colour is never the only mark, the name is. */
+function AreaLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-area" />
+      {children}
+    </span>
+  )
+}
+
 interface NavGroupSectionProps {
   group: NavGroup
   /** More than one group: the label is a heading button; alone, it is the plain eyebrow. */
@@ -98,7 +109,7 @@ export function NavGroupSection({ group, disclosure, open, onToggle, children }:
   const id = useId()
   const label = useNavLabels().group(group)
   return (
-    <div className="flex flex-col gap-1">
+    <div data-area={group.module} className="flex flex-col gap-1">
       {disclosure ? (
         <button
           type="button"
@@ -108,14 +119,16 @@ export function NavGroupSection({ group, disclosure, open, onToggle, children }:
           className={cn(
             NAV_GROUP_LABEL,
             "flex w-full items-center justify-between rounded-lg text-left transition-colors pointer-coarse:min-h-11",
-            "hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+            "hover:text-area-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
           )}
         >
-          {label}
+          <AreaLabel>{label}</AreaLabel>
           <ChevronDown aria-hidden className={cn("size-3.5 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
         </button>
       ) : (
-        <p className={NAV_GROUP_LABEL}>{label}</p>
+        <p className={NAV_GROUP_LABEL}>
+          <AreaLabel>{label}</AreaLabel>
+        </p>
       )}
       {open && (
         <div id={id} className="flex flex-col gap-1">
@@ -145,7 +158,7 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
         className={cn(
           "flex h-9 items-center gap-3 rounded-lg px-2 text-sm text-subtle-foreground transition-colors motion-reduce:transition-none pointer-coarse:min-h-11",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
+          active && "bg-area-soft font-medium text-area-ink",
           collapsed && "justify-center px-0",
           className,
         )}
@@ -201,7 +214,7 @@ export function AppSidebar() {
             {navGroups.map((group) =>
               collapsed ? (
                 // The icon rail shows every icon, the groups set apart by the gap.
-                <div key={group.label} className="flex flex-col gap-1">
+                <div key={group.label} data-area={group.module} className="flex flex-col gap-1">
                   {group.items.map((item) => link(item, isOnRoute(pathname, item.href)))}
                 </div>
               ) : (

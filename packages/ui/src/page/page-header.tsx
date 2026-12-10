@@ -65,6 +65,11 @@ export function PageHeader({ title, subtitle, actions, back, pills, meta, more, 
         )}
       >
         <div className={cn("flex min-w-0 max-w-2xl flex-col", size === "list" ? "gap-1.5" : "gap-2.5")}>
+          {/* The area's name over the title: the app puts --area-label and data-area on <main> (a page in no area has neither). */}
+          <span
+            aria-hidden
+            className="hidden text-xs font-semibold tracking-[0.06em] text-area-ink uppercase before:content-[var(--area-label)] group-data-[area]/area:block"
+          />
           {pills && <div className="flex flex-wrap items-center gap-2">{pills}</div>}
           <h1
             className={cn(

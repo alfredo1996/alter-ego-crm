@@ -72,7 +72,7 @@ export function RevenueCliffPanel({
         {steps.map((step, i) => (
           <Fragment key={step.key}>
             {i > 0 && <li aria-hidden className="hidden items-center text-muted-foreground sm:flex"><ArrowRight className="size-4" /></li>}
-            <li className="flex min-w-48 flex-1 flex-col gap-0.5 rounded-[10px] border border-warning/25 bg-card px-3.5 py-3 text-card-foreground">
+            <li className="flex min-w-48 flex-1 flex-col gap-0.5 rounded-[10px] border border-info/25 bg-card px-3.5 py-3 text-card-foreground">
               <span className="text-[12.5px] text-muted-foreground">{step.month}</span>
               <span className="text-lg font-semibold tracking-tight tabular-nums">{eur(step.level)} a month</span>
               <span className="text-[12.5px] text-subtle-foreground tabular-nums">{step.detail}</span>

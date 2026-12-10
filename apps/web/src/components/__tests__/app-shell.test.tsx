@@ -18,6 +18,7 @@ vi.mock("@/hooks/use-auth", () => ({
   }),
 }))
 
+import { AppMain } from "../app-main"
 import { AppSidebar } from "../app-sidebar"
 import { MobileNav } from "../mobile-nav"
 
@@ -55,6 +56,13 @@ describe("the sidebar", () => {
     for (const group of visibleNavGroups()) expect(screen.getByText(group.label)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("link", { name: first.label })).not.toHaveAttribute("aria-current")
+  })
+
+  it("gives each group its plugin's area, the colour of its heading and current link", () => {
+    render(<AppSidebar />)
+    for (const group of visibleNavGroups()) {
+      expect(screen.getByText(group.label).closest("[data-area]")).toHaveAttribute("data-area", group.module)
+    }
   })
 
   it("marks the section of a detail page", () => {
@@ -183,5 +191,27 @@ describe("the phone's top bar and nav sheet", () => {
     expect(links).not.toContainElement(within(sheet).getByRole("link", { name: "Settings" }))
     expect(links).not.toContainElement(within(sheet).getByRole("button", { name: "Sign out" }))
     expect(within(sheet).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
+  })
+})
+
+describe("the page column", () => {
+  it.each([
+    ["/cash-book", "accounting", '"Accounting"'],
+    ["/clients/abc", "consulting", '"Consulting"'],
+    ["/rent", "rent", '"Rent"'],
+  ])("%s is in the %s area, which the page header prints as its label", (path, area, label) => {
+    route.path = path
+    render(<AppMain>content</AppMain>)
+    const main = screen.getByRole("main")
+    expect(main).toHaveAttribute("data-area", area)
+    expect(main.style.getPropertyValue("--area-label")).toBe(label)
+  })
+
+  it("leaves Settings in no area: the indigo primary and no label", () => {
+    route.path = "/settings"
+    render(<AppMain>content</AppMain>)
+    const main = screen.getByRole("main")
+    expect(main).not.toHaveAttribute("data-area")
+    expect(main.style.getPropertyValue("--area-label")).toBe("")
   })
 })

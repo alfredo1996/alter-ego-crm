@@ -20,7 +20,7 @@ const badgeVariants = cva(
         outline: "text-subtle-foreground",
         neutral: NEUTRAL,
         success: "border-transparent bg-success-soft text-success-soft-foreground",
-        warning: "border-transparent bg-warning-soft text-warning-soft-foreground",
+        warning: "border-transparent bg-info-soft text-info-soft-foreground",
         info: "border-transparent bg-info-soft text-info-soft-foreground",
         danger: DANGER,
       },

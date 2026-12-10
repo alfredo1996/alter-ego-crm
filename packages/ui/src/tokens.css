@@ -51,15 +51,24 @@
   --color-success: hsl(var(--success));
   --color-success-soft: hsl(var(--success-soft));
   --color-success-soft-foreground: hsl(var(--success-soft-foreground));
-  --color-warning: hsl(var(--warning));
-  --color-warning-soft: hsl(var(--warning-soft));
-  --color-warning-soft-foreground: hsl(var(--warning-soft-foreground));
   --color-info: hsl(var(--info));
   --color-info-soft: hsl(var(--info-soft));
   --color-info-soft-foreground: hsl(var(--info-soft-foreground));
   --color-danger: hsl(var(--danger));
   --color-danger-soft: hsl(var(--danger-soft));
   --color-danger-soft-foreground: hsl(var(--danger-soft-foreground));
+
+  /* Colour that means something: money in and out, the area you are in, each account's own. */
+  --color-money-in: hsl(var(--money-in));
+  --color-money-out: hsl(var(--money-out));
+  --color-area: hsl(var(--area));
+  --color-area-soft: hsl(var(--area-soft));
+  --color-area-ink: hsl(var(--area-ink));
+  --color-area-foreground: hsl(var(--area-foreground));
+  --color-acc-1: hsl(var(--acc-1));
+  --color-acc-2: hsl(var(--acc-2));
+  --color-acc-3: hsl(var(--acc-3));
+  --color-acc-4: hsl(var(--acc-4));
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -87,52 +96,49 @@
 }
 
 :root {
-  --background: 0 0% 100%;
-  --foreground: 0 0% 3.9%;
+  --background: 222 33% 97.5%;
+  --foreground: 224 40% 12%;
   --card: 0 0% 100%;
-  --card-foreground: 0 0% 3.9%;
+  --card-foreground: 224 40% 12%;
   --popover: 0 0% 100%;
-  --popover-foreground: 0 0% 3.9%;
-  --primary: 0 0% 9%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 0 0% 96.1%;
-  --secondary-foreground: 0 0% 9%;
-  --muted: 0 0% 96.1%;
-  --muted-foreground: 0 0% 45.1%;
-  --accent: 0 0% 96.1%;
-  --accent-foreground: 0 0% 9%;
+  --popover-foreground: 224 40% 12%;
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 226 50% 95%;
+  --secondary-foreground: 243 60% 35%;
+  --muted: 222 30% 94.5%;
+  --muted-foreground: 220 12% 42%;
+  --accent: 228 80% 96%;
+  --accent-foreground: 243 60% 38%;
   /* red-600: white on it and it on white both keep AA (4.8:1); red-500 was 3.8:1. */
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 89.8%;
-  --input: 0 0% 89.8%;
-  --ring: 0 0% 3.9%;
-  --chart-1: 12 76% 61%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
-  --sidebar: 0 0% 98%;
-  --sidebar-foreground: 0 0% 3.9%;
-  --sidebar-primary: 0 0% 9%;
-  --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 0 0% 92.5%;
-  --sidebar-accent-foreground: 0 0% 9%;
-  --sidebar-border: 0 0% 89.8%;
-  --sidebar-ring: 0 0% 3.9%;
+  --border: 222 22% 88%;
+  --input: 222 22% 86%;
+  --ring: 243 75% 59%;
+  --chart-1: 217 80% 50%;
+  --chart-2: 173 70% 36%;
+  --chart-3: 262 60% 52%;
+  --chart-4: 325 72% 42%;
+  --chart-5: 199 85% 38%;
+  --sidebar: 222 35% 95.5%;
+  --sidebar-foreground: 224 40% 12%;
+  --sidebar-primary: 243 75% 59%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 230 75% 92.5%;
+  --sidebar-accent-foreground: 243 65% 35%;
+  --sidebar-border: 222 22% 88%;
+  --sidebar-ring: 243 75% 59%;
 
-  /* Redesign: hairline dividers, a strong border, a subtle surface, and four soft tones
-     (soft background + AA text: green 6.5:1, amber 6.9:1, sky 7.0:1, red 7.4:1). */
-  --hairline: 0 0% 94.1%;
-  --border-strong: 0 0% 83.1%;
-  --surface-subtle: 0 0% 98.8%;
-  --subtle-foreground: 0 0% 32.2%;
+  /* Hairline dividers, a strong border, a subtle surface, and three soft tones
+     (soft background + AA text: green 6.5:1, sky 7.0:1, red 7.4:1). No yellow or orange. */
+  --hairline: 222 30% 93%;
+  --border-strong: 222 18% 78%;
+  --surface-subtle: 222 40% 98.5%;
+  --subtle-foreground: 222 18% 30%;
   --success: 142 76% 36%;
   --success-soft: 141 84% 93%;
   --success-soft-foreground: 143 64% 24%;
-  --warning: 38 92% 50%;
-  --warning-soft: 48 96% 89%;
-  --warning-soft-foreground: 23 83% 31%;
   --info: 199 89% 48%;
   --info-soft: 204 94% 94%;
   --info-soft-foreground: 201 90% 27%;
@@ -143,55 +149,76 @@
   /* Finance semantic */
   --income: 142 76% 36%;
   --income-foreground: 0 0% 98%;
+
+  /* Money: in green, out red, as text on a card (AA). */
+  --money-in: 142 72% 29%;
+  --money-out: 0 72% 42%;
+  /* Each company account's own colour, on its marker and its slice of the balance bar. */
+  --acc-1: 217 80% 50%;
+  --acc-2: 173 70% 36%;
+  --acc-3: 325 72% 42%;
+  --acc-4: 199 85% 38%;
+
+  /* A colour per area: the colour, its soft tone and the ink on the soft tone. */
+  --area-foreground: 0 0% 100%;
+  --area-finance: 211 90% 42%;
+  --area-finance-soft: 211 90% 94%;
+  --area-finance-ink: 211 90% 30%;
+  --area-consulting: 262 60% 52%;
+  --area-consulting-soft: 262 80% 95%;
+  --area-consulting-ink: 262 60% 38%;
+  --area-accounting: 243 75% 59%;
+  --area-accounting-soft: 230 80% 95%;
+  --area-accounting-ink: 243 65% 40%;
+  --area-rent: 175 80% 25%;
+  --area-rent-soft: 170 60% 92%;
+  --area-rent-ink: 175 80% 22%;
 }
 
 .dark {
   /* Native controls (a date input's calendar icon, spinners, scrollbars) drawn for a dark page. */
   color-scheme: dark;
-  --background: 0 0% 3.9%;
-  --foreground: 0 0% 98%;
-  --card: 0 0% 3.9%;
-  --card-foreground: 0 0% 98%;
-  --popover: 0 0% 3.9%;
-  --popover-foreground: 0 0% 98%;
-  --primary: 0 0% 98%;
-  --primary-foreground: 0 0% 9%;
-  --secondary: 0 0% 14.9%;
-  --secondary-foreground: 0 0% 98%;
-  --muted: 0 0% 14.9%;
-  --muted-foreground: 0 0% 63.9%;
-  --accent: 0 0% 14.9%;
-  --accent-foreground: 0 0% 98%;
+  --background: 225 30% 7%;
+  --foreground: 220 25% 94%;
+  --card: 225 26% 10%;
+  --card-foreground: 220 25% 94%;
+  --popover: 225 26% 10%;
+  --popover-foreground: 220 25% 94%;
+  --primary: 235 90% 74%;
+  --primary-foreground: 243 55% 14%;
+  --secondary: 226 25% 16%;
+  --secondary-foreground: 220 25% 94%;
+  --muted: 225 22% 15%;
+  --muted-foreground: 222 15% 66%;
+  --accent: 238 35% 20%;
+  --accent-foreground: 232 90% 86%;
   /* Red text on the page reads (4.1:1, was 2:1) and white on red keeps AA (4.6:1). */
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 14.9%;
-  --input: 0 0% 14.9%;
-  --ring: 0 0% 83.1%;
-  --chart-1: 220 70% 50%;
-  --chart-2: 160 60% 45%;
-  --chart-3: 30 80% 55%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
-  --sidebar: 0 0% 3.9%;
-  --sidebar-foreground: 0 0% 98%;
-  --sidebar-primary: 0 0% 98%;
-  --sidebar-primary-foreground: 0 0% 9%;
-  --sidebar-accent: 0 0% 14.9%;
-  --sidebar-accent-foreground: 0 0% 98%;
-  --sidebar-border: 0 0% 14.9%;
-  --sidebar-ring: 0 0% 83.1%;
+  --border: 225 20% 18%;
+  --input: 225 20% 20%;
+  --ring: 235 90% 74%;
+  --chart-1: 213 94% 68%;
+  --chart-2: 172 66% 50%;
+  --chart-3: 262 80% 76%;
+  --chart-4: 325 85% 70%;
+  --chart-5: 199 90% 62%;
+  --sidebar: 226 32% 5.5%;
+  --sidebar-foreground: 220 25% 94%;
+  --sidebar-primary: 235 90% 74%;
+  --sidebar-primary-foreground: 243 55% 14%;
+  --sidebar-accent: 236 35% 18%;
+  --sidebar-accent-foreground: 232 90% 88%;
+  --sidebar-border: 225 20% 14%;
+  --sidebar-ring: 235 90% 74%;
 
-  --hairline: 0 0% 11%;
-  --border-strong: 0 0% 25%;
-  --surface-subtle: 0 0% 6%;
-  --subtle-foreground: 0 0% 72%;
+  --hairline: 225 22% 14%;
+  --border-strong: 225 16% 30%;
+  --surface-subtle: 225 28% 9%;
+  --subtle-foreground: 222 18% 76%;
   --success: 142 71% 45%;
   --success-soft: 143 60% 11%;
   --success-soft-foreground: 142 77% 73%;
-  --warning: 43 96% 56%;
-  --warning-soft: 22 76% 10%;
-  --warning-soft-foreground: 46 97% 65%;
   --info: 198 93% 60%;
   --info-soft: 205 68% 11%;
   --info-soft-foreground: 199 95% 74%;
@@ -202,6 +229,69 @@
   /* Finance semantic */
   --income: 142 69% 45%;
   --income-foreground: 0 0% 98%;
+
+  --money-in: 142 69% 58%;
+  --money-out: 0 91% 71%;
+  --acc-1: 213 94% 68%;
+  --acc-2: 172 66% 50%;
+  --acc-3: 325 85% 70%;
+  --acc-4: 199 90% 62%;
+
+  --area-foreground: 0 0% 8%;
+  --area-finance: 211 90% 66%;
+  --area-finance-soft: 211 50% 17%;
+  --area-finance-ink: 211 90% 78%;
+  --area-consulting: 262 80% 76%;
+  --area-consulting-soft: 262 35% 19%;
+  --area-consulting-ink: 262 85% 84%;
+  --area-accounting: 235 90% 74%;
+  --area-accounting-soft: 238 35% 18%;
+  --area-accounting-ink: 232 90% 86%;
+  --area-rent: 172 60% 52%;
+  --area-rent-soft: 175 45% 13%;
+  --area-rent-ink: 170 65% 66%;
+}
+
+/* The area a page or a sidebar group belongs to (lib/nav.ts, set by the app as data-area): its colour,
+   soft tone and ink. Inside <main>, the primary, the ring and the page label take it too, so the
+   page kit needs no per-page code; a page in no area (Settings) keeps the indigo primary. */
+[data-area="finance"] {
+  --area: var(--area-finance);
+  --area-soft: var(--area-finance-soft);
+  --area-ink: var(--area-finance-ink);
+}
+[data-area="consulting"] {
+  --area: var(--area-consulting);
+  --area-soft: var(--area-consulting-soft);
+  --area-ink: var(--area-consulting-ink);
+}
+[data-area="accounting"] {
+  --area: var(--area-accounting);
+  --area-soft: var(--area-accounting-soft);
+  --area-ink: var(--area-accounting-ink);
+}
+[data-area="rent"] {
+  --area: var(--area-rent);
+  --area-soft: var(--area-rent-soft);
+  --area-ink: var(--area-rent-ink);
+}
+main[data-area] {
+  --primary: var(--area);
+  --primary-foreground: var(--area-foreground);
+  --ring: var(--area);
+}
+/* Outside an area (Settings) the area tokens are the indigo primary's own. */
+:root {
+  --area: var(--primary);
+  --area-soft: var(--accent);
+  --area-ink: var(--accent-foreground);
+}
+/* The active tab of a row of segments is underlined in the area's colour from sm up (a StatusTabs pill is not). */
+@media (width >= 40rem) {
+  main[data-area] [role="tab"][data-state="active"]:not([data-pill]) {
+    color: hsl(var(--area-ink));
+    box-shadow: inset 0 -2px 0 hsl(var(--area));
+  }
 }
 
 /* Phone (below sm) values, then sm and up: a Card's padding (18 / 22px) and a small

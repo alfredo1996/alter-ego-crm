@@ -281,7 +281,7 @@ function LoanForm({
 
           <p
             role="status"
-            className={cn("rounded-md bg-muted px-3 py-2 text-sm", repay && after < 0 && "bg-amber-500/10 text-amber-800 dark:text-amber-300")}
+            className={cn("rounded-md bg-muted px-3 py-2 text-sm", repay && after < 0 && "bg-info/10 text-info-soft-foreground")}
           >
             {repay && after < 0
               ? t("costs.loan.over", { owed: eurCents(Math.max(0, owedBefore)), over: eurCents(-after) })

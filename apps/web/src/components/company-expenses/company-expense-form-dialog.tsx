@@ -853,7 +853,7 @@ function CostForm({
                     <FormLabel>{t("costs.form.estimate")}</FormLabel>
                     <FormDescription>{t("costs.form.estimateHint")}</FormDescription>
                     {v.isRecurring && editing && editing.files.length > 0 && (
-                      <p role="status" className="text-xs text-warning-soft-foreground">
+                      <p role="status" className="text-xs text-info-soft-foreground">
                         {t("costs.form.filesRemoved", { count: editing.files.length })}
                       </p>
                     )}

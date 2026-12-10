@@ -402,7 +402,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                           <span>{parseResult.skippedIngresso} duplicate transfer row{parseResult.skippedIngresso !== 1 ? "s" : ""} removed</span>
                         )}
                         {parseResult.errors.length > 0 && (
-                          <span className="text-amber-600">
+                          <span className="text-info-soft-foreground">
                             {parseResult.skippedIngresso > 0 ? " · " : ""}
                             {parseResult.errors.length} parse error{parseResult.errors.length !== 1 ? "s" : ""}
                           </span>
@@ -546,7 +546,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
               </div>
               <div className="rounded-md border p-2">
                 <p className="text-lg font-bold">{parseResult.errors.length}</p>
-                <p className="text-xs text-muted-foreground text-amber-600">Skipped</p>
+                <p className="text-xs text-muted-foreground text-info-soft-foreground">Skipped</p>
               </div>
             </div>
 
@@ -575,8 +575,8 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                           <span
                             className={cn(
                               "rounded px-1 py-0.5 text-[10px] font-medium",
-                              row.type === "income" && "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-                              row.type === "expense" && "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+                              row.type === "income" && "bg-success-soft text-success-soft-foreground",
+                              row.type === "expense" && "bg-danger-soft text-danger-soft-foreground",
                               row.type === "transfer" && "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
                             )}
                           >
@@ -603,8 +603,8 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             </div>
 
             {parseResult.errors.length > 0 && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-2 dark:bg-amber-950/20 dark:border-amber-900">
-                <p className="mb-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+              <div className="rounded-md border border-info/50 bg-info-soft p-2">
+                <p className="mb-1 text-xs font-medium text-info-soft-foreground">
                   Rows that will be skipped ({parseResult.errors.length}):
                 </p>
                 {parseResult.errors.map((e, i) => (
@@ -635,20 +635,20 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
           <div className="flex flex-1 flex-col items-center justify-center gap-4 py-6">
             {isDone ? (
               <>
-                <CheckCircle2 className={cn("h-12 w-12", importFailed > 0 ? "text-amber-500" : "text-emerald-600")} />
+                <CheckCircle2 className={cn("h-12 w-12", importFailed > 0 ? "text-info-soft-foreground" : "text-success-soft-foreground")} />
                 <p className="text-base font-semibold">Import complete</p>
                 <p className="text-sm text-muted-foreground text-center">
                   {totalProcessed} new transaction{totalProcessed !== 1 ? "s" : ""} imported.
                   {importFailed > 0 && (
                     <>
                       <br />
-                      <span className="text-amber-600">{importFailed} failed (skipped).</span>
+                      <span className="text-info-soft-foreground">{importFailed} failed (skipped).</span>
                     </>
                   )}
                 </p>
                 {duplicateRows.length > 0 && (
                   <details className="w-full max-w-md text-sm">
-                    <summary className="cursor-pointer text-amber-600">
+                    <summary className="cursor-pointer text-info-soft-foreground">
                       {duplicateRows.length} duplicate{duplicateRows.length !== 1 ? "s" : ""} skipped (already imported) — show
                     </summary>
                     <ul className="mt-2 max-h-48 space-y-1 overflow-auto rounded-md border bg-muted/40 p-2">
@@ -789,7 +789,7 @@ function ReconcileRow({
       </div>
       {isNew ? (
         <div className="flex items-center gap-2">
-          <Badge className="shrink-0 border-amber-200 bg-amber-100 text-[10px] text-amber-700 hover:bg-amber-100">
+          <Badge className="shrink-0 border-info/50 bg-info-soft text-[10px] text-info-soft-foreground hover:bg-info-soft">
             <Plus className="mr-1 h-2.5 w-2.5" />
             New
           </Badge>

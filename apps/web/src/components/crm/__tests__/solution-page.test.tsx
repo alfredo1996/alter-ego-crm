@@ -623,10 +623,10 @@ describe("the road", () => {
   it("keeps the Now card neutral: only its label is amber, its title is the card's heading", async () => {
     await withSolution(ROAD, async () => {
       const card = nowCard()
-      expect(card).not.toHaveClass("border-warning")
-      expect(card).not.toHaveClass("bg-warning-soft/60")
-      expect(within(card).getByText("Now · Step 2")).toHaveClass("text-warning-soft-foreground")
-      expect(within(card).getByText("Runs every night on their server.")).not.toHaveClass("text-warning-soft-foreground")
+      expect(card).not.toHaveClass("border-info")
+      expect(card).not.toHaveClass("bg-info-soft/60")
+      expect(within(card).getByText("Now · Step 2")).toHaveClass("text-info-soft-foreground")
+      expect(within(card).getByText("Runs every night on their server.")).not.toHaveClass("text-info-soft-foreground")
       expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent("MVP on the client's server")
     })
   })

@@ -77,8 +77,8 @@ describe("TransactionList", () => {
 
   it("signs money in green with a plus, money out with a minus, and leaves a transfer unsigned with both accounts", () => {
     const table = renderList()
-    expect(table.getByText("+€2850.00")).toHaveClass("text-green-700")
-    expect(table.getByText("−€92.45")).not.toHaveClass("text-green-700")
+    expect(table.getByText("+€2850.00")).toHaveClass("text-money-in")
+    expect(table.getByText("−€92.45")).toHaveClass("text-money-out")
     const transfer = table.getByText("Monthly saving").closest("tr")!
     expect(within(transfer).getByText("€400.00")).toBeInTheDocument()
     expect(transfer).toHaveTextContent("Main Checking")
@@ -93,7 +93,7 @@ describe("TransactionList", () => {
     expect(within(shop).getByText("Weekly shop")).toBeInTheDocument()
     expect(within(shop).getByText("shared")).toBeInTheDocument()
     const farmacia = table.getByText("Farmacia").closest("tr")!
-    expect(within(farmacia).getByText("Uncategorized").parentElement).toHaveClass("bg-amber-100")
+    expect(within(farmacia).getByText("Uncategorized").parentElement).toHaveClass("bg-info-soft")
     expect(within(table.getByText("Fuel").closest("tr")!).getByText("Pending")).toBeInTheDocument()
   })
 

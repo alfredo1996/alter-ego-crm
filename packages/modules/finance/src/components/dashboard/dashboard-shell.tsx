@@ -203,7 +203,7 @@ export function DashboardShell() {
         <div className="flex flex-col gap-5 sm:gap-7">
           {uncategorized > 0 && (
             <MetaRow className="gap-x-3">
-              <AlertCircle aria-hidden className="size-4 shrink-0 text-warning-soft-foreground" />
+              <AlertCircle aria-hidden className="size-4 shrink-0 text-info-soft-foreground" />
               <span>
                 {uncategorized} uncategorized {uncategorized === 1 ? "transaction" : "transactions"} in recent activity
               </span>

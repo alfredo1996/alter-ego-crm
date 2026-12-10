@@ -14,8 +14,8 @@ interface SignedAmountProps {
 }
 
 /**
- * The one money convention (plan §0.5): "+€6,832.00" in green for money in, "−€480.00" in the
- * text colour for money out, and zero neither signed nor coloured. Green-700 for AA on white.
+ * The one money convention: "+€6,832.00" in green for money in, "−€480.00" in red for money out, and
+ * zero neither signed nor coloured. The sign is always drawn as well: colour is never the only word.
  * A transfer is muted and unsigned, with its counterpart; the arrow is drawn, the words are read.
  */
 export function SignedAmount({ amount, kind = amount < 0 ? "out" : "in", format, counterpart, className }: SignedAmountProps) {
@@ -40,9 +40,11 @@ export function SignedAmount({ amount, kind = amount < 0 ? "out" : "in", format,
   const tone = amount === 0 ? null : kind
   return (
     <span
+      data-sign={tone ?? undefined}
       className={cn(
         "font-medium whitespace-nowrap tabular-nums",
-        tone === "in" && "text-green-700 dark:text-green-400",
+        tone === "in" && "text-money-in",
+        tone === "out" && "text-money-out",
         className,
       )}
     >

@@ -50,6 +50,17 @@ async function addAccount(page: Page, name: string, opening: string) {
   await expect(dialog.getByText(name, { exact: true })).toBeVisible()
 }
 
+/** What a colour token paints, as the browser computes it ("rgb(...)"), for the current theme. */
+const token = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    const probe = document.createElement("span")
+    probe.style.color = `hsl(var(${n}))`
+    document.body.append(probe)
+    const colour = getComputedStyle(probe).color
+    probe.remove()
+    return colour
+  }, name)
+
 const card = (page: Page, name: string) => page.getByRole("region", { name: "Accounts" }).getByRole("article", { name, exact: true })
 
 test.describe("Cash Book", () => {
@@ -105,6 +116,13 @@ test.describe("Cash Book", () => {
     const sheet = page.getByRole("tabpanel", { name: "Movements" })
     await expect(sheet.getByRole("cell", { name: "€300.00 moved to Second Bank" })).toBeVisible()
     await expect(sheet.getByText("Bank fee on invoice 16/2026")).toBeVisible()
+
+    // Colour that means something: the page is in the Accounting area, its sidebar heading wears the area's
+    // colour, and an amount out (the €10 bank fee) is red.
+    await expect(page.getByRole("main")).toHaveAttribute("data-area", "accounting")
+    await expect(page.getByRole("button", { name: "Accounting" })).toHaveCSS("color", await token(page, "--area-accounting"))
+    const fee = sheet.getByRole("row").filter({ hasText: "Bank fee on invoice 16/2026" })
+    await expect(fee.locator('[data-sign="out"]').first()).toHaveCSS("color", await token(page, "--money-out"))
     await expect(page.getByRole("region", { name: /totals/ }).getByText("€1,650.00")).toBeVisible()
 
     // The bank says the same: it matches. Each account not matching offers the check in its row.

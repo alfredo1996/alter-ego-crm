@@ -1027,7 +1027,7 @@ function HoursLineView({
       return (
         <span
           title={line.title}
-          className={cn(base, "text-emerald-600 dark:text-emerald-400")}
+          className={cn(base, "text-success-soft-foreground")}
         >
           ✓<span className="sr-only">, from logged hours</span>
         </span>
@@ -1040,7 +1040,7 @@ function HoursLineView({
       )
     case "over":
       return (
-        <span title={line.title} className={cn(base, "text-amber-600 dark:text-amber-400")}>
+        <span title={line.title} className={cn(base, "text-info-soft-foreground")}>
           {days} {d}: over {inContractUnit(31, unitOf(source))}
         </span>
       )

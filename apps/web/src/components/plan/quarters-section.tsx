@@ -41,7 +41,7 @@ function PlanNote({ plan, invoiced, missing, who, atPlan }: { plan: number | nul
   const note = "block text-meta font-normal"
   // A quarter in progress mixes months invoiced with months at plan: say the figure is partly plan.
   if (!plan) return atPlan ? <span className={cn(note, "text-muted-foreground")}>plan</span> : null
-  if (missing > 0) return <span className={cn(note, "text-warning-soft-foreground")}>plan {eur(plan)}{who ? ` · ${who}` : ""}</span>
+  if (missing > 0) return <span className={cn(note, "text-info-soft-foreground")}>plan {eur(plan)}{who ? ` · ${who}` : ""}</span>
   if (invoiced > plan) return <span className={cn(note, "text-muted-foreground")}>{eur(invoiced - plan)} over plan</span>
   return <span className={cn(note, "text-muted-foreground")}>plan {eur(plan)} ✓</span>
 }

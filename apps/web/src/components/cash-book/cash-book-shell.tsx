@@ -429,7 +429,7 @@ export function CashBookShell() {
             {t("cashBook.shell.seeOwed")} <ArrowRight aria-hidden />
           </Button>
           {owner.total < 0 && (
-            <p className="col-span-2 flex gap-1.5 py-2 text-meta text-warning-soft-foreground sm:basis-full sm:py-0">
+            <p className="col-span-2 flex gap-1.5 py-2 text-meta text-info-soft-foreground sm:basis-full sm:py-0">
               <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
               {t("cashBook.shell.overpaid", { amount: eurCents(-owner.total) })}
             </p>
@@ -488,7 +488,7 @@ export function CashBookShell() {
               {chase.length > 0 && (
                 <>
                   {" "}
-                  <span className="tabular-nums text-muted-foreground max-sm:group-data-[state=active]:text-primary-foreground/70">
+                  <span className="rounded-full bg-danger-soft px-1.5 font-semibold tabular-nums text-danger-soft-foreground">
                     {chase.length}
                   </span>
                 </>
@@ -574,14 +574,14 @@ const shift = (ym: string, months: number) => format(addMonths(parseYearMonth(ym
 const VIEW =
   "shrink-0 sm:px-3 max-sm:min-h-11 max-sm:rounded-full max-sm:border max-sm:bg-background max-sm:px-4 max-sm:text-sm max-sm:font-normal max-sm:text-subtle-foreground max-sm:data-[state=active]:border-primary max-sm:data-[state=active]:bg-primary max-sm:data-[state=active]:font-medium max-sm:data-[state=active]:text-primary-foreground max-sm:data-[state=active]:shadow-none"
 
-/** Each account's share of the total, in neutral swatches: the board's #171717 and #d4d4d4 first. */
-const SHARE = ["bg-foreground", "bg-border-strong", "bg-muted-foreground", "bg-hairline"]
+/** Each account's share of the total, in the account's own colour (--acc-1 to --acc-4, as in the charts). */
+const SHARE = ["bg-acc-1", "bg-acc-2", "bg-acc-3", "bg-acc-4"]
 
 const CHECK_PILL = {
   matches: { tone: "success", label: "cashBook.shell.pill.matches" },
   missing_in: { tone: "warning", label: "cashBook.shell.pill.differs" },
   missing_out: { tone: "warning", label: "cashBook.shell.pill.differs" },
-  not_checked: { tone: "neutral", label: "cashBook.check.notChecked" },
+  not_checked: { tone: "info", label: "cashBook.check.notChecked" },
 } as const satisfies Record<StatementCheck["status"], { tone: Tone; label: string }>
 
 /** "14 Oct", with the year when it is not this one. */

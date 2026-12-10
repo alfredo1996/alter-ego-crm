@@ -121,8 +121,8 @@ describe("InvoiceTable", () => {
   it("lists newest work month first, each with its status pill in its tone and its action", () => {
     const { rows } = show()
     const expected: [string, string, string, string | null][] = [
-      ["18/2026", "Unpaid", "bg-warning-soft", "Mark Paid"],
-      ["17/2026", "Unpaid · due 31 Oct", "bg-warning-soft", "Mark Paid"],
+      ["18/2026", "Unpaid", "bg-info-soft", "Mark Paid"],
+      ["17/2026", "Unpaid · due 31 Oct", "bg-info-soft", "Mark Paid"],
       ["NC 2/2026", "Credit note · open", "bg-muted", "Settle"],
       ["14/2026", "Overdue · due 31 Aug", "bg-danger-soft", "Mark Paid"],
       ["NC 1/2026", "Credit note · settled 3 Sep", "bg-success-soft", null],

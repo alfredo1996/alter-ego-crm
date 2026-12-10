@@ -12,7 +12,7 @@ const VARIANT = {
   default: "border bg-card text-card-foreground shadow-xs",
   // Nothing written yet: dashed, flat.
   dashed: "border-[1.5px] border-dashed border-border-strong bg-surface-subtle",
-  warning: "border border-warning/40 bg-warning-soft/60 text-warning-soft-foreground",
+  warning: "border border-info/40 bg-info-soft/60 text-info-soft-foreground",
 }
 
 interface ContentCardProps extends HTMLAttributes<HTMLElement> {

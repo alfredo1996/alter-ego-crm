@@ -435,7 +435,7 @@ function AmendForm({
         {effects && effects.warnings.length > 0 && (
           <ul
             id={`${ids}-warnings`}
-            className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[0.8rem] text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300"
+            className="space-y-1.5 rounded-md border border-info/50 bg-info-soft px-3 py-2 text-[0.8rem] text-info-soft-foreground"
           >
             {effects.warnings.map((w) => (
               <li key={w}>{inDialogWords(w)}</li>
@@ -449,7 +449,7 @@ function AmendForm({
         {/* Pinned to the bottom with its question: on a phone the € outcome is read before the click. */}
         <div className="sticky -bottom-6 -mx-6 -mb-6 space-y-3 border-t bg-background px-6 py-4">
           {summary && (
-            <p id={`${ids}-summary`} className="text-[0.8rem] font-medium text-amber-800 dark:text-amber-300">
+            <p id={`${ids}-summary`} className="text-[0.8rem] font-medium text-info-soft-foreground">
               {summary}
             </p>
           )}

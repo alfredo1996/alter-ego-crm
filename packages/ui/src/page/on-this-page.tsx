@@ -57,7 +57,7 @@ function StatusMark({ tone }: { tone: StatusTone }) {
     <svg viewBox="0 0 24 24" aria-hidden className="size-[13px] shrink-0 lg:size-3.5">
       {tone === "warning" ? (
         <>
-          <path d="M12 2.8 22.2 20.6H1.8Z" strokeWidth="1.6" strokeLinejoin="round" className="fill-warning stroke-warning" />
+          <path d="M12 2.8 22.2 20.6H1.8Z" strokeWidth="1.6" strokeLinejoin="round" className="fill-info stroke-info" />
           <path d="M12 9.2v4.8" strokeWidth="2.2" strokeLinecap="round" className="stroke-white" />
           <circle cx="12" cy="17.3" r="1.3" className="fill-white" />
         </>

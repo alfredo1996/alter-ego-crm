@@ -11,6 +11,10 @@ test.describe("Settings", () => {
     await expect(page.getByRole("heading", { name: /settings/i })).toBeVisible()
   })
 
+  test("is in no area: the indigo primary, no area label", async ({ page }) => {
+    await expect(page.getByRole("main")).not.toHaveAttribute("data-area")
+  })
+
   test("should show profile section", async ({ page }) => {
     await expect(page.getByText(/profile/i).first()).toBeVisible()
     await expect(page.getByText(/email/i).first()).toBeVisible()

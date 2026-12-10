@@ -144,9 +144,9 @@ describe("MEETING_HEALTH", () => {
     expect(MEETING_HEALTH.green.label).toBe("Green")
     expect(MEETING_HEALTH.yellow.label).toBe("Yellow")
     expect(MEETING_HEALTH.red.label).toBe("Red")
-    expect(MEETING_HEALTH.green.chip).toContain("bg-emerald-100")
-    expect(MEETING_HEALTH.yellow.chip).toContain("bg-amber-100")
-    expect(MEETING_HEALTH.red.chip).toContain("bg-red-100")
+    expect(MEETING_HEALTH.green.chip).toContain("bg-success-soft")
+    expect(MEETING_HEALTH.yellow.chip).toContain("bg-info-soft")
+    expect(MEETING_HEALTH.red.chip).toContain("bg-danger-soft")
   })
 })
 
