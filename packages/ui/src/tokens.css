@@ -10,6 +10,8 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-muted: hsl(var(--muted));
@@ -104,6 +106,9 @@
   --popover-foreground: 224 40% 12%;
   --primary: 243 75% 59%;
   --primary-foreground: 0 0% 100%;
+  /* The app's mark: the indigo, on every page. --primary follows the page's area; this never does. */
+  --brand: 243 75% 59%;
+  --brand-foreground: 0 0% 100%;
   --secondary: 226 50% 95%;
   --secondary-foreground: 243 60% 35%;
   --muted: 222 30% 94.5%;
@@ -187,6 +192,8 @@
   --popover-foreground: 220 25% 94%;
   --primary: 235 90% 74%;
   --primary-foreground: 243 55% 14%;
+  --brand: 235 90% 74%;
+  --brand-foreground: 243 55% 14%;
   --secondary: 226 25% 16%;
   --secondary-foreground: 220 25% 94%;
   --muted: 225 22% 15%;

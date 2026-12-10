@@ -28,9 +28,14 @@ test.describe("Colour that means something", () => {
     await page.keyboard.press("Escape")
 
     const rentPrimary = await token(page, "--primary")
+    // The app's mark is the app's, not the area's: the same tile on every page.
+    const mark = page.locator("aside [data-brand-mark]")
+    const rentMark = await mark.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(rentMark).not.toBe(await token(page, "--area-rent"))
     await navigateTo(page, "Settings", "/settings")
     await expect(page.locator("html")).not.toHaveAttribute("data-area")
     expect(await token(page, "--primary")).not.toBe(rentPrimary)
+    await expect(mark).toHaveCSS("background-color", rentMark)
   })
 
   test("each sidebar group's heading wears its own area's colour", async ({ page }) => {
