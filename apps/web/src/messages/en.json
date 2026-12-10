@@ -2848,5 +2848,63 @@
     "saveEntry": "Save Entry",
     "saved": "Entry saved.",
     "logged": "Work logged."
+  },
+  "timecards": {
+    "weekLabel": "Week {week} · {from} – {to}",
+    "refusal": {
+      "closed": "The contract is closed.",
+      "beforeStart": "The contract has not started on this day.",
+      "afterEnd": "The contract has ended before this day.",
+      "tooFar": "Hours go at most {n, plural, one {# month} other {# months}} ahead."
+    },
+    "limit": {
+      "day": "That makes {hours} h {across, select, yes {on this day across clients} other {on this client in one day}}: more than {max}.",
+      "contract": "The contract has {hours} h left.",
+      "pastDays": " To go past its days, use {tool}."
+    },
+    "planWarning": "That is {month} h this month: past the plan's {plan} h.",
+    "hoursInvalid": "Hours go from 0 to 24, e.g. 7.5.",
+    "logFirst": "Log hours first.",
+    "noteMax": "A note holds at most {n} characters.",
+    "you": "You"
+  },
+  "timecardWeek": {
+    "empty": "No contracts yet: hours are logged on a contract. <link>Add one on Clients</link>.",
+    "thisWeek": "This Week",
+    "hours": "Hours",
+    "week": "Week",
+    "prev": "Previous week",
+    "next": "Next week",
+    "tooFar": "Hours go up to {n, plural, one {# month} other {# months}} ahead, until {date}.",
+    "noActive": "No active contracts in this week.",
+    "result": "Week result",
+    "worked": "Worked",
+    "scheduled": "Scheduled",
+    "planned": "Planned",
+    "workedVat": "Worked incl. VAT",
+    "plusVat": "{amount} plus VAT",
+    "share": "≈ {amount}, this week's share",
+    "onDays": ", on {days}",
+    "others": "Collaborators: {hours} h · {amount}",
+    "scheduledTotal": "{hours} h scheduled · +{amount} sch.",
+    "scheduledHours": "{hours} h scheduled",
+    "day": "Day",
+    "expandAll": "Expand All",
+    "collapseAll": "Collapse All",
+    "caption": "Hours from {from} to {to}",
+    "contract": "Contract",
+    "total": "Total",
+    "today": "Today",
+    "contracts": "{n, plural, one {# contract} other {# contracts}}",
+    "closed": "closed",
+    "noteFor": "Note for {label}, {date}",
+    "cellLabel": "{label}, {date}{scheduled, select, yes {, scheduled} other {}}{hasNote, select, yes {. Note: {note}} other {}}",
+    "tips": "Keyboard Tips",
+    "tipsBody": "Type hours as 7.5 or 7,5. Enter saves and moves down, Esc undoes, 0 or empty clears. Alt+Enter adds, reads or edits a note.",
+    "legendScheduled": "Scheduled, not worked yet",
+    "legendNote": "Has a note",
+    "note": "Note",
+    "refusedNote": "{refused} The note can be read or cleared.",
+    "clearNote": "Clear Note"
   }
 }

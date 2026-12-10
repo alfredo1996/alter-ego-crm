@@ -1,9 +1,11 @@
-import { isoDate, weekdaysInMonth } from "@alter-ego/kernel/dates"
-import { addDays, addMonths, format, getISOWeek, isValid, isWeekend, parseISO, startOfISOWeek } from "date-fns"
+import { decimal } from "@alter-ego/kernel/currency"
+import { formatDate, isoDate, weekdaysInMonth } from "@alter-ego/kernel/dates"
+import { addDays, addMonths, getISOWeek, isValid, isWeekend, parseISO, startOfISOWeek } from "date-fns"
 
 import { rateAt, resolveAllocationGrid, toRevenueSources, walkGrid, type AllocationCell } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, formatContractQuantity, HOURS_PER_DAY, hoursToDays } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
+import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, Collaborator, ContractUnit, Engagement, Timecard } from "@/types"
 
@@ -30,11 +32,11 @@ export function weekDays(monday: string): string[] {
 }
 
 /** "Week 39 · 21 Sep – 27 Sep 2026"; the first date carries its year only across New Year. */
-export function weekLabel(monday: string): string {
+export function weekLabel(monday: string, t: Translator = english): string {
   const first = parseISO(monday)
   const last = addDays(first, 6)
-  const from = format(first, first.getFullYear() === last.getFullYear() ? "d MMM" : "d MMM yyyy")
-  return `Week ${getISOWeek(first)} · ${from} – ${format(last, "d MMM yyyy")}`
+  const from = formatDate(first, first.getFullYear() === last.getFullYear() ? "d MMM" : "d MMM yyyy")
+  return say(t)("timecards.weekLabel", { week: getISOWeek(first), from, to: formatDate(last, "d MMM yyyy") })
 }
 
 /** "7,5", "7.5" or " 8 " as hours, and "" as 0, which clears the day. null for anything else or above 24. */
@@ -76,11 +78,19 @@ export function hoursRefusal(
   return date > lastLoggableDay(today) ? "tooFar" : null
 }
 
+/** Why a day takes no new hours, in `t`'s words (English by default, as chat reads it). */
+const REFUSAL_KEY: Record<HoursRefusal, string> = {
+  closed: "timecards.refusal.closed",
+  beforeStart: "timecards.refusal.beforeStart",
+  afterEnd: "timecards.refusal.afterEnd",
+  tooFar: "timecards.refusal.tooFar",
+}
+export const refusalText = (r: HoursRefusal, t: Translator = english): string => say(t)(REFUSAL_KEY[r], { n: HOURS_AHEAD_MONTHS })
 export const refusalMessage: Record<HoursRefusal, string> = {
-  closed: "The contract is closed.",
-  beforeStart: "The contract has not started on this day.",
-  afterEnd: "The contract has ended before this day.",
-  tooFar: `Hours go at most ${HOURS_AHEAD_MONTHS} months ahead.`,
+  closed: refusalText("closed"),
+  beforeStart: refusalText("beforeStart"),
+  afterEnd: refusalText("afterEnd"),
+  tooFar: refusalText("tooFar"),
 }
 
 /** The most hours one person logs in a day: the owner per client, a collaborator in all. */
@@ -227,31 +237,32 @@ export function limitRefusal(
   hours: number,
   stored: number,
   l: Pick<CellLimits, "collaborator" | "otherHours" | "contractLeft">,
+  t: Translator = english,
 ): { kind: "day" | "contract"; reason: string } | null {
   if (hours <= stored) return null
   const day = round2(l.otherHours + hours)
   if (day > MAX_HOURS_A_DAY) {
     return {
       kind: "day",
-      reason: `That makes ${day} h ${l.collaborator ? "on this day across clients" : "on this client in one day"}: more than ${MAX_HOURS_A_DAY}.`,
+      reason: say(t)("timecards.limit.day", { hours: decimal(day), across: l.collaborator ? "yes" : "no", max: MAX_HOURS_A_DAY }),
     }
   }
   if (l.contractLeft !== null && hours > l.contractLeft) {
-    return { kind: "contract", reason: `The contract has ${Math.max(0, l.contractLeft)} h left.` }
+    return { kind: "contract", reason: say(t)("timecards.limit.contract", { hours: decimal(Math.max(0, l.contractLeft)) }) }
   }
   return null
 }
 
 /** A refusal as a sentence; the contract's names the way past it: `tool`, the grid's button or the MCP tool. */
-export function limitMessage(r: NonNullable<ReturnType<typeof limitRefusal>>, tool = "Amend Contract"): string {
-  return r.kind === "contract" ? `${r.reason} To go past its days, use ${tool}.` : r.reason
+export function limitMessage(r: NonNullable<ReturnType<typeof limitRefusal>>, tool = "Amend Contract", t: Translator = english): string {
+  return r.kind === "contract" ? `${r.reason}${say(t)("timecards.limit.pastDays", { tool })}` : r.reason
 }
 
 /** The note for hours that take the month past its plan, or null. */
-export function planWarning(hours: number, l: Pick<CellLimits, "planHours" | "monthOthers">): string | null {
+export function planWarning(hours: number, l: Pick<CellLimits, "planHours" | "monthOthers">, t: Translator = english): string | null {
   if (l.planHours === null) return null
   const month = round2(l.monthOthers + hours)
-  return month > l.planHours ? `That is ${month} h this month: past the plan's ${l.planHours} h.` : null
+  return month > l.planHours ? say(t)("timecards.planWarning", { month: decimal(month), plan: decimal(l.planHours) }) : null
 }
 
 /**
@@ -263,15 +274,16 @@ export function planWarning(hours: number, l: Pick<CellLimits, "planHours" | "mo
 export function hoursEdit(
   text: string,
   cell: { stored: number; refusal: HoursRefusal | null } & CellLimits,
+  t: Translator = english,
 ): HoursEdit {
   const hours = parseHours(text)
-  if (hours === null) return { kind: "invalid", message: "Hours go from 0 to 24, e.g. 7.5." }
+  if (hours === null) return { kind: "invalid", message: say(t)("timecards.hoursInvalid") }
   if (hours === cell.stored) return { kind: "same" }
   if (hours === 0) return { kind: "delete" }
-  if (cell.refusal) return { kind: "invalid", message: refusalMessage[cell.refusal] }
-  const refused = limitRefusal(hours, cell.stored, cell)
-  if (refused) return { kind: "invalid", message: limitMessage(refused) }
-  const warning = planWarning(hours, cell)
+  if (cell.refusal) return { kind: "invalid", message: refusalText(cell.refusal, t) }
+  const refused = limitRefusal(hours, cell.stored, cell, t)
+  if (refused) return { kind: "invalid", message: limitMessage(refused, say(t)("contractCard.amend"), t) }
+  const warning = planWarning(hours, cell, t)
   return warning ? { kind: "set", hours, warning } : { kind: "set", hours }
 }
 
@@ -289,13 +301,14 @@ export type NoteEdit = { kind: "same" } | { kind: "set"; notes: string | null } 
 export function noteEdit(
   text: string,
   cell: { stored: number; note: string | null; refusal: HoursRefusal | null },
+  t: Translator = english,
 ): NoteEdit {
   const notes = text.trim() || null
   if (notes === (cell.note || null)) return { kind: "same" }
-  if (cell.stored === 0) return { kind: "invalid", message: "Log hours first." }
+  if (cell.stored === 0) return { kind: "invalid", message: say(t)("timecards.logFirst") }
   if (notes === null) return { kind: "set", notes }
-  if (notes.length > NOTE_MAX) return { kind: "invalid", message: `A note holds at most ${NOTE_MAX} characters.` }
-  if (cell.refusal) return { kind: "invalid", message: refusalMessage[cell.refusal] }
+  if (notes.length > NOTE_MAX) return { kind: "invalid", message: say(t)("timecards.noteMax", { n: NOTE_MAX }) }
+  if (cell.refusal) return { kind: "invalid", message: refusalText(cell.refusal, t) }
   return { kind: "set", notes }
 }
 
@@ -498,6 +511,8 @@ export function weekPeople(input: {
   collaborators: readonly Collaborator[]
   timecards: readonly Pick<Timecard, "engagementId" | "date" | "collaboratorId">[]
   days: string[]
+  /** The owner's own row, named as the screen names them. */
+  you?: string
 }): WeekPerson[] {
   const { engagement: e, days } = input
   const [first, last] = [days[0], days[days.length - 1]]
@@ -516,7 +531,7 @@ export function weekPeople(input: {
     )
   })
   if (people.length === 0) return []
-  return [{ id: null, name: "You" }, ...people.sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, name: c.name }))]
+  return [{ id: null, name: input.you ?? "You" }, ...people.sort((a, b) => a.name.localeCompare(b.name)).map((c) => ({ id: c.id, name: c.name }))]
 }
 
 export interface WeekResult {

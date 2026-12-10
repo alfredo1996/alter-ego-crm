@@ -2848,5 +2848,63 @@
     "saveEntry": "Salva voce",
     "saved": "Voce salvata.",
     "logged": "Lavoro registrato."
+  },
+  "timecards": {
+    "weekLabel": "Settimana {week} · {from} – {to}",
+    "refusal": {
+      "closed": "Il contratto è chiuso.",
+      "beforeStart": "Il contratto non è ancora iniziato in questo giorno.",
+      "afterEnd": "Il contratto è terminato prima di questo giorno.",
+      "tooFar": "Le ore si registrano al massimo {n, plural, one {# mese} other {# mesi}} in anticipo."
+    },
+    "limit": {
+      "day": "Sono {hours} h {across, select, yes {in questo giorno su tutti i clienti} other {su questo cliente in un giorno}}: più di {max}.",
+      "contract": "Al contratto restano {hours} h.",
+      "pastDays": " Per andare oltre i suoi giorni, usa {tool}."
+    },
+    "planWarning": "Sono {month} h questo mese: oltre le {plan} h del piano.",
+    "hoursInvalid": "Le ore vanno da 0 a 24, per esempio 7,5.",
+    "logFirst": "Registra prima le ore.",
+    "noteMax": "Una nota contiene al massimo {n, plural, one {# carattere} other {# caratteri}}.",
+    "you": "Tu"
+  },
+  "timecardWeek": {
+    "empty": "Ancora nessun contratto: le ore si registrano su un contratto. <link>Aggiungine uno in Clienti</link>.",
+    "thisWeek": "Questa settimana",
+    "hours": "Ore",
+    "week": "Settimana",
+    "prev": "Settimana precedente",
+    "next": "Settimana successiva",
+    "tooFar": "Le ore si registrano fino a {n, plural, one {# mese} other {# mesi}} in anticipo, fino al {date}.",
+    "noActive": "Nessun contratto attivo in questa settimana.",
+    "result": "Risultato della settimana",
+    "worked": "Lavorate",
+    "scheduled": "Programmate",
+    "planned": "Pianificato",
+    "workedVat": "Lavorate IVA inclusa",
+    "plusVat": "{amount} più IVA",
+    "share": "≈ {amount}, la quota di questa settimana",
+    "onDays": ", {days}",
+    "others": "Collaboratori: {hours} h · {amount}",
+    "scheduledTotal": "{hours} h programmate · +{amount} prog.",
+    "scheduledHours": "{hours} h programmate",
+    "day": "Giorno",
+    "expandAll": "Espandi tutto",
+    "collapseAll": "Comprimi tutto",
+    "caption": "Ore dal {from} al {to}",
+    "contract": "Contratto",
+    "total": "Totale",
+    "today": "Oggi",
+    "contracts": "{n, plural, one {# contratto} other {# contratti}}",
+    "closed": "chiuso",
+    "noteFor": "Nota per {label}, {date}",
+    "cellLabel": "{label}, {date}{scheduled, select, yes {, programmato} other {}}{hasNote, select, yes {. Nota: {note}} other {}}",
+    "tips": "Suggerimenti da tastiera",
+    "tipsBody": "Scrivi le ore come 7,5 o 7.5. Invio salva e scende, Esc annulla, 0 o vuoto cancella. Alt+Invio aggiunge, legge o modifica una nota.",
+    "legendScheduled": "Programmato, non ancora lavorato",
+    "legendNote": "Ha una nota",
+    "note": "Nota",
+    "refusedNote": "{refused} La nota si può leggere o cancellare.",
+    "clearNote": "Cancella nota"
   }
 }

@@ -75,6 +75,9 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "clientPage.month.older", v1: { n: 1 }, v2: { n: 2 }, it1: "Mostra 1 mese precedente", it2: "Mostra 2 mesi precedenti", en1: "Show 1 older month", en2: "Show 2 older months" },
   { key: "clientPage.ready.planHours", v1: { hours: 3, planned: 1 }, v2: { hours: 3, planned: 8 }, it1: " · 3 di 1 ora pianificata", it2: " · 3 di 8 ore pianificate", en1: " · 3 of 1 planned hour", en2: " · 3 of 8 planned hours" },
   { key: "contractForm.warn.start", v1: { months: "gen 2027", n: 1 }, v2: { months: "gen 2027, mar 2027", n: 2 }, it1: "L'inizio supera l'appendice di gen 2027: dall'inizio in poi si applica come se fosse datata allora.", it2: "L'inizio supera le appendici di gen 2027, mar 2027: dall'inizio in poi si applicano come se fossero datate allora.", en1: "Start moves past the gen 2027 amendment: from the start on, it applies as if dated then.", en2: "Start moves past the gen 2027, mar 2027 amendments: from the start on, they apply as if dated then." },
+  { key: "timecardWeek.contracts", v1: { n: 1 }, v2: { n: 2 }, it1: "1 contratto", it2: "2 contratti", en1: "1 contract", en2: "2 contracts" },
+  { key: "timecards.refusal.tooFar", v1: { n: 1 }, v2: { n: 3 }, it1: "Le ore si registrano al massimo 1 mese in anticipo.", it2: "Le ore si registrano al massimo 3 mesi in anticipo.", en1: "Hours go at most 1 month ahead.", en2: "Hours go at most 3 months ahead." },
+  { key: "timecards.noteMax", v1: { n: 1 }, v2: { n: 1000 }, it1: "Una nota contiene al massimo 1 carattere.", it2: "Una nota contiene al massimo 1000 caratteri.", en1: "A note holds at most 1 characters.", en2: "A note holds at most 1000 characters." },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
 ]
 

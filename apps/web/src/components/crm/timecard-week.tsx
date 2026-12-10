@@ -1,7 +1,7 @@
 "use client"
 
 import { eur } from "@alter-ego/kernel/currency"
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { MonthStepper } from "@alter-ego/ui/page/month-stepper"
 import { pageState } from "@alter-ego/ui/page/page-state"
@@ -14,10 +14,11 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { cn } from "@alter-ego/ui/utils"
-import { addDays, format, parseISO } from "date-fns"
+import { addDays, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { Fragment, useId, useRef, useState } from "react"
 
 
@@ -30,7 +31,7 @@ import { useCollaborators } from "@/hooks/use-collaborators"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useDeleteTimecard, useSetTimecard, useTimecards } from "@/hooks/use-timecards"
 import { timecardId } from "@/lib/assignments"
-import { contractUnit, engagementLabel, formatContractQuantity, hoursToDays, rateIn } from "@/lib/engagements"
+import { contractUnit, engagementLabel, formatContractQuantity, hoursToDays, rateIn, unitMark } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
 import {
   HOURS_AHEAD_MONTHS,
@@ -44,7 +45,7 @@ import {
   noteEdit,
   num,
   planCells,
-  refusalMessage,
+  refusalText,
   shiftDays,
   weekContracts,
   weekDays,
@@ -53,19 +54,21 @@ import {
   weekPeople,
   weekResult,
 } from "@/lib/timecards"
+import { say } from "@/lib/translate"
 
 
 import type { AllocationCell } from "@/lib/engagement-burndown"
 import type { WeekPerson, WeekResult } from "@/lib/timecards"
+import type { Translator } from "@/lib/translate"
 import type { Allocation, Assignment, ContractUnit, Engagement, Timecard } from "@/types"
 import type { FormEvent, KeyboardEvent, ReactNode } from "react"
 
-const dayText = (date: string, pattern: string) => format(parseISO(date), pattern)
+const dayText = (date: string, pattern: string) => formatDate(parseISO(date), pattern)
 /** "14–20 Sep", or "28 Sep–4 Oct" across a month. */
 function weekRange(monday: string) {
   const first = parseISO(monday)
   const last = addDays(first, 6)
-  return `${format(first, first.getMonth() === last.getMonth() ? "d" : "d MMM")}–${format(last, "d MMM")}`
+  return `${formatDate(first, first.getMonth() === last.getMonth() ? "d" : "d MMM")}–${formatDate(last, "d MMM")}`
 }
 const cellId = (row: number, day: number) => `hours-${row}-${day}`
 const noteId = (row: number, day: number) => `note-${row}-${day}`
@@ -91,70 +94,67 @@ const TOTAL_COL = "w-32 min-w-32 sm:w-40 sm:min-w-40"
  * The week footer's Total, built like the rows': the hours worked, their days at 8 hours (not
  * on a week of hourly contracts alone: it would be a second unit) and their €, then what is scheduled.
  */
-function weekTotal({ worked, scheduled }: Pick<WeekResult, "worked" | "scheduled">, unit: ContractUnit) {
+function weekTotal(t: Translator, { worked, scheduled }: Pick<WeekResult, "worked" | "scheduled">, unit: ContractUnit) {
   const line = "block text-xs font-normal text-muted-foreground"
   return (
     <>
       {num(worked.hours)} h
-      {unit === "day" && <span className={line}>{num(hoursToDays(worked.hours))} d</span>}
+      {unit === "day" && <span className={line}>{num(hoursToDays(worked.hours))} {unitMark("day")}</span>}
       <span className={line}>{eurCents(worked.value)}</span>
       {/* Two lines kept for it: the text wraps in the fixed column and may appear while you type. */}
       <span className={`${line} min-h-8 whitespace-normal`}>
-        {scheduled.hours > 0 && `${num(scheduled.hours)} h scheduled · +${eurCents(scheduled.value)} sch.`}
+        {scheduled.hours > 0 && say(t)("timecardWeek.scheduledTotal", { hours: num(scheduled.hours), amount: eurCents(scheduled.value) })}
       </span>
     </>
   )
 }
 
 /** A row's or a client's Total: its hours, and under them the hours still to come, or a dash. */
-function hoursTotal(worked: number, scheduled: number) {
+function hoursTotal(t: Translator, worked: number, scheduled: number) {
   // The second line is always there, empty or not: a day typed in adds a "scheduled" line to the row.
   return (
     <>
       {worked === 0 && scheduled === 0 ? <span className="text-muted-foreground">—</span> : `${num(worked)} h`}
-      <span className="block min-h-4 text-xs font-normal text-muted-foreground">{scheduled > 0 && `${num(scheduled)} h scheduled`}</span>
+      <span className="block min-h-4 text-xs font-normal text-muted-foreground">{scheduled > 0 && say(t)("timecardWeek.scheduledHours", { hours: num(scheduled) })}</span>
     </>
   )
 }
 
 /** "Collaborators: 8 h · €500.00" on its own line when anyone but you logged hours; nothing otherwise. */
-const withOthers = (hours: number, value: number) =>
-  hours > 0.005 ? (
-    <span className="block">
-      Collaborators: {num(hours)} h · {eurCents(value)}
-    </span>
-  ) : null
+const withOthers = (t: Translator, hours: number, value: number) =>
+  hours > 0.005 ? <span className="block">{say(t)("timecardWeek.others", { hours: num(hours), amount: eurCents(value) })}</span> : null
 
 /** What the week is worth: its hours at the contracts' rates, and the plan's share of its weekdays. `unit`: hour when every contract of the week is hourly. */
 function WeekResultCards({ result, scheduledOn, unit }: { result: WeekResult; scheduledOn: string; unit: ContractUnit }) {
+  const t = useTranslations()
   const { worked, scheduled, plan } = result
   return (
-    <section aria-label="Week result" className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] sm:gap-4">
+    <section aria-label={t("timecardWeek.result")} className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] sm:gap-4">
       {/* Yours: your hours, days and money. What collaborators logged is one line apart. */}
       <StatCard
-        label="Worked"
+        label={t("timecardWeek.worked")}
         value={`${num(result.own.worked)} h`}
         detail={
           <>
-            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.worked))} d · `}${eurCents(result.own.workedValue)}`}
-            {withOthers(worked.hours - result.own.worked, worked.value - result.own.workedValue)}
+            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.worked))} ${unitMark("day")} · `}${eurCents(result.own.workedValue)}`}
+            {withOthers(t, worked.hours - result.own.worked, worked.value - result.own.workedValue)}
           </>
         }
       />
       <StatCard
-        label="Scheduled"
+        label={t("timecardWeek.scheduled")}
         value={`${num(result.own.scheduled)} h`}
         detail={
           <>
-            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.scheduled))} d · `}${eurCents(result.own.scheduledValue)}${scheduledOn}`}
-            {withOthers(scheduled.hours - result.own.scheduled, scheduled.value - result.own.scheduledValue)}
+            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.scheduled))} ${unitMark("day")} · `}${eurCents(result.own.scheduledValue)}${scheduledOn}`}
+            {withOthers(t, scheduled.hours - result.own.scheduled, scheduled.value - result.own.scheduledValue)}
           </>
         }
         // The days to come join the detail and wrap it: room for their lines is kept, so the table below stays put.
         className="[&_[data-slot=stat-detail]]:min-h-[3lh] max-sm:[&_[data-slot=stat-detail]]:min-h-[5lh]"
       />
-      <StatCard label="Planned" value={formatContractQuantity({ unit }, plan.days)} detail={`≈ ${eur(plan.value)}, this week's share`} />
-      <StatCard label="Worked incl. VAT" value={eurCents(result.workedVat)} detail={`${eurCents(worked.value)} plus VAT`} />
+      <StatCard label={t("timecardWeek.planned")} value={formatContractQuantity({ unit }, plan.days)} detail={t("timecardWeek.share", { amount: eur(plan.value) })} />
+      <StatCard label={t("timecardWeek.workedVat")} value={eurCents(result.workedVat)} detail={t("timecardWeek.plusVat", { amount: eurCents(worked.value) })} />
     </section>
   )
 }
@@ -173,6 +173,7 @@ function EmptyState({ children }: { children: ReactNode }) {
  * comes. The week lives in ?week=<Monday>, so a week can be linked and Back works.
  */
 export function TimecardWeek() {
+  const t = useTranslations()
   const { user } = useAuth()
   const engagementsQuery = useEngagements(user?.id)
   const clientsQuery = useClients(user?.id)
@@ -202,13 +203,13 @@ export function TimecardWeek() {
     engagementLabel(a).localeCompare(engagementLabel(b))
   const rows = weekContracts(engagements, timecards, days, today).sort(byClient)
   // "on Friday": the days after today that hold hours, named in full for one, short for several.
-  const ahead = days.filter((d) => d > today && timecards.some((t) => t.date === d && t.hours > 0 && !t.collaboratorId))
-  const scheduledOn = ahead.length ? `, on ${ahead.map((d) => dayText(d, ahead.length === 1 ? "EEEE" : "EEE")).join(", ")}` : ""
+  const ahead = days.filter((d) => d > today && timecards.some((c) => c.date === d && c.hours > 0 && !c.collaboratorId))
+  const scheduledOn = ahead.length ? t("timecardWeek.onDays", { days: ahead.map((d) => dayText(d, ahead.length === 1 ? "EEEE" : "EEE")).join(", ") }) : ""
   const unit = weekUnit(rows)
   const assignments = assignmentsQuery.data ?? []
   // A contract with a collaborator on it this week gets a row per person; the others keep their one row.
   const people = new Map(
-    rows.map((e) => [e.id, weekPeople({ engagement: e, assignments, collaborators: collaboratorsQuery.data ?? [], timecards, days })]),
+    rows.map((e) => [e.id, weekPeople({ engagement: e, assignments, collaborators: collaboratorsQuery.data ?? [], timecards, days, you: t("timecards.you") })]),
   )
   const cells = planCells(engagements, allocationsQuery.data ?? [], today.slice(0, 7))
   const result = weekResult({
@@ -223,32 +224,34 @@ export function TimecardWeek() {
     <div className="space-y-4">
       {engagements.length === 0 ? (
         <EmptyState>
-          No contracts yet: hours are logged on a contract.{" "}
-          <Link href="/clients" className="font-medium text-primary underline-offset-4 hover:underline pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">
-            Add one on Clients
-          </Link>
-          .
+          {t.rich("timecardWeek.empty", {
+            link: (chunks) => (
+              <Link href="/clients" className="font-medium text-primary underline-offset-4 hover:underline pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3">
+                {chunks}
+              </Link>
+            ),
+          })}
         </EmptyState>
       ) : (
         <>
           <SectionHeader
-            title={monday === thisMonday ? "This Week" : "Hours"}
-            description={weekLabel(monday)}
+            title={monday === thisMonday ? t("timecardWeek.thisWeek") : t("timecardWeek.hours")}
+            description={weekLabel(monday, t)}
             actions={
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/plan">This Week</Link>
+                    <Link href="/plan">{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
-                  groupLabel="Week"
+                  groupLabel={t("timecardWeek.week")}
                   label={weekRange(monday)}
                   prevHref={`/plan?week=${shiftDays(monday, -7)}`}
-                  prevLabel="Previous week"
+                  prevLabel={t("timecardWeek.prev")}
                   // Up to the week holding the last day that takes hours.
                   nextHref={monday < lastMonday ? `/plan?week=${shiftDays(monday, 7)}` : undefined}
-                  nextLabel="Next week"
+                  nextLabel={t("timecardWeek.next")}
                 />
               </>
             }
@@ -256,8 +259,8 @@ export function TimecardWeek() {
           {rows.length === 0 ? (
             <EmptyState>
               {monday > lastMonday
-                ? `Hours go up to ${HOURS_AHEAD_MONTHS} months ahead, until ${dayText(lastDay, "d MMM yyyy")}.`
-                : "No active contracts in this week."}
+                ? t("timecardWeek.tooFar", { n: HOURS_AHEAD_MONTHS, date: dayText(lastDay, "d MMM yyyy") })
+                : t("timecardWeek.noActive")}
             </EmptyState>
           ) : (
             <>
@@ -315,6 +318,7 @@ function WeekGrid({
   allocations: Allocation[]
   result: WeekResult
 }) {
+  const t = useTranslations()
   const setTimecard = useSetTimecard(userId)
   const deleteTimecard = useDeleteTimecard(userId)
   // Text typed into a cell. Once sent, `from` holds the stored hours the save
@@ -337,7 +341,7 @@ function WeekGrid({
     }
   })
 
-  const byCell = new Map(timecards.map((t) => [timecardId(t.engagementId, t.date, t.collaboratorId), t]))
+  const byCell = new Map(timecards.map((c) => [timecardId(c.engagementId, c.date, c.collaboratorId), c]))
 
   function drop(...keys: string[]) {
     setDrafts((prev) => {
@@ -353,7 +357,7 @@ function WeekGrid({
   if (settled.length > 0) drop(...settled)
 
   const dayTotals = days.map((d) =>
-    timecards.filter((t) => t.date === d).reduce((sum, t) => sum + t.hours, 0),
+    timecards.filter((c) => c.date === d).reduce((sum, c) => sum + c.hours, 0),
   )
   const contractOf = (e: Engagement) => `${clientName.get(e.clientId) ?? "—"} · ${engagementLabel(e)}`
   // The grid's lines: a contract's rows, one per person, or its single one.
@@ -399,7 +403,7 @@ function WeekGrid({
     }),
   )
   const pendingKeys = new Set(pending.map((p) => timecardId(p.engagementId, p.date, p.collaboratorId)))
-  const pool = [...timecards.filter((t) => !pendingKeys.has(timecardId(t.engagementId, t.date, t.collaboratorId))), ...pending]
+  const pool = [...timecards.filter((c) => !pendingKeys.has(timecardId(c.engagementId, c.date, c.collaboratorId))), ...pending]
   // The month's plan as log_time reads it, once per contract-month.
   const planned = new Map<string, number | null>()
   const planOf = (e: Engagement, date: string) => {
@@ -425,7 +429,7 @@ function WeekGrid({
         who: l.who,
         plannedDays: planOf(e, date),
       })
-      const edit = draft === undefined || saving ? null : hoursEdit(draft, { stored, refusal, ...limits })
+      const edit = draft === undefined || saving ? null : hoursEdit(draft, { stored, refusal, ...limits }, t)
       return {
         key,
         date,
@@ -472,7 +476,7 @@ function WeekGrid({
   /** null once saved, or why it was not; a failed write rejects, and the app-wide toast says why. */
   async function saveNote(l: Line, cell: (typeof grid)[number][number], text: string) {
     const e = l.e
-    const edit = noteEdit(text, cell)
+    const edit = noteEdit(text, cell, t)
     if (edit.kind === "invalid") return edit.message
     // The same hours, so only the note moves: setTimecard is an upsert on (contract, day).
     if (edit.kind === "set") {
@@ -545,7 +549,7 @@ function WeekGrid({
   return (
     <div className="space-y-3">
       <div className={cn("flex flex-wrap items-center justify-end gap-2", groups.length < 2 && "lg:hidden")}>
-        <div role="group" aria-label="Day" className="grid basis-full grid-cols-7 gap-1 lg:hidden">
+        <div role="group" aria-label={t("timecardWeek.day")} className="grid basis-full grid-cols-7 gap-1 lg:hidden">
           {days.map((date, d) => (
             <button
               key={date}
@@ -565,7 +569,7 @@ function WeekGrid({
         </div>
         {groups.length > 1 && (
           <Button variant="ghost" size="sm" onClick={() => fold(clientIds, !allCollapsed)}>
-            {allCollapsed ? "Expand All" : "Collapse All"}
+            {allCollapsed ? t("timecardWeek.expandAll") : t("timecardWeek.collapseAll")}
           </Button>
         )}
       </div>
@@ -574,12 +578,12 @@ function WeekGrid({
         <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <caption className="sr-only">
-            Hours from {dayText(days[0], "d MMM")} to {dayText(days[6], "d MMM yyyy")}
+            {t("timecardWeek.caption", { from: dayText(days[0], "d MMM"), to: dayText(days[6], "d MMM yyyy") })}
           </caption>
           <thead>
             <tr className="border-b border-hairline">
               <th scope="col" className="px-3 py-2.5 text-left text-[12.5px] font-medium text-muted-foreground">
-                Contract
+                {t("timecardWeek.contract")}
               </th>
               {days.map((date, d) => (
                 <th
@@ -595,14 +599,14 @@ function WeekGrid({
                   {dayText(date, "EEE")}
                   {date === today && (
                     <span className="ml-1 inline-block rounded-full bg-foreground px-[7px] py-px align-[1px] text-[11px] font-semibold text-background">
-                      Today
+                      {t("timecardWeek.today")}
                     </span>
                   )}
                   <span className="block text-xs font-normal text-muted-foreground">{dayText(date, "d MMM")}</span>
                 </th>
               ))}
               <th scope="col" className={`${TOTAL_COL} px-3 py-2 text-right font-medium`}>
-                Total
+                {t("timecardWeek.total")}
               </th>
             </tr>
           </thead>
@@ -631,7 +635,7 @@ function WeekGrid({
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                         <span className="font-medium">{client}</span>
                         <span className="text-xs text-muted-foreground">
-                          {contractCount === 1 ? "1 contract" : `${contractCount} contracts`}
+                          {t("timecardWeek.contracts", { n: contractCount })}
                         </span>
                       </span>
                     </button>
@@ -649,7 +653,7 @@ function WeekGrid({
                     </td>
                   ))}
                   <td className={`${TOTAL_COL} whitespace-nowrap px-3 py-2 text-right tabular-nums`}>
-                    {hoursTotal(hours.reduce((sum, h) => sum + h, 0) - ahead, ahead)}
+                    {hoursTotal(t, hours.reduce((sum, h) => sum + h, 0) - ahead, ahead)}
                   </td>
                 </tr>
                 {open &&
@@ -662,11 +666,11 @@ function WeekGrid({
                         {/* A contract with several people: its own row first, with the days' totals and the budget lines. */}
                         {multi && l.first && (
                           <tr className="border-b border-hairline">
-                            <th scope="row" aria-label={`${contractOf(e)}${e.isActive ? "" : " · closed"}`} aria-describedby={`remaining-${e.id}`} className="py-2 pr-3 text-left font-normal">
+                            <th scope="row" aria-label={`${contractOf(e)}${e.isActive ? "" : ` · ${t("timecardWeek.closed")}`}`} aria-describedby={`remaining-${e.id}`} className="py-2 pr-3 text-left font-normal">
                               <span className="block pl-6">
                                 <span className="sr-only">{client} · </span>
                                 {engagementLabel(e)}
-                                {!e.isActive && " · closed"}
+                                {!e.isActive && ` · ${t("timecardWeek.closed")}`}
                               </span>
                               <span className="block pl-6">
                                 <ContractRemainingLines
@@ -691,6 +695,7 @@ function WeekGrid({
                             })}
                             <td className={`${TOTAL_COL} whitespace-nowrap px-3 py-1 text-right tabular-nums`}>
                               {hoursTotal(
+                                t,
                                 lines.reduce((sum, x, i) => (x.e.id === e.id ? sum + grid[i].reduce((s, c) => s + c.stored, 0) - aheadHours(i) : sum), 0),
                                 lines.reduce((sum, x, i) => (x.e.id === e.id ? sum + aheadHours(i) : sum), 0),
                               )}
@@ -713,12 +718,12 @@ function WeekGrid({
                           ) : (
                             // The client for screen readers: the row reads "Client · Contract".
                             // Named by the contract alone; the budget lines are its description (a label replaces content in some readers).
-                            <th scope="row" aria-label={`${contractOf(e)}${e.isActive ? "" : " · closed"}`} aria-describedby={`remaining-${e.id}`} className="py-2 pr-3 text-left font-normal">
+                            <th scope="row" aria-label={`${contractOf(e)}${e.isActive ? "" : ` · ${t("timecardWeek.closed")}`}`} aria-describedby={`remaining-${e.id}`} className="py-2 pr-3 text-left font-normal">
                               {/* The indent is on a span: the card's first-cell padding outranks the th's own. */}
                               <span className="block pl-6">
                                 <span className="sr-only">{client} · </span>
                                 {engagementLabel(e)}
-                                {!e.isActive && " · closed"}
+                                {!e.isActive && ` · ${t("timecardWeek.closed")}`}
                               </span>
                               <span className="block pl-6">
                                 <ContractRemainingLines
@@ -741,11 +746,11 @@ function WeekGrid({
                             >
                               <CellNote
                                 id={noteId(r, d)}
-                                label={`Note for ${labelOf(l)}, ${dayText(cell.date, "EEEE d MMM")}`}
+                                label={t("timecardWeek.noteFor", { label: labelOf(l), date: dayText(cell.date, "EEEE d MMM") })}
                                 note={cell.note}
                                 stored={cell.stored}
                                 saving={cell.saving}
-                                refused={cell.refusal && refusalMessage[cell.refusal]}
+                                refused={cell.refusal && refusalText(cell.refusal, t)}
                                 onSave={(text) => saveNote(l, cell, text)}
                               >
                                 <Input
@@ -753,7 +758,7 @@ function WeekGrid({
                                   type="text"
                                   inputMode="decimal"
                                   autoComplete="off"
-                                  aria-label={`${labelOf(l)}, ${dayText(cell.date, "EEEE d MMM")}${cell.scheduled ? ", scheduled" : ""}${cell.note ? `. Note: ${cell.note}` : ""}`}
+                                  aria-label={t("timecardWeek.cellLabel", { label: labelOf(l), date: dayText(cell.date, "EEEE d MMM"), scheduled: cell.scheduled ? "yes" : "no", hasNote: cell.note ? "yes" : "no", note: cell.note ?? "" })}
                                   aria-invalid={cell.error ? true : undefined}
                                   aria-describedby={cell.error ? "hours-error" : undefined}
                                   title={cell.note ?? undefined}
@@ -777,7 +782,7 @@ function WeekGrid({
                             </td>
                           ))}
                           <td className={`${TOTAL_COL} whitespace-nowrap px-3 py-1 text-right tabular-nums`}>
-                            {hoursTotal(grid[r].reduce((sum, c) => sum + c.stored, 0) - aheadHours(r), aheadHours(r))}
+                            {hoursTotal(t, grid[r].reduce((sum, c) => sum + c.stored, 0) - aheadHours(r), aheadHours(r))}
                           </td>
                         </tr>
                       </Fragment>
@@ -789,7 +794,7 @@ function WeekGrid({
           <tfoot>
             <tr className="border-t border-hairline bg-muted/30 font-medium">
               <th scope="row" className="px-3 py-2 text-left">
-                Total
+                {t("timecardWeek.total")}
               </th>
               {dayTotals.map((hours, d) => (
                 <td
@@ -805,7 +810,7 @@ function WeekGrid({
                 </td>
               ))}
               <td aria-live="polite" className={`${TOTAL_COL} whitespace-nowrap px-3 py-2 text-right tabular-nums`}>
-                {weekTotal(result, weekUnit(rows))}
+                {weekTotal(t, result, weekUnit(rows))}
               </td>
             </tr>
           </tfoot>
@@ -825,22 +830,21 @@ function WeekGrid({
       )}
       <details className="group text-[13.5px] leading-normal">
         <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-md text-subtle-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-          Keyboard Tips
+          {t("timecardWeek.tips")}
           <ChevronDown aria-hidden className="size-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
         </summary>
         <p className="pt-1.5 pb-2 text-muted-foreground">
-          Type hours as 7.5 or 7,5. Enter saves and moves down, Esc undoes, 0 or empty clears. Alt+Enter adds,
-          reads or edits a note.
+          {t("timecardWeek.tipsBody")}
         </p>
       </details>
       <div className="flex flex-wrap items-center gap-x-[18px] gap-y-1.5 text-[12.5px] text-muted-foreground">
         <span className="inline-flex items-center gap-[7px]">
           <span aria-hidden className="h-3 w-4 rounded-[3px] border-[1.5px] border-dashed border-muted-foreground/60 bg-background" />
-          Scheduled, not worked yet
+          {t("timecardWeek.legendScheduled")}
         </span>
         <span className="inline-flex items-center gap-[7px]">
           <span aria-hidden className="size-1.5 rounded-full bg-foreground" />
-          Has a note
+          {t("timecardWeek.legendNote")}
         </span>
       </div>
     </div>
@@ -875,6 +879,7 @@ function CellNote({
   refused: string | null
   onSave: (text: string) => Promise<string | null>
 }) {
+  const t = useTranslations()
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -883,7 +888,7 @@ function CellNote({
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   // Why the button is off: nothing to ride on, or a refused day with no note to clear.
-  const blocked = note ? null : (refused ?? (stored === 0 ? "Log hours first" : null))
+  const blocked = note ? null : (refused ?? (stored === 0 ? t("timecards.logFirst").replace(/\.$/, "") : null))
 
   function toggle(next: boolean) {
     // A save in flight keeps the note open; WeekGrid holds the cell read-only meanwhile.
@@ -912,10 +917,10 @@ function CellNote({
 
   const form = (
     <form onSubmit={save} className="space-y-2">
-      <Label htmlFor={id}>Note</Label>
+      <Label htmlFor={id}>{t("timecardWeek.note")}</Label>
       {refused && (
         <p id={`${id}-refused`} className="text-sm text-muted-foreground">
-          {refused} The note can be read or cleared.
+          {t("timecardWeek.refusedNote", { refused })}
         </p>
       )}
       <Textarea
@@ -940,10 +945,10 @@ function CellNote({
       )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => toggle(false)}>
-          Cancel
+          {t("consulting.common.cancel")}
         </Button>
         <Button type="submit" size="sm" disabled={pending || saving}>
-          {refused ? "Clear Note" : "Save"}
+          {refused ? t("timecardWeek.clearNote") : t("consulting.common.save")}
         </Button>
       </div>
     </form>
