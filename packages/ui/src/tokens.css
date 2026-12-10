@@ -226,4 +226,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* A scroll past the page's end stops there: no rubber-band bounce dragging the sticky sidebar
+     with it (macOS, iOS; #109). On both, since browsers differ on which one governs the viewport. */
+  html,
+  body {
+    overscroll-behavior: none;
+  }
 }
