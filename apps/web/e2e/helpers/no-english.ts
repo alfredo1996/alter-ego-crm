@@ -85,7 +85,8 @@ const EXACT = new Set(MESSAGES.concat(OTHERS))
 const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
 const anchored = (m: string) => /\p{L}{2,}/u.test(m.slice(0, m.indexOf("{"))) || /\p{L}{2,}/u.test(m.slice(m.lastIndexOf("}") + 1))
 const PATTERNS = MESSAGES.filter((m) => m.includes("{") && ((literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6 || anchored(m))).map(pattern)
-const NO_WORDS = /^[^A-Za-z]*$/
+// A quarter as Italian writes it ("T3 2026"): a letter and numbers, the way "Q3 2026" is not.
+const NO_WORDS = /^([^A-Za-z]*|T[1-4] \d{4})$/
 // A contract's quantity and rate ("80 ore/mese × 62,50 €/h", "12,5 gg") come from lib/engagements.ts, not the catalog:
 // only the unit words below, numbers and the signs between them.
 const UNIT_WORDS = new Set(["giorno", "giorni", "ora", "ore", "gg", "h", "mese", "mesi", "×"])
@@ -114,7 +115,17 @@ export async function englishLeft(page: Page, own: string[] = []): Promise<strin
     EXACT.has(run) || NO_WORDS.test(run) || joined(run) || onlyWords(run, DATE_WORDS) || onlyWords(run, UNIT_WORDS) || PATTERNS.some((p) => p.test(run))
   // A line the page joins from parts in code ("<deal> · <when>", "<amount>/mese <message>", ", <message>", "· <message>"): each part is read on its own.
   const parts = (run: string) => run.replace(/^[\d.,\s]+€(\/mese)?\s+/, "").replace(/^[,·]\s*/, "").split(" · ").every((part) => part === "" || known(part))
-  const clean = (run: string) => known(run) || parts(run)
+  // A sentence the page strings from catalog pieces ("<name>, <client>: <line>. <state>, <dates>"): it passes when it
+  // can be cut at its separators into runs that are each known.
+  const pieces = (run: string) => {
+    const cuts = [0, ...[...run.matchAll(/, |: |\. | · | /g)].map((m) => m.index! + m[0].length), run.length]
+    const ok = [true]
+    for (let end = 1; end < cuts.length; end++) {
+      ok[end] = cuts.slice(0, end).some((start, i) => ok[i] && [run.slice(start, cuts[end]).trim(), run.slice(start, cuts[end]).replace(/[,:.·]?\s*$/, "").trim()].some(known))
+    }
+    return ok[cuts.length - 1]
+  }
+  const clean = (run: string) => known(run) || parts(run) || pieces(run)
   const runs = [...new Set(await page.evaluate(textRuns))]
   return runs.filter((run) => !clean(run) && !clean(own.reduce((r, o) => r.split(o).join("0"), run)))
 }

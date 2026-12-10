@@ -2469,7 +2469,7 @@
       "full": "{pct} · quasi esaurito"
     },
     "bar": {
-      "label": "{name}, {client}: {line}. {state}"
+      "label": "{name}, {client}: {line}. {state}{when}"
     },
     "detail": {
       "label": "Dettaglio contratto",
@@ -2504,7 +2504,8 @@
       "invoiced": "Fatturati",
       "fill": "Utilizzo",
       "total": "Totale",
-      "note": "I giorni pianificati vengono dal Piano, i registrati dalle schede ore{invoiced, select, yes {, i fatturati dalle Fatture} other {}}. L'utilizzo è il rapporto tra registrati e pianificati. Valori in giorni."
+      "note": "I giorni pianificati vengono dal Piano, i registrati dalle schede ore{invoiced, select, yes {, i fatturati dalle Fatture} other {}}. L'utilizzo è il rapporto tra registrati e pianificati. Valori in giorni.",
+      "short": "T{q} {year}"
     }
   },
   "contractCard": {

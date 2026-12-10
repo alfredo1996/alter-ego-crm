@@ -79,6 +79,12 @@ function barLine(t: Translator, b: TimelineBar): string {
 const monthName = (ym: string) => formatYearMonth(ym, "MMM yyyy")
 
 /** When a bar runs, in words; a bar with no end month says so. */
+/** "Q3 2026" (the lib's label) as the language writes a quarter. */
+const quarterText = (t: Translator, label: string) => {
+  const [, q, year] = /^Q(\d) (\d+)$/.exec(label)!
+  return t("contracts.quarters.short", { q, year })
+}
+
 function barWhen(t: Translator, b: TimelineBar): string {
   if (b.start && b.end) return t("contracts.when.range", { start: monthName(b.start), end: monthName(b.end) })
   if (b.start) return t("contracts.when.from", { start: monthName(b.start) })
@@ -145,7 +151,7 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
         <button
           type="button"
           aria-pressed={selected}
-          aria-label={t("contracts.bar.label", { name: bar.name, client: bar.clientName, line, state: t(`contracts.state.${look.word}`) }) + (barWhen(t, bar) ? `, ${barWhen(t, bar)}` : "")}
+          aria-label={t("contracts.bar.label", { name: bar.name, client: bar.clientName, line, state: t(`contracts.state.${look.word}`), when: barWhen(t, bar) ? `, ${barWhen(t, bar)}` : "" })}
           onClick={(e) => onPick(e.currentTarget)}
           // The button is the row's height, so a thumb finds it; the visible bar is the span inside.
           className="group absolute inset-y-0 flex items-center outline-hidden"
@@ -291,7 +297,7 @@ function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; hea
                 <tbody>
                   {[...bar.quarters, bar.sum].map((q, i, all) => (
                     <tr key={q.label} className={cn("border-t border-hairline", i === all.length - 1 && "border-border-strong font-semibold")}>
-                      <th scope="row" className="py-2.5 text-left font-[inherit]">{i === all.length - 1 ? t("contracts.quarters.total") : q.label}</th>
+                      <th scope="row" className="py-2.5 text-left font-[inherit]">{i === all.length - 1 ? t("contracts.quarters.total") : quarterText(t, q.label)}</th>
                       <td className="py-2.5 text-right">{nf(q.planned)}</td>
                       <td className="py-2.5 text-right">{nf(q.logged)}</td>
                       {withInvoiced && <td className="py-2.5 text-right">{eurShort(q.invoiced ?? 0)}</td>}
@@ -407,8 +413,8 @@ export function ContractTimeline() {
 
       <StatStrip aria-label={t("contracts.summary.label")}>
         <StatCard label={t("contracts.summary.active")} value={stats.active} />
-        <StatCard label={t("contracts.summary.planned", { quarter: stats.quarter })} value={days(t, stats.planned)} />
-        <StatCard label={t("contracts.summary.logged", { quarter: stats.quarter })} value={days(t, stats.logged)} />
+        <StatCard label={t("contracts.summary.planned", { quarter: quarterText(t, stats.quarter) })} value={days(t, stats.planned)} />
+        <StatCard label={t("contracts.summary.logged", { quarter: quarterText(t, stats.quarter) })} value={days(t, stats.logged)} />
         <StatCard label={t("contracts.summary.pipeline")} value={stats.openDeals === 0 ? t("contracts.summary.none") : `${stats.openDeals} · ${days(t, stats.dealDays)}`} />
       </StatStrip>
 
@@ -439,7 +445,7 @@ export function ContractTimeline() {
                   <div className="grid grid-cols-4">
                     {quarters.map((q) => (
                       <span key={q} className={cn("border-l px-2.5 pt-2.5 pb-1 text-[13px] font-semibold", q === nowQuarter && "bg-muted")}>
-                        {q === nowQuarter ? t("contracts.timeline.now", { quarter: q }) : q}
+                        {q === nowQuarter ? t("contracts.timeline.now", { quarter: quarterText(t, q) }) : quarterText(t, q)}
                       </span>
                     ))}
                   </div>

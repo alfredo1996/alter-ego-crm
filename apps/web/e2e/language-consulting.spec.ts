@@ -67,6 +67,14 @@ const SCANNED: ScannedPage[] = [
       },
     ],
   },
+  { name: "Contratti", path: "/contracts", dialogs: [] },
+]
+
+/** A client's own page, reached from the list: its dialogs are the contract's and the amendment's. */
+const CLIENT_DIALOGS: ScannedPage["dialogs"] = [
+  { open: (p) => p.getByRole("button", { name: "Nuovo contratto" }).first().click(), dialog: "Nuovo contratto", submit: "Crea contratto" },
+  { open: (p) => p.getByRole("button", { name: "Integra contratto" }).first().click(), dialog: "Integra contratto" },
+  // "Nuova attività" (the task form) joins this list with the Tasks sweep, slice 3 of #93.
 ]
 
 /** A client with an hourly contract that has no name (so its rate label is shown), deals at each stage, an unpaid invoice and a meeting. */
@@ -162,5 +170,50 @@ test.describe("Italiano: Consulenza", () => {
         await expect(dialog).toBeHidden()
       }
     }
+
+    await navigateTo(page, "Clienti", "/clients")
+    await page.getByRole("link", { name: client }).click()
+    await expect(page.getByRole("heading", { level: 1, name: client })).toBeVisible()
+    expect(await englishLeft(page, own), "the client's page").toEqual([])
+    for (const d of CLIENT_DIALOGS) {
+      await d.open(page)
+      const dialog = await dialogOf(page, d.dialog, d.role)
+      expect(await englishLeft(page, own), `the client's page: ${d.dialog}`).toEqual([])
+      if (d.submit) {
+        await dialog.getByRole("button", { name: d.submit }).click()
+        expect(await englishLeft(page, own), `the client's page: ${d.dialog}, with its errors`).toEqual([])
+      }
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+    }
+  })
+
+  test("a contract is created, amended and read in days and hours in Italian", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The flow is checked on desktop")
+    const client = uniqueName("Gamma Srl")
+    await signIn(page)
+    await seed(page, { client, deals: ["a", "b", "c", "d", "e"].map((d) => uniqueName(d)) as [string, string, string, string, string] })
+    await navigateTo(page, "Clienti", "/clients")
+    await page.getByRole("link", { name: client }).click()
+    await expect(page.getByRole("heading", { level: 1, name: client })).toBeVisible()
+
+    await page.getByRole("button", { name: "Nuovo contratto" }).first().click()
+    const form = await dialogOf(page, "Nuovo contratto")
+    await form.getByLabel("Nome", { exact: true }).fill("Retainer")
+    await form.getByLabel("Tariffa giornaliera").fill("0")
+    await form.getByRole("button", { name: "Crea contratto" }).click()
+    await expect(form.getByText("La tariffa deve essere maggiore di zero")).toBeVisible()
+    await form.getByLabel("Tariffa giornaliera").fill("450")
+    await form.getByRole("button", { name: "Crea contratto" }).click()
+    await expect(form).toBeHidden()
+    const card = page.getByRole("article", { name: "Retainer" })
+    await expect(card.getByText("10 giorni/mese × 450 €")).toBeVisible()
+
+    await card.getByRole("button", { name: "Integra contratto" }).click()
+    const amend = await dialogOf(page, "Integra contratto")
+    await expect(amend.getByText(/450[^/]*\/gg/).first()).toBeVisible()
+    await amend.getByLabel("Nuova tariffa giornaliera").fill("500")
+    await amend.getByRole("button", { name: /^Salva appendice|Salva e ricalcola$/ }).click()
+    await expect(amend).toBeHidden()
   })
 })

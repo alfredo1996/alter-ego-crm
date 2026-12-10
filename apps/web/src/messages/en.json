@@ -2469,7 +2469,7 @@
       "full": "{pct} · nearly full"
     },
     "bar": {
-      "label": "{name}, {client}: {line}. {state}"
+      "label": "{name}, {client}: {line}. {state}{when}"
     },
     "detail": {
       "label": "Contract detail",
@@ -2504,7 +2504,8 @@
       "invoiced": "Invoiced",
       "fill": "Fill",
       "total": "Total",
-      "note": "Planned comes from the Plan, logged from the timecards{invoiced, select, yes {, invoiced from Invoices} other {}}. Fill is logged over planned. Days."
+      "note": "Planned comes from the Plan, logged from the timecards{invoiced, select, yes {, invoiced from Invoices} other {}}. Fill is logged over planned. Days.",
+      "short": "Q{q} {year}"
     }
   },
   "contractCard": {

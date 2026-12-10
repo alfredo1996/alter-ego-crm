@@ -63,8 +63,8 @@ describe.each([
   {
     language: "it" as const, title: "Contratti", subtitle: "Tutti i contratti dei clienti su un'unica linea del tempo. Clicca una barra per vedere giorni e importi per trimestre.",
     buttons: ["Periodo precedente", "Periodo successivo", "Raggruppa per cliente", "Nascondi pipeline"],
-    stats: ["Contratti attivi", "Pianificati Q3 2026", "Registrati Q3 2026", "In pipeline", "1 · 10 giorni"],
-    timeline: ["Contratto", "Q3 2026 · ora", "Oggi", "Giorni registrati", "Giorni rimasti", "Quasi esaurito", "Concluso", "Pipeline, non firmato", "3 contratti"],
+    stats: ["Contratti attivi", "Pianificati T3 2026", "Registrati T3 2026", "In pipeline", "1 · 10 giorni"],
+    timeline: ["Contratto", "T3 2026 · ora", "Oggi", "Giorni registrati", "Giorni rimasti", "Quasi esaurito", "Concluso", "Pipeline, non firmato", "3 contratti"],
     bars: [
       "Guest MVP, Acme Retail: 0 di 20 giorni · Guest 360. Attivo, ago 2026 – dic 2026",
       "Retainer, Acme Retail: Nessun tetto · 0 giorni registrati. Attivo, da lug 2026, senza mese di fine",
