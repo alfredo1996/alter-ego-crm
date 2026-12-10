@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 
 import { BOTTOM_ITEMS, NAV_GROUPS } from "@/lib/nav"
 import { MODULES } from "@/modules"
+import { crmEnglish } from "@/types/schemas"
 
 import { catalogs, packageCatalogs } from ".."
 import en from "../en.json"
@@ -76,7 +77,9 @@ function sourceFiles(dir: string): string[] {
 const root = join(__dirname, "../../../../..")
 const appSources = sourceFiles(join(root, "apps/web/src"))
 const packageSources = Object.values(packageCatalogs).flatMap((p) => sourceFiles(join(root, p.source)))
-const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8"))
+/** A key named in a comment is not a use of it: block comments and whole `//` tails go (a `//` in a URL has no space before it). */
+export const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1")
+const read = (files: string[]) => files.map((f) => stripComments(readFileSync(f, "utf8")))
 
 // The templates the source writes, and the keys each reaches, from the nav table and the module registry.
 const slugs = [...NAV_GROUPS.flatMap((g) => g.items), ...BOTTOM_ITEMS].map((i) => i.href.slice(1))
@@ -88,6 +91,12 @@ const dynamic: DynamicKeys = {
   "consent.data.*": MODULES.map((m) => `consent.data.${m.id}`),
   // The kit's words: the catalog's `kit` section has exactly the keys the kit asks for (KitLabels).
   "kit.*": Object.keys(defaultLabels).map((k) => `kit.${k}`),
+  // The Consulting words: the stage, status and health tables, the page tabs, and the schema messages (one per CrmMessages key).
+  "consulting.stage.*": ["lead", "proposal", "negotiation", "won", "lost"].map((s) => `consulting.stage.${s}`),
+  "consulting.clientStatus.*": ["active", "prospect", "inactive"].map((s) => `consulting.clientStatus.${s}`),
+  "consulting.health.*": ["green", "yellow", "red", "none"].map((s) => `consulting.health.${s}`),
+  "clients.tabs.*": ["active", "prospect", "inactive"].map((s) => `clients.tabs.${s}`),
+  "consulting.schema.*": Object.keys(crmEnglish).map((k) => `consulting.schema.${k}`),
   // The invoice form words a period problem by its code (lib/invoices.ts invoicePeriodProblem, and "pick" for no months).
   "invoices.sheet.errors.period.*": ["pick", "order", "span"].map((c) => `invoices.sheet.errors.period.${c}`),
 }
@@ -136,6 +145,11 @@ describe("the source", () => {
 })
 
 describe("the catalog check", () => {
+  it("does not count a key named only in a comment", () => {
+    const source = stripComments(`// t("a.one")\n/* t("a.two") */\nconst u = "https://x.test"; t("a.three") // t("a.one")`)
+    expect([...scan(["a.one", "a.two", "a.three"], [source]).used]).toEqual(["a.three"])
+  })
+
   const keys = ["a.one", "a.two", "nav.item.x", "nav.item.gone"]
   const nav: DynamicKeys = { "nav.item.*": ["nav.item.x"] }
 

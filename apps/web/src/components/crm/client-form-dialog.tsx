@@ -13,11 +13,13 @@ import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "
 import { Input } from "@alter-ego/ui/ui/input"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
-import { createClientSchema } from "@/types/schemas"
+import { useCrmMessages } from "@/lib/crm-messages"
+import { clientSchemas, type createClientSchema } from "@/types/schemas"
 
 import type { Client } from "@/types"
 
@@ -43,9 +45,13 @@ interface Props {
 }
 
 export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPending, onCloseAutoFocus }: Props) {
+  const t = useTranslations("clients.form")
+  const tc = useTranslations("consulting.common")
+  const messages = useCrmMessages()
+  const schema = useMemo(() => clientSchemas(messages).create, [messages])
   const isEditing = !!client
   const form = useForm<FormValues>({
-    resolver: zodResolver(createClientSchema),
+    resolver: zodResolver(schema),
     defaultValues: EMPTY,
   })
 
@@ -69,7 +75,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Client" : "New Client"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("titleEdit") : t("titleNew")}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -78,9 +84,9 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t("name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Acme Srl" {...field} />
+                    <Input placeholder={t("namePlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -92,7 +98,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
                 name="vatNumber"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>VAT number</FormLabel>
+                    <FormLabel>{t("vat")}</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="IT01234567890"
@@ -109,7 +115,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>{t("email")}</FormLabel>
                     <FormControl>
                       <Input
                         type="email"
@@ -129,10 +135,10 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
                 name="contactName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Contact person</FormLabel>
+                    <FormLabel>{t("contact")}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="e.g. Maria Rossi"
+                        placeholder={t("contactPlaceholder")}
                         value={field.value ?? ""}
                         onChange={(e) => field.onChange(e.target.value || null)}
                       />
@@ -146,7 +152,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
                 name="contactPhone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Phone</FormLabel>
+                    <FormLabel>{t("phone")}</FormLabel>
                     <FormControl>
                       <Input
                         type="tel"
@@ -165,7 +171,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Notes</FormLabel>
+                  <FormLabel>{tc("notes")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
@@ -179,10 +185,10 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
             />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {tc("cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving…" : isEditing ? "Save" : "Create Client"}
+                {isPending ? tc("saving") : isEditing ? tc("save") : t("create")}
               </Button>
             </DialogFooter>
           </form>

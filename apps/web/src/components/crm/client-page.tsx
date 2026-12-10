@@ -28,6 +28,7 @@ import { format, lastDayOfMonth, subMonths } from "date-fns"
 import { Check, ChevronDown, ChevronRight, Mail, MoreHorizontal, Pencil, Phone, Plus, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -107,6 +108,8 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * open the same dialogs as the Clients list's New Contract (useContractActions).
  */
 export function ClientPage({ clientId }: { clientId: string }) {
+  // Only the delete dialog reads it so far; the page's own sweep (#93) moves the rest of its words.
+  const t = useTranslations()
   const { user } = useAuth()
   const userId = user?.id
   const router = useRouter()
@@ -692,8 +695,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
       <ConfirmDeleteDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title="Delete Client"
+        title={t("clients.delete.title")}
         description={describeClientDeletion(
+          t,
           client.name,
           own.length,
           clientOpportunities.length,

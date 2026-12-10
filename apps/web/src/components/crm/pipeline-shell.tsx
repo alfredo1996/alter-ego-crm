@@ -1,7 +1,7 @@
 "use client"
 
 import { eur } from "@alter-ego/kernel/currency"
-import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
@@ -27,6 +27,7 @@ import { differenceInCalendarDays, format } from "date-fns"
 import { MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -44,7 +45,6 @@ import {
 import { contractUnit, conversionTerm, countIn, engagementLabel, engagementNameFromTitle, rateIn } from "@/lib/engagements"
 import {
   OPEN_STAGES,
-  STAGE_LABELS,
   STAGE_TONE,
   closestToSigning,
   isActionOverdue,
@@ -57,7 +57,7 @@ import {
 } from "@/lib/opportunities"
 import { shortDay } from "@/lib/solutions"
 
-
+import type { Translator } from "@/lib/translate"
 import type { Engagement, Opportunity } from "@/types"
 
 /** The Stage tabs: All, each open stage, then every closed deal. `?stage=` holds one past All. */
@@ -68,22 +68,18 @@ type StageTab = typeof ALL | (typeof STAGE_TABS)[number]
 /** The All tab lists this many closed deals; "View All Closed" opens the Closed tab. */
 const SUMMARY_ROWS = 6
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+// The English words for the count "if all four close" names; Italiano's message does not use them.
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 
 /** "if all four close": what the open deals add per month at 100%. */
-function ifAllClose(n: number): string {
-  if (n === 1) return "if it closes"
-  if (n === 2) return "if both close"
-  return `if all ${NUMBER_WORDS[n] ?? n} close`
-}
+const ifAllClose = (t: Translator, n: number) => t("pipeline.ifAllClose", { n, words: NUMBER_WORDS[n] ?? n })
 
 /** When a follow-up falls, from today: "in 2 days", "today", "3 days overdue". */
-function followUpWhen(date: Date, today: Date): string {
+function followUpWhen(t: Translator, date: Date, today: Date): string {
   const days = differenceInCalendarDays(date, today)
-  if (days === 0) return "today"
-  if (days === 1) return "tomorrow"
-  return days > 0 ? `in ${days} days` : `${plural(-days, "day")} overdue`
+  if (days === 0) return t("pipeline.when.today")
+  if (days === 1) return t("pipeline.when.tomorrow")
+  return days > 0 ? t("pipeline.when.in", { n: days }) : t("pipeline.when.overdue", { n: -days })
 }
 
 /** The stage bar's fill, furthest along darkest. */
@@ -94,6 +90,7 @@ const STAGE_FILL: Record<(typeof OPEN_STAGES)[number], string> = {
 }
 
 export function PipelineShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const clientsQuery = useClients(user?.id)
   const opportunitiesQuery = useOpportunities(user?.id)
@@ -207,7 +204,7 @@ export function PipelineShell() {
       }}
     >
       <Plus aria-hidden />
-      New Opportunity
+      {t("pipeline.newOpportunity")}
     </Button>
   )
   const showAll = () => {
@@ -218,15 +215,15 @@ export function PipelineShell() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Pipeline"
-        subtitle="Open opportunities, and what they would be worth if they closed."
+        title={t("pipeline.title")}
+        subtitle={t("pipeline.subtitle")}
         actions={opportunities.length > 0 && newOpportunity}
       />
 
       {opportunities.length === 0 ? (
         <EmptyPrompt
-          title="No opportunities yet"
-          description="Log the first one to see it enter the projection."
+          title={t("pipeline.empty.title")}
+          description={t("pipeline.empty.description")}
           action={newOpportunity}
         />
       ) : (
@@ -235,21 +232,21 @@ export function PipelineShell() {
             hero={
               <StatCard
                 className="sm:flex-[2_1_440px]"
-                label="Weighted pipeline"
+                label={t("pipeline.weighted.label")}
                 value={
                   <>
                     {eur(weightedPipelineMonthly(opportunities))}
-                    <span className="text-[15px] font-medium tracking-normal text-subtle-foreground">/month</span>
+                    <span className="text-[15px] font-medium tracking-normal text-subtle-foreground">{t("consulting.common.perMonth")}</span>
                   </>
                 }
-                detail="if every open deal closes at its probability"
+                detail={t("pipeline.weighted.detail")}
               >
                 {byStage.length > 0 && (
                   <>
                     {/* The bar shows the split; the legend beside it says it in words. */}
                     <div
                       role="img"
-                      aria-label={`Weighted pipeline by stage, per month: ${byStage.map((s) => `${STAGE_LABELS[s.stage]} ${eur(s.value)}`).join(", ")}.`}
+                      aria-label={t("pipeline.weighted.chart", { stages: byStage.map((s) => `${t(`consulting.stage.${s.stage}`)} ${eur(s.value)}`).join(", ") })}
                       className="mt-3 flex h-2 gap-[3px]"
                     >
                       {byStage.map((s) => (
@@ -265,7 +262,7 @@ export function PipelineShell() {
                         <li key={s.stage} className="flex min-h-[26px] items-center justify-between gap-3 sm:min-h-0 sm:justify-start sm:gap-[7px]">
                           <span className="inline-flex items-center gap-2 sm:gap-[7px]">
                             <span className={cn("size-2.5 rounded-[3px]", STAGE_FILL[s.stage as keyof typeof STAGE_FILL])} />
-                            {STAGE_LABELS[s.stage]}
+                            {t(`consulting.stage.${s.stage}`)}
                           </span>
                           <span className="text-foreground tabular-nums">{eur(s.value)}</span>
                         </li>
@@ -277,24 +274,24 @@ export function PipelineShell() {
             }
           >
             <StatCard
-              label="Open deals"
+              label={t("pipeline.openDeals.label")}
               value={
                 <>
                   {openDeals.length}
                   <span className="text-meta font-normal text-subtle-foreground sm:hidden">
                     {" "}
-                    · {eur(openDeals.reduce((sum, o) => sum + monthlyValue(o), 0))} at 100%
+                    · {t("pipeline.openDeals.atFull", { amount: eur(openDeals.reduce((sum, o) => sum + monthlyValue(o), 0)) })}
                   </span>
                 </>
               }
               detail={
                 openDeals.length === 0
-                  ? "Nothing open right now"
-                  : `${eur(openDeals.reduce((sum, o) => sum + monthlyValue(o), 0))}/month ${ifAllClose(openDeals.length)}`
+                  ? t("pipeline.openDeals.none")
+                  : t("pipeline.openDeals.detail", { amount: eur(openDeals.reduce((sum, o) => sum + monthlyValue(o), 0)), ifAll: ifAllClose(t, openDeals.length) })
               }
             />
             <StatCard
-              label="Next follow-up"
+              label={t("pipeline.next.label")}
               tone={nextOverdue ? "warning" : undefined}
               value={
                 next?.nextActionDate ? (
@@ -303,26 +300,26 @@ export function PipelineShell() {
                     <span className="text-meta font-normal text-subtle-foreground sm:hidden"> · {next.title}</span>
                   </>
                 ) : (
-                  "None"
+                  t("consulting.common.none")
                 )
               }
               detail={
-                next?.nextActionDate ? `${next.title} · ${followUpWhen(next.nextActionDate, today)}` : "No follow-up dates set"
+                next?.nextActionDate ? `${next.title} · ${followUpWhen(t, next.nextActionDate, today)}` : t("pipeline.next.none")
               }
             >
               <p className="text-meta text-subtle-foreground max-sm:hidden">
                 <StatusDot tone={overdue > 0 ? "warning" : "success"}>
-                  {overdue > 0 ? `${overdue} overdue` : "Nothing overdue"}
+                  {overdue > 0 ? t("pipeline.next.overdue", { n: overdue }) : t("pipeline.next.nothingOverdue")}
                 </StatusDot>
               </p>
             </StatCard>
             {/* A phone gives the overdue count its own row. */}
             <StatCard
               className="sm:hidden"
-              label="Overdue follow-ups"
+              label={t("pipeline.next.overdueLabel")}
               value={
                 <span className="text-sm font-normal">
-                  <StatusDot tone={overdue > 0 ? "warning" : "success"}>{overdue > 0 ? overdue : "None"}</StatusDot>
+                  <StatusDot tone={overdue > 0 ? "warning" : "success"}>{overdue > 0 ? overdue : t("consulting.common.none")}</StatusDot>
                 </span>
               }
             />
@@ -331,16 +328,16 @@ export function PipelineShell() {
           {/* On a phone the client select folds into the Filters sheet; the search stays. */}
           <FilterBar
             search={{
-              label: "Search deals",
-              placeholder: "Search deals or clients…",
+              label: t("pipeline.filters.search"),
+              placeholder: t("pipeline.filters.placeholder"),
               value: search,
               onChange: setSearch,
             }}
             sheet={{ active: client ? 1 : 0 }}
           >
             <FilterSelect
-              label="Client"
-              allLabel="All clients"
+              label={t("pipeline.filters.client")}
+              allLabel={t("pipeline.filters.allClients")}
               value={client}
               options={clientOptions}
               onValueChange={(c) => go({ client: c })}
@@ -348,22 +345,22 @@ export function PipelineShell() {
           </FilterBar>
 
           <StatusTabs
-            aria-label="Stage"
+            aria-label={t("pipeline.tabs.label")}
             value={stage}
             onValueChange={(s) => go({ stage: s === ALL ? null : s })}
             items={[
-              { value: ALL, label: "All", count: matching.length },
-              ...OPEN_STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s], count: open.filter((o) => o.stage === s).length })),
-              { value: "closed", label: "Closed", count: closed.length },
+              { value: ALL, label: t("pipeline.tabs.all"), count: matching.length },
+              ...OPEN_STAGES.map((s) => ({ value: s, label: t(`consulting.stage.${s}`), count: open.filter((o) => o.stage === s).length })),
+              { value: "closed", label: t("pipeline.tabs.closed"), count: closed.length },
             ]}
           >
             {shownOpen.length === 0 && shownClosed.length === 0 ? (
               <EmptyPrompt
                 variant="inline"
-                title="No deals match these filters."
+                title={t("pipeline.noMatch")}
                 action={
                   <Button variant="outline" onClick={showAll}>
-                    Show All
+                    {t("consulting.common.showAll")}
                   </Button>
                 }
               />
@@ -373,8 +370,8 @@ export function PipelineShell() {
                   <section aria-labelledby="pipeline-open" className="flex flex-col gap-3 sm:gap-4">
                     <SectionHeader
                       id="pipeline-open"
-                      title="Open"
-                      description={`${plural(shownOpen.length, "deal")} · closest to signing first`}
+                      title={t("pipeline.open.title")}
+                      description={t("pipeline.open.description", { n: shownOpen.length })}
                     />
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-3 sm:gap-5">
                       {shownOpen.map((o) => (
@@ -399,8 +396,8 @@ export function PipelineShell() {
                   <section aria-labelledby="pipeline-closed" className="flex flex-col gap-3 sm:gap-4">
                     <SectionHeader
                       id="pipeline-closed"
-                      title="Closed"
-                      description={`${won} won · ${shownClosed.length - won} lost`}
+                      title={t("pipeline.closed.title")}
+                      description={t("pipeline.closed.description", { won, lost: shownClosed.length - won })}
                     />
                     <ClosedDeals
                       deals={listedClosed}
@@ -411,7 +408,7 @@ export function PipelineShell() {
                     />
                     {listedClosed.length < shownClosed.length && (
                       <Button variant="link" className="h-11 justify-start px-0 text-subtle-foreground" onClick={() => go({ stage: "closed" })}>
-                        View All Closed ({shownClosed.length})
+                        {t("pipeline.closed.viewAll", { n: shownClosed.length })}
                       </Button>
                     )}
                   </section>
@@ -494,8 +491,8 @@ export function PipelineShell() {
       <ConfirmDeleteDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete Opportunity"
-        description={`"${deleting?.title}" will be removed from the pipeline and the weighted projection.`}
+        title={t("pipeline.delete.title")}
+        description={t("pipeline.delete.description", { title: deleting?.title ?? "" })}
         isPending={deleteOpportunity.isPending}
         onCloseAutoFocus={restoreFocus}
         onConfirm={() => {
@@ -513,20 +510,21 @@ type Opens = (from: HTMLElement | null) => void
 
 /** A deal's Edit and Delete, behind one button named for the deal. */
 function DealMenu({ title, onEdit, onDelete, className }: { title: string; onEdit: Opens; onDelete: Opens; className?: string }) {
+  const t = useTranslations("pipeline.menu")
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} variant="ghost" size="icon-lg" className={className} aria-label={`More actions for ${title}`}>
+        <Button ref={trigger} variant="ghost" size="icon-lg" className={className} aria-label={t("more", { title })}>
           <MoreHorizontal aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => onEdit(trigger.current)}>
-          <Pencil aria-hidden /> Edit Opportunity
+          <Pencil aria-hidden /> {t("edit")}
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onSelect={() => onDelete(trigger.current)}>
-          <Trash2 aria-hidden /> Delete Opportunity
+          <Trash2 aria-hidden /> {t("delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -551,13 +549,14 @@ interface DealCardProps {
  * sight; Edit and Delete wait behind More.
  */
 function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete }: DealCardProps) {
+  const t = useTranslations()
   const titleId = `deal-${o.id}`
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-3 sm:gap-3.5">
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{clientName}</span>
         <StatusPill tone={STAGE_TONE[o.stage]} className="shrink-0">
-          {STAGE_LABELS[o.stage]}
+          {t(`consulting.stage.${o.stage}`)}
         </StatusPill>
       </div>
       <h3 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em] sm:text-[19px]">
@@ -569,8 +568,8 @@ function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete
         {o.nextActionDate || o.nextActionNote ? (
           <StatusDot tone="warning" outline={!overdue}>
             <span className="[overflow-wrap:anywhere]">
-              {overdue && <span className="font-medium text-warning-soft-foreground">Overdue · </span>}
-              Next: {o.nextActionNote || "follow up"}
+              {overdue && <span className="font-medium text-warning-soft-foreground">{t("pipeline.card.overdue")} · </span>}
+              {t("pipeline.card.next", { note: o.nextActionNote || t("pipeline.card.followUp") })}
               {o.nextActionDate && (
                 <>
                   {" · "}
@@ -580,31 +579,31 @@ function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete
             </span>
           </StatusDot>
         ) : (
-          <StatusDot outline>No follow-up set</StatusDot>
+          <StatusDot outline>{t("pipeline.card.noFollowUp")}</StatusDot>
         )}
       </MetaRow>
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-3 text-sm sm:pt-3.5">
         <span className="tabular-nums">
           <span className="font-semibold">{eur(weightedMonthlyValue(o))}</span>
-          <span className="text-subtle-foreground">/month weighted</span>
+          <span className="text-subtle-foreground">{t("pipeline.card.weighted")}</span>
         </span>
         <SegmentedProgress
           done={o.probability / 10}
           total={10}
           text={`${o.probability}%`}
-          label={`${o.probability}% likely to close`}
+          label={t("pipeline.card.likely", { p: o.probability })}
           className="text-meta text-subtle-foreground"
         />
       </div>
       <p className="text-[12.5px] leading-normal text-muted-foreground tabular-nums">
-        {eur(monthlyValue(o))}/month at 100% · {countIn(o.estimatedDaysPerMonth, contractUnit(o))} × {contractUnit(o) === "hour" ? rateIn(o.dailyRate, "hour") : eur(o.dailyRate)} ·{" "}
-        {plural(o.estimatedDurationMonths, "month")}
-        {o.expectedStartMonth ? ` from ${formatYearMonth(o.expectedStartMonth, "MMM yyyy")}` : ", start not set"}
+        {t("pipeline.card.atFull", { amount: eur(monthlyValue(o)) })} · {countIn(o.estimatedDaysPerMonth, contractUnit(o))} × {contractUnit(o) === "hour" ? rateIn(o.dailyRate, "hour") : eur(o.dailyRate)} ·{" "}
+        {t("pipeline.card.months", { n: o.estimatedDurationMonths })}
+        {o.expectedStartMonth ? ` ${t("pipeline.card.from", { month: formatYearMonth(o.expectedStartMonth, "MMM yyyy") })}` : `, ${t("pipeline.card.noStart")}`}
       </p>
       <div className="flex items-center justify-between gap-2">
-        <Button variant="outline" size="lg" className="px-3.5" aria-haspopup="dialog" onClick={(e) => onWin(e.currentTarget)} title="Mark as won and create the contract">
+        <Button variant="outline" size="lg" className="px-3.5" aria-haspopup="dialog" onClick={(e) => onWin(e.currentTarget)} title={t("pipeline.card.wonHint")}>
           <Trophy aria-hidden />
-          Won
+          {t("pipeline.card.won")}
         </Button>
         <DealMenu title={o.title} onEdit={onEdit} onDelete={onDelete} className="-mr-2.5" />
       </div>
@@ -626,41 +625,42 @@ interface ClosedDealsProps {
  * reader meets each deal once.
  */
 function ClosedDeals({ deals, clientName, contractOf, onEdit, onDelete }: ClosedDealsProps) {
-  const closedOn = (o: Opportunity) => (o.closedAt ? format(o.closedAt, "d MMM yyyy") : "—")
+  const t = useTranslations()
+  const closedOn = (o: Opportunity) => (o.closedAt ? formatDate(o.closedAt, "d MMM yyyy") : "—")
   const note = (o: Opportunity, lower = false) => {
     if (o.stage === "lost") return o.lostReason || null
     const contract = contractOf(o)
     if (!contract) return null
-    return (
-      <>
-        {lower ? "became" : "Became"} the contract{" "}
+    return t.rich(lower ? "pipeline.table.becameInline" : "pipeline.table.became", {
+      contract: engagementLabel(contract),
+      link: (chunks) => (
         <Link
           href={`/clients/${o.clientId}#contracts`}
           className="rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {engagementLabel(contract)}
+          {chunks}
         </Link>
-      </>
-    )
+      ),
+    })
   }
   const outcome = (o: Opportunity) => (
-    <StatusPill tone={STAGE_TONE[o.stage]}>{STAGE_LABELS[o.stage]}</StatusPill>
+    <StatusPill tone={STAGE_TONE[o.stage]}>{t(`consulting.stage.${o.stage}`)}</StatusPill>
   )
   return (
     <DataTableCard>
       <Table className="max-lg:hidden">
         <TableHeader>
           <TableRow className="border-border hover:bg-transparent">
-            <TableHead scope="col">Deal</TableHead>
-            <TableHead scope="col">Client</TableHead>
-            <TableHead scope="col">Outcome</TableHead>
+            <TableHead scope="col">{t("pipeline.table.deal")}</TableHead>
+            <TableHead scope="col">{t("pipeline.table.client")}</TableHead>
+            <TableHead scope="col">{t("pipeline.table.outcome")}</TableHead>
             <TableHead scope="col" className="text-right">
-              Per Month
+              {t("pipeline.table.perMonth")}
             </TableHead>
-            <TableHead scope="col">Closed</TableHead>
-            <TableHead scope="col">Note</TableHead>
+            <TableHead scope="col">{t("pipeline.table.closed")}</TableHead>
+            <TableHead scope="col">{t("pipeline.table.note")}</TableHead>
             <TableHead scope="col">
-              <span className="sr-only">Actions</span>
+              <span className="sr-only">{t("pipeline.table.actions")}</span>
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -705,7 +705,7 @@ function ClosedDeals({ deals, clientName, contractOf, onEdit, onDelete }: Closed
                   {clientName(o)} · {closedOn(o)}
                 </span>
                 <span className="text-meta text-subtle-foreground tabular-nums">
-                  <span className="font-medium text-foreground">{eur(monthlyValue(o))}</span>/month
+                  <span className="font-medium text-foreground">{eur(monthlyValue(o))}</span>{t("consulting.common.perMonth")}
                   {why && <> · {why}</>}
                 </span>
               </div>

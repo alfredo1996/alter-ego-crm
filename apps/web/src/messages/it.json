@@ -2081,5 +2081,324 @@
     "nothingToDo": "Niente da fare",
     "whatItChecks": "Cosa controlla",
     "nToCheck": "{n} da controllare"
+  },
+  "consulting": {
+    "common": {
+      "cancel": "Annulla",
+      "save": "Salva",
+      "saving": "Salvataggio…",
+      "notes": "Note",
+      "client": "Cliente",
+      "none": "Nessuno",
+      "perMonth": "/mese",
+      "showAll": "Mostra tutto"
+    },
+    "stage": {
+      "lead": "Lead",
+      "proposal": "Proposta",
+      "negotiation": "Negoziazione",
+      "won": "Vinta",
+      "lost": "Persa"
+    },
+    "clientStatus": {
+      "active": "Attivo",
+      "prospect": "Potenziale",
+      "inactive": "Inattivo"
+    },
+    "health": {
+      "green": "Verde",
+      "yellow": "Giallo",
+      "red": "Rosso",
+      "none": "Nessuno"
+    },
+    "errors": {
+      "assignmentNotFound": "Assegnazione non trovata"
+    },
+    "schema": {
+      "clientRequired": "Scegli un cliente",
+      "clientName": "Il nome del cliente è obbligatorio",
+      "invalidEmail": "Email non valida",
+      "titleRequired": "Il titolo è obbligatorio",
+      "nameRequired": "Il nome è obbligatorio",
+      "rateMustBePositive": "La tariffa deve essere maggiore di zero",
+      "mustBePositive": "Deve essere maggiore di zero",
+      "yearMonth": "Usa il formato AAAA-MM",
+      "pickMonth": "Scegli un mese",
+      "invalidDate": "Data non valida: usa AAAA-MM-GG",
+      "invalidTime": "Ora non valida: usa HH:MM",
+      "endBeforeStartMonth": "La data di fine non può precedere il mese di inizio",
+      "amendmentChanges": "Un addendum cambia la tariffa giornaliera, i giorni o la fine",
+      "writeWhat": "Scrivi cosa è successo",
+      "atMostChars": "Al massimo {n, plural, one {# carattere} other {# caratteri}}",
+      "nameStep": "Dai un nome al passo",
+      "endBeforeStart": "La fine precede l'inizio",
+      "oneNow": "Solo un passo può essere Adesso",
+      "atMostSteps": "Al massimo {n, plural, one {# passo} other {# passi}}",
+      "nameEntity": "Dai un nome all'entità",
+      "nameRelation": "Dai un nome alla relazione",
+      "atMostTechnologies": "Al massimo {n, plural, one {# tecnologia} other {# tecnologie}}",
+      "listOnce": "Elenca ogni tecnologia una sola volta",
+      "atMostEntities": "Al massimo {n, plural, one {# entità} other {# entità}}",
+      "atMostRelations": "Al massimo {n, plural, one {# relazione} other {# relazioni}}",
+      "listedTwice": "\"{name}\" compare due volte",
+      "noEntity": "Nessuna entità si chiama \"{name}\"",
+      "nameTooLong": "Il nome è troppo lungo",
+      "notesTooLong": "Le note sono troppo lunghe",
+      "feeMore": "Il compenso deve essere maggiore di zero",
+      "feeLarge": "Il compenso è troppo alto",
+      "changeAfterFee": "Una variazione parte dopo l'inizio del compenso",
+      "changeAfterEnd": "Una variazione cade dopo la fine",
+      "changesSameMonth": "Due variazioni partono nello stesso mese",
+      "pickCollaborator": "Scegli un collaboratore",
+      "pickContract": "Scegli un contratto",
+      "rateMore": "La tariffa deve essere maggiore di zero",
+      "rateLarge": "La tariffa è troppo alta",
+      "tooManyMonths": "Troppi mesi",
+      "daysNegative": "I giorni non possono essere negativi",
+      "atMostDays": "Al massimo 31 giorni al mese"
+    },
+    "clientPicker": {
+      "choose": "Scegli o scrivi un cliente",
+      "search": "Cerca o scrivi un nuovo nome…",
+      "creating": "Creazione…",
+      "create": "Crea \"{name}\"",
+      "none": "Nessun cliente"
+    },
+    "present": {
+      "button": "Presenta",
+      "banner": "Presentazione in corso: giorni, importi e comandi di modifica sono nascosti.",
+      "stop": "Interrompi la presentazione"
+    },
+    "meeting": {
+      "title": "Incontro del {date}",
+      "log": "Registra incontro",
+      "future": "Un incontro futuro è un'attività con una scadenza: aggiungilo in Attività.",
+      "what": "Cosa è successo",
+      "placeholder": "Decisioni, punti aperti, cosa ha chiesto il cliente. Le cose da fare vanno in Attività.",
+      "date": "Data",
+      "time": "Ora",
+      "contract": "Contratto",
+      "noContract": "Nessun contratto",
+      "closed": " (chiuso)",
+      "contractStatus": "Stato del contratto",
+      "status": "Stato",
+      "current": "Attuale: {health} dal {date}",
+      "created": "Creato",
+      "updated": "Aggiornato",
+      "saveFailed": "Salvataggio non riuscito. Riprova.",
+      "delete": "Elimina",
+      "deleteTitle": "Elimina incontro",
+      "deleteDescription": "Esce dallo storico. Se aveva impostato l'ultimo stato, il contratto torna a quello precedente."
+    }
+  },
+  "pipeline": {
+    "title": "Pipeline",
+    "subtitle": "Opportunità aperte e quanto varrebbero se si chiudessero.",
+    "newOpportunity": "Nuova opportunità",
+    "empty": {
+      "title": "Ancora nessuna opportunità",
+      "description": "Registra la prima per vederla entrare nella proiezione."
+    },
+    "weighted": {
+      "label": "Pipeline ponderata",
+      "detail": "se ogni trattativa aperta si chiude secondo la sua probabilità",
+      "chart": "Pipeline ponderata per fase, al mese: {stages}."
+    },
+    "openDeals": {
+      "label": "Trattative aperte",
+      "atFull": "{amount} al 100%",
+      "none": "Niente di aperto al momento",
+      "detail": "{amount}/mese {ifAll}"
+    },
+    "ifAllClose": "{n, plural, one {se si chiude} =2 {se si chiudono entrambe} other {se si chiudono tutte}}",
+    "next": {
+      "label": "Prossimo follow-up",
+      "none": "Nessuna data di follow-up",
+      "overdue": "{n} in ritardo",
+      "nothingOverdue": "Nessun ritardo",
+      "overdueLabel": "Follow-up in ritardo"
+    },
+    "when": {
+      "today": "oggi",
+      "tomorrow": "domani",
+      "in": "tra {n, plural, one {# giorno} other {# giorni}}",
+      "overdue": "in ritardo di {n, plural, one {# giorno} other {# giorni}}"
+    },
+    "filters": {
+      "search": "Cerca trattative",
+      "placeholder": "Cerca trattative o clienti…",
+      "client": "Cliente",
+      "allClients": "Tutti i clienti"
+    },
+    "tabs": {
+      "label": "Fase",
+      "all": "Tutte",
+      "closed": "Chiuse"
+    },
+    "noMatch": "Nessuna trattativa corrisponde ai filtri.",
+    "open": {
+      "title": "Aperte",
+      "description": "{n, plural, one {# trattativa} other {# trattative}} · prima le più vicine alla firma"
+    },
+    "closed": {
+      "title": "Chiuse",
+      "description": "{won, plural, one {# vinta} other {# vinte}} · {lost, plural, one {# persa} other {# perse}}",
+      "viewAll": "Vedi tutte le chiuse ({n})"
+    },
+    "delete": {
+      "title": "Elimina opportunità",
+      "description": "\"{title}\" verrà rimossa dalla pipeline e dalla proiezione ponderata."
+    },
+    "menu": {
+      "more": "Altre azioni per {title}",
+      "edit": "Modifica opportunità",
+      "delete": "Elimina opportunità"
+    },
+    "card": {
+      "overdue": "In ritardo",
+      "next": "Prossimo: {note}",
+      "followUp": "follow-up",
+      "noFollowUp": "Nessun follow-up impostato",
+      "weighted": "/mese ponderati",
+      "likely": "{p}% di probabilità di chiusura",
+      "atFull": "{amount}/mese al 100%",
+      "months": "{n, plural, one {# mese} other {# mesi}}",
+      "from": "da {month}",
+      "noStart": "inizio non definito",
+      "won": "Vinta",
+      "wonHint": "Segna come vinta e crea il contratto"
+    },
+    "table": {
+      "deal": "Trattativa",
+      "client": "Cliente",
+      "outcome": "Esito",
+      "perMonth": "Al mese",
+      "closed": "Chiusa",
+      "note": "Nota",
+      "actions": "Azioni",
+      "became": "Diventata il contratto <link>{contract}</link>",
+      "becameInline": "diventata il contratto <link>{contract}</link>"
+    },
+    "form": {
+      "titleEdit": "Modifica opportunità",
+      "titleNew": "Nuova opportunità",
+      "description": "La stima ha la stessa forma di un contratto, quindi entra subito nella proiezione, pesata per la sua probabilità.",
+      "title": "Titolo",
+      "titlePlaceholder": "es. Rinnovo retainer 2027",
+      "stage": "Fase",
+      "probability": "Probabilità (%)",
+      "unit": "Unità",
+      "hours": "Ore",
+      "days": "Giorni",
+      "hourlyRate": "Tariffa oraria",
+      "dayRate": "Tariffa giornaliera",
+      "hoursMonth": "Ore al mese",
+      "daysMonth": "Giorni al mese",
+      "duration": "Durata (mesi)",
+      "start": "Inizio previsto",
+      "nextAction": "Prossima azione",
+      "whatToDo": "Cosa fare",
+      "whatPlaceholder": "es. richiamare dopo il consiglio di amministrazione",
+      "whyLost": "Perché è stata persa",
+      "lostPlaceholder": "es. prezzo troppo alto",
+      "vat": "IVA applicabile",
+      "vatHint": "22% in fattura",
+      "create": "Crea opportunità"
+    }
+  },
+  "clients": {
+    "title": "Clienti",
+    "subtitle": "Per chi lavori, cosa è firmato e cosa è dovuto.",
+    "subtitleNoInvoices": "Per chi lavori e cosa è firmato.",
+    "newContract": "Nuovo contratto",
+    "newClient": "Nuovo cliente",
+    "empty": {
+      "title": "Ancora nessun cliente",
+      "description": "Aggiungine uno, oppure registra un'opportunità e il cliente viene creato per te."
+    },
+    "summary": {
+      "noActive": "Nessun contratto attivo",
+      "active": "{n, plural, one {# contratto attivo} other {# contratti attivi}}",
+      "atPlan": "al mese a piano",
+      "nothingOwed": "Niente di dovuto",
+      "unpaid": "<num>{amount}</num> non pagate, {late} · <link>Vedi fatture</link>",
+      "overdue": "{n, plural, one {# scaduta} other {# scadute}}",
+      "nothingOverdue": "nessuna scaduta",
+      "openTasks": "{n, plural, one {# attività aperta} other {# attività aperte}}",
+      "acrossClients": "su {n, plural, one {# cliente} other {# clienti}}"
+    },
+    "search": {
+      "label": "Cerca clienti",
+      "placeholder": "Cerca nome, partita IVA, referente…"
+    },
+    "tabs": {
+      "label": "Stato",
+      "all": "Tutti",
+      "active": "Attivi",
+      "prospect": "Potenziali",
+      "inactive": "Inattivi"
+    },
+    "noMatch": "Nessun cliente corrisponde ai filtri.",
+    "delete": {
+      "title": "Elimina cliente",
+      "nothing": "\"{name}\" viene eliminato. Nient'altro ne dipende.",
+      "along": "\"{name}\" viene eliminato insieme a {parts}{allocations}.{plan}",
+      "allocations": ", più le allocazioni dei contratti",
+      "plan": " Il piano perde i ricavi che portavano.",
+      "contracts": "{n, plural, one {# contratto} other {# contratti}}",
+      "opportunities": "{n, plural, one {# opportunità} other {# opportunità}}",
+      "tasks": "{n, plural, one {# attività} other {# attività}}",
+      "meetings": "{n, plural, one {# incontro} other {# incontri}}",
+      "invoices": "{n, plural, one {# fattura} other {# fatture}}",
+      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}"
+    },
+    "card": {
+      "more": "Altre azioni per {name}",
+      "edit": "Modifica cliente",
+      "delete": "Elimina cliente",
+      "noMeetings": "Ancora nessun incontro",
+      "lastMeeting": "Ultimo incontro {health} · <mono>{date}</mono>",
+      "lastMeetingNoHealth": "Ultimo incontro <mono>{date}</mono> · stato non impostato",
+      "ranOut": "esaurito {month}",
+      "runsOut": "si esaurisce {month}",
+      "ends": "termina {month}",
+      "noEnd": "nessuna data di fine",
+      "moreContracts": "{n, plural, one {+# altro} other {+# altri}}",
+      "noActiveContract": "Nessun contratto attivo",
+      "noContract": "Ancora nessun contratto",
+      "dealsInPipeline": "{n, plural, one {# trattativa} other {# trattative}} in pipeline",
+      "monthly": "Mensile",
+      "weighted": "Ponderato",
+      "topDeal": "{title} · {stage} {p}%",
+      "noDeals": "Nessuna trattativa aperta",
+      "unpaidOverdueName": "Fatture: {amount} non pagate · {n, plural, one {# scaduta} other {# scadute}}",
+      "unpaidDueName": "Fatture: {amount} non pagate, scadenza {date}",
+      "unpaidName": "Fatture: {amount} non pagate",
+      "nothingUnpaidName": "Fatture: niente da pagare",
+      "dueOn": "Scadenza {date}",
+      "notDue": "Non ancora in scadenza",
+      "allPaid": "Tutto pagato",
+      "nothingInvoiced": "Ancora nulla fatturato",
+      "nextStep": "Prossimo passo",
+      "followUp": "Follow-up",
+      "noFollowUp": "Nessun follow-up impostato",
+      "noOpenTasks": "Nessuna attività aperta",
+      "overdueSince": "In ritardo dal {date}",
+      "noSolutions": "Nessuna soluzione",
+      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}",
+      "openDeal": "Trattativa aperta: {title}, {p}%"
+    },
+    "form": {
+      "titleEdit": "Modifica cliente",
+      "titleNew": "Nuovo cliente",
+      "name": "Nome",
+      "namePlaceholder": "es. Acme Srl",
+      "vat": "Partita IVA",
+      "email": "Email",
+      "contact": "Referente",
+      "contactPlaceholder": "es. Maria Rossi",
+      "phone": "Telefono",
+      "create": "Crea cliente"
+    }
   }
 }

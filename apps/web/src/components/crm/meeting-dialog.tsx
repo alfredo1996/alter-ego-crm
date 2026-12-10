@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
   Dialog,
@@ -15,16 +15,17 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { cn } from "@alter-ego/ui/utils"
-import { format } from "date-fns"
 import { Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useTranslations } from "next-intl"
+import { useMemo, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useCreateMeeting, useDeleteMeeting, useMeetings, useUpdateMeeting } from "@/hooks/use-meetings"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
-import { MEETING_TEXT_MAX, createMeetingSchema, updateMeetingSchema } from "@/types/schemas"
+import { MEETING_TEXT_MAX, meetingSchemas } from "@/types/schemas"
 
 import type { Meeting, MeetingHealth, UpdateMeetingInput } from "@/types"
 
@@ -116,6 +117,9 @@ function MeetingDetails({
   meeting: Meeting | null
   onClose: () => void
 }) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const { create: createMeetingSchema, update: updateMeetingSchema } = useMemo(() => meetingSchemas(messages), [messages])
   const { data: engagements = [] } = useEngagements(userId)
   const { data: meetings = [] } = useMeetings(userId)
   const createMeeting = useCreateMeeting(userId)
@@ -142,7 +146,7 @@ function MeetingDetails({
 
   function save() {
     if (form.date > today) {
-      return setError("A future call is a task with a due date: add it under Tasks.")
+      return setError(t("consulting.meeting.future"))
     }
     if (meeting) {
       const update = meetingUpdate(meeting, form)
@@ -167,7 +171,7 @@ function MeetingDetails({
     <DialogContent size="lg" onInteractOutside={keepEdits} onEscapeKeyDown={keepEdits}>
       <DialogHeader>
         <DialogTitle className="pr-6">
-          {meeting ? `Meeting on ${formatMeetingDate(meeting.date)}` : "Log Meeting"}
+          {meeting ? t("consulting.meeting.title", { date: formatMeetingDate(meeting.date) }) : t("consulting.meeting.log")}
         </DialogTitle>
         <DialogDescription>{clientName}</DialogDescription>
       </DialogHeader>
@@ -184,13 +188,13 @@ function MeetingDetails({
         {/* minmax(0,1fr): a phone's single auto column would grow to its widest select. */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-[1fr_13rem]">
           <div className="min-w-0 space-y-2">
-            <Label htmlFor="meeting-text">What happened</Label>
+            <Label htmlFor="meeting-text">{t("consulting.meeting.what")}</Label>
             <Textarea
               id="meeting-text"
               rows={10}
               maxLength={MEETING_TEXT_MAX}
               autoFocus
-              placeholder="Decisions, open points, what the client asked for. Things to do go in Tasks."
+              placeholder={t("consulting.meeting.placeholder")}
               value={form.text}
               onChange={(e) => set({ text: e.target.value })}
             />
@@ -203,7 +207,7 @@ function MeetingDetails({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="meeting-date">Date</Label>
+              <Label htmlFor="meeting-date">{t("consulting.meeting.date")}</Label>
               <Input
                 id="meeting-date"
                 type="date"
@@ -214,7 +218,7 @@ function MeetingDetails({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="meeting-time">Time</Label>
+              <Label htmlFor="meeting-time">{t("consulting.meeting.time")}</Label>
               <Input
                 id="meeting-time"
                 type="time"
@@ -224,7 +228,7 @@ function MeetingDetails({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="meeting-engagement">Contract</Label>
+              <Label htmlFor="meeting-engagement">{t("consulting.meeting.contract")}</Label>
               <Select
                 value={form.engagementId ?? NO_CONTRACT}
                 onValueChange={(value) => set({ engagementId: value === NO_CONTRACT ? null : value })}
@@ -233,11 +237,11 @@ function MeetingDetails({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_CONTRACT}>No contract</SelectItem>
+                  <SelectItem value={NO_CONTRACT}>{t("consulting.meeting.noContract")}</SelectItem>
                   {contracts.map((e) => (
                     <SelectItem key={e.id} value={e.id}>
                       {engagementLabel(e)}
-                      {!e.isActive && " (closed)"}
+                      {!e.isActive && t("consulting.meeting.closed")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -246,7 +250,7 @@ function MeetingDetails({
 
             <div className="space-y-2">
               <p id="meeting-health" className="text-sm font-medium">
-                {form.engagementId ? "Contract status" : "Status"}
+                {form.engagementId ? t("consulting.meeting.contractStatus") : t("consulting.meeting.status")}
               </p>
               <div role="group" aria-labelledby="meeting-health" className="grid grid-cols-2 gap-1.5">
                 {HEALTHS.map((h) => {
@@ -264,24 +268,24 @@ function MeetingDetails({
                       <span aria-hidden="true" className={cn(!on && (h ? MEETING_HEALTH[h].dot : "text-muted-foreground"))}>
                         {h ? "●" : "○"}
                       </span>
-                      {h ? MEETING_HEALTH[h].label : "None"}
+                      {t(`consulting.health.${h ?? "none"}`)}
                     </Button>
                   )
                 })}
               </div>
               {current?.health && (
                 <p className="text-xs text-muted-foreground">
-                  Current: {MEETING_HEALTH[current.health].label} since {formatMeetingDate(current.date, "d MMM")}
+                  {t("consulting.meeting.current", { health: t(`consulting.health.${current.health}`), date: formatMeetingDate(current.date, "d MMM") })}
                 </p>
               )}
             </div>
 
             {meeting && (
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <dt>Created</dt>
-                <dd>{format(meeting.createdAt, "d MMM yyyy")}</dd>
-                <dt>Updated</dt>
-                <dd>{format(meeting.updatedAt, "d MMM yyyy")}</dd>
+                <dt>{t("consulting.meeting.created")}</dt>
+                <dd>{formatDate(meeting.createdAt, "d MMM yyyy")}</dd>
+                <dt>{t("consulting.meeting.updated")}</dt>
+                <dd>{formatDate(meeting.updatedAt, "d MMM yyyy")}</dd>
               </dl>
             )}
           </div>
@@ -289,7 +293,7 @@ function MeetingDetails({
 
         {(error || failed) && (
           <p role="alert" className="text-sm text-destructive">
-            {error ?? "Save failed. Try again."}
+            {error ?? t("consulting.meeting.saveFailed")}
           </p>
         )}
 
@@ -302,15 +306,15 @@ function MeetingDetails({
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2 className="h-4 w-4 sm:mr-2" />
-              <span className="max-sm:sr-only">Delete</span>
+              <span className="max-sm:sr-only">{t("consulting.meeting.delete")}</span>
             </Button>
           )}
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("consulting.common.cancel")}
             </Button>
             <Button type="submit" disabled={createMeeting.isPending || updateMeeting.isPending}>
-              Save
+              {t("consulting.common.save")}
             </Button>
           </div>
         </DialogFooter>
@@ -320,8 +324,8 @@ function MeetingDetails({
         <ConfirmDeleteDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title="Delete Meeting"
-          description="It leaves the history. If it set the latest status, the contract goes back to the one before."
+          title={t("consulting.meeting.deleteTitle")}
+          description={t("consulting.meeting.deleteDescription")}
           isPending={deleteMeeting.isPending}
           onConfirm={() => deleteMeeting.mutate(meeting.id, { onSuccess: onClose })}
         />

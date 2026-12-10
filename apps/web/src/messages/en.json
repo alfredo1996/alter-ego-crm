@@ -2081,5 +2081,324 @@
     "nothingToDo": "Nothing to do",
     "whatItChecks": "What it checks",
     "nToCheck": "{n} to check"
+  },
+  "consulting": {
+    "common": {
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…",
+      "notes": "Notes",
+      "client": "Client",
+      "none": "None",
+      "perMonth": "/month",
+      "showAll": "Show All"
+    },
+    "stage": {
+      "lead": "Lead",
+      "proposal": "Proposal",
+      "negotiation": "Negotiation",
+      "won": "Won",
+      "lost": "Lost"
+    },
+    "clientStatus": {
+      "active": "Active",
+      "prospect": "Prospect",
+      "inactive": "Inactive"
+    },
+    "health": {
+      "green": "Green",
+      "yellow": "Yellow",
+      "red": "Red",
+      "none": "None"
+    },
+    "errors": {
+      "assignmentNotFound": "Assignment not found"
+    },
+    "schema": {
+      "clientRequired": "Client is required",
+      "clientName": "Client name is required",
+      "invalidEmail": "Invalid email",
+      "titleRequired": "Title is required",
+      "nameRequired": "Name is required",
+      "rateMustBePositive": "Rate must be positive",
+      "mustBePositive": "Must be positive",
+      "yearMonth": "Must be YYYY-MM format",
+      "pickMonth": "Pick a month",
+      "invalidDate": "Invalid date: use YYYY-MM-DD",
+      "invalidTime": "Invalid time: use HH:MM",
+      "endBeforeStartMonth": "The end date cannot be before the start month",
+      "amendmentChanges": "An amendment changes the day rate, the days or the end",
+      "writeWhat": "Write what happened",
+      "atMostChars": "At most {n} characters",
+      "nameStep": "Name the step",
+      "endBeforeStart": "The end is before the start",
+      "oneNow": "Only one step can be Now",
+      "atMostSteps": "At most {n} steps",
+      "nameEntity": "Name the entity",
+      "nameRelation": "Name the relation",
+      "atMostTechnologies": "At most {n} technologies",
+      "listOnce": "List each technology once",
+      "atMostEntities": "At most {n} entities",
+      "atMostRelations": "At most {n} relations",
+      "listedTwice": "\"{name}\" is listed twice",
+      "noEntity": "No entity is named \"{name}\"",
+      "nameTooLong": "Name is too long",
+      "notesTooLong": "Notes are too long",
+      "feeMore": "The fee is more than 0",
+      "feeLarge": "The fee is too large",
+      "changeAfterFee": "A change starts after the fee does",
+      "changeAfterEnd": "A change falls after the end",
+      "changesSameMonth": "Two changes start in the same month",
+      "pickCollaborator": "Pick a collaborator",
+      "pickContract": "Pick a contract",
+      "rateMore": "The rate is more than 0",
+      "rateLarge": "The rate is too large",
+      "tooManyMonths": "Too many months",
+      "daysNegative": "Days can't be negative",
+      "atMostDays": "At most 31 days a month"
+    },
+    "clientPicker": {
+      "choose": "Choose or type a client",
+      "search": "Search or type a new name…",
+      "creating": "Creating…",
+      "create": "Create \"{name}\"",
+      "none": "No clients"
+    },
+    "present": {
+      "button": "Present",
+      "banner": "Presenting: days, money and edit controls are hidden.",
+      "stop": "Stop Presenting"
+    },
+    "meeting": {
+      "title": "Meeting on {date}",
+      "log": "Log Meeting",
+      "future": "A future call is a task with a due date: add it under Tasks.",
+      "what": "What happened",
+      "placeholder": "Decisions, open points, what the client asked for. Things to do go in Tasks.",
+      "date": "Date",
+      "time": "Time",
+      "contract": "Contract",
+      "noContract": "No contract",
+      "closed": " (closed)",
+      "contractStatus": "Contract status",
+      "status": "Status",
+      "current": "Current: {health} since {date}",
+      "created": "Created",
+      "updated": "Updated",
+      "saveFailed": "Save failed. Try again.",
+      "delete": "Delete",
+      "deleteTitle": "Delete Meeting",
+      "deleteDescription": "It leaves the history. If it set the latest status, the contract goes back to the one before."
+    }
+  },
+  "pipeline": {
+    "title": "Pipeline",
+    "subtitle": "Open opportunities, and what they would be worth if they closed.",
+    "newOpportunity": "New Opportunity",
+    "empty": {
+      "title": "No opportunities yet",
+      "description": "Log the first one to see it enter the projection."
+    },
+    "weighted": {
+      "label": "Weighted pipeline",
+      "detail": "if every open deal closes at its probability",
+      "chart": "Weighted pipeline by stage, per month: {stages}."
+    },
+    "openDeals": {
+      "label": "Open deals",
+      "atFull": "{amount} at 100%",
+      "none": "Nothing open right now",
+      "detail": "{amount}/month {ifAll}"
+    },
+    "ifAllClose": "{n, plural, one {if it closes} =2 {if both close} other {if all {words} close}}",
+    "next": {
+      "label": "Next follow-up",
+      "none": "No follow-up dates set",
+      "overdue": "{n} overdue",
+      "nothingOverdue": "Nothing overdue",
+      "overdueLabel": "Overdue follow-ups"
+    },
+    "when": {
+      "today": "today",
+      "tomorrow": "tomorrow",
+      "in": "in {n, plural, one {# day} other {# days}}",
+      "overdue": "{n, plural, one {# day} other {# days}} overdue"
+    },
+    "filters": {
+      "search": "Search deals",
+      "placeholder": "Search deals or clients…",
+      "client": "Client",
+      "allClients": "All clients"
+    },
+    "tabs": {
+      "label": "Stage",
+      "all": "All",
+      "closed": "Closed"
+    },
+    "noMatch": "No deals match these filters.",
+    "open": {
+      "title": "Open",
+      "description": "{n, plural, one {# deal} other {# deals}} · closest to signing first"
+    },
+    "closed": {
+      "title": "Closed",
+      "description": "{won, plural, one {# won} other {# won}} · {lost, plural, one {# lost} other {# lost}}",
+      "viewAll": "View All Closed ({n})"
+    },
+    "delete": {
+      "title": "Delete Opportunity",
+      "description": "\"{title}\" will be removed from the pipeline and the weighted projection."
+    },
+    "menu": {
+      "more": "More actions for {title}",
+      "edit": "Edit Opportunity",
+      "delete": "Delete Opportunity"
+    },
+    "card": {
+      "overdue": "Overdue",
+      "next": "Next: {note}",
+      "followUp": "follow up",
+      "noFollowUp": "No follow-up set",
+      "weighted": "/month weighted",
+      "likely": "{p}% likely to close",
+      "atFull": "{amount}/month at 100%",
+      "months": "{n, plural, one {# month} other {# months}}",
+      "from": "from {month}",
+      "noStart": "start not set",
+      "won": "Won",
+      "wonHint": "Mark as won and create the contract"
+    },
+    "table": {
+      "deal": "Deal",
+      "client": "Client",
+      "outcome": "Outcome",
+      "perMonth": "Per Month",
+      "closed": "Closed",
+      "note": "Note",
+      "actions": "Actions",
+      "became": "Became the contract <link>{contract}</link>",
+      "becameInline": "became the contract <link>{contract}</link>"
+    },
+    "form": {
+      "titleEdit": "Edit Opportunity",
+      "titleNew": "New Opportunity",
+      "description": "The estimate has the same shape as a contract, so it enters the projection right away, weighted by its probability.",
+      "title": "Title",
+      "titlePlaceholder": "e.g. Retainer renewal 2027",
+      "stage": "Stage",
+      "probability": "Probability (%)",
+      "unit": "Unit",
+      "hours": "Hours",
+      "days": "Days",
+      "hourlyRate": "Hourly rate",
+      "dayRate": "Day rate",
+      "hoursMonth": "Hours/month",
+      "daysMonth": "Days/month",
+      "duration": "Duration (months)",
+      "start": "Expected start",
+      "nextAction": "Next action",
+      "whatToDo": "What to do",
+      "whatPlaceholder": "e.g. call back after the board meeting",
+      "whyLost": "Why it was lost",
+      "lostPlaceholder": "e.g. price too high",
+      "vat": "VAT applicable",
+      "vatHint": "22% on invoices",
+      "create": "Create Opportunity"
+    }
+  },
+  "clients": {
+    "title": "Clients",
+    "subtitle": "Who you work for, what is signed and what is owed.",
+    "subtitleNoInvoices": "Who you work for and what is signed.",
+    "newContract": "New Contract",
+    "newClient": "New Client",
+    "empty": {
+      "title": "No clients yet",
+      "description": "Add one, or log an opportunity and it is created for you."
+    },
+    "summary": {
+      "noActive": "No active contracts",
+      "active": "{n, plural, one {# active contract} other {# active contracts}}",
+      "atPlan": "a month at plan",
+      "nothingOwed": "Nothing owed",
+      "unpaid": "<num>{amount}</num> unpaid, {late} · <link>See Invoices</link>",
+      "overdue": "{n} overdue",
+      "nothingOverdue": "nothing overdue",
+      "openTasks": "{n, plural, one {# open task} other {# open tasks}}",
+      "acrossClients": "across {n, plural, one {# client} other {# clients}}"
+    },
+    "search": {
+      "label": "Search clients",
+      "placeholder": "Search name, VAT number, contact…"
+    },
+    "tabs": {
+      "label": "Status",
+      "all": "All",
+      "active": "Active",
+      "prospect": "Prospects",
+      "inactive": "Inactive"
+    },
+    "noMatch": "No clients match these filters.",
+    "delete": {
+      "title": "Delete Client",
+      "nothing": "\"{name}\" is deleted. Nothing else depends on it.",
+      "along": "\"{name}\" is deleted along with {parts}{allocations}.{plan}",
+      "allocations": ", plus the contract allocations",
+      "plan": " The plan loses the revenue they brought in.",
+      "contracts": "{n, plural, one {# contract} other {# contracts}}",
+      "opportunities": "{n, plural, one {# opportunity} other {# opportunities}}",
+      "tasks": "{n, plural, one {# task} other {# tasks}}",
+      "meetings": "{n, plural, one {# meeting} other {# meetings}}",
+      "invoices": "{n, plural, one {# invoice} other {# invoices}}",
+      "solutions": "{n, plural, one {# solution} other {# solutions}}"
+    },
+    "card": {
+      "more": "More actions for {name}",
+      "edit": "Edit Client",
+      "delete": "Delete Client",
+      "noMeetings": "No meetings yet",
+      "lastMeeting": "Last meeting {health} · <mono>{date}</mono>",
+      "lastMeetingNoHealth": "Last meeting <mono>{date}</mono> · no health set",
+      "ranOut": "ran out {month}",
+      "runsOut": "runs out {month}",
+      "ends": "ends {month}",
+      "noEnd": "no end date",
+      "moreContracts": "+{n} more",
+      "noActiveContract": "No active contract",
+      "noContract": "No contract yet",
+      "dealsInPipeline": "{n, plural, one {# deal} other {# deals}} in the pipeline",
+      "monthly": "Monthly",
+      "weighted": "Weighted",
+      "topDeal": "{title} · {stage} {p}%",
+      "noDeals": "No open deals",
+      "unpaidOverdueName": "Invoices: {amount} unpaid · {n} overdue",
+      "unpaidDueName": "Invoices: {amount} unpaid, due {date}",
+      "unpaidName": "Invoices: {amount} unpaid",
+      "nothingUnpaidName": "Invoices: nothing unpaid",
+      "dueOn": "Due {date}",
+      "notDue": "Not due yet",
+      "allPaid": "All paid",
+      "nothingInvoiced": "Nothing invoiced yet",
+      "nextStep": "Next step",
+      "followUp": "Follow up",
+      "noFollowUp": "No follow-up set",
+      "noOpenTasks": "No open tasks",
+      "overdueSince": "Overdue since {date}",
+      "noSolutions": "No solutions",
+      "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "openDeal": "Open deal: {title}, {p}%"
+    },
+    "form": {
+      "titleEdit": "Edit Client",
+      "titleNew": "New Client",
+      "name": "Name",
+      "namePlaceholder": "e.g. Acme Srl",
+      "vat": "VAT number",
+      "email": "Email",
+      "contact": "Contact person",
+      "contactPlaceholder": "e.g. Maria Rossi",
+      "phone": "Phone",
+      "create": "Create Client"
+    }
   }
 }

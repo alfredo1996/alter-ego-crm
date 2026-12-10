@@ -13,6 +13,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { cn } from "@alter-ego/ui/utils"
 import { Check, ChevronsUpDown, Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import type { Client } from "@/types"
@@ -38,6 +39,7 @@ interface Props {
  * Type a name that doesn't exist and it becomes a client.
  */
 export function ClientCombobox({ clients, value, onChange, onCreate, disabled, id, errorId }: Props) {
+  const t = useTranslations("consulting.clientPicker")
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const [creating, setCreating] = useState(false)
@@ -74,14 +76,14 @@ export function ClientCombobox({ clients, value, onChange, onCreate, disabled, i
           disabled={disabled}
           className={cn("w-full justify-between font-normal", !selected && "text-muted-foreground")}
         >
-          <span className="min-w-0 truncate">{selected?.name ?? "Choose or type a client"}</span>
+          <span className="min-w-0 truncate">{selected?.name ?? t("choose")}</span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
         <Command>
           <CommandInput
-            placeholder="Search or type a new name…"
+            placeholder={t("search")}
             value={search}
             onValueChange={setSearch}
           />
@@ -95,10 +97,10 @@ export function ClientCombobox({ clients, value, onChange, onCreate, disabled, i
                   className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-accent"
                 >
                   <Plus className="h-4 w-4" />
-                  {creating ? "Creating…" : `Create "${trimmed}"`}
+                  {creating ? t("creating") : t("create", { name: trimmed })}
                 </button>
               ) : (
-                <span className="px-2 py-1.5 text-sm text-muted-foreground">No clients</span>
+                <span className="px-2 py-1.5 text-sm text-muted-foreground">{t("none")}</span>
               )}
             </CommandEmpty>
             <CommandGroup>
@@ -126,7 +128,7 @@ export function ClientCombobox({ clients, value, onChange, onCreate, disabled, i
               {trimmed && !alreadyExists && (
                 <CommandItem value={`__create__${trimmed}`} onSelect={handleCreate}>
                   <Plus className="mr-2 h-4 w-4" />
-                  {creating ? "Creating…" : `Create "${trimmed}"`}
+                  {creating ? t("creating") : t("create", { name: trimmed })}
                 </CommandItem>
               )}
             </CommandGroup>
