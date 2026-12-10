@@ -4307,7 +4307,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (upload.status === "completed") throw new ToolInputError("This upload was already completed.")
         if (upload.expiresAt <= new Date()) throw new ToolInputError("This upload link has expired and its file was discarded. Call create_upload_url again.")
         if (upload.status === "pending") {
-          throw new ToolInputError(`The file has not arrived: upload it with ${CURL}, then call complete_upload again.`)
+          throw new ToolInputError(`The file has not arrived: upload it with ${CURL}, or have the owner send it from pageUrl, then call complete_upload again.`)
         }
         if (upload.status === "receiving") throw new ToolInputError("The file is still arriving: wait for the upload to finish, then call complete_upload again.")
         if (upload.status === "completing") throw new ToolInputError("This upload is already being completed.")

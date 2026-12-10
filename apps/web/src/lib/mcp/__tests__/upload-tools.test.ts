@@ -13,6 +13,7 @@ import { getServerDb, getServerFiles } from "@/lib/backend/server-db"
 import { fileIdOf } from "@/lib/invoice-files"
 import { WRITE_TOOLS, registerCrmWriteTools } from "@/lib/mcp/tools/crm-write"
 import { downloadPublicFile } from "@/lib/safe-download"
+import { uploadPageState } from "@/lib/upload-page"
 import { type z } from "@/lib/zod"
 import { INVOICE_FILES_MAX } from "@/types/schemas"
 
@@ -92,6 +93,16 @@ describe("create_upload_url", () => {
     const { body } = await call("create_upload_url", { target: "cost", id: cost.id, name: "a.pdf" })
     const token = body.uploadUrl.split("/").pop()
     expect(body.pageUrl).toBe(`${ORIGIN}/upload/${token}`)
+  })
+
+  it("the whole chain a browser walks: link, page, PUT, complete_upload, and the row has the file", async () => {
+    const cost = await newCost()
+    const { body: link } = await call("create_upload_url", { target: "cost", id: cost.id, name: "IT01_0004.xml" })
+    expect(await uploadPageState(link.pageUrl.split("/").pop())).toMatchObject({ state: "ready", label: "Office Chair", name: "IT01_0004.xml", received: false })
+    expect((await put(link.uploadUrl, "<invoice/>")).status).toBe(201)
+    expect(await uploadPageState(link.pageUrl.split("/").pop())).toMatchObject({ state: "ready", received: true })
+    expect((await call("complete_upload", { uploadId: link.uploadId })).isError).toBe(false)
+    expect(await (await getServerFiles().download((await rowFile(cost.id))!)).text()).toBe("<invoice/>")
   })
 
   it("takes up to 10 MB when no size is declared", async () => {
@@ -233,7 +244,7 @@ describe("complete_upload", () => {
     const link = (await call("create_upload_url", { target: "cost", id: cost.id, name: "a.xml" })).body
     const { isError, body } = await call("complete_upload", { uploadId: link.uploadId })
     expect(isError).toBe(true)
-    expect(body.error).toMatch(/has not arrived/)
+    expect(body.error).toBe('The file has not arrived: upload it with curl -X PUT --data-binary @file "<uploadUrl>", or have the owner send it from pageUrl, then call complete_upload again.')
     expect(await rowFile(cost.id)).toBeNull()
   })
 

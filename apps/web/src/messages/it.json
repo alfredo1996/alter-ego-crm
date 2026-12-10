@@ -2084,7 +2084,7 @@
   },
   "upload": {
     "title": "Carica il file",
-    "lead": "Il file va sulla riga qui sotto: PDF, XML o .p7m, fino a {limit}.",
+    "lead": "Il file va sulla riga qui sotto: un file {extension}, fino a {limit}.",
     "kind": {
       "cost": "Costo",
       "invoice": "Fattura"
@@ -2105,7 +2105,8 @@
     "arrivedNote": "La riga cambia solo quando Claude chiama complete_upload. Se non lo fa, il file viene scartato dopo 15 minuti.",
     "tooBig": "{name} supera il limite di {limit}.",
     "wrongType": "Il link è per {expected}: scegli un file che finisce con {extension}.",
-    "unsupported": "{name} non si può allegare: usa l'XML, il .p7m firmato o un PDF.",
+    "empty": "{name} è vuoto.",
+    "wrongSize": "{name} non pesa {size}, come previsto dal link.",
     "failed": "Il caricamento non è riuscito. Scegli di nuovo il file, o chiedi a Claude un nuovo link.",
     "invalidTitle": "Link non più valido",
     "invalid": "Questo link è scaduto, è già stato usato o non esiste. Chiedi a Claude un nuovo link.",

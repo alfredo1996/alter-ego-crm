@@ -18,6 +18,10 @@ export type UploadPageState =
       name: string
       kind: InvoiceFileKind
       maxBytes: number
+      /** What create_upload_url was told the file weighs; null when it was not. */
+      declaredSize: number | null
+      /** The file already arrived (a reload after the PUT): the page shows that, not a picker. */
+      received: boolean
       minutesLeft: number
     }
 
@@ -30,7 +34,7 @@ export async function uploadPageState(token: string, now: Date = new Date()): Pr
   if (!TOKEN_PATTERN.test(token)) return invalid
   const db = getServerDb()
   const upload = await db.getUpload(uploadIdOf(token))
-  if (!upload || upload.status !== "pending" || upload.expiresAt <= now) return invalid
+  if (!upload || (upload.status !== "pending" && upload.status !== "received") || upload.expiresAt <= now) return invalid
 
   let row: { label: string; amount: number; date: Date } | null = null
   if (upload.target === "cost") {
@@ -50,6 +54,8 @@ export async function uploadPageState(token: string, now: Date = new Date()): Pr
     date: row.date.toISOString(),
     name: upload.name,
     kind: upload.kind,
+    declaredSize: upload.declaredSize,
+    received: upload.status === "received",
     maxBytes: Math.min(upload.declaredSize ?? INVOICE_FILE_MAX_BYTES, INVOICE_FILE_MAX_BYTES),
     minutesLeft: Math.ceil((upload.expiresAt.getTime() - now.getTime()) / 60_000),
   }

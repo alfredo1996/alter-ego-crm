@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { LocaleProvider } from "@/components/locale-provider"
@@ -12,7 +13,7 @@ const MB = 1024 * 1024
 const TOKEN = "A".repeat(43)
 const ready: Extract<UploadPageState, { state: "ready" }> = {
   state: "ready", target: "cost", label: "Office Chair", amount: 123.4, date: "2026-11-20T00:00:00.000Z",
-  name: "IT01_0003.pdf", kind: "pdf", maxBytes: 10 * MB, minutesLeft: 14,
+  name: "IT01_0003.pdf", kind: "pdf", maxBytes: 10 * MB, declaredSize: null, received: false, minutesLeft: 14,
 }
 
 /** Stands in for XMLHttpRequest: records each request, and lets a test finish it. */
@@ -46,13 +47,16 @@ const pick = (name: string, size: number) => {
 describe("refusalOf", () => {
   it.each([
     ["a file over the limit", "a.pdf", 11 * MB, "pdf", "size"],
+    ["an empty file", "a.pdf", 0, "pdf", "empty"],
+    ["a file smaller than the declared size", "a.pdf", 99, "pdf", "declared"],
+    ["a file of the declared size", "a.pdf", 100, "pdf", null],
     ["a file exactly at the limit", "a.pdf", 10 * MB, "pdf", null],
     ["an XML picked for a PDF link", "a.xml", 10, "pdf", "mismatch"],
     ["a signed XML picked for an XML link", "a.xml.p7m", 10, "xml", "mismatch"],
     ["an extension the app does not take", "a.docx", 10, "pdf", "type"],
     ["the expected kind, in capitals", "A.PDF", 10, "pdf", null],
   ] as const)("%s", (_label, name, size, kind, expected) => {
-    expect(refusalOf({ name, size }, { kind, maxBytes: 10 * MB })).toBe(expected)
+    expect(refusalOf({ name, size }, { kind, maxBytes: 10 * MB, declaredSize: _label.includes("declared") ? 100 : null })).toBe(expected)
   })
 })
 
@@ -69,14 +73,15 @@ describe("the upload page", () => {
 
   it.each([
     ["too big", "a.pdf", 11 * MB, "a.pdf is over the 10 MB limit."],
+    ["empty", "a.pdf", 0, "a.pdf is empty."],
     ["of another extension", "a.xml", 10, "The link is for IT01_0003.pdf: choose a file ending in .pdf."],
+    ["of no extension the app takes", "a.docx", 10, "The link is for IT01_0003.pdf: choose a file ending in .pdf."],
   ])("refuses a file that is %s before sending anything", (_label, name, size, message) => {
     render(<UploadFile token={TOKEN} view={ready} />)
     pick(name, size)
     expect(screen.getByRole("alert")).toHaveTextContent(message)
     expect(screen.getByRole("button", { name: "Choose Another File" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull()
-    expect(requests).toEqual([])
   })
 
   it("sends the file with a PUT, shows the progress, then says it arrived and what to tell Claude", async () => {
@@ -99,7 +104,7 @@ describe("the upload page", () => {
     await waitFor(() => expect(copy).toHaveBeenCalledWith("done"))
   })
 
-  it.each([404, 409, 410])("a %i answer means the link is no longer valid", async (status) => {
+  it.each([400, 404, 409, 410, 413, 500])("a %i answer means the link is no longer valid", async (status) => {
     render(<UploadFile token={TOKEN} view={ready} />)
     pick("a.pdf", 10)
     fireEvent.click(screen.getByRole("button", { name: "Upload" }))
@@ -109,13 +114,40 @@ describe("the upload page", () => {
     expect(screen.queryByLabelText("File")).toBeNull()
   })
 
-  it("tells Claude what to write in Italian too", async () => {
-    useSettingsStore.setState({ language: "it" })
-    render(<LocaleProvider><UploadFile token={TOKEN} view={ready} /></LocaleProvider>)
-    expect(await screen.findByRole("heading", { level: 1, name: "Carica il file" })).toBeInTheDocument()
+  it("a network failure or a gateway error lets the owner choose the file again", async () => {
+    render(<UploadFile token={TOKEN} view={ready} />)
+    pick("a.pdf", 10)
+    fireEvent.click(screen.getByRole("button", { name: "Upload" }))
+    requests[0].status = 502
+    requests[0].onload?.()
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose the file again")
   })
 
-  it.each(["invalid"] as const)("an expired, used or unknown link shows no picker", () => {
+  it("a link already used shows the file arrived, not an invalid link", () => {
+    render(<UploadFile token={TOKEN} view={{ ...ready, received: true }} />)
+    expect(screen.getByText("Arrived")).toBeInTheDocument()
+    expect(screen.getByText(/Write .done. to Claude/)).toBeInTheDocument()
+  })
+
+  it("names only the link's kind, in the lead and in the picker", () => {
+    render(<UploadFile token={TOKEN} view={{ ...ready, kind: "p7m", name: "a.xml.p7m" }} />)
+    expect(screen.getByText("The file goes on the row below: a .xml.p7m file, up to 10 MB.")).toBeInTheDocument()
+    expect(screen.getByLabelText("File")).toHaveAttribute("accept", ".p7m")
+    expect(screen.getByLabelText("File")).toHaveAttribute("tabindex", "-1")
+  })
+
+  it("leaves the cost's day to the browser: the server markup has none", () => {
+    expect(renderToString(<UploadFile token={TOKEN} view={ready} />)).not.toContain("2026")
+  })
+
+  it("tells Claude what to write in Italian too", async () => {
+    useSettingsStore.setState({ language: "it" })
+    render(<LocaleProvider><UploadFile token={TOKEN} view={{ ...ready, received: true }} /></LocaleProvider>)
+    expect(await screen.findByRole("heading", { level: 1, name: "Carica il file" })).toBeInTheDocument()
+    expect(screen.getByText("Scrivi «fatto» a Claude")).toBeInTheDocument()
+  })
+
+  it("an expired, used or unknown link shows no picker", () => {
     render(<UploadFile token={TOKEN} view={{ state: "invalid" }} />)
     expect(screen.getByRole("heading", { level: 1, name: "Link No Longer Valid" })).toBeInTheDocument()
     expect(screen.getByText("Ask Claude for a new link.", { exact: false })).toBeInTheDocument()

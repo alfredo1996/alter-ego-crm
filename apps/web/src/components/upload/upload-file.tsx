@@ -5,7 +5,7 @@ import { formatDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { useTranslations } from "next-intl"
-import { useRef, useState } from "react"
+import { useRef, useState, useSyncExternalStore } from "react"
 
 import { AuthAlert, AuthCard, AuthShell } from "@/components/auth/auth-shell"
 import { formatFileSize, INVOICE_FILE_EXTENSION, invoiceFileKind } from "@/lib/invoice-files"
@@ -13,20 +13,25 @@ import { formatFileSize, INVOICE_FILE_EXTENSION, invoiceFileKind } from "@/lib/i
 import type { UploadPageState } from "@/lib/upload-page"
 import type { InvoiceFileKind } from "@/types"
 
+const subscribeNothing = () => () => undefined
+
 type Ready = Extract<UploadPageState, { state: "ready" }>
 
 /** Why a picked file is not sent, before any request: over the limit, not a file the app takes, or not the kind the link is for. */
-export function refusalOf(file: { name: string; size: number }, link: { kind: InvoiceFileKind; maxBytes: number }): "size" | "type" | "mismatch" | null {
+export function refusalOf(file: { name: string; size: number }, link: { kind: InvoiceFileKind; maxBytes: number; declaredSize: number | null }): "size" | "type" | "mismatch" | "empty" | "declared" | null {
   const kind = invoiceFileKind(file.name)
   if (!kind) return "type"
   if (kind !== link.kind) return "mismatch"
-  return file.size > link.maxBytes ? "size" : null
+  if (file.size === 0) return "empty"
+  if (file.size > link.maxBytes) return "size"
+  // The route accepts a smaller file, but complete_upload then refuses it against the declared size.
+  return link.declaredSize !== null && file.size !== link.declaredSize ? "declared" : null
 }
 
 type Phase =
   | { at: "idle" }
   | { at: "chosen"; file: File }
-  | { at: "refused"; file: File; why: "size" | "type" | "mismatch" }
+  | { at: "refused"; file: File; why: NonNullable<ReturnType<typeof refusalOf>> }
   | { at: "sending"; file: File; sent: number }
   | { at: "arrived" }
   | { at: "failed" }
@@ -39,8 +44,9 @@ type Phase =
 export function UploadFile({ token, view }: { token: string; view: UploadPageState }) {
   const t = useTranslations()
   const input = useRef<HTMLInputElement>(null)
-  const [phase, setPhase] = useState<Phase>(view.state === "invalid" ? { at: "invalid" } : { at: "idle" })
+  const [phase, setPhase] = useState<Phase>(view.state === "invalid" ? { at: "invalid" } : view.received ? { at: "arrived" } : { at: "idle" })
   const [copied, setCopied] = useState(false)
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false)
 
   if (phase.at === "invalid" || view.state === "invalid") {
     return (
@@ -64,33 +70,37 @@ export function UploadFile({ token, view }: { token: string; view: UploadPageSta
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", `/api/uploads/${token}`)
     xhr.upload.onprogress = (e) => e.lengthComputable && setPhase({ at: "sending", file, sent: e.loaded })
-    xhr.onload = () => setPhase(xhr.status === 201 ? { at: "arrived" } : [404, 409, 410].includes(xhr.status) ? { at: "invalid" } : { at: "failed" })
+    // After the claim the route fails the upload on 400, 413 and 500, so a retry would only meet 409: that link is gone.
+    xhr.onload = () => setPhase(xhr.status === 201 ? { at: "arrived" } : [400, 404, 409, 410, 413, 500].includes(xhr.status) ? { at: "invalid" } : { at: "failed" })
     xhr.onerror = () => setPhase({ at: "failed" })
     setPhase({ at: "sending", file, sent: 0 })
     xhr.send(file)
   }
 
   const limit = formatFileSize(link.maxBytes)
-  const date = link.target === "invoice" ? formatDate(parseYearMonth(link.date.slice(0, 7)), "MMMM yyyy") : formatDate(new Date(link.date))
+  // A cost's day is a local midnight: the server (UTC) and the browser would print different days, so only the browser prints it.
+  const date = !mounted ? "" : link.target === "invoice" ? formatDate(parseYearMonth(link.date.slice(0, 7)), "MMMM yyyy") : formatDate(new Date(link.date))
   const doneWord = t("upload.doneWord")
   const refusal = (p: Extract<Phase, { at: "refused" }>) =>
     p.why === "size"
       ? t("upload.tooBig", { name: p.file.name, limit })
-      : p.why === "type"
-        ? t("upload.unsupported", { name: p.file.name })
-        : t("upload.wrongType", { expected: link.name, extension: INVOICE_FILE_EXTENSION[link.kind] })
+      : p.why === "empty"
+        ? t("upload.empty", { name: p.file.name })
+        : p.why === "declared"
+          ? t("upload.wrongSize", { name: p.file.name, size: formatFileSize(link.declaredSize ?? 0) })
+          : t("upload.wrongType", { expected: link.name, extension: INVOICE_FILE_EXTENSION[link.kind] })
 
   return (
     <AuthShell>
       <AuthCard
         title={t("upload.title")}
-        subtitle={t("upload.lead", { limit })}
+        subtitle={t("upload.lead", { extension: INVOICE_FILE_EXTENSION[link.kind], limit })}
         footer={t("upload.footer")}
       >
         <div className="mb-4 rounded-lg bg-muted px-3 py-3 text-sm">
           <div className="text-xs text-muted-foreground">{link.target === "cost" ? t("upload.kind.cost") : t("upload.kind.invoice")}</div>
           <div className="font-medium">{link.label}</div>
-          <div className="text-muted-foreground">{eur(link.amount)} · {date}</div>
+          <div className="text-muted-foreground">{eur(link.amount)}{date && ` · ${date}`}</div>
           <div className="mt-2 break-all font-mono text-xs">{link.name}</div>
           <div className="sr-only">{t("upload.expected", { name: link.name })}</div>
         </div>
@@ -118,8 +128,9 @@ export function UploadFile({ token, view }: { token: string; view: UploadPageSta
               id="upload-file"
               type="file"
               className="sr-only"
+              tabIndex={-1}
               aria-label={t("upload.fileLabel")}
-              accept=".pdf,.xml,.p7m"
+              accept={link.kind === "p7m" ? ".p7m" : INVOICE_FILE_EXTENSION[link.kind]}
               onChange={(e) => choose(e.target.files?.[0])}
             />
             {phase.at === "idle" && (

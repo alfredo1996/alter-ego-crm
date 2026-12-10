@@ -2084,7 +2084,7 @@
   },
   "upload": {
     "title": "Upload the File",
-    "lead": "The file goes on the row below: PDF, XML or .p7m, up to {limit}.",
+    "lead": "The file goes on the row below: a {extension} file, up to {limit}.",
     "kind": {
       "cost": "Cost",
       "invoice": "Invoice"
@@ -2105,7 +2105,8 @@
     "arrivedNote": "The row changes only when Claude calls complete_upload. If it does not, the file is discarded after 15 minutes.",
     "tooBig": "{name} is over the {limit} limit.",
     "wrongType": "The link is for {expected}: choose a file ending in {extension}.",
-    "unsupported": "{name} can't be attached: use the XML, the signed .p7m, or a PDF.",
+    "empty": "{name} is empty.",
+    "wrongSize": "{name} is not the {size} the link was made for.",
     "failed": "The upload failed. Choose the file again, or ask Claude for a new link.",
     "invalidTitle": "Link No Longer Valid",
     "invalid": "This link has expired, was already used or does not exist. Ask Claude for a new link.",
