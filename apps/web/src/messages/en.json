@@ -2907,5 +2907,138 @@
     "note": "Note",
     "refusedNote": "{refused} The note can be read or cleared.",
     "clearNote": "Clear Note"
+  },
+  "collaborators": {
+    "title": "Collaborators",
+    "subtitleDesktop": "The freelancers and companies the company pays, and what they cost.",
+    "subtitleMobile": "What they cost the company.",
+    "new": "New Collaborator",
+    "newShort": "New",
+    "empty": {
+      "title": "No collaborators yet",
+      "description": "Add a freelancer or a company you pay, with the fixed fee they bill each month."
+    },
+    "strip": {
+      "active": "{n} active",
+      "fees": "<num>{amount}</num> a month in fixed fees",
+      "quarter": "<num>{amount}</num> this quarter",
+      "quarterOf": ", Q{q} {year}",
+      "notInvoiced": "{amount} not invoiced yet"
+    },
+    "tabs": {
+      "aria": "Status",
+      "all": "All",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "delete": {
+      "title": "Delete Collaborator",
+      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan."
+    },
+    "type": {
+      "freelancer": "Freelancer",
+      "company": "Company"
+    },
+    "card": {
+      "more": "More actions for {name}",
+      "edit": "Edit Collaborator",
+      "delete": "Delete Collaborator",
+      "onContract": "On {name} at {rate}, {from} to {until}",
+      "contractEnd": "contract end",
+      "meterLabel": "{unit, select, hour {Hours used on {name}} other {Days used on {name}}}",
+      "thisQuarter": "This quarter",
+      "nextQuarter": "Next quarter",
+      "notes": "Notes",
+      "quarterDetail": "Q{q} {year}, {note}",
+      "daysPlanned": "{n, plural, one {# day planned} other {# days planned}}"
+    },
+    "fee": {
+      "none": "No fixed fee",
+      "endedLine": "{amount} a month · ended {until}",
+      "since": "{amount} a month since {from}",
+      "from": "{amount} a month from {from}",
+      "next": "{amount} from {from}",
+      "ends": "ends {until}",
+      "noEnd": "no end"
+    },
+    "quarterNote": {
+      "none": "no fixed fee",
+      "ended": "fee ended",
+      "inactive": "inactive, out of the plan",
+      "starts": "starts {from}",
+      "last": "the last one",
+      "change": "the change in {month}",
+      "planned": "planned"
+    },
+    "invoiced": {
+      "aria": "Invoiced against plan",
+      "line": "{title}: invoiced <num>{invoiced}</num> of {plan}",
+      "missing": "{n, plural, one {{months} not invoiced} other {{months} not invoiced}}",
+      "all": "All invoiced",
+      "of": "{invoiced} of {plan}",
+      "earlier": "{title}: {gap} not invoiced ({months})",
+      "soFar": "Q{q} so far",
+      "last": "Last quarter",
+      "quarter": "Q{q}"
+    },
+    "form": {
+      "newTitle": "New Collaborator",
+      "editTitle": "Edit Collaborator",
+      "description": "Fees are net of VAT. Nothing here is a payslip or a tax figure.",
+      "name": "Name",
+      "namePlaceholder": "e.g. Studio Verdi",
+      "type": "Type",
+      "fixedFee": "Fixed fee",
+      "hasFee": "A fee every month",
+      "amount": "A month",
+      "from": "From",
+      "until": "Until",
+      "changes": "Changes",
+      "addChange": "Add Change",
+      "changeFrom": "From {month}",
+      "amountMonth": "{amount} a month",
+      "removeChange": "Remove the change from {month}",
+      "remove": "Remove",
+      "changeFromLabel": "Change From",
+      "changeAmount": "New Amount a Month",
+      "saveChange": "Save Change",
+      "cancelChange": "Cancel Change",
+      "changeHint": "A change applies from its month on, until the next change or the end.",
+      "preview": "Fixed cost preview",
+      "previewLine": "Q{q} {year} <b>{quarter}</b> · {year} <b>{yearTotal}</b> · Plan net, next 12 months <b>{net}</b>",
+      "checkFee": "Check the fee first",
+      "saveChangeFirst": "Save or cancel the change first",
+      "saveAssignmentFirst": "Save or cancel the assignment first",
+      "active": "Active",
+      "activeHint": "Shown in the list and the plan",
+      "delete": "Delete",
+      "create": "Create Collaborator"
+    },
+    "assignments": {
+      "title": "On Contracts",
+      "assign": "Assign to Contract",
+      "none": "Not on any contract yet.",
+      "edit": "Edit",
+      "remove": "Remove",
+      "editAria": "Edit the assignment on {name}",
+      "removeAria": "Remove the assignment on {name}",
+      "line": "{rate} · {from} to {until} · {days} · the client pays {billed}",
+      "daysLine": "{n, plural, one {# day a month} other {# days a month}}",
+      "override": "{n} in {month}",
+      "editGroup": "Edit assignment",
+      "newGroup": "New assignment",
+      "contract": "Contract",
+      "pick": "Pick a contract",
+      "rate": "{unit, select, hour {An Hour} other {A Day}}",
+      "daysMonth": "{unit, select, hour {Hours a Month} other {Days a Month}}",
+      "from": "Assignment From",
+      "until": "Assignment Until",
+      "margin": "{client} bills {rate}: {amount} {unit, select, hour {an hour} other {a day}} of margin on their days, {percent}.",
+      "cancel": "Cancel Assignment",
+      "save": "Save Assignment",
+      "add": "Add Assignment",
+      "preview": "Variable cost preview",
+      "previewLine": "Q{q} {year} planned <b>{cost}</b> ({days}) · margin on their days <b>{margin}</b>"
+    }
   }
 }

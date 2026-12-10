@@ -78,6 +78,10 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "timecardWeek.contracts", v1: { n: 1 }, v2: { n: 2 }, it1: "1 contratto", it2: "2 contratti", en1: "1 contract", en2: "2 contracts" },
   { key: "timecards.refusal.tooFar", v1: { n: 1 }, v2: { n: 3 }, it1: "Le ore si registrano al massimo 1 mese in anticipo.", it2: "Le ore si registrano al massimo 3 mesi in anticipo.", en1: "Hours go at most 1 month ahead.", en2: "Hours go at most 3 months ahead." },
   { key: "timecards.noteMax", v1: { n: 1 }, v2: { n: 1000 }, it1: "Una nota contiene al massimo 1 carattere.", it2: "Una nota contiene al massimo 1000 caratteri.", en1: "A note holds at most 1 characters.", en2: "A note holds at most 1000 characters." },
+  { key: "collaborators.strip.active", v1: { n: 1 }, v2: { n: 2 }, it1: "1 attivo", it2: "2 attivi", en1: "1 active", en2: "2 active" },
+  { key: "collaborators.card.daysPlanned", v1: { n: 1 }, v2: { n: 2.5 }, it1: "1 giorno pianificato", it2: "2,5 giorni pianificati", en1: "1 day planned", en2: "2.5 days planned" },
+  { key: "collaborators.invoiced.missing", v1: { n: 1, months: "ott" }, v2: { n: 2, months: "ott, nov" }, it1: "ott non fatturato", it2: "ott, nov non fatturati", en1: "ott not invoiced", en2: "ott, nov not invoiced" },
+  { key: "collaborators.assignments.daysLine", v1: { n: 1 }, v2: { n: 4 }, it1: "1 giorno al mese", it2: "4 giorni al mese", en1: "1 day a month", en2: "4 days a month" },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
 ]
 

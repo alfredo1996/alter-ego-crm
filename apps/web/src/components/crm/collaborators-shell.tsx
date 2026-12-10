@@ -10,6 +10,7 @@ import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -43,7 +44,6 @@ import type { Assignment, Collaborator, CollaboratorFee } from "@/types"
 
 type Filter = "all" | "active" | "inactive"
 const PLAN_MONTHS = 12
-const count = (n: number, one: string) => `${n} ${one}`
 
 function quarterOf(date: Date): { year: number; q: 1 | 2 | 3 | 4 } {
   return { year: date.getFullYear(), q: (Math.floor(date.getMonth() / 3) + 1) as 1 | 2 | 3 | 4 }
@@ -51,6 +51,7 @@ function quarterOf(date: Date): { year: number; q: 1 | 2 | 3 | 4 } {
 
 /** The Collaborators page: a strip of what the fixed fees cost, All / Active / Inactive, one card each. */
 export function CollaboratorsShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const collaboratorsQuery = useCollaborators(user?.id)
   // The dialog's preview: the Plan's net with this fee in it, from the Plan's own inputs.
@@ -133,8 +134,8 @@ export function CollaboratorsShell() {
   }
 
   // Without Accounting the costs are not read, so "nothing invoiced" would be false: no blocks at all.
-  const invoiced = new Map(hasAccounting ? collaborators.map((c) => [c.id, lastQuarterBlock(c, { assignments, timecards, expenses, today })]) : [])
-  const earlier = new Map(hasAccounting ? collaborators.map((c) => [c.id, earlierGapBlock(c, { assignments, timecards, expenses, today })]) : [])
+  const invoiced = new Map(hasAccounting ? collaborators.map((c) => [c.id, lastQuarterBlock(c, { assignments, timecards, expenses, today }, t)]) : [])
+  const earlier = new Map(hasAccounting ? collaborators.map((c) => [c.id, earlierGapBlock(c, { assignments, timecards, expenses, today }, t)]) : [])
   const notInvoiced = [...invoiced.values(), ...earlier.values()].reduce((s, b) => s + (b?.gap ?? 0), 0)
 
   const open = (c: Collaborator | null, from: HTMLElement | null) => {
@@ -146,50 +147,53 @@ export function CollaboratorsShell() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Collaborators"
+        title={t("collaborators.title")}
         subtitle={
           <>
-            <span className="max-sm:hidden">The freelancers and companies the company pays, and what they cost.</span>
-            <span className="sm:hidden">What they cost the company.</span>
+            <span className="max-sm:hidden">{t("collaborators.subtitleDesktop")}</span>
+            <span className="sm:hidden">{t("collaborators.subtitleMobile")}</span>
           </>
         }
         actions={
-          <Button size="lg" aria-haspopup="dialog" aria-label="New Collaborator" onClick={(ev) => open(null, ev.currentTarget)}>
+          <Button size="lg" aria-haspopup="dialog" aria-label={t("collaborators.new")} onClick={(ev) => open(null, ev.currentTarget)}>
             <Plus aria-hidden />
-            <span aria-hidden className="max-sm:hidden">New Collaborator</span>
-            <span aria-hidden className="sm:hidden">New</span>
+            <span aria-hidden className="max-sm:hidden">{t("collaborators.new")}</span>
+            <span aria-hidden className="sm:hidden">{t("collaborators.newShort")}</span>
           </Button>
         }
       />
 
       {collaborators.length === 0 ? (
-        <EmptyPrompt title="No collaborators yet" description="Add a freelancer or a company you pay, with the fixed fee they bill each month." />
+        <EmptyPrompt title={t("collaborators.empty.title")} description={t("collaborators.empty.description")} />
       ) : (
         <>
           <div className="rounded-xl border border-hairline bg-sidebar px-4 py-3.5 sm:px-[18px]">
             <MetaRow className="gap-x-7 gap-y-2 text-foreground max-sm:flex-col max-sm:items-start">
-              <span className="font-medium">{count(active.length, "active")}</span>
+              <span className="font-medium">{t("collaborators.strip.active", { n: active.length })}</span>
               <span className="tabular-nums text-subtle-foreground max-sm:hidden">
-                <span className="text-foreground">{eur(monthlyFees(collaborators, currentMonth))}</span> a month in fixed fees
+                {t.rich("collaborators.strip.fees", { amount: eur(monthlyFees(collaborators, currentMonth)), num: (chunks) => <span className="text-foreground">{chunks}</span> })}
               </span>
               <span className="tabular-nums text-subtle-foreground">
-                <span className="text-foreground">{eur(active.reduce((s, c) => s + quarterCost(c, thisQuarter.year, thisQuarter.q) + variable(c).thisQuarter.cost, 0))}</span>{" "}
-                this quarter<span className="max-sm:hidden">, Q{thisQuarter.q} {thisQuarter.year}</span>
+                {t.rich("collaborators.strip.quarter", {
+                  amount: eur(active.reduce((s, c) => s + quarterCost(c, thisQuarter.year, thisQuarter.q) + variable(c).thisQuarter.cost, 0)),
+                  num: (chunks) => <span className="text-foreground">{chunks}</span>,
+                })}
+                <span className="max-sm:hidden">{t("collaborators.strip.quarterOf", { q: thisQuarter.q, year: thisQuarter.year })}</span>
               </span>
               {notInvoiced > 0 && (
-                <span className="tabular-nums font-medium text-warning-soft-foreground">{eur(notInvoiced)} not invoiced yet</span>
+                <span className="tabular-nums font-medium text-warning-soft-foreground">{t("collaborators.strip.notInvoiced", { amount: eur(notInvoiced) })}</span>
               )}
             </MetaRow>
           </div>
 
           <StatusTabs
-            aria-label="Status"
+            aria-label={t("collaborators.tabs.aria")}
             value={filter}
             onValueChange={(v) => setFilter(v as Filter)}
             items={[
-              { value: "all", label: "All", count: collaborators.length },
-              { value: "active", label: "Active", count: active.length },
-              { value: "inactive", label: "Inactive", count: collaborators.length - active.length },
+              { value: "all", label: t("collaborators.tabs.all"), count: collaborators.length },
+              { value: "active", label: t("collaborators.tabs.active"), count: active.length },
+              { value: "inactive", label: t("collaborators.tabs.inactive"), count: collaborators.length - active.length },
             ]}
           >
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-3 sm:gap-5">
@@ -234,8 +238,8 @@ export function CollaboratorsShell() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         onCloseAutoFocus={restoreFocus}
-        title="Delete Collaborator"
-        description={deleting ? `"${deleting.name}" is deleted, and its fixed fee leaves the Plan.` : ""}
+        title={t("collaborators.delete.title")}
+        description={deleting ? t("collaborators.delete.description", { name: deleting.name }) : ""}
         isPending={deleteCollaborator.isPending}
         onConfirm={() => {
           if (deleting) deleteCollaborator.mutate(deleting.id, { onSuccess: () => setDeleting(null) })

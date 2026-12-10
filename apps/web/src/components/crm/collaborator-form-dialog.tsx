@@ -11,11 +11,13 @@ import { Switch } from "@alter-ego/ui/ui/switch"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import { useTranslations } from "next-intl"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { CollaboratorAssignments } from "@/components/crm/collaborator-assignments"
 import { quarterCost } from "@/lib/collaborators"
-import { createCollaboratorSchema } from "@/types/schemas"
+import { useCrmMessages } from "@/lib/crm-messages"
+import { collaboratorSchemas } from "@/types/schemas"
 
 import type { Collaborator, CollaboratorFee, CollaboratorType, CreateCollaboratorInput, FeeChange } from "@/types"
 
@@ -38,6 +40,9 @@ interface Props {
 }
 
 export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSubmit, isPending, planNet, onDelete, onCloseAutoFocus }: Props) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const createCollaboratorSchema = useMemo(() => collaboratorSchemas(messages).create, [messages])
   const isEditing = !!collaborator
   const id = useId()
   const thisMonth = format(new Date(), "yyyy-MM")
@@ -93,7 +98,7 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
     const next = [...changes, { from: changeFrom, amount: Number(changeAmount) || 0 }].sort((a, b) => a.from.localeCompare(b.from))
     const found = check(input(next))
     if (found.changes || found.amount || found.from || found.until) {
-      setErrors({ ...errors, changes: found.changes ?? "Check the fee first" })
+      setErrors({ ...errors, changes: found.changes ?? t("collaborators.form.checkFee") })
       return
     }
     setChanges(next)
@@ -119,7 +124,7 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
     }
     const found = check(input(changes))
     // A change typed into the inline pair and not saved would be lost silently.
-    if (adding && (changeFrom || changeAmount)) found.changes = "Save or cancel the change first"
+    if (adding && (changeFrom || changeAmount)) found.changes = t("collaborators.form.saveChangeFirst")
     setErrors(found)
     if (Object.keys(found).length === 0) onSubmit(createCollaboratorSchema.parse(input(changes)))
   }
@@ -144,55 +149,55 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Collaborator" : "New Collaborator"}</DialogTitle>
-          <DialogDescription>Fees are net of VAT. Nothing here is a payslip or a tax figure.</DialogDescription>
+          <DialogTitle>{t(isEditing ? "collaborators.form.editTitle" : "collaborators.form.newTitle")}</DialogTitle>
+          <DialogDescription>{t("collaborators.form.description")}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4" noValidate>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-name`}>Name</Label>
-            <Input id={`${id}-name`} placeholder="e.g. Studio Verdi" value={name} aria-invalid={!!errors.name} aria-describedby={described("name")} onChange={(e) => setName(e.target.value)} />
+            <Label htmlFor={`${id}-name`}>{t("collaborators.form.name")}</Label>
+            <Input id={`${id}-name`} placeholder={t("collaborators.form.namePlaceholder")} value={name} aria-invalid={!!errors.name} aria-describedby={described("name")} onChange={(e) => setName(e.target.value)} />
             {error("name")}
           </div>
           <div className="space-y-2">
-            <span id={`${id}-type`} className="text-sm font-medium">Type</span>
+            <span id={`${id}-type`} className="text-sm font-medium">{t("collaborators.form.type")}</span>
             <div>
               <SegmentedButtons
                 aria-labelledby={`${id}-type`}
                 value={type}
                 onChange={setType}
-                options={[{ value: "freelancer", label: "Freelancer" }, { value: "company", label: "Company" }]}
+                options={[{ value: "freelancer", label: t("collaborators.type.freelancer") }, { value: "company", label: t("collaborators.type.company") }]}
               />
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor={`${id}-notes`}>Notes</Label>
+            <Label htmlFor={`${id}-notes`}>{t("consulting.common.notes")}</Label>
             <Textarea id={`${id}-notes`} rows={2} value={notes} aria-invalid={!!errors.notes} aria-describedby={described("notes")} onChange={(e) => setNotes(e.target.value)} />
             {error("notes")}
           </div>
 
           <fieldset className="space-y-3 rounded-lg border p-3.5">
             <div className="flex items-center justify-between gap-3">
-              <legend className="text-sm font-medium">Fixed fee</legend>
+              <legend className="text-sm font-medium">{t("collaborators.form.fixedFee")}</legend>
               <span className="flex items-center gap-2 text-sm text-subtle-foreground">
                 <Switch id={`${id}-has-fee`} checked={hasFee} onCheckedChange={setHasFee} />
-                <Label htmlFor={`${id}-has-fee`} className="font-normal">A fee every month</Label>
+                <Label htmlFor={`${id}-has-fee`} className="font-normal">{t("collaborators.form.hasFee")}</Label>
               </span>
             </div>
             {hasFee && (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div className="space-y-2">
-                    <Label htmlFor={`${id}-amount`}>A month</Label>
+                    <Label htmlFor={`${id}-amount`}>{t("collaborators.form.amount")}</Label>
                     <Input id={`${id}-amount`} type="number" inputMode="decimal" min="0" step="any" placeholder="2400" value={amount} aria-invalid={!!errors.amount} aria-describedby={described("amount")} onChange={(e) => setAmount(e.target.value)} />
                     {error("amount")}
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor={`${id}-from`}>From</Label>
+                    <Label htmlFor={`${id}-from`}>{t("collaborators.form.from")}</Label>
                     <Input id={`${id}-from`} type="month" value={from} aria-invalid={!!errors.from} aria-describedby={described("from")} onChange={(e) => setFrom(e.target.value)} />
                     {error("from")}
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor={`${id}-until`}>Until</Label>
+                    <Label htmlFor={`${id}-until`}>{t("collaborators.form.until")}</Label>
                     <Input id={`${id}-until`} type="month" value={until} aria-invalid={!!errors.until} aria-describedby={described("until")} onChange={(e) => setUntil(e.target.value)} />
                     {error("until")}
                   </div>
@@ -200,10 +205,10 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium">Changes</span>
+                    <span className="text-sm font-medium">{t("collaborators.form.changes")}</span>
                     {!adding && (
                       <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(true)}>
-                        <Plus aria-hidden /> Add Change
+                        <Plus aria-hidden /> {t("collaborators.form.addChange")}
                       </Button>
                     )}
                   </div>
@@ -211,10 +216,10 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
                     <ul className="space-y-1.5">
                       {changes.map((c) => (
                         <li key={c.from} className="flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
-                          <span className="font-medium">From {mon(c.from)}</span>
-                          <span className="flex-1 tabular-nums">{eur(c.amount)} a month</span>
-                          <Button type="button" variant="ghost" size="sm" aria-label={`Remove the change from ${mon(c.from)}`} onClick={() => setChanges(changes.filter((x) => x !== c))}>
-                            Remove
+                          <span className="font-medium">{t("collaborators.form.changeFrom", { month: mon(c.from) })}</span>
+                          <span className="flex-1 tabular-nums">{t("collaborators.form.amountMonth", { amount: eur(c.amount) })}</span>
+                          <Button type="button" variant="ghost" size="sm" aria-label={t("collaborators.form.removeChange", { month: mon(c.from) })} onClick={() => setChanges(changes.filter((x) => x !== c))}>
+                            {t("collaborators.form.remove")}
                           </Button>
                         </li>
                       ))}
@@ -223,28 +228,33 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
                   {adding && (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <div className="space-y-2">
-                        <Label htmlFor={`${id}-change-from`}>Change From</Label>
+                        <Label htmlFor={`${id}-change-from`}>{t("collaborators.form.changeFromLabel")}</Label>
                         <Input id={`${id}-change-from`} type="month" value={changeFrom} aria-invalid={!!errors.changes} aria-describedby={described("changes")} onChange={(e) => setChangeFrom(e.target.value)} />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor={`${id}-change-amount`}>New Amount a Month</Label>
+                        <Label htmlFor={`${id}-change-amount`}>{t("collaborators.form.changeAmount")}</Label>
                         <Input id={`${id}-change-amount`} type="number" inputMode="decimal" min="0" step="any" value={changeAmount} aria-invalid={!!errors.changes} aria-describedby={described("changes")} onChange={(e) => setChangeAmount(e.target.value)} />
                       </div>
                       <div className="flex gap-2">
-                        <Button type="button" variant="outline" onClick={addChange}>Save Change</Button>
-                        <Button type="button" variant="ghost" onClick={() => { setAdding(false); setChangeFrom(""); setChangeAmount(""); setErrors({ ...errors, changes: undefined }) }}>Cancel Change</Button>
+                        <Button type="button" variant="outline" onClick={addChange}>{t("collaborators.form.saveChange")}</Button>
+                        <Button type="button" variant="ghost" onClick={() => { setAdding(false); setChangeFrom(""); setChangeAmount(""); setErrors({ ...errors, changes: undefined }) }}>{t("collaborators.form.cancelChange")}</Button>
                       </div>
                     </div>
                   )}
                   {error("changes")}
-                  <p className="text-meta text-muted-foreground">A change applies from its month on, until the next change or the end.</p>
+                  <p className="text-meta text-muted-foreground">{t("collaborators.form.changeHint")}</p>
                 </div>
 
                 {preview && (
-                  <p className="text-sm text-subtle-foreground tabular-nums" aria-label="Fixed cost preview">
-                    Q{quarter} {year} <b className="text-foreground">{eur(preview.quarter)}</b> · {year}{" "}
-                    <b className="text-foreground">{eur(preview.year)}</b> · Plan net, next 12 months{" "}
-                    <b className="text-foreground">{eur(preview.net)}</b>
+                  <p className="text-sm text-subtle-foreground tabular-nums" aria-label={t("collaborators.form.preview")}>
+                    {t.rich("collaborators.form.previewLine", {
+                      q: quarter,
+                      year,
+                      quarter: eur(preview.quarter),
+                      yearTotal: eur(preview.year),
+                      net: eur(preview.net),
+                      b: (chunks) => <b className="text-foreground">{chunks}</b>,
+                    })}
                   </p>
                 )}
               </>
@@ -252,30 +262,30 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
           </fieldset>
 
           {isEditing && collaborator && <CollaboratorAssignments collaborator={collaborator} onDirtyChange={onAssignmentDirty} />}
-          {assignmentPending && <p role="alert" className="text-sm text-danger">Save or cancel the assignment first</p>}
+          {assignmentPending && <p role="alert" className="text-sm text-danger">{t("collaborators.form.saveAssignmentFirst")}</p>}
 
           <div className="flex items-center justify-between gap-3">
-            <Label htmlFor={`${id}-active`}>Active</Label>
+            <Label htmlFor={`${id}-active`}>{t("collaborators.form.active")}</Label>
             <span className="flex items-center gap-2 text-sm text-subtle-foreground">
               <Switch id={`${id}-active`} checked={isActive} onCheckedChange={setIsActive} />
-              Shown in the list and the plan
+              {t("collaborators.form.activeHint")}
             </span>
           </div>
 
           <DialogFooter className="sm:justify-between">
             {isEditing && onDelete ? (
               <Button type="button" variant="ghost" className="text-danger" onClick={onDelete}>
-                Delete
+                {t("collaborators.form.delete")}
               </Button>
             ) : (
               <span />
             )}
             <span className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("consulting.common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving…" : isEditing ? "Save" : "Create Collaborator"}
+                {isPending ? t("consulting.common.saving") : isEditing ? t("consulting.common.save") : t("collaborators.form.create")}
               </Button>
             </span>
           </DialogFooter>

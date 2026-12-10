@@ -2907,5 +2907,138 @@
     "note": "Nota",
     "refusedNote": "{refused} La nota si può leggere o cancellare.",
     "clearNote": "Cancella nota"
+  },
+  "collaborators": {
+    "title": "Collaboratori",
+    "subtitleDesktop": "I freelance e le società che l'azienda paga, e quanto costano.",
+    "subtitleMobile": "Quanto costano all'azienda.",
+    "new": "Nuovo collaboratore",
+    "newShort": "Nuovo",
+    "empty": {
+      "title": "Ancora nessun collaboratore",
+      "description": "Aggiungi un freelance o una società che paghi, con il compenso fisso che fattura ogni mese."
+    },
+    "strip": {
+      "active": "{n, plural, one {# attivo} other {# attivi}}",
+      "fees": "<num>{amount}</num> al mese di compensi fissi",
+      "quarter": "<num>{amount}</num> questo trimestre",
+      "quarterOf": ", T{q} {year}",
+      "notInvoiced": "{amount} ancora da fatturare"
+    },
+    "tabs": {
+      "aria": "Stato",
+      "all": "Tutti",
+      "active": "Attivi",
+      "inactive": "Inattivi"
+    },
+    "delete": {
+      "title": "Elimina collaboratore",
+      "description": "\"{name}\" viene eliminato e il suo compenso fisso esce dal piano."
+    },
+    "type": {
+      "freelancer": "Freelance",
+      "company": "Società"
+    },
+    "card": {
+      "more": "Altre azioni per {name}",
+      "edit": "Modifica collaboratore",
+      "delete": "Elimina collaboratore",
+      "onContract": "Su {name} a {rate}, da {from} a {until}",
+      "contractEnd": "fine contratto",
+      "meterLabel": "{unit, select, hour {Ore usate su {name}} other {Giorni usati su {name}}}",
+      "thisQuarter": "Questo trimestre",
+      "nextQuarter": "Prossimo trimestre",
+      "notes": "Note",
+      "quarterDetail": "T{q} {year}, {note}",
+      "daysPlanned": "{n, plural, one {# giorno pianificato} other {# giorni pianificati}}"
+    },
+    "fee": {
+      "none": "Nessun compenso fisso",
+      "endedLine": "{amount} al mese · terminato {until}",
+      "since": "{amount} al mese da {from}",
+      "from": "{amount} al mese da {from}",
+      "next": "{amount} da {from}",
+      "ends": "fino a {until}",
+      "noEnd": "senza fine"
+    },
+    "quarterNote": {
+      "none": "nessun compenso fisso",
+      "ended": "compenso terminato",
+      "inactive": "inattivo, fuori dal piano",
+      "starts": "inizia {from}",
+      "last": "l'ultimo",
+      "change": "la variazione di {month}",
+      "planned": "pianificato"
+    },
+    "invoiced": {
+      "aria": "Fatturato rispetto al piano",
+      "line": "{title}: fatturati <num>{invoiced}</num> su {plan}",
+      "missing": "{n, plural, one {{months} non fatturato} other {{months} non fatturati}}",
+      "all": "Tutto fatturato",
+      "of": "{invoiced} su {plan}",
+      "earlier": "{title}: {gap} non fatturati ({months})",
+      "soFar": "T{q} finora",
+      "last": "Trimestre scorso",
+      "quarter": "T{q}"
+    },
+    "form": {
+      "newTitle": "Nuovo collaboratore",
+      "editTitle": "Modifica collaboratore",
+      "description": "I compensi sono al netto dell'IVA. Niente qui è una busta paga o una cifra fiscale.",
+      "name": "Nome",
+      "namePlaceholder": "es. Studio Verdi",
+      "type": "Tipo",
+      "fixedFee": "Compenso fisso",
+      "hasFee": "Un compenso ogni mese",
+      "amount": "Al mese",
+      "from": "Da",
+      "until": "Fino a",
+      "changes": "Variazioni",
+      "addChange": "Aggiungi variazione",
+      "changeFrom": "Da {month}",
+      "amountMonth": "{amount} al mese",
+      "removeChange": "Rimuovi la variazione da {month}",
+      "remove": "Rimuovi",
+      "changeFromLabel": "Variazione da",
+      "changeAmount": "Nuovo importo al mese",
+      "saveChange": "Salva variazione",
+      "cancelChange": "Annulla variazione",
+      "changeHint": "Una variazione vale dal suo mese in poi, fino alla variazione successiva o alla fine.",
+      "preview": "Anteprima del costo fisso",
+      "previewLine": "T{q} {year} <b>{quarter}</b> · {year} <b>{yearTotal}</b> · Netto del piano, prossimi 12 mesi <b>{net}</b>",
+      "checkFee": "Controlla prima il compenso",
+      "saveChangeFirst": "Salva o annulla prima la variazione",
+      "saveAssignmentFirst": "Salva o annulla prima l'assegnazione",
+      "active": "Attivo",
+      "activeHint": "Mostrato nell'elenco e nel piano",
+      "delete": "Elimina",
+      "create": "Crea collaboratore"
+    },
+    "assignments": {
+      "title": "Sui contratti",
+      "assign": "Assegna a un contratto",
+      "none": "Non è ancora su nessun contratto.",
+      "edit": "Modifica",
+      "remove": "Rimuovi",
+      "editAria": "Modifica l'assegnazione su {name}",
+      "removeAria": "Rimuovi l'assegnazione su {name}",
+      "line": "{rate} · da {from} a {until} · {days} · il cliente paga {billed}",
+      "daysLine": "{n, plural, one {# giorno al mese} other {# giorni al mese}}",
+      "override": "{n} in {month}",
+      "editGroup": "Modifica assegnazione",
+      "newGroup": "Nuova assegnazione",
+      "contract": "Contratto",
+      "pick": "Scegli un contratto",
+      "rate": "{unit, select, hour {All'ora} other {Al giorno}}",
+      "daysMonth": "{unit, select, hour {Ore al mese} other {Giorni al mese}}",
+      "from": "Assegnazione da",
+      "until": "Assegnazione fino a",
+      "margin": "{client} fattura {rate}: {amount} {unit, select, hour {all'ora} other {al giorno}} di margine sui suoi giorni, {percent}.",
+      "cancel": "Annulla assegnazione",
+      "save": "Salva assegnazione",
+      "add": "Aggiungi assegnazione",
+      "preview": "Anteprima del costo variabile",
+      "previewLine": "T{q} {year} pianificato <b>{cost}</b> ({days}) · margine sui suoi giorni <b>{margin}</b>"
+    }
   }
 }

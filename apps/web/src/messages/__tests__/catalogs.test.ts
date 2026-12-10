@@ -96,6 +96,7 @@ const dynamic: DynamicKeys = {
   "consulting.stage.*": ["lead", "proposal", "negotiation", "won", "lost"].map((s) => `consulting.stage.${s}`),
   "consulting.clientStatus.*": ["active", "prospect", "inactive"].map((s) => `consulting.clientStatus.${s}`),
   "consulting.health.*": ["green", "yellow", "red", "none"].map((s) => `consulting.health.${s}`),
+  "collaborators.type.*": ["freelancer", "company"].map((s) => `collaborators.type.${s}`),
   "clients.tabs.*": ["active", "prospect", "inactive"].map((s) => `clients.tabs.${s}`),
   "contracts.state.*": ["active", "full", "ended", "opportunity"].map((s) => `contracts.state.${s}`),
   "consulting.schema.*": Object.keys(crmEnglish).map((k) => `consulting.schema.${k}`),
