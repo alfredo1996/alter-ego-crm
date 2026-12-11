@@ -35,11 +35,10 @@ import type { ReactNode } from "react"
 export type ClientStatus = "active" | "prospect" | "inactive"
 
 /** Each status's pill tone. Its words are the catalog's `consulting.clientStatus.*`. */
-export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: Tone }> = {
-  // ponytail: `label` is English and read by the client page until its sweep moves it to the catalog.
-  active: { label: "Active", tone: "success" },
-  prospect: { label: "Prospect", tone: "info" },
-  inactive: { label: "Inactive", tone: "neutral" },
+export const CLIENT_STATUS: Record<ClientStatus, { tone: Tone }> = {
+  active: { tone: "success" },
+  prospect: { tone: "info" },
+  inactive: { tone: "neutral" },
 }
 
 /**

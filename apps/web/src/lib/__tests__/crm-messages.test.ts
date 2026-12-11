@@ -1,3 +1,4 @@
+import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
@@ -50,6 +51,11 @@ describe("the Consulting schema messages", () => {
   })
 
   it("stay English from the plain constants, whatever the app language", () => {
-    expect(first(clientSchemas().create.safeParse({ name: "" }))).toBe("Client name is required")
+    setAppLanguage("it")
+    try {
+      expect(first(clientSchemas().create.safeParse({ name: "" }))).toBe("Client name is required")
+    } finally {
+      setAppLanguage("en")
+    }
   })
 })

@@ -14,12 +14,12 @@ import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, crmEnglish, solutionSchemas,
 
 import type { Engagement, JournalEntry, Meeting, Opportunity, Solution, Timecard, SolutionKind, SolutionSectionKey, SolutionStatus, SolutionStep, SolutionStepPayer } from "@/types"
 
-/** The solution's own lifecycle, in order, with each status's label and pill tone. */
-export const SOLUTION_STATUS: Record<SolutionStatus, { label: string; tone: "info" | "warning" | "success" | "neutral" }> = {
-  proposed: { label: "Proposed", tone: "info" },
-  building: { label: "Building", tone: "warning" },
-  delivered: { label: "Delivered", tone: "success" },
-  retired: { label: "Retired", tone: "neutral" },
+/** The solution's own lifecycle, in order, with each status's pill tone. Its words are the catalog's `solutions.status.*`. */
+export const SOLUTION_STATUS: Record<SolutionStatus, { tone: "info" | "warning" | "success" | "neutral" }> = {
+  proposed: { tone: "info" },
+  building: { tone: "warning" },
+  delivered: { tone: "success" },
+  retired: { tone: "neutral" },
 }
 
 export const SOLUTION_STATUSES = Object.keys(SOLUTION_STATUS) as SolutionStatus[]

@@ -437,6 +437,9 @@ export function toContractUnit(
   }
 }
 
+// ponytail: the Italian unit words below (giorni/ore, giorno/ora, gg, /mese) are literals, outside the catalog: these helpers read
+// getAppLanguage() like the kernel's money and date formatters and take no translator, and the MCP calls them with none. The
+// ceiling is a third language; the upgrade is a Translator parameter, as roadRow and sectionsFor take, with the words in the catalog.
 /** What a contract counts in, as a plural noun: "hours" or "days". */
 export const unitNoun = (unit: ContractUnit) => (getAppLanguage() === "it" ? (unit === "hour" ? "ore" : "giorni") : unit === "hour" ? "hours" : "days")
 
