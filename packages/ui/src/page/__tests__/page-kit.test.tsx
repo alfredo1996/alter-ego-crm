@@ -419,7 +419,7 @@ describe("SegmentedProgress, by tone", () => {
     const bar = container.firstElementChild!
     expect(bar).toHaveAttribute("aria-hidden")
     expect(bar).toHaveClass("grid")
-    expect([...bar.children].map((s) => s.className.match(/\bbg-\S+/)?.[0])).toEqual(["bg-danger", "bg-success", "bg-warning", undefined])
+    expect([...bar.children].map((s) => s.className.match(/\bbg-\S+/)?.[0])).toEqual(["bg-danger", "bg-success", "bg-info", undefined])
     // Not needed is hollow, in the muted text colour: 3:1 on the card, like StatusDot outline.
     expect(bar.children[3]).toHaveClass("border-muted-foreground")
     expect(screen.getByText("Steps in order: Hours to do, Bank done.")).toHaveClass("sr-only")
@@ -468,7 +468,7 @@ describe("StatCard and StatStrip", () => {
     expect(hero.parentElement).toBe(strip)
     expect(rows).not.toBe(strip)
     expect(rows).toHaveClass("sm:contents")
-    expect(screen.getByText("17 Oct")).toHaveClass("text-warning-soft-foreground")
+    expect(screen.getByText("17 Oct")).toHaveClass("text-info-soft-foreground")
   })
 
   // The strip is a column on a phone, where a flex basis is a height: 220px left the hero
@@ -670,10 +670,27 @@ describe("Timeline", () => {
   })
 })
 
+describe("TagChip tone", () => {
+  it.each([
+    ["danger", "bg-danger-soft", "text-danger-soft-foreground"],
+    ["info", "bg-info-soft", "text-info-soft-foreground"],
+    ["success", "bg-success-soft", "text-success-soft-foreground"],
+  ] as const)("a %s chip takes its soft tone, a plain one stays muted", (tone, bg, text) => {
+    render(
+      <>
+        <TagChip tone={tone}>kind</TagChip>
+        <TagChip>plain</TagChip>
+      </>,
+    )
+    expect(screen.getByText("kind")).toHaveClass(bg, text)
+    expect(screen.getByText("plain")).toHaveClass("bg-muted")
+  })
+})
+
 describe("SignedAmount", () => {
   const fmt = (n: number) => `€${n.toFixed(2)}`
 
-  it("signs money in with a green plus, money out with a minus in the text colour, and zero neither", () => {
+  it("signs money in with a green plus, money out with a red minus, and zero neither", () => {
     render(
       <>
         <SignedAmount amount={6832} format={fmt} />
@@ -682,8 +699,9 @@ describe("SignedAmount", () => {
         <SignedAmount amount={0} kind="in" format={fmt} />
       </>,
     )
-    expect(screen.getByText("+€6832.00")).toHaveClass("text-green-700")
-    for (const text of ["−€480.00", "−€620.00", "€0.00"]) expect(screen.getByText(text)).not.toHaveClass("text-green-700")
+    expect(screen.getByText("+€6832.00")).toHaveClass("text-money-in")
+    for (const text of ["−€480.00", "−€620.00"]) expect(screen.getByText(text)).toHaveClass("text-money-out")
+    expect(screen.getByText("€0.00").className).not.toMatch(/money/)
   })
 
   it("shows a transfer muted and unsigned, with where it went or came from in words", () => {
@@ -696,7 +714,7 @@ describe("SignedAmount", () => {
     const [out, into] = screen.getAllByText(/^€\d/)
     expect(out).toHaveTextContent("€1000.00")
     expect(out.parentElement).toHaveClass("text-muted-foreground")
-    expect(out.parentElement).not.toHaveClass("text-green-700")
+    expect(out.parentElement).not.toHaveClass("text-money-in", "text-money-out")
     // The arrow is drawn; a screen reader hears the words.
     expect(out.parentElement).toHaveTextContent("€1000.00 → moved to Reserve Account")
     expect(screen.getByText("→")).toHaveAttribute("aria-hidden")

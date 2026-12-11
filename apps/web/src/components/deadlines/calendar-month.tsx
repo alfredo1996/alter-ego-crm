@@ -28,7 +28,7 @@ const MAX_CHIPS = 3
 /** Where an item comes from: the Source filter's words, and the calendar's dot colours. */
 export const SOURCES: Record<CalendarItemSource, { label: string; dot: string }> = {
   manual: { label: "Yours", dot: "bg-foreground" },
-  crm: { label: "Follow-ups", dot: "bg-warning" },
+  crm: { label: "Follow-ups", dot: "bg-pink-500" },
   invoice: { label: "Invoices", dot: "bg-success" },
   task: { label: "Tasks", dot: "bg-info" },
   milestone: { label: "Budgets", dot: "bg-violet-500" },

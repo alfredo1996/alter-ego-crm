@@ -15,7 +15,7 @@ export function MetaRow({ children, className }: { children: ReactNode; classNam
 /** A tone's solid dot colour. */
 export const DOT: Record<Tone, string> = {
   success: "bg-success",
-  warning: "bg-warning",
+  warning: "bg-info",
   info: "bg-info",
   danger: "bg-danger",
   neutral: "bg-muted-foreground",

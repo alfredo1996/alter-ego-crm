@@ -23,7 +23,17 @@ import type { CashRow, MonthSheet, SheetLine } from "@/lib/cash-book"
 import type { CompanyAccount } from "@/types"
 import type { ReactNode } from "react"
 
-export const IN_TONE = "text-green-700 dark:text-green-400"
+export const IN_TONE = "text-money-in"
+export const OUT_TONE = "text-money-out"
+
+/** A movement's type chip by kind: money out red (a cost, a supplier payment), a loan sky, money in green; none for the rest. */
+export function chipTone(row: CashRow) {
+  if (row.kind === "loan") return "info"
+  if (row.kind === "income" || row.kind === "client_income") return "success"
+  if (row.kind === "supplier_payment") return "danger"
+  if (row.kind === "cost" || row.kind === "invoice") return row.delta < 0 ? "danger" : "success"
+  return undefined
+}
 
 /** The ledger's filters. The page holds them: a phone sets them in the toolbar's Filters sheet. */
 export type MovementFilters = { query: string; type: string | null; project: string | null; noDocument: boolean; estimated: boolean }
@@ -372,12 +382,12 @@ function MovementRow({
               {row.description}
             </button>
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <TagChip mono={false} className="@max-4xl:py-px">
+              <TagChip mono={false} tone={chipTone(row)} className="@max-4xl:py-px">
                 {rowTypeText(t, row)}
               </TagChip>
               {row.counterparty && <span className="text-meta text-muted-foreground">{row.counterparty}</span>}
               {row.dateEstimated && (
-                <span className="text-meta text-warning-soft-foreground">
+                <span className="text-meta text-info-soft-foreground">
                   <span aria-hidden>~ </span>{t("cashBook.movements.dateEstimatedShort")}
                 </span>
               )}

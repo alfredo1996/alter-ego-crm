@@ -511,7 +511,7 @@ describe("ClientPage", () => {
     const items = within(card("meetings")).getAllByRole("listitem")
     expect(items.map((i) => i.textContent)).toEqual([
       "2026-09-09 10:00Weekly status: graph load on trackGreenStore hierarchy imported.Graph",
-      "2026-08-25Duplicate SKUsYellowAbout the client",
+      "2026-08-25Duplicate SKUsAt RiskAbout the client",
     ])
     fireEvent.click(within(items[1]).getByRole("button", { name: "Edit meeting of 25 Aug" }))
     expect(await screen.findByRole("dialog")).toBeInTheDocument()

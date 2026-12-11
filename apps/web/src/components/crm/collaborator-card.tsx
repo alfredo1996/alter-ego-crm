@@ -89,7 +89,7 @@ function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: Quar
           return (
             <li key={m.yearMonth} className="flex justify-between gap-3">
               <span>{what.filter(Boolean).join(" · ")}</span>
-              <span className={cn(m.gap > 0 && "text-warning-soft-foreground")}>
+              <span className={cn(m.gap > 0 && "text-info-soft-foreground")}>
                 {m.gap > 0 ? `${m.invoiced > 0 ? eur(m.invoiced) : "—"} of ${eur(m.plan)}` : `${eur(m.invoiced)} ✓`}
               </span>
             </li>
@@ -97,7 +97,7 @@ function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: Quar
         })}
       </ul>
       {earlier && (
-        <p className="tabular-nums text-warning-soft-foreground">
+        <p className="tabular-nums text-info-soft-foreground">
           {earlier.title}: {eur(earlier.gap)} not invoiced ({earlier.missing.map(short).join(", ")})
         </p>
       )}

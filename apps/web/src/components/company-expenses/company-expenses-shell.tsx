@@ -249,7 +249,7 @@ export function CompanyExpensesShell() {
       </StatStrip>
       {/* The strip hides each detail on a phone; a warning is not left to colour alone. */}
       {owner.total < 0 && (
-        <p className="flex gap-1.5 text-meta text-warning-soft-foreground sm:hidden">
+        <p className="flex gap-1.5 text-meta text-info-soft-foreground sm:hidden">
           <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           {t("costs.loans.over", { amount: eurCents(-owner.total) })}
         </p>

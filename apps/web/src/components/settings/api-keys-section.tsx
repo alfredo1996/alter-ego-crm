@@ -59,7 +59,7 @@ export function ApiKeysSection({ userId }: { userId?: string }) {
       below={
         <>
           {newKey && (
-            <div className="rounded-xl border border-warning/40 bg-warning-soft/60 p-3 text-warning-soft-foreground">
+            <div className="rounded-xl border border-info/40 bg-info-soft/60 p-3 text-info-soft-foreground">
               <p className="mb-2 text-sm font-medium">{t("settings.apiKeys.copyNow")}</p>
               <div className="flex items-center gap-2">
                 <code className="flex-1 truncate rounded-md bg-background px-2 py-1 font-mono text-xs text-foreground">{newKey}</code>

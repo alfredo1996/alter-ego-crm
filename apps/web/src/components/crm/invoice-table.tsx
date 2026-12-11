@@ -48,7 +48,7 @@ import { z } from "@/lib/zod"
 import type { InvoiceStatus } from "@/lib/invoices"
 import type { Client, CompanyAccount, Engagement, Invoice } from "@/types"
 
-/** invoiceStatus's tone as a pill's: owed amber, overdue red, paid green, a credit note grey. */
+/** invoiceStatus's tone as a pill's: owed sky, overdue red, paid green, a credit note grey. */
 const STATUS_TONE: Record<InvoiceStatus["tone"], Tone> = {
   unpaid: "warning",
   due: "warning",

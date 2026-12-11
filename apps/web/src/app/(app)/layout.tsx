@@ -1,5 +1,6 @@
 import { FinanceOverlays } from "@alter-ego/finance/overlays"
 
+import { AppMain } from "@/components/app-main"
 import { AppSidebar } from "@/components/app-sidebar"
 import { AuthGuard } from "@/components/auth/auth-guard"
 import { HideWhenPresenting } from "@/components/hide-when-presenting"
@@ -22,12 +23,12 @@ export default function AppLayout({
           <HideWhenPresenting>
             <MobileNav />
           </HideWhenPresenting>
-          <main className="flex-1 px-4 pt-4 pb-12 sm:px-6 lg:px-12 lg:pt-10 lg:pb-16">
+          <AppMain className="flex-1 px-4 pt-4 pb-12 sm:px-6 lg:px-12 lg:pt-10 lg:pb-16">
             {/* One content column on every page: 1120px wide at most, centred. */}
             <div className="mx-auto w-full max-w-[1120px]">
               <RouteGuard>{children}</RouteGuard>
             </div>
-          </main>
+          </AppMain>
         </div>
         {/* What Personal Finance floats over every page: its New Transaction button and import progress. */}
         {isModuleOn("finance") && (

@@ -6,7 +6,7 @@ import { cn } from "../utils"
 import type { ReactNode } from "react"
 
 const VALUE_TONE = {
-  warning: "text-warning-soft-foreground",
+  warning: "text-info-soft-foreground",
   danger: "text-danger-soft-foreground",
 }
 

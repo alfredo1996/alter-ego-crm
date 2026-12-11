@@ -867,7 +867,7 @@ function InvoiceForm({
                           <FormDescription>{t("invoices.sheet.monthsHint")}</FormDescription>
                           <FormMessage />
                           {landsOn && (
-                            <p className="text-[0.8rem] text-amber-600 dark:text-amber-400">
+                            <p className="text-[0.8rem] text-info-soft-foreground">
                               {t("invoices.sheet.landsOn", {
                                 month: formatYearMonth(landsOn.yearMonth, "MMM yyyy"),
                                 refs: landsOn.invoices.length > 0 ? ` (${landsOn.invoices.map((i) => i.number).join(", ")})` : "",
@@ -1029,7 +1029,7 @@ function InvoiceForm({
                             </p>
                           )}
                           {original && net !== null && net > creditLeft && (
-                            <p className="text-[0.8rem] text-amber-600 dark:text-amber-400">
+                            <p className="text-[0.8rem] text-info-soft-foreground">
                               {earlier.length === 0
                                 ? t("invoices.sheet.moreThanNet", { number: original.number, amount: eurCents(creditLeft) })
                                 : t("invoices.sheet.moreThanLeft", { number: original.number, amount: eurCents(creditLeft) })}

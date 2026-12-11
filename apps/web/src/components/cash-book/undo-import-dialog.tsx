@@ -137,7 +137,7 @@ export function UndoImportDialog({
           </li>
         </ul>
         {edited.length > 0 && (
-          <div className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
+          <div className="space-y-2 rounded-md border border-info/50 bg-info/5 p-3 text-sm">
             <p className="font-medium">{t("cashBook.undo.changed")}</p>
             <ul className="space-y-0.5">
               {edited.slice(0, LIST).map((e) => (

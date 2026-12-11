@@ -12,25 +12,25 @@ import type { Meeting, MeetingHealth } from "@/types"
  */
 export const MEETING_HEALTH: Record<
   MeetingHealth,
-  { label: "Green" | "Yellow" | "Red"; tone: "success" | "warning" | "danger"; chip: string; dot: string }
+  { label: "Green" | "At Risk" | "Red"; tone: "success" | "warning" | "danger"; chip: string; dot: string }
 > = {
   green: {
     label: "Green",
     tone: "success",
-    chip: "border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300",
-    dot: "text-emerald-500",
+    chip: "border-success/40 bg-success-soft text-success-soft-foreground",
+    dot: "text-success",
   },
   yellow: {
-    label: "Yellow",
+    label: "At Risk",
     tone: "warning",
-    chip: "border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300",
-    dot: "text-amber-500",
+    chip: "border-info/50 bg-info-soft text-info-soft-foreground",
+    dot: "text-info-soft-foreground",
   },
   red: {
     label: "Red",
     tone: "danger",
-    chip: "border-red-200 bg-red-100 text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300",
-    dot: "text-red-500",
+    chip: "border-danger/40 bg-danger-soft text-danger-soft-foreground",
+    dot: "text-danger",
   },
 }
 

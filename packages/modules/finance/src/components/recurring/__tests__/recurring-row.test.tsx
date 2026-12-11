@@ -34,7 +34,7 @@ describe("RecurringRow", () => {
 
   it("an income is a green plus", () => {
     row(rule({ type: "income", amount: 2850 }))
-    expect(screen.getByText("+€2850.00").className).toMatch(/green/)
+    expect(screen.getByText("+€2850.00").className).toMatch(/text-money-in/)
   })
 
   it("a loan says its rate and term", () => {

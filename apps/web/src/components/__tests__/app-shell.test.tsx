@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { visibleNavGroups } from "@/lib/nav"
 
-const route = vi.hoisted(() => ({ path: "/settings", oneGroup: false }))
+const route = vi.hoisted(() => ({ path: "/settings", oneGroup: false, query: "" }))
 // groupOf reads the real table; only what the components render is cut to one group.
 vi.mock("@/lib/nav", async (importOriginal) => {
   const nav = await importOriginal<typeof Nav>()
   return { ...nav, visibleNavGroups: () => (route.oneGroup ? nav.visibleNavGroups().slice(0, 1) : nav.visibleNavGroups()) }
 })
-vi.mock("next/navigation", () => ({ usePathname: () => route.path }))
+vi.mock("next/navigation", () => ({ usePathname: () => route.path, useSearchParams: () => new URLSearchParams(route.query) }))
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({
     user: { id: "u1", email: "marta@nordwind.example", displayName: "Marta Keller", photoURL: null },
@@ -18,6 +18,7 @@ vi.mock("@/hooks/use-auth", () => ({
   }),
 }))
 
+import { AppMain } from "../app-main"
 import { AppSidebar } from "../app-sidebar"
 import { MobileNav } from "../mobile-nav"
 
@@ -55,6 +56,19 @@ describe("the sidebar", () => {
     for (const group of visibleNavGroups()) expect(screen.getByText(group.label)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("link", { name: first.label })).not.toHaveAttribute("aria-current")
+  })
+
+  it("keeps the current link's tone under the pointer", () => {
+    render(<AppSidebar />)
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveClass("hover:bg-area-soft", "hover:text-area-ink")
+    expect(screen.getByRole("link", { name: first.label })).not.toHaveClass("hover:bg-area-soft")
+  })
+
+  it("gives each group its plugin's area, the colour of its heading and current link", () => {
+    render(<AppSidebar />)
+    for (const group of visibleNavGroups()) {
+      expect(screen.getByText(group.label).closest("[data-area]")).toHaveAttribute("data-area", group.module)
+    }
   })
 
   it("marks the section of a detail page", () => {
@@ -183,5 +197,53 @@ describe("the phone's top bar and nav sheet", () => {
     expect(links).not.toContainElement(within(sheet).getByRole("link", { name: "Settings" }))
     expect(links).not.toContainElement(within(sheet).getByRole("button", { name: "Sign out" }))
     expect(within(sheet).getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
+  })
+})
+
+describe("the page column", () => {
+  it.each([
+    ["/cash-book", "accounting", '"Accounting"'],
+    ["/clients/abc", "consulting", '"Consulting"'],
+    ["/rent", "rent", '"Rent"'],
+  ])("%s is in the %s area, which the page header prints as its label", (path, area, label) => {
+    route.path = path
+    render(<AppMain>content</AppMain>)
+    const main = screen.getByRole("main")
+    expect(main).toHaveAttribute("data-area", area)
+    expect(main.style.getPropertyValue("--area-label")).toBe(label)
+  })
+
+  it.each([
+    ["/rent", "rent"],
+    ["/settings", undefined],
+  ])("%s puts its area on <html>, so a portalled dialog wears it too", (path, area) => {
+    route.path = path
+    const { unmount } = render(<AppMain>content</AppMain>)
+    expect(document.documentElement.dataset.area).toBe(area)
+    expect(document.documentElement.hasAttribute("data-take-area")).toBe(area !== undefined)
+    unmount()
+    expect(document.documentElement.hasAttribute("data-area")).toBe(false)
+  })
+
+  it.each([
+    ["/solutions/s1", "present=1", "1"],
+    ["/solutions/s1", "", undefined],
+    ["/clients/c1", "present=1", undefined],
+  ])("%s?%s tells the page kit it is presenting: %s", (path, query, flag) => {
+    route.path = path
+    route.query = query
+    const { unmount } = render(<AppMain>content</AppMain>)
+    expect(document.documentElement.dataset.present).toBe(flag)
+    unmount()
+    expect(document.documentElement.hasAttribute("data-present")).toBe(false)
+    route.query = ""
+  })
+
+  it("leaves Settings in no area: the indigo primary and no label", () => {
+    route.path = "/settings"
+    render(<AppMain>content</AppMain>)
+    const main = screen.getByRole("main")
+    expect(main).not.toHaveAttribute("data-area")
+    expect(main.style.getPropertyValue("--area-label")).toBe("")
   })
 })

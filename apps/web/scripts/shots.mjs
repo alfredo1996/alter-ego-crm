@@ -52,6 +52,7 @@ async function capture(device, scheme) {
   const page = await context.newPage()
   const cdp = VIEWPORTS[device].hasTouch ? await context.newCDPSession(page) : null
   const shoot = async (path) => {
+    await page.mouse.move(0, 0) // the pointer the sidebar click left on a link would paint its hover
     await page.waitForTimeout(500) // charts and sheets animate in
     const name = `${opts.prefix}${path.slice(1).replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}-${device}-${scheme}.png`
     await page.screenshot({ path: join(opts.out, name), fullPage: true })

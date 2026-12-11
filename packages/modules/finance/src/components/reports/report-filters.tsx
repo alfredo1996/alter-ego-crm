@@ -27,17 +27,17 @@ import type { Account, Category, CategoryGroup } from "../../types"
 // ─── Group colors for visual distinction ─────────────────────────────────────
 
 const GROUP_COLORS: Record<CategoryGroup, string> = {
-  income: "bg-emerald-500",
+  income: "bg-success",
   housing: "bg-blue-500",
   transportation: "bg-sky-500",
-  food: "bg-amber-500",
+  food: "bg-fuchsia-500",
   utilities: "bg-slate-500",
   healthcare: "bg-rose-500",
   personal: "bg-purple-500",
   entertainment: "bg-pink-500",
   education: "bg-indigo-500",
   savings: "bg-teal-500",
-  debt: "bg-red-500",
+  debt: "bg-danger",
   other: "bg-gray-500",
 }
 

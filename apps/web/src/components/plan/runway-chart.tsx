@@ -71,7 +71,7 @@ export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: n
           </g>
         ))}
         {floor != null && (
-          <line x1={PAD.left} x2={PAD.left + innerW} y1={toY(floor)} y2={toY(floor)} strokeWidth={1.5} strokeDasharray="6 4" className="stroke-warning" />
+          <line x1={PAD.left} x2={PAD.left + innerW} y1={toY(floor)} y2={toY(floor)} strokeWidth={1.5} strokeDasharray="6 4" className="stroke-info" />
         )}
         <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-primary" />
         {points.map((p, i) => {
@@ -83,7 +83,7 @@ export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: n
               {p.balance < 0 ? (
                 <path d={`M${x - 4} ${y - 4} L${x + 4} ${y + 4} M${x + 4} ${y - 4} L${x - 4} ${y + 4}`} strokeWidth={2} className="stroke-danger" />
               ) : floor != null && p.balance < floor ? (
-                <rect x={x - 3.5} y={y - 3.5} width={7} height={7} strokeWidth={2} className="fill-card stroke-warning" />
+                <rect x={x - 3.5} y={y - 3.5} width={7} height={7} strokeWidth={2} className="fill-card stroke-info" />
               ) : (
                 <circle cx={x} cy={y} r={2.5} className="fill-primary" />
               )}

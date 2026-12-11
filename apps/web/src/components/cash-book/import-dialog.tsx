@@ -70,8 +70,8 @@ const ERRORS = {
   zipDamaged: "cashBook.import.errors.zipDamaged",
 } as const
 
-const GOOD = "text-green-700 dark:text-green-400"
-const WARN = "text-amber-700 dark:text-amber-400"
+const GOOD = "text-success-soft-foreground"
+const WARN = "text-info-soft-foreground"
 
 type Phase =
   /** previous: the workbook Change File left, whose decisions carry over to the rows that did not change. */
@@ -343,7 +343,7 @@ function ImportFlow({
         <Header intro t={t} />
         <div className="space-y-4 text-sm">
           {alreadyIn > 0 ? (
-            <div role="status" className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3">
+            <div role="status" className="space-y-2 rounded-md border border-info/50 bg-info/5 p-3">
               <p className={cn("flex items-center gap-2 font-medium", WARN)}>
                 <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" /> {t("cashBook.import.already.title")}
               </p>
@@ -766,7 +766,7 @@ function ReviewCard({ item, t, onDecide }: { item: ReviewItem; t: Translator; on
   const amount = item.amount ?? 0
   const label = (o: { id: string; label: string }) => (o.id === item.suggested ? t("cashBook.import.card.suggested", { label: o.label }) : o.label)
   return (
-    <li className={cn("space-y-2 rounded-md border p-3", d && !item.problem && "border-green-600/40")}>
+    <li className={cn("space-y-2 rounded-md border p-3", d && !item.problem && "border-success/40")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-medium [overflow-wrap:anywhere]">{item.what}</p>

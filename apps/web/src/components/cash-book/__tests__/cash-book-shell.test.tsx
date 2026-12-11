@@ -193,15 +193,15 @@ describe("CashBookShell", () => {
     expect(cells(rows[2])[4]).toHaveTextContent("€300.00 → moved to Second Bank")
     expect(rows[2]).toHaveTextContent("Main Bank → Second Bank")
     // Money in is signed and green; the day's balance on its last line only.
-    expect(within(cells(rows[3])[4]).getByText("+€650.00")).toHaveClass("text-green-700")
+    expect(within(cells(rows[3])[4]).getByText("+€650.00")).toHaveClass("text-money-in")
     expect(cells(rows[3])[1]).toHaveTextContent("Flat Rental")
     expect(rows[3]).not.toHaveTextContent("€5,570.00")
     expect(cells(rows[4])[5]).toHaveTextContent("€5,570.00")
     expect(rows[5]).toHaveTextContent("02/10 Friday")
-    // Out has a minus in the text colour, the type under the description, the document as a chip.
+    // Out has a minus in red, the type under the description, the document as a chip.
     expect(cells(rows[6])[0]).toHaveTextContent("VAT (F24)")
     expect(cells(rows[6])[3]).toHaveTextContent("F24 02/10")
-    expect(within(cells(rows[6])[4]).getByText("−€220.00")).not.toHaveClass("text-green-700")
+    expect(within(cells(rows[6])[4]).getByText("−€220.00")).toHaveClass("text-money-out")
     expect(cells(rows[6])[5]).toHaveTextContent("€5,350.00")
 
     const totals = within(screen.getByRole("region", { name: "October 2026 totals" }))

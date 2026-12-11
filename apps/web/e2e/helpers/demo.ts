@@ -425,8 +425,8 @@ export async function seedDemo(page: Page): Promise<void> {
       // Primary Job, as on the mock). The icon is never shown, and the rules cap it at 10 characters.
       for (const [name, group, color] of [
         ["Salary", "income", "#22c55e"], ["Freelance", "income", "#15803d"], ["Rent", "housing", "#3b82f6"],
-        ["Gas", "transportation", "#f97316"], ["Public Transit", "transportation", "#ea580c"], ["Car Insurance", "transportation", "#9a3412"],
-        ["Groceries", "food", "#eab308"], ["Restaurants", "food", "#ca8a04"], ["Coffee", "food", "#a16207"],
+        ["Gas", "transportation", "#0ea5e9"], ["Public Transit", "transportation", "#0284c7"], ["Car Insurance", "transportation", "#075985"],
+        ["Groceries", "food", "#d946ef"], ["Restaurants", "food", "#c026d3"], ["Coffee", "food", "#a21caf"],
         ["Electricity", "utilities", "#06b6d4"], ["Internet", "utilities", "#0e7490"], ["Phone", "utilities", "#155e75"],
         ["Doctor", "healthcare", "#ec4899"], ["Pharmacy", "healthcare", "#db2777"], ["Clothing", "personal", "#8b5cf6"],
         ["Gifts Given", "personal", "#6d28d9"], ["Streaming", "entertainment", "#f43f5e"], ["Hobbies", "entertainment", "#be123c"],
@@ -443,7 +443,7 @@ export async function seedDemo(page: Page): Promise<void> {
         (await db.createAccount(u, { name, type, currency: EUR, balance, ...extra })).id
       const checking = await acc("Main Checking", "checking", 2400, { color: "#3b82f6" })
       const savings = await acc("Rainy Day Savings", "savings", 11800, { color: "#10b981" })
-      const card = await acc("Travel Card", "credit_card", 0, { color: "#f97316" })
+      const card = await acc("Travel Card", "credit_card", 0, { color: "#0ea5e9" })
       const cash = await acc("Cash Wallet", "cash", 180, { color: "#a855f7" })
       const lent = await acc("Lent to Friends", "loan", 0, { kind: "asset", color: "#64748b" })
 

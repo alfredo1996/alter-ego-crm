@@ -177,7 +177,7 @@ export function CollaboratorsShell() {
                 this quarter<span className="max-sm:hidden">, Q{thisQuarter.q} {thisQuarter.year}</span>
               </span>
               {notInvoiced > 0 && (
-                <span className="tabular-nums font-medium text-warning-soft-foreground">{eur(notInvoiced)} not invoiced yet</span>
+                <span className="tabular-nums font-medium text-info-soft-foreground">{eur(notInvoiced)} not invoiced yet</span>
               )}
             </MetaRow>
           </div>
