@@ -39,7 +39,8 @@ function pattern(message: string): RegExp {
       if (depth === 0) out += ".*"
     } else if (depth === 0) out += ch.replace(/[.*+?^$()|[\]\\]/g, "\\$&")
   }
-  return new RegExp(`^${out.replace(/\s+/g, "\\s*")}$`)
+  // A literal and a placeholder are told apart by their space: "Da {month}" must not match "Daily rate", "{n} ore" not "Show more".
+  return new RegExp(`^${out.replace(/\s+/g, "\\s+")}$`)
 }
 
 const closing = (s: string, open: number): number => {
@@ -101,18 +102,20 @@ const DATE_WORDS = new Set(
     "lunedì martedì mercoledì giovedì venerdì sabato domenica lun mer gio ven sab dom"
   ).split(" "),
 )
+// Italian writes its month abbreviations in lower case ("mar 2026"); "Mar", "May" and "Oct" are English.
+const ENGLISH_MONTH = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/
 const onlyWords = (run: string, words: Set<string>) => {
   const tokens = run.split(/[\s,·–./:€-]+/).filter(Boolean)
-  return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || words.has(t.toLowerCase()))
+  return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || (!ENGLISH_MONTH.test(t) && words.has(t.toLowerCase())))
 }
+// A number the English way: a decimal point ("7.5", "€2.5k") or a comma grouping thousands ("2,509.15"). Italian writes
+// "7,5" and "2.509,15"; a dot before exactly three digits is its grouping, and "10.12.2026" is a date.
+const ENGLISH_NUMBER = /(?<![\d.])\d+\.\d{1,2}(?![\d.])|\d,\d{3}(?!\d)/
 // A placeholder-only message ("{type}: {category}") cannot be a pattern: each side of it must be a catalog message.
 const joined = (run: string) => run.includes(": ") && run.split(": ").every((part) => EXACT.has(part))
 
-/**
- * The text of the page that is not Italian. `own` is what the test itself created (a client, a deal): data, never
- * translated, taken out of a run before it is read. Longest first, so a whole name goes before its surname.
- */
-export async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
+/** Whether a run of the page reads as Italian, a number, a date, a quantity or the brand. */
+export function isClean(run: string, own: string[] = []): boolean {
   const known = (run: string) =>
     EXACT.has(run) || NO_WORDS.test(run) || joined(run) || onlyWords(run, DATE_WORDS) || onlyWords(run, UNIT_WORDS) || PATTERNS.some((p) => p.test(run))
   // A line the page joins from parts in code ("<deal> · <when>", "<amount>/mese <message>", ", <message>", "· <message>"): each part is read on its own.
@@ -128,6 +131,15 @@ export async function englishLeft(page: Page, own: string[] = []): Promise<strin
     return ok[cuts.length - 1]
   }
   const clean = (run: string) => known(run) || parts(run) || pieces(run)
+  const withoutOwn = own.reduce((r, o) => r.split(o).join("0"), run)
+  return !ENGLISH_NUMBER.test(withoutOwn) && (clean(run) || clean(withoutOwn))
+}
+
+/**
+ * The text of the page that is not Italian. `own` is what the test itself created (a client, a deal): data, never
+ * translated, taken out of a run before it is read. Longest first, so a whole name goes before its surname.
+ */
+export async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
   const runs = [...new Set(await page.evaluate(textRuns))]
-  return runs.filter((run) => !clean(run) && !clean(own.reduce((r, o) => r.split(o).join("0"), run)))
+  return runs.filter((run) => !isClean(run, own))
 }
