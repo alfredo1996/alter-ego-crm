@@ -171,14 +171,21 @@ describe("the Runway in Italian", () => {
 
   it("runs out: the headline cards, the floor and the deposits in Italian", () => {
     const { card } = setup({ start: 1000, floor: 500, nets: [-300, -300, -300, -300], held: 200 })
-    expect(card("Coperta fino a")).toBe("Coperta fino aott 2026Poi nov 2026 andrebbe sotto €0, prima del tuo compenso, dell'IVA e delle imposte.")
+    expect(card("Coperta fino a")).toBe("Coperta fino aott 2026Poi nov 2026 andrebbe sotto 0 €, prima del tuo compenso, dell'IVA e delle imposte.")
     expect(card("Liquidità oggi")).toBe("Liquidità oggi1.000 €2 conti della società · 14 lug. Include 200 € di depositi cauzionali degli inquilini che trattieni")
     expect(card("Sotto la tua soglia")).toBe("Sotto la tua sogliaset 2026Primo mese sotto 500 €: il saldo è 400 €.")
   })
 
+  it("writes the chart's axis the Italian way: 1,5k €, not €1.5k", () => {
+    setup({ start: 1500, floor: null, nets: [-300, -300, -300, -300] })
+    const axis = [...document.querySelectorAll("svg text")].map((el) => text(el as unknown as HTMLElement))
+    expect(axis).toContain("1,5k €")
+    expect(axis).toContain("0 €")
+  })
+
   it("starts below zero and recovers", () => {
     const { card } = setup({ start: -300, floor: null, nets: [400, 400, 400, -2000] })
-    expect(card("Coperta fino a")).toBe("Coperta fino aNon oggiI conti sono 300 € sotto €0. Tornano sopra in ago 2026, poi sono coperti fino a ott 2026.")
+    expect(card("Coperta fino a")).toBe("Coperta fino aNon oggiI conti sono 300 € sotto 0 €. Tornano sopra in ago 2026, poi sono coperti fino a ott 2026.")
     expect(card("Sotto la tua soglia")).toBe("Sotto la tua sogliaNessuna sogliaImposta una soglia per vedere il primo mese in cui il saldo scende sotto.")
   })
 
@@ -186,7 +193,7 @@ describe("the Runway in Italian", () => {
     setup({ start: 1000, floor: 500, nets: [-300, -300, -300, -300] })
     const body = text()
     for (const part of [
-      "Autonomia di cassa", "Saldo a fine mese", "Linea: saldo a fine mese", "Tratteggio: soglia 500 €", "Quadrato: sotto la soglia", "Croce: sotto €0",
+      "Autonomia di cassa", "Saldo a fine mese", "Linea: saldo a fine mese", "Tratteggio: soglia 500 €", "Quadrato: sotto la soglia", "Croce: sotto 0 €",
       "Oggi", "Netto", "Sotto la tua soglia", "I soldi finiscono", "Mostra 4 mesi", "Il saldo di oggi è quello della Prima nota",
     ]) expect(body).toContain(part)
     fireEvent.click(screen.getByRole("button", { name: /^Soglia/ }))

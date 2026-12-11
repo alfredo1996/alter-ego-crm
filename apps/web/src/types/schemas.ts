@@ -285,7 +285,7 @@ export const crmEnglish: CrmMessages = {
   endBeforeStartMonth: "The end date cannot be before the start month",
   amendmentChanges: "An amendment changes the day rate, the days or the end",
   writeWhat: "Write what happened",
-  atMostChars: (n) => `At most ${n} characters`,
+  atMostChars: (n) => `At most ${n} character${n === 1 ? "" : "s"}`,
   nameStep: "Name the step",
   endBeforeStart: "The end is before the start",
   oneNow: "Only one step can be Now",

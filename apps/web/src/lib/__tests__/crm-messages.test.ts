@@ -15,9 +15,10 @@ describe("the Consulting schema messages", () => {
     for (const key of Object.keys(crmEnglish) as (keyof typeof crmEnglish)[]) {
       const a = crmEnglish[key]
       const b = en[key]
-      // A parameterised message is compared at a count and at a name.
-      expect(typeof a === "function" ? [(a as (x: never) => string)(7 as never), (a as (x: never) => string)("X" as never)] : a).toEqual(
-        typeof b === "function" ? [(b as (x: never) => string)(7 as never), (b as (x: never) => string)("X" as never)] : b,
+      // A parameterised message is compared at a count and at a name; a character limit at 7 and at 1, where its noun is singular.
+      const second = key === "atMostChars" ? 1 : "X"
+      expect(typeof a === "function" ? [(a as (x: never) => string)(7 as never), (a as (x: never) => string)(second as never)] : a).toEqual(
+        typeof b === "function" ? [(b as (x: never) => string)(7 as never), (b as (x: never) => string)(second as never)] : b,
       )
     }
   })

@@ -11,7 +11,7 @@ import {
 } from "date-fns"
 
 import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractUnit, countIn, hoursToDays, rateIn, unitNoun } from "@/lib/engagements"
+import { contractDays, contractUnit, countIn, hoursToDays, inContractUnit, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
 import { taskClientId } from "@/lib/tasks"
 import { say, type Translator } from "@/lib/translate"
@@ -549,8 +549,8 @@ export function amendmentEffects(input: {
   if (endCell && daysLeftAtEnd > 0) {
     warnings.push(
       s
-        ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: daysLeftAtEnd, month: mon(endCell.yearMonth), unit })
-        : `${countIn(daysLeftAtEnd, unit)} of the budget ${daysLeftAtEnd === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
+        ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: inContractUnit(daysLeftAtEnd, unit), month: mon(endCell.yearMonth), unit })
+        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
           `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
     )
   }

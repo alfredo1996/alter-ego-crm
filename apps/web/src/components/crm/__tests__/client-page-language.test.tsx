@@ -126,7 +126,7 @@ const CASES = [
     amend: {
       title: "Aggiungi addendum", sections: ["Storico", "Firmato · 520 €/gg · 20 giorni · da lug 2026", "Nuovo addendum", "Ancora nessun addendum."],
       labels: ["Da", "Nuova tariffa giornaliera", "Aggiungi giorni", "Nuova data di fine", "Nota"], empty: "Compila una nuova tariffa giornaliera, i giorni da aggiungere o una nuova data di fine per vedere il risultato.",
-      rate: "Nuova tariffa giornaliera", days: "Aggiungi giorni", rateError: "La nuova tariffa giornaliera deve essere maggiore di 0 e al massimo 100000 €/giorno.",
+      rate: "Nuova tariffa giornaliera", days: "Aggiungi giorni", rateError: "La nuova tariffa giornaliera deve essere maggiore di 0 e al massimo 100000 €/gg.",
       preview: "Da ott 2026: 520 €/gg · 30 giorni (20 + 10)", cancel: "Annulla", submit: "Salva addendum",
     },
     close: {
