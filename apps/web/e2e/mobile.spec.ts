@@ -31,6 +31,12 @@ test.describe("Mobile", () => {
     await expect(page).toHaveURL("/settings")
   })
 
+  test("the nav sheet's links do not bounce at their ends (#109)", async ({ page }) => {
+    await page.getByRole("button", { name: /open navigation/i }).click()
+    const links = page.getByRole("dialog").locator("nav > div").first()
+    expect(await links.evaluate((el) => getComputedStyle(el).overscrollBehaviorY)).toBe("none")
+  })
+
   test("a heading in the nav sheet opens its group and keeps the sheet open; a link closes it", async ({ page }) => {
     await page.getByRole("button", { name: /open navigation/i }).click()
     const sheet = page.getByRole("dialog")
