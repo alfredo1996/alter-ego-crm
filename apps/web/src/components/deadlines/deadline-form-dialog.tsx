@@ -21,22 +21,26 @@ import {
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
-import { createCompanyDeadlineSchema } from "@/types/schemas"
+import { useCrmMessages } from "@/lib/crm-messages"
+import { say } from "@/lib/translate"
+import { deadlineSchemas } from "@/types/schemas"
 
 import type { CompanyDeadline, CompanyDeadlineKind } from "@/types"
 
-type FormValues = z.infer<typeof createCompanyDeadlineSchema>
+type FormValues = z.infer<ReturnType<typeof deadlineSchemas>["create"]>
 
+/** A deadline's stored kind, as the catalog key of its word: the kind itself stays English in the data. */
 export const KIND_LABELS: Record<CompanyDeadlineKind, string> = {
-  tax: "Tax",
-  contract: "Contract",
-  admin: "Admin",
-  other: "Other",
+  tax: "deadlines.kind.tax",
+  contract: "deadlines.kind.contract",
+  admin: "deadlines.kind.admin",
+  other: "deadlines.kind.other",
 }
 
 const KINDS: CompanyDeadlineKind[] = ["tax", "contract", "admin", "other"]
@@ -62,10 +66,13 @@ interface Props {
 
 /** New and Edit, with Delete in an edit's footer. Key it by the deadline, so a confirm left open never carries over. */
 export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isPending, onDelete, isDeleting = false }: Props) {
+  const t = say(useTranslations())
+  const messages = useCrmMessages()
+  const schema = useMemo(() => deadlineSchemas(messages).create, [messages])
   const isEditing = !!deadline
   const [confirmDelete, setConfirmDelete] = useState(false)
   const form = useForm<FormValues>({
-    resolver: zodResolver(createCompanyDeadlineSchema),
+    resolver: zodResolver(schema),
     defaultValues: EMPTY,
   })
 
@@ -88,7 +95,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Deadline" : "New Deadline"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("deadlines.form.edit") : t("deadlines.form.new")}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -97,9 +104,9 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
               name="title"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>What&apos;s due</FormLabel>
+                  <FormLabel>{t("deadlines.form.due")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Accountant fee Q3" {...field} />
+                    <Input placeholder={t("deadlines.form.duePlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -112,7 +119,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
                 name="date"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Date</FormLabel>
+                    <FormLabel>{t("deadlines.form.date")}</FormLabel>
                     <FormControl>
                       <Input
                         type="date"
@@ -131,7 +138,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
                 name="kind"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Type</FormLabel>
+                    <FormLabel>{t("deadlines.form.type")}</FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -141,7 +148,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
                       <SelectContent>
                         {KINDS.map((kind) => (
                           <SelectItem key={kind} value={kind}>
-                            {KIND_LABELS[kind]}
+                            {t(KIND_LABELS[kind])}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -157,13 +164,13 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Amount</FormLabel>
+                  <FormLabel>{t("deadlines.form.amount")}</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
                       min="0"
                       step="0.01"
-                      placeholder="empty = not known yet"
+                      placeholder={t("deadlines.form.amountPlaceholder")}
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.valueAsNumber || null)}
                     />
@@ -178,7 +185,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Notes</FormLabel>
+                  <FormLabel>{t("deadlines.form.notes")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
@@ -200,16 +207,16 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
                   onClick={() => setConfirmDelete(true)}
                 >
                   <Trash2 className="h-4 w-4 sm:mr-2" />
-                  <span className="max-sm:sr-only">Delete Deadline</span>
+                  <span className="max-sm:sr-only">{t("deadlines.form.delete")}</span>
                 </Button>
               )}
               {/* ml-auto: wrapped onto its own line, the group still ends at the right. */}
               <div className="ml-auto flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                  Cancel
+                  {t("consulting.common.cancel")}
                 </Button>
                 <Button type="submit" disabled={isPending}>
-                  {isPending ? "Saving…" : isEditing ? "Save" : "Add Deadline"}
+                  {isPending ? t("consulting.common.saving") : isEditing ? t("consulting.common.save") : t("deadlines.form.add")}
                 </Button>
               </div>
             </DialogFooter>
@@ -220,8 +227,8 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
           <ConfirmDeleteDialog
             open={open && confirmDelete}
             onOpenChange={setConfirmDelete}
-            title="Delete Deadline"
-            description={`"${deadline.title}" is removed from the calendar.`}
+            title={t("deadlines.form.delete")}
+            description={t("deadlines.form.deleteDescription", { title: deadline.title })}
             isPending={isDeleting}
             onConfirm={onDelete}
           />

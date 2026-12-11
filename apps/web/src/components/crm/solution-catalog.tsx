@@ -1,5 +1,6 @@
 "use client"
 
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard, stretchedLink } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
@@ -15,6 +16,7 @@ import { format } from "date-fns"
 import { Flag, Plus } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
 import { PresentBanner, PresentButton } from "@/components/crm/present-controls"
@@ -33,7 +35,7 @@ import { engagementLabel } from "@/lib/engagements"
 import {
   SOLUTION_STATUS,
   SOLUTION_STATUSES,
-  contractState,
+  contractStateLabel,
   filterSolutions,
   lastActivity,
   missingSections,
@@ -52,15 +54,14 @@ import type { Engagement, Opportunity, Solution } from "@/types"
 /** The Status tabs' "no filter". */
 const ALL = "all"
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-
 /** The contract's name and its own state beside a dot, or a hollow Pre-sales. */
 function Contract({ contract }: { contract: Engagement | undefined }) {
-  if (!contract) return <StatusDot outline>Pre-sales</StatusDot>
+  const t = useTranslations()
+  if (!contract) return <StatusDot outline>{contractStateLabel(undefined, t)}</StatusDot>
   return (
     <StatusDot tone={contract.isActive ? "success" : "neutral"}>
       <span className="[overflow-wrap:anywhere]">
-        {engagementLabel(contract)} <span className="text-muted-foreground">· {contractState(contract)}</span>
+        {engagementLabel(contract)} <span className="text-muted-foreground">· {contractStateLabel(contract, t)}</span>
       </span>
     </StatusDot>
   )
@@ -84,6 +85,7 @@ export function SolutionCard({
   contract: Engagement | undefined
   level?: 2 | 3
 }) {
+  const t = useTranslations()
   const Heading = level === 2 ? "h2" : "h3"
   // The kind's own sections, as the solution's page counts them.
   const asked = sectionsFor(s.kind)
@@ -101,7 +103,7 @@ export function SolutionCard({
       <div className="flex items-start justify-between gap-3">
         <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{client}</span>
         <StatusPill tone={SOLUTION_STATUS[s.status].tone} className="shrink-0">
-          {SOLUTION_STATUS[s.status].label}
+          {t(`solutions.status.${s.status}`)}
         </StatusPill>
       </div>
       <div className="flex flex-col gap-2">
@@ -120,21 +122,21 @@ export function SolutionCard({
         {purpose ? (
           <p className="line-clamp-3 text-sm leading-[1.55] text-subtle-foreground [overflow-wrap:anywhere]">{purpose}</p>
         ) : (
-          <p className="text-sm leading-[1.55] text-muted-foreground italic">No purpose yet. Open it to start the interview.</p>
+          <p className="text-sm leading-[1.55] text-muted-foreground italic">{t("solutions.card.noPurpose")}</p>
         )}
       </div>
       {s.stack.length > 0 && <TagList items={s.stack} max={4} />}
       {/* mt-auto: the footers of a row's cards line up whatever the purpose's length. */}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-hairline pt-3.5 text-meta text-subtle-foreground">
         <Contract contract={contract} />
-        <SegmentedProgress done={filled} total={total} label={`${filled} of ${total} sections written`} />
+        <SegmentedProgress done={filled} total={total} label={t("solutions.card.sectionsWritten", { filled, total })} />
       </div>
       <p className="text-[12.5px] text-muted-foreground">
         {s.entities.length === 0
-          ? "No data model yet"
-          : `${count(s.entities.length, "entity", "entities")} · ${count(s.relations.length, "relation", "relations")}`}
+          ? t("solutions.card.noModel")
+          : `${t("solutions.card.entities", { n: s.entities.length })} · ${t("solutions.card.relations", { n: s.relations.length })}`}
         {" · "}
-        {edited ? `updated ${shortDay(s.updatedAt)}` : `created ${shortDay(s.createdAt)}`}
+        {edited ? t("solutions.card.updated", { day: shortDay(s.updatedAt) }) : t("solutions.card.created", { day: shortDay(s.createdAt) })}
       </p>
     </ContentCard>
   )
@@ -165,16 +167,17 @@ export function SolutionRow({
   href: string
   presenting: boolean
 }) {
-  const road = roadRow(s.steps, opportunities)
+  const t = useTranslations()
+  const road = roadRow(s.steps, opportunities, t)
   const titleId = `solution-${s.id}`
-  const trackLabel = road.reached ? `All ${road.total} steps done, target reached` : `${road.done} of ${road.total} steps done`
+  const trackLabel = road.reached ? t("solutions.row.allDone", { n: road.total }) : t("solutions.row.someDone", { done: road.done, total: road.total })
   return (
     <ContentCard labelledBy={titleId} className="grid min-w-0 gap-x-7 gap-y-5 transition-colors hover:border-border-strong motion-reduce:transition-none sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
       <div className="flex min-w-0 flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{client}</span>
-          <span className="rounded-full border px-2 py-px text-xs font-medium">{s.kind === "advisory" ? "Advisory" : "Product"}</span>
-          <StatusPill tone={SOLUTION_STATUS[s.status].tone}>{SOLUTION_STATUS[s.status].label}</StatusPill>
+          <span className="rounded-full border px-2 py-px text-xs font-medium">{t(`solutions.kind.${s.kind === "advisory" ? "advisory" : "product"}`)}</span>
+          <StatusPill tone={SOLUTION_STATUS[s.status].tone}>{t(`solutions.status.${s.status}`)}</StatusPill>
         </div>
         <h2 className="text-lg leading-snug font-semibold">
           <Link
@@ -214,11 +217,11 @@ export function SolutionRow({
           {road.reached ? (
             <>
               <span>
-                <span className="font-semibold text-success-soft-foreground">Reached:</span> {road.reachedOn ? `Target reached in ${format(new Date(`${road.reachedOn}T00:00:00`), "MMM yyyy")}.` : "Target reached."}
+                <span className="font-semibold text-success-soft-foreground">{t("solutions.row.reached")}</span> {road.reachedOn ? t("solutions.row.reachedIn", { month: formatYearMonth(road.reachedOn.slice(0, 7), "MMM yyyy") }) : t("solutions.row.targetReached")}
               </span>
               {road.result && (
                 <span className="text-subtle-foreground">
-                  <span className="font-medium">Result:</span> {road.result}
+                  <span className="font-medium">{t("solutions.row.result")}</span> {road.result}
                 </span>
               )}
             </>
@@ -226,22 +229,22 @@ export function SolutionRow({
             <>
               {road.now && (
                 <span>
-                  <span className="font-semibold text-warning-soft-foreground">Now:</span> {road.now.title} (step {road.now.number} of {road.total})
+                  <span className="font-semibold text-warning-soft-foreground">{t("solutions.row.now")}</span> {road.now.title} {t("solutions.row.nowStep", { number: road.now.number, total: road.total })}
                 </span>
               )}
               {road.next && (
                 <span className="text-subtle-foreground">
-                  <span className="font-medium">Next:</span> {road.next}
+                  <span className="font-medium">{t("solutions.row.next")}</span> {road.next}
                 </span>
               )}
-              {!road.now && !road.next && <span className="text-muted-foreground">{road.total === 0 ? "No steps yet" : "No step in progress"}</span>}
+              {!road.now && !road.next && <span className="text-muted-foreground">{road.total === 0 ? t("solutionPage.road.noSteps") : t("solutions.row.noStep")}</span>}
             </>
           )}
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5 text-[13px] text-subtle-foreground sm:max-lg:col-span-2 lg:col-span-1">
-        <span>{activity ? `Last activity ${shortDay(new Date(`${activity}T00:00:00`))}` : "No activity yet"}</span>
+        <span>{activity ? t("solutions.row.lastActivity", { day: shortDay(new Date(`${activity}T00:00:00`)) }) : t("solutions.row.noActivity")}</span>
         {!presenting && usage && <span className="tabular-nums">{usage}</span>}
         {s.stack.length > 0 && <TagList items={s.stack} max={4} />}
       </div>
@@ -257,6 +260,7 @@ export function SolutionRow({
  * page, /solutions/[id]; an old ?solution=<id> link goes there too.
  */
 export function SolutionCatalog() {
+  const t = useTranslations()
   const { user } = useAuth()
   const solutionsQuery = useSolutions(user?.id)
   const clientsQuery = useClients(user?.id)
@@ -324,7 +328,7 @@ export function SolutionCatalog() {
   if (filters.stack && !stack.includes(filters.stack)) stack.push(filters.stack)
   const newSolution = present ? undefined : (
     <Button size="lg" onClick={() => setForm(true)}>
-      <Plus aria-hidden /> New Solution
+      <Plus aria-hidden /> {t("solutions.new")}
     </Button>
   )
   const activityOf = (s: Solution) => lastActivity(s.id, solutionContractIds(s, opportunities), journal, meetings)
@@ -337,8 +341,8 @@ export function SolutionCatalog() {
     <div className="flex flex-col gap-6 sm:gap-7">
       {present && <PresentBanner />}
       <PageHeader
-        title="Solutions"
-        subtitle="Where each client is going, and how far along the road is."
+        title={t("solutions.title")}
+        subtitle={t("solutions.subtitle")}
         actions={
           solutions.length > 0 &&
           !present && (
@@ -352,8 +356,8 @@ export function SolutionCatalog() {
 
       {solutions.length === 0 ? (
         <EmptyPrompt
-          title="No solutions yet"
-          description="Start one for a client: you fill in its sections as the work goes on."
+          title={t("solutions.empty.title")}
+          description={t("solutions.empty.description")}
           action={newSolution}
         />
       ) : (
@@ -361,8 +365,8 @@ export function SolutionCatalog() {
           {/* On a phone the two selects fold into the Filters sheet; the search stays. */}
           <FilterBar
             search={{
-              label: "Search solutions",
-              placeholder: "Search name, target, stack, sections…",
+              label: t("solutions.filter.search"),
+              placeholder: t("solutions.filter.placeholder"),
               value: search,
               onChange: (value) => {
                 const q = value.trim() || null
@@ -374,40 +378,40 @@ export function SolutionCatalog() {
             sheet={{ active: [filters.client, filters.kind, filters.stack].filter(Boolean).length }}
           >
             <FilterSelect
-              label="Client"
-              allLabel="All clients"
+              label={t("solutions.filter.client")}
+              allLabel={t("solutions.filter.allClients")}
               value={filters.client}
               options={clientOptions}
               onValueChange={(client) => go({ client })}
             />
             <FilterSelect
-              label="Kind"
-              allLabel="All kinds"
+              label={t("solutions.filter.kind")}
+              allLabel={t("solutions.filter.allKinds")}
               value={filters.kind ?? null}
               options={[
-                { value: "product", label: "Product" },
-                { value: "advisory", label: "Advisory" },
+                { value: "product", label: t("solutions.kind.product") },
+                { value: "advisory", label: t("solutions.kind.advisory") },
               ]}
               onValueChange={(kind) => go({ kind })}
             />
             <FilterSelect
-              label="Stack"
-              allLabel="All technologies"
+              label={t("solutions.filter.stack")}
+              allLabel={t("solutions.filter.allStack")}
               value={filters.stack}
-              options={stack.map((t) => ({ value: t, label: t }))}
+              options={stack.map((tag) => ({ value: tag, label: tag }))}
               onValueChange={(tag) => go({ stack: tag })}
             />
           </FilterBar>
 
           <StatusTabs
-            aria-label="Status"
+            aria-label={t("solutions.tabs.aria")}
             value={filters.status ?? ALL}
             onValueChange={(status) => go({ status: status === ALL ? null : status })}
             items={[
-              { value: ALL, label: "All", count: anyStatus.length },
+              { value: ALL, label: t("solutions.tabs.all"), count: anyStatus.length },
               ...SOLUTION_STATUSES.map((status) => ({
                 value: status,
-                label: SOLUTION_STATUS[status].label,
+                label: t(`solutions.status.${status}`),
                 count: anyStatus.filter((s) => s.status === status).length,
               })),
             ]}
@@ -415,10 +419,10 @@ export function SolutionCatalog() {
             {visible.length === 0 ? (
               <EmptyPrompt
                 variant="inline"
-                title="No solutions match these filters."
+                title={t("solutions.filter.noMatch")}
                 action={
                   <Button variant="outline" onClick={showAll}>
-                    Show All
+                    {t("consulting.common.showAll")}
                   </Button>
                 }
               />
@@ -428,8 +432,8 @@ export function SolutionCatalog() {
                   <li key={s.id}>
                     <SolutionRow
                       solution={s}
-                      client={clientName.get(s.clientId) ?? "Unknown client"}
-                      usage={usageSummary(s, engagements, opportunities, timecards, format(new Date(), "yyyy-MM-dd"))}
+                      client={clientName.get(s.clientId) ?? t("solutions.unknownClient")}
+                      usage={usageSummary(s, engagements, opportunities, timecards, format(new Date(), "yyyy-MM-dd"), t)}
                       opportunities={opportunities}
                       activity={activityOf(s)}
                       href={href(`/solutions/${s.id}`)}

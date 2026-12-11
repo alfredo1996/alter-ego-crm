@@ -4,21 +4,22 @@
  * solution's own status (the two are separate on purpose: a delivered solution
  * on a closed contract is the normal end of the story).
  */
-import { formatYearMonth } from "@alter-ego/kernel/dates"
-import { format } from "date-fns"
+import { decimal } from "@alter-ego/kernel/currency"
+import { formatShortDate, formatYearMonth } from "@alter-ego/kernel/dates"
 
 import { contractUnit, contractUsage, countIn, inContractUnit, isOverBudget } from "@/lib/engagements"
-import { STAGE_LABELS, isOpen } from "@/lib/opportunities"
-import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, solutionStepsSchema } from "@/types/schemas"
+import { isOpen } from "@/lib/opportunities"
+import { english, type Translator } from "@/lib/translate"
+import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, crmEnglish, solutionSchemas, type CrmMessages } from "@/types/schemas"
 
 import type { Engagement, JournalEntry, Meeting, Opportunity, Solution, Timecard, SolutionKind, SolutionSectionKey, SolutionStatus, SolutionStep, SolutionStepPayer } from "@/types"
 
-/** The solution's own lifecycle, in order, with each status's label and pill tone. */
-export const SOLUTION_STATUS: Record<SolutionStatus, { label: string; tone: "info" | "warning" | "success" | "neutral" }> = {
-  proposed: { label: "Proposed", tone: "info" },
-  building: { label: "Building", tone: "warning" },
-  delivered: { label: "Delivered", tone: "success" },
-  retired: { label: "Retired", tone: "neutral" },
+/** The solution's own lifecycle, in order, with each status's pill tone. Its words are the catalog's `solutions.status.*`. */
+export const SOLUTION_STATUS: Record<SolutionStatus, { tone: "info" | "warning" | "success" | "neutral" }> = {
+  proposed: { tone: "info" },
+  building: { tone: "warning" },
+  delivered: { tone: "success" },
+  retired: { tone: "neutral" },
 }
 
 export const SOLUTION_STATUSES = Object.keys(SOLUTION_STATUS) as SolutionStatus[]
@@ -85,10 +86,14 @@ export function usedStack(solutions: Pick<Solution, "stack">[]): string[] {
  * The sections a kind asks for, in order. An Advisory's results are presented as
  * "Results and Lessons"; the stored key stays `results`.
  */
-export function sectionsFor(kind: SolutionKind): { key: SolutionSectionKey; label: string; question: string }[] {
+export function sectionsFor(kind: SolutionKind, t?: Translator): { key: SolutionSectionKey; label: string; question: string }[] {
   return SOLUTION_KIND_SECTIONS[kind].map((key) => {
-    const section = SOLUTION_SECTIONS.find((x) => x.key === key)!
-    return kind === "advisory" && key === "results" ? { ...section, label: "Results and Lessons" } : { ...section }
+    // The page passes its translator: the words are the catalog's (solutionPage.section.*). Without one, the caller is the MCP
+    // interview, which asks in SOLUTION_SECTIONS' English whatever the app language is.
+    const section = t
+      ? { key, label: t(`solutionPage.section.${key}.label`), question: t(`solutionPage.section.${key}.question`) }
+      : { ...SOLUTION_SECTIONS.find((s) => s.key === key)! }
+    return kind === "advisory" && key === "results" ? { ...section, label: t ? t("solutionPage.section.resultsAdvisory") : "Results and Lessons" } : section
   })
 }
 
@@ -113,7 +118,7 @@ export function nowStep(steps: SolutionStep[]): SolutionStep | undefined {
  * after it (the next open step, "The target" after the last). Every step done is Reached: the last day
  * a step was marked Done and its outcome.
  */
-export function roadRow(steps: SolutionStep[], opportunities: Pick<Opportunity, "id" | "stage" | "engagementId">[] = []) {
+export function roadRow(steps: SolutionStep[], opportunities: Pick<Opportunity, "id" | "stage" | "engagementId">[] = [], t: Translator = english) {
   const done = steps.filter((s) => s.state === "done").length
   const reached = steps.length > 0 && done === steps.length
   const now = steps.findIndex((s) => s.state === "now")
@@ -122,7 +127,7 @@ export function roadRow(steps: SolutionStep[], opportunities: Pick<Opportunity, 
   // An open opportunity behind the next step names its stage: "Front-desk guest card, in Proposal".
   const payer = after && stepContract(after, opportunities)
   const opportunity = payer?.type === "opportunity" ? opportunities.find((o) => o.id === payer.id) : undefined
-  const stage = opportunity && isOpen(opportunity as Opportunity) ? `, in ${STAGE_LABELS[opportunity.stage]}` : ""
+  const stage = opportunity && isOpen(opportunity as Opportunity) ? opportunity.stage : null
   return {
     done,
     total: steps.length,
@@ -130,7 +135,7 @@ export function roadRow(steps: SolutionStep[], opportunities: Pick<Opportunity, 
     reachedOn: reached ? steps.map((s) => s.doneOn ?? "").sort().pop() || null : null,
     result: reached ? last.outcome : null,
     now: now >= 0 ? { number: now + 1, title: steps[now].title } : null,
-    next: reached || steps.length === 0 ? null : after ? `${after.title}${stage}` : now >= 0 ? "The target" : null,
+    next: reached || steps.length === 0 ? null : after ? (stage ? t("solutions.row.inStage", { title: after.title, stage: t(`consulting.stage.${stage}`) }) : after.title) : now >= 0 ? t("solutions.row.theTarget") : null,
   }
 }
 
@@ -195,6 +200,12 @@ export function stepContract(
   return won ? { type: "contract", id: won } : paidBy
 }
 
+/** `contractState` in the language: "Pre-vendita", "Attivo", "Chiuso". */
+export function contractStateLabel(contract: Pick<Engagement, "isActive"> | undefined, t: Translator = english): string {
+  const state = contractState(contract)
+  return state === "Pre-sales" ? t("solutions.contractState.pre-sales") : state === "Active" ? t("solutions.contractState.active") : t("solutions.contractState.closed")
+}
+
 /** The contract's own state, shown beside the solution's status: "Pre-sales" while there is none. */
 export function contractState(contract: Pick<Engagement, "isActive"> | undefined): "Pre-sales" | "Active" | "Closed" {
   if (!contract) return "Pre-sales"
@@ -203,7 +214,7 @@ export function contractState(contract: Pick<Engagement, "isActive"> | undefined
 
 /** "14 Oct", with the year once it is not this one: a card's "updated 14 Oct", the page's meta line. */
 export function shortDay(date: Date): string {
-  return format(date, date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")
+  return formatShortDate(date)
 }
 
 /** One History entry: "2026-07-15 Go-live." */
@@ -275,6 +286,7 @@ export function usageSummary(
   opportunities: Pick<Opportunity, "id" | "stage" | "engagementId">[],
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[],
   today: string,
+  t: Translator = english,
 ): string | null {
   const now = nowStep(solution.steps)
   const payer = now && stepContract(now, opportunities)
@@ -282,9 +294,9 @@ export function usageSummary(
   const contract = engagements.find((e) => e.id === id)
   const usage = contract && stepUsage(contract, timecards, today)
   const unit = contract ? contractUnit(contract) : "day"
-  const days = usage && `${inContractUnit(usage.used, unit)} of ${countIn(usage.total, unit)}${isOverBudget(usage) ? ", over budget" : ""}`
+  const days = usage && `${t("solutions.usage.of", { used: decimal(inContractUnit(usage.used, unit)), total: countIn(usage.total, unit) })}${isOverBudget(usage) ? t("solutions.usage.over") : ""}`
   const n = pipelineSteps(solution.steps, opportunities).length
-  const pipeline = n > 0 ? `${n} ${n === 1 ? "step" : "steps"} in the pipeline` : null
+  const pipeline = n > 0 ? t("solutions.usage.pipeline", { n }) : null
   return [days, pipeline].filter(Boolean).join(" · ") || null
 }
 
@@ -297,8 +309,8 @@ export function moveStep<T>(steps: T[], from: number, to: number): T[] {
 }
 
 /** "Oct – Nov 2026", "Oct 2026", "From Oct 2026": the months a step spans, the year once where it ends (or twice if it differs). */
-export function stepWhen({ fromMonth, toMonth }: Pick<SolutionStep, "fromMonth" | "toMonth">): string {
-  if (!toMonth) return `From ${formatYearMonth(fromMonth, "MMM yyyy")}`
+export function stepWhen({ fromMonth, toMonth }: Pick<SolutionStep, "fromMonth" | "toMonth">, t: Translator = english): string {
+  if (!toMonth) return t("solutionPage.road.from", { month: formatYearMonth(fromMonth, "MMM yyyy") })
   if (toMonth === fromMonth) return formatYearMonth(fromMonth, "MMM yyyy")
   const sameYear = fromMonth.slice(0, 4) === toMonth.slice(0, 4)
   return `${formatYearMonth(fromMonth, sameYear ? "MMM" : "MMM yyyy")} – ${formatYearMonth(toMonth, "MMM yyyy")}`
@@ -328,12 +340,14 @@ export function saveStep(
   index: number | null,
   draft: StepDraft,
   today: string,
+  t: Translator = english,
+  messages: CrmMessages = crmEnglish,
 ): { steps: SolutionStep[] } | { errors: string[] } {
   const previous = index === null ? undefined : steps[index]
   const outcome = draft.outcome.trim() || null
-  if (draft.state === "done" && !outcome) return { errors: ["Say what came of it to mark the step Done"] }
+  if (draft.state === "done" && !outcome) return { errors: [t("solutionPage.step.needOutcome")] }
   const otherNow = steps.findIndex((s, i) => s.state === "now" && i !== index)
-  if (draft.state === "now" && otherNow !== -1) return { errors: [`Step ${otherNow + 1} is Now: mark it Done or set it to Next first`] }
+  if (draft.state === "now" && otherNow !== -1) return { errors: [t("solutionPage.step.otherNow", { number: otherNow + 1 })] }
   const step: SolutionStep = {
     title: draft.title.trim(),
     state: draft.state,
@@ -349,6 +363,6 @@ export function saveStep(
   if (index === null) next = [...steps, step]
   else if (draft.state === "done" && previous?.state !== "done") next = completeStep(steps.map((s, i) => (i === index ? { ...step, state: previous!.state } : s)), index, outcome!, today) // keeps the edits
   else next = steps.map((s, i) => (i === index ? step : s))
-  const parsed = solutionStepsSchema.safeParse(next)
+  const parsed = solutionSchemas(messages).steps.safeParse(next)
   return parsed.success ? { steps: parsed.data } : { errors: [...new Set(parsed.error.issues.map((i) => i.message))] }
 }

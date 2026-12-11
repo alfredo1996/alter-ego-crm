@@ -9,10 +9,12 @@ import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronRight } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { Fragment, useState } from "react"
 
 import { periodMonths } from "@/lib/invoices"
 import { margin, quarterRows } from "@/lib/quarters"
+import { say } from "@/lib/translate"
 
 import type { ProjectionMonth } from "@/lib/projection"
 import type { QuarterMonth, QuarterRow, Totals } from "@/lib/quarters"
@@ -21,12 +23,17 @@ import type { Assignment, Collaborator, CompanyExpense, Invoice } from "@/types"
 type Billing = Pick<Parameters<typeof quarterRows>[0], "engagements" | "timecards">
 
 const STATUS = {
-  closed: { label: "Closed", tone: "neutral" },
-  "in-progress": { label: "In progress", tone: "warning" },
-  planned: { label: "Planned", tone: "neutral" },
+  closed: { label: "plan.quarters.closed", tone: "neutral" },
+  "in-progress": { label: "plan.quarters.inProgress", tone: "warning" },
+  planned: { label: "plan.quarters.planned", tone: "neutral" },
 } as const
 
-const QUARTER_SPAN = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Oct–Dec"]
+/** Where a month's figure comes from. */
+const SOURCE = { invoiced: "plan.quarters.sourceInvoiced", plan: "plan.quarters.sourcePlan" } as const
+
+/** "Jan–Mar", "gen–mar": the quarter's first and last month, in the language. */
+const quarterSpan = (year: number, q: number) =>
+  `${formatYearMonth(`${year}-${String(q * 3 - 2).padStart(2, "0")}`, "MMM")}–${formatYearMonth(`${year}-${String(q * 3).padStart(2, "0")}`, "MMM")}`
 
 const pct = (t: Totals) => {
   const m = margin(t)
@@ -38,15 +45,16 @@ const pct = (t: Totals) => {
  * are missing, neutral when over; `who` (a month row) names the missing ones.
  */
 function PlanNote({ plan, invoiced, missing, who, atPlan }: { plan: number | null; invoiced: number; missing: number; who?: string; atPlan?: boolean }) {
+  const t = say(useTranslations())
   const note = "block text-meta font-normal"
   // A quarter in progress mixes months invoiced with months at plan: say the figure is partly plan.
-  if (!plan) return atPlan ? <span className={cn(note, "text-muted-foreground")}>plan</span> : null
-  if (missing > 0) return <span className={cn(note, "text-warning-soft-foreground")}>plan {eur(plan)}{who ? ` · ${who}` : ""}</span>
-  if (invoiced > plan) return <span className={cn(note, "text-muted-foreground")}>{eur(invoiced - plan)} over plan</span>
-  return <span className={cn(note, "text-muted-foreground")}>plan {eur(plan)} ✓</span>
+  if (!plan) return atPlan ? <span className={cn(note, "text-muted-foreground")}>{t("plan.quarters.planWord")}</span> : null
+  if (missing > 0) return <span className={cn(note, "text-warning-soft-foreground")}>{t("plan.quarters.planAmount", { amount: eur(plan), who: who || "none" })}</span>
+  if (invoiced > plan) return <span className={cn(note, "text-muted-foreground")}>{t("plan.quarters.overPlan", { amount: eur(invoiced - plan) })}</span>
+  return <span className={cn(note, "text-muted-foreground")}>{t("plan.quarters.planOk", { amount: eur(plan) })}</span>
 }
 
-const missingWho = (m: QuarterMonth) => m.missing.map((x) => `${x.name} ${eur(x.amount)} missing`).join(", ")
+const missingWho = (m: QuarterMonth, t: ReturnType<typeof say>) => m.missing.map((x) => t("plan.quarters.missing", { name: x.name, amount: eur(x.amount) })).join(", ")
 
 const netClass = (t: Totals) => cn("font-medium", t.net < 0 && "text-danger")
 
@@ -65,6 +73,7 @@ interface QuartersSectionProps extends Billing {
 
 /** Revenue, costs and net per quarter: ended months as invoiced and spent, the rest at plan. */
 export function QuartersSection({ today, invoices, engagements, timecards, expenses, plan, weighted, collaborators, assignments }: QuartersSectionProps) {
+  const t = say(useTranslations())
   const thisYear = today.getFullYear()
   // An invoice's first month, not its last: a Dec-Jan one puts a share on the earlier year.
   const earliest = Math.min(thisYear, ...invoices.map((i) => Number(periodMonths(i)[0].slice(0, 4))), ...expenses.flatMap((e) => [e.date.getFullYear(), ...(e.forMonth ? [Number(e.forMonth.slice(0, 4))] : [])]))
@@ -90,7 +99,7 @@ export function QuartersSection({ today, invoices, engagements, timecards, expen
   const monthLabel = (m: QuarterMonth) => (
     <>
       {formatYearMonth(m.yearMonth, "MMMM")}
-      <span className="text-muted-foreground"> · {m.source}</span>
+      <span className="text-muted-foreground"> · {t(SOURCE[m.source])}</span>
     </>
   )
 
@@ -98,52 +107,52 @@ export function QuartersSection({ today, invoices, engagements, timecards, expen
     <section className="space-y-4 [&_h2]:scroll-mt-20">
       <SectionHeader
         id="quarters"
-        title="Quarters"
-        description={`${year} · net of VAT.${weighted ? " Planned months include the weighted pipeline." : ""} Cash flow only: no pay, no taxes.`}
+        title={t("plan.quarters.title")}
+        description={t("plan.quarters.description", { year: String(year), weighted: weighted ? "yes" : "no" })}
         actions={
           <MonthStepper
-            groupLabel="Year"
+            groupLabel={t("plan.quarters.year")}
             label={year}
-            prevLabel="Previous year"
-            nextLabel="Next year"
+            prevLabel={t("plan.quarters.prevYear")}
+            nextLabel={t("plan.quarters.nextYear")}
             prev={year > earliest ? () => setYear(year - 1) : undefined}
             next={year < thisYear + 1 ? () => setYear(year + 1) : undefined}
           />
         }
       />
 
-      <div role="region" aria-label={`Quarters of ${year}`} className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+      <div role="region" aria-label={t("plan.quarters.region", { year: String(year) })} className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
         <StatCard
-          label={`Q${focus.quarter} · ${STATUS[focus.status].label.toLowerCase()}`}
+          label={t("plan.quarters.statLabel", { q: focus.quarter, status: t(STATUS[focus.status].label).toLowerCase() })}
           value={eur(focus.net)}
           tone={focus.net < 0 ? "danger" : undefined}
-          detail={focus.status === "closed" ? "Net, as invoiced and spent" : focus.status === "planned" ? "Net at plan" : "Net at plan, months to come included"}
+          detail={focus.status === "closed" ? t("plan.quarters.detailClosed") : focus.status === "planned" ? t("plan.quarters.detailPlanned") : t("plan.quarters.detailProgress")}
         />
-        <StatCard label="Year so far" value={eur(soFar.net)} tone={soFar.net < 0 ? "danger" : undefined} detail="Net, months that have ended" />
+        <StatCard label={t("plan.quarters.soFar")} value={eur(soFar.net)} tone={soFar.net < 0 ? "danger" : undefined} detail={t("plan.quarters.soFarDetail")} />
         <StatCard
-          label={yearClosed ? "Year" : "Year at plan"}
+          label={yearClosed ? t("plan.quarters.year") : t("plan.quarters.yearAtPlan")}
           value={eur(total.net)}
           tone={total.net < 0 ? "danger" : undefined}
-          detail={`Net${margin(total) === null ? "" : `, margin ${pct(total)}`} on ${eur(total.revenue)} revenue`}
+          detail={t("plan.quarters.yearDetail", { margin: margin(total) === null ? "none" : "some", pct: pct(total), revenue: eur(total.revenue) })}
         />
       </div>
 
       {empty ? (
-        <p className="text-sm text-muted-foreground">Nothing invoiced, spent or planned in {year} yet.</p>
+        <p className="text-sm text-muted-foreground">{t("plan.quarters.empty", { year: String(year) })}</p>
       ) : (
         <>
           <DataTableCard className="max-lg:hidden">
             <div className="overflow-x-auto">
             <table className="w-full text-sm tabular-nums">
-              <caption className="sr-only">Quarters of {year}: revenue minus costs equals net</caption>
+              <caption className="sr-only">{t("plan.quarters.caption", { year: String(year) })}</caption>
               <thead>
                 <tr className="border-b">
-                  <th scope="col" className={cn(th, "text-left")}>Quarter</th>
-                  <th scope="col" className={cn(th, "text-right")}>Revenue</th>
-                  <th scope="col" className={cn(th, "text-right")}>Collaborators</th>
-                  <th scope="col" className={cn(th, "text-right")}>Other costs</th>
-                  <th scope="col" className={cn(th, "text-right")}>Net</th>
-                  <th scope="col" className={cn(th, "text-right")}>Margin</th>
+                  <th scope="col" className={cn(th, "text-left")}>{t("plan.quarters.quarter")}</th>
+                  <th scope="col" className={cn(th, "text-right")}>{t("plan.quarters.revenue")}</th>
+                  <th scope="col" className={cn(th, "text-right")}>{t("plan.quarters.collaborators")}</th>
+                  <th scope="col" className={cn(th, "text-right")}>{t("plan.quarters.otherCosts")}</th>
+                  <th scope="col" className={cn(th, "text-right")}>{t("plan.quarters.net")}</th>
+                  <th scope="col" className={cn(th, "text-right")}>{t("plan.quarters.margin")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -158,10 +167,10 @@ export function QuartersSection({ today, invoices, engagements, timecards, expen
                           className="flex min-h-9 items-center pointer-coarse:min-h-11 gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <ChevronRight aria-hidden className={cn("size-4 text-muted-foreground transition-transform", open.has(r.quarter) && "rotate-90")} />
-                          <span className="font-medium">Q{r.quarter}</span>
-                          <span className="text-muted-foreground">{QUARTER_SPAN[r.quarter - 1]}</span>
-                          <StatusPill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusPill>
-                          {r.notInvoiced > 0 && <StatusPill tone="warning">{eur(r.notInvoiced)} not invoiced yet</StatusPill>}
+                          <span className="font-medium">{t("plan.quarters.q", { q: r.quarter })}</span>
+                          <span className="text-muted-foreground">{quarterSpan(year, r.quarter)}</span>
+                          <StatusPill tone={STATUS[r.status].tone}>{t(STATUS[r.status].label)}</StatusPill>
+                          {r.notInvoiced > 0 && <StatusPill tone="warning">{t("plan.quarters.notInvoiced", { amount: eur(r.notInvoiced) })}</StatusPill>}
                         </button>
                       </th>
                       <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">{eur(r.revenue)}</td>
@@ -175,18 +184,18 @@ export function QuartersSection({ today, invoices, engagements, timecards, expen
                     </tr>
                     {open.has(r.quarter) &&
                       r.months.map((m) => {
-                        const t = { revenue: m.revenue, costs: m.costs, net: m.revenue - m.costs }
+                        const mt = { revenue: m.revenue, costs: m.costs, net: m.revenue - m.costs }
                         return (
                           <tr key={m.yearMonth} className="border-b border-hairline bg-surface-subtle text-subtle-foreground">
                             <th scope="row" className="py-2 pl-10 pr-2 text-left font-normal sm:pr-4">{monthLabel(m)}</th>
                             <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4">{eur(m.revenue)}</td>
                             <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4">
                               {eur(m.collaborators)}
-                              <PlanNote plan={m.plan} invoiced={m.collaborators} missing={m.missing.length} who={missingWho(m)} />
+                              <PlanNote plan={m.plan} invoiced={m.collaborators} missing={m.missing.length} who={missingWho(m, t)} />
                             </td>
                             <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4">{eur(m.otherCosts)}</td>
-                            <td className={cn("whitespace-nowrap px-2 py-2 text-right sm:px-4", t.net < 0 && "text-danger")}>{eur(t.net)}</td>
-                            <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4">{pct(t)}</td>
+                            <td className={cn("whitespace-nowrap px-2 py-2 text-right sm:px-4", mt.net < 0 && "text-danger")}>{eur(mt.net)}</td>
+                            <td className="whitespace-nowrap px-2 py-2 text-right sm:px-4">{pct(mt)}</td>
                           </tr>
                         )
                       })}
@@ -207,24 +216,23 @@ export function QuartersSection({ today, invoices, engagements, timecards, expen
             </div>
           </DataTableCard>
 
-          <ul aria-label="Quarters" className="space-y-3 lg:hidden">
+          <ul aria-label={t("plan.quarters.title")} className="space-y-3 lg:hidden">
             {cards.map((r) => (
-              <QuarterCard key={r.quarter} row={r} open={cardsOpen.has(r.quarter)} onToggle={() => toggler(setCardsOpen)(r.quarter)} monthLabel={monthLabel} />
+              <QuarterCard key={r.quarter} row={r} year={year} open={cardsOpen.has(r.quarter)} onToggle={() => toggler(setCardsOpen)(r.quarter)} monthLabel={monthLabel} />
             ))}
           </ul>
         </>
       )}
 
       <p className="text-meta text-muted-foreground">
-        Revenue is what you invoiced for each month that has ended. Collaborators is what they invoiced for it, with the plan
-        beside it: a missing invoice shows as a gap, nothing is guessed. Other costs are the costs dated in the month. The
-        current month and later come from the plan, estimates included. Pay is in the Cash Book; taxes are your accountant&apos;s.
+        {t("plan.quarters.note")}
       </p>
     </section>
   )
 }
 
-function QuarterCard({ row: r, open, onToggle, monthLabel }: { row: QuarterRow; open: boolean; onToggle: () => void; monthLabel: (m: QuarterMonth) => React.ReactNode }) {
+function QuarterCard({ row: r, year, open, onToggle, monthLabel }: { row: QuarterRow; year: number; open: boolean; onToggle: () => void; monthLabel: (m: QuarterMonth) => React.ReactNode }) {
+  const t = say(useTranslations())
   const line = (label: string, value: string, className?: string) => (
     <div className={cn("flex justify-between gap-3 py-1", className)}>
       <span className="text-muted-foreground">{label}</span>
@@ -236,29 +244,29 @@ function QuarterCard({ row: r, open, onToggle, monthLabel }: { row: QuarterRow; 
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-11 w-full items-center justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex items-center gap-2">
           <ChevronRight aria-hidden className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-90")} />
-          <span className="font-medium">Q{r.quarter} · {QUARTER_SPAN[r.quarter - 1]}</span>
+          <span className="font-medium">{t("plan.quarters.q", { q: r.quarter })} · {quarterSpan(year, r.quarter)}</span>
         </span>
         <span className="flex flex-wrap items-center justify-end gap-1">
-          <StatusPill tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusPill>
-          {r.notInvoiced > 0 && <StatusPill tone="warning">{eur(r.notInvoiced)} not invoiced yet</StatusPill>}
+          <StatusPill tone={STATUS[r.status].tone}>{t(STATUS[r.status].label)}</StatusPill>
+          {r.notInvoiced > 0 && <StatusPill tone="warning">{t("plan.quarters.notInvoiced", { amount: eur(r.notInvoiced) })}</StatusPill>}
         </span>
       </button>
-      <p className={cn("py-1 text-base tabular-nums", netClass(r))}>{eur(r.net)} net</p>
-      {line("Revenue", eur(r.revenue))}
-      {line("Collaborators", eur(r.collaborators))}
+      <p className={cn("py-1 text-base tabular-nums", netClass(r))}>{t("plan.quarters.cardNet", { amount: eur(r.net) })}</p>
+      {line(t("plan.quarters.revenue"), eur(r.revenue))}
+      {line(t("plan.quarters.collaborators"), eur(r.collaborators))}
       <PlanNote plan={r.plan} invoiced={r.collaborators} missing={r.notInvoiced} atPlan={r.status === "in-progress"} />
-      {line("Other costs", eur(r.otherCosts))}
-      {line("Margin", pct(r))}
+      {line(t("plan.quarters.otherCosts"), eur(r.otherCosts))}
+      {line(t("plan.quarters.margin"), pct(r))}
       {open && (
         <ul className="mt-2 space-y-2 border-t border-hairline pt-2 text-subtle-foreground">
           {r.months.map((m) => (
             <li key={m.yearMonth}>
               <p>{monthLabel(m)}</p>
-              <p className={cn("tabular-nums", m.revenue - m.costs < 0 && "text-danger")}>{eur(m.revenue - m.costs)} net</p>
-              {line("Revenue", eur(m.revenue))}
-              {line("Collaborators", eur(m.collaborators))}
-              <PlanNote plan={m.plan} invoiced={m.collaborators} missing={m.missing.length} who={missingWho(m)} />
-              {line("Other costs", eur(m.otherCosts))}
+              <p className={cn("tabular-nums", m.revenue - m.costs < 0 && "text-danger")}>{t("plan.quarters.cardNet", { amount: eur(m.revenue - m.costs) })}</p>
+              {line(t("plan.quarters.revenue"), eur(m.revenue))}
+              {line(t("plan.quarters.collaborators"), eur(m.collaborators))}
+              <PlanNote plan={m.plan} invoiced={m.collaborators} missing={m.missing.length} who={missingWho(m, t)} />
+              {line(t("plan.quarters.otherCosts"), eur(m.otherCosts))}
             </li>
           ))}
         </ul>

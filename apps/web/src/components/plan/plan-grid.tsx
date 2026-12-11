@@ -1,6 +1,6 @@
 "use client"
 
-import { eur, eurShort } from "@alter-ego/kernel/currency"
+import { decimal, eur, eurShort } from "@alter-ego/kernel/currency"
 import { formatYearMonth, weekdaysInMonth } from "@alter-ego/kernel/dates";
 import { ContentCard } from "@alter-ego/ui/page/content-card";
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card";
@@ -8,6 +8,7 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt";
 import { SectionHeader } from "@alter-ego/ui/page/section-header";
 import { Input } from "@alter-ego/ui/ui/input";
 import { cn } from "@alter-ego/ui/utils";
+import { useTranslations } from "next-intl";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 
@@ -15,8 +16,9 @@ import { ContractRemainingLines } from "@/components/plan/contract-remaining";
 import { assignedDays, countedDays, ownerDays } from "@/lib/assignment-plan";
 import { loadWord } from "@/lib/capacity";
 import { contractAnchors, rateAt } from "@/lib/engagement-burndown";
-import { contractDays, contractUnit, formatContractQuantity, inContractUnit, rateIn, rateSteps, unitMark, unitNoun } from "@/lib/engagements";
+import { contractDays, contractUnit, countIn, formatContractQuantity, inContractUnit, rateIn, rateSteps, unitMark, unitNoun } from "@/lib/engagements";
 import { hoursLine, num } from "@/lib/timecards";
+import { say } from "@/lib/translate";
 
 
 import type { CapacityMonth } from "@/lib/capacity"
@@ -24,6 +26,7 @@ import type { AllocationCell, RevenueSource } from "@/lib/engagement-burndown"
 import type { HoursLine, monthHours } from "@/lib/timecards"
 import type { Allocation, Assignment, Timecard } from "@/types"
 import type { ReactNode } from "react"
+
 
 /**
  * One box for everything a month cell shows (the number, the "over" line, the input, a dash), so
@@ -48,12 +51,15 @@ function billed(cell: AllocationCell): number {
  */
 const unitOf = (source: RevenueSource) => contractUnit(source)
 const shown = (days: number, source: RevenueSource) => num(inContractUnit(days, unitOf(source)))
-
-const noun = (source: RevenueSource, n: number) => unitNoun(unitOf(source)).slice(0, n === 1 ? -1 : undefined)
+/** The same, as text for the screen: a comma under Italiano (a typed value keeps `shown`'s point). */
+const showText = (days: number, source: RevenueSource) => decimal(shown(days, source))
 
 /** One hidden sentence the explicit cells point at: a changed value is told in words, not only in weight. */
 const CHANGED = "plan-changed-from-default";
 const PHONE = "(max-width: 639px)";
+
+/** A month's stored time-off reason, as the word shown for it. */
+const REASON = { vacation: "plan.reason.vacation", training: "plan.reason.training", other: "plan.reason.other", admin: "plan.reason.admin" } as const;
 
 /** Whether the viewport is a phone (below sm): the table gives way to a month strip and contract cards. */
 function useIsPhone(): boolean {
@@ -127,6 +133,7 @@ function AssignmentCell({
   yearMonth: string
   onSet: (days: number | null) => void
 }) {
+  const t = say(useTranslations())
   const [draft, setDraft] = useState<string | null>(null)
   const inRun = yearMonth >= assignment.from && (!assignment.until || yearMonth <= assignment.until)
   const overridden = yearMonth in assignment.monthDays
@@ -136,7 +143,7 @@ function AssignmentCell({
   if (!inRun || !cell || cell.plannedDays === 0) {
     return (
       <span className={cn(CELL_BOX, "inline-block leading-10 text-muted-foreground pointer-coarse:leading-[2.75rem]")}>
-        —<span className="sr-only">{inRun ? "The contract plans no days" : "Not assigned"}</span>
+        —<span className="sr-only">{inRun ? t("plan.grid.noDays") : t("plan.grid.notAssigned")}</span>
       </span>
     )
   }
@@ -172,14 +179,20 @@ function AssignmentCell({
   return (
     <button
       type="button"
-      aria-label={`${label}, ${formatYearMonth(yearMonth)}: ${formatContractQuantity(source, counted)} planned${over > 0.005 ? `, ${formatContractQuantity(source, over)} over the plan` : ""}`}
+      aria-label={t("plan.grid.assignCell", {
+        label,
+        month: formatYearMonth(yearMonth),
+        planned: formatContractQuantity(source, counted),
+        hasOver: over > 0.005 ? "yes" : "no",
+        over: formatContractQuantity(source, over),
+      })}
       onClick={() => setDraft(overridden ? String(shown(days, source)) : "")}
       className={cn(CELL_BOX, "inline-flex flex-col items-center justify-center rounded-md px-1 hover:bg-accent", overridden ? "font-semibold" : "text-muted-foreground")}
     >
-      {shown(counted, source)}
+      {showText(counted, source)}
       {over > 0.005 && (
         <span className="text-[11px] leading-none font-normal text-foreground">
-          {" "}{shown(over, source)} over<span className="sr-only"> the plan</span>
+          {" "}{showText(over, source)} {t("plan.grid.overShort")}<span className="sr-only">{t("plan.grid.overSr")}</span>
         </span>
       )}
     </button>
@@ -211,6 +224,8 @@ export function PlanGrid({
   capacity,
   onSetTimeOff,
 }: Props) {
+  const tr = useTranslations();
+  const t = say(tr);
   const currentMonth = today.slice(0, 7);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -304,7 +319,7 @@ export function PlanGrid({
   const capacityOf = useMemo(() => new Map((capacity ?? []).map((c) => [c.yearMonth, c])), [capacity])
 
   const line = (engagementId: string, end: string | null, yearMonth: string) =>
-    hoursLine({ engagementId, end, yearMonth, today, cells, hours, daysOff: capacityOf.get(yearMonth)?.daysOff ?? 0 })
+    hoursLine({ engagementId, end, yearMonth, today, cells, hours, daysOff: capacityOf.get(yearMonth)?.daysOff ?? 0, t: tr })
 
   /** Typed days off for a month: empty is none, and no more than the month has weekdays (the connector's cap). */
   function commitTimeOff(yearMonth: string, text: string) {
@@ -338,10 +353,7 @@ export function PlanGrid({
         })
       : [];
   const applyAll = (ym: string, uses: UseWrite[]) =>
-    onUse(
-      uses,
-      `Hours used on ${uses.length} contract${uses.length === 1 ? "" : "s"}, ${formatYearMonth(ym)}`,
-    );
+    onUse(uses, t("monthEnd.hoursUsedOn", { count: uses.length, name: formatYearMonth(ym) }));
   /** After the contract's last month, with nothing planned: not a deliberate 0. */
   const endedAt = (source: RevenueSource, end: string | null, ym: string) =>
     (!!source.endMonth && ym > source.endMonth) ||
@@ -350,8 +362,8 @@ export function PlanGrid({
   const heading = (
     <SectionHeader
       id="plan-months"
-      title="Days by Month"
-      description="The days you plan to bill, per contract; an empty cell uses the contract default. Revenue and the projection use them."
+      title={t("plan.grid.title")}
+      description={t("plan.grid.description")}
     />
   )
 
@@ -360,7 +372,7 @@ export function PlanGrid({
       <section className="space-y-4 [&_h2]:scroll-mt-20">
         {heading}
         {intro}
-        <EmptyPrompt title="No active contracts" description="Add one to a client to plan its days." />
+        <EmptyPrompt title={t("plan.grid.emptyTitle")} description={t("plan.grid.emptyDescription")} />
       </section>
     )
   }
@@ -377,17 +389,20 @@ export function PlanGrid({
     return [
       rateIn(rateAt(source, currentMonth), unitOf(source)),
       nextRate &&
-        `${unitOf(source) === "hour" ? rateIn(nextRate.dailyRate, "hour") : eurShort(nextRate.dailyRate)} from ${formatYearMonth(nextRate.from, "MMM yyyy")}`,
-      budget !== null && `${inContractUnit(budget, unitOf(source))} ${unitNoun(unitOf(source))}`,
+        t("plan.grid.rateFrom", {
+          rate: unitOf(source) === "hour" ? rateIn(nextRate.dailyRate, "hour") : eurShort(nextRate.dailyRate),
+          month: formatYearMonth(nextRate.from, "MMM yyyy"),
+        }),
+      budget !== null && countIn(budget, unitOf(source)),
       source.endMonth &&
-        `until ${formatYearMonth(source.endMonth, "MMM yyyy")}`,
+        t("plan.grid.until", { month: formatYearMonth(source.endMonth, "MMM yyyy") }),
     ]
       .filter(Boolean)
       .join(" · ");
   };
   const herOn = (source: RevenueSource) => assignments.filter((x) => x.assignment.engagementId === source.id)
   const herLabel = (x: { assignment: Assignment; name: string }, source: RevenueSource) =>
-    `of which ${x.name} · ${rateIn(x.assignment.dailyRate, unitOf(source))}`
+    t("plan.grid.ofWhich", { name: x.name, rate: rateIn(x.assignment.dailyRate, unitOf(source)) })
   const current = (ym: string) =>
     ym === currentMonth && "border-l bg-surface-subtle";
   const monthTotals = months.map((ym) => {
@@ -408,13 +423,13 @@ export function PlanGrid({
       <section className="space-y-4 [&_h2]:scroll-mt-20">
         {heading}
         <span id={CHANGED} hidden>
-          changed from the default
+          {t("plan.grid.changed")}
         </span>
         {intro}
         {/* w-0 + min-w: the strip scrolls inside the column instead of widening it. */}
         <div
           role="tablist"
-          aria-label="Month"
+          aria-label={t("plan.grid.monthTabs")}
           className="-mx-4 flex w-0 min-w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 py-0.5"
         >
           {months.map((ym, i) => {
@@ -452,8 +467,8 @@ export function PlanGrid({
                 >
                   {eurShort(monthTotals[i].billed)}
                 </span>
-                {overBudget && <span className="sr-only">, over budget</span>}
-                {overBooked && <span className="sr-only">, more days planned than available</span>}
+                {overBudget && <span className="sr-only">{t("plan.grid.overBudget")}</span>}
+                {overBooked && <span className="sr-only">{t("plan.grid.overBooked")}</span>}
               </button>
             );
           })}
@@ -471,7 +486,7 @@ export function PlanGrid({
             <div className="flex items-center gap-2">
               {open === currentMonth && (
                 <span className="text-xs text-muted-foreground">
-                  This month
+                  {t("plan.grid.thisMonth")}
                 </span>
               )}
               {uses.length > 0 && (
@@ -481,7 +496,7 @@ export function PlanGrid({
                   onClick={() => applyAll(open, uses)}
                   className="min-h-11 rounded-md border px-2 text-xs hover:bg-accent disabled:opacity-50"
                 >
-                  Use All ({uses.length})
+                  {t("plan.grid.useAll", { count: uses.length })}
                 </button>
               )}
             </div>
@@ -511,15 +526,14 @@ export function PlanGrid({
                           aria-hidden
                           className="size-1.5 rounded-full bg-danger"
                         />
-                        Budget used up, {shown(over, source)} {noun(source, shown(over, source))}{" "}
-                        over
+                        {t("plan.grid.budgetUsed", { quantity: t("consulting.common.quantity", { unit: unitOf(source), n: showText(over, source) }) })}
                       </>
                     )}
                   </div>
                 </div>
                 {ended ? (
                   <span className="text-muted-foreground">
-                    —<span className="sr-only">Contract ended</span>
+                    —<span className="sr-only">{t("plan.grid.contractEnded")}</span>
                   </span>
                 ) : (
                   <div className="flex w-24 flex-none flex-col items-end gap-1">
@@ -558,7 +572,7 @@ export function PlanGrid({
                                   days: l.h.days,
                                 },
                               ],
-                              `${formatContractQuantity(source, l.h.days)} used: ${label}, ${month}`,
+                              t("plan.grid.used", { quantity: formatContractQuantity(source, l.h.days), label, month }),
                             )
                           }
                         />
@@ -586,8 +600,8 @@ export function PlanGrid({
               ...(herOn(source).length > 0
                 ? [
                     <div key={`${source.id}-you`} className="flex items-center justify-between gap-3 py-2 pl-4 text-sm text-muted-foreground">
-                      <span>you</span>
-                      <span className="w-24 text-center">{shown(ownerDays(herOn(source).map((x) => x.assignment), open, cell.billableDays), source)}</span>
+                      <span>{t("plan.grid.you")}</span>
+                      <span className="w-24 text-center">{showText(ownerDays(herOn(source).map((x) => x.assignment), open, cell.billableDays), source)}</span>
                     </div>,
                   ]
                 : []),
@@ -603,15 +617,15 @@ export function PlanGrid({
           )}
           <div className="flex items-baseline justify-between pt-3 font-medium">
             <span>
-              Planned billing{" "}
+              {t("plan.grid.plannedBilling")}{" "}
               <span className="text-xs font-normal text-muted-foreground">
-                net of VAT
+                {t("plan.grid.netOfVat")}
               </span>
             </span>
             <span className="tabular-nums">
               {eur(monthTotals[months.indexOf(open)].billed)}{" "}
               <span className="text-xs font-normal text-muted-foreground">
-                {num(monthTotals[months.indexOf(open)].days)} d
+                {decimal(monthTotals[months.indexOf(open)].days)} {unitMark("day")}
               </span>
             </span>
           </div>
@@ -624,7 +638,7 @@ export function PlanGrid({
     <section className="space-y-4 [&_h2]:scroll-mt-20">
       {heading}
       <span id={CHANGED} hidden>
-        changed from the default
+        {t("plan.grid.changed")}
       </span>
       {intro}
       <DataTableCard>
@@ -633,7 +647,7 @@ export function PlanGrid({
             <thead>
               <tr className="border-b">
                 <th scope="col" className={cn(STICKY_EDGE, "bg-card px-2 py-2.5 text-left text-[12.5px] font-medium text-muted-foreground sm:px-3")}>
-                  Contract
+                  {t("plan.grid.contract")}
                 </th>
                 {months.map((ym) => {
                   const month = formatYearMonth(ym);
@@ -643,7 +657,7 @@ export function PlanGrid({
                       <abbr title={month} className="no-underline">
                         {formatYearMonth(ym, "MMM ''yy")}
                       </abbr>
-                      {ym === currentMonth && <span className="block text-[11px] font-medium text-muted-foreground">This month</span>}
+                      {ym === currentMonth && <span className="block text-[11px] font-medium text-muted-foreground">{t("plan.grid.thisMonth")}</span>}
                       {/* The slot is there in every month: Use All goes once the hours match, and the header must not shrink. */}
                       <div className="mt-1 h-5 pointer-coarse:h-11">
                         {uses.length > 0 && (
@@ -653,7 +667,7 @@ export function PlanGrid({
                             onClick={() => applyAll(ym, uses)}
                             className="block h-full w-full whitespace-nowrap rounded-md border px-1 text-[11px] font-normal text-foreground hover:bg-accent disabled:opacity-50"
                           >
-                            Use All ({uses.length})
+                            {t("plan.grid.useAll", { count: uses.length })}
                           </button>
                         )}
                       </div>
@@ -661,8 +675,8 @@ export function PlanGrid({
                   )
                 })}
                 <th scope="col" className={cn(head, "border-l border-hairline px-3 text-right")}>
-                  Total
-                  <span className="block text-[11px]">from {formatYearMonth(currentMonth, "MMM")}</span>
+                  {t("plan.grid.total")}
+                  <span className="block text-[11px]">{t("plan.grid.fromMonth", { month: formatYearMonth(currentMonth, "MMM") })}</span>
                 </th>
               </tr>
             </thead>
@@ -709,7 +723,7 @@ export function PlanGrid({
                             </span>
                           ) : ended ? (
                             <span className={cn(CELL_BOX, "inline-block leading-10 text-muted-foreground pointer-coarse:leading-[2.75rem]")}>
-                              —<span className="sr-only">Contract ended</span>
+                              —<span className="sr-only">{t("plan.grid.contractEnded")}</span>
                             </span>
                           ) : editing === key ? (
                             <Input
@@ -733,7 +747,7 @@ export function PlanGrid({
                           ) : (
                             <button
                               type="button"
-                              aria-label={`${label}, ${month}: ${formatContractQuantity(source, cell.plannedDays)} planned${cell.capped ? ", over the contract budget" : ""}`}
+                              aria-label={t("plan.grid.cell", { label, month, planned: formatContractQuantity(source, cell.plannedDays), capped: cell.capped ? "yes" : "no" })}
                               onClick={() => {
                                 setEditing(key)
                                 setDraft(explicit ? String(shown(explicit.days, source)) : "")
@@ -741,12 +755,12 @@ export function PlanGrid({
                               aria-describedby={explicit ? CHANGED : undefined}
                               title={
                                 cell.capped
-                                  ? "Budget used up: not all the planned days are billable"
+                                  ? t("plan.grid.tipCapped")
                                   : explicit && anchors(source, ym)
-                                    ? "Explicit value — this month starts the contract's plan, so clearing it keeps the default as a number"
+                                    ? t("plan.grid.tipAnchor")
                                     : explicit
-                                      ? "Explicit value — clear it to go back to the default"
-                                      : "Contract default"
+                                      ? t("plan.grid.tipExplicit")
+                                      : t("plan.grid.tipDefault")
                               }
                               className={cn(
                                 CELL_BOX,
@@ -756,11 +770,11 @@ export function PlanGrid({
                                   : "text-muted-foreground",
                               )}
                             >
-                              <span>{shown(cell.plannedDays, source)}</span>
+                              <span>{showText(cell.plannedDays, source)}</span>
                               {over > 0 && (
                                 <span className="flex items-center gap-1 text-[11px] leading-none text-danger">
                                   <span aria-hidden className="size-1.5 rounded-full bg-danger" />
-                                  {shown(over, source)} over
+                                  {t("plan.grid.over", { n: showText(over, source) })}
                                 </span>
                               )}
                             </button>
@@ -777,7 +791,7 @@ export function PlanGrid({
                                 onUse={() =>
                                   onUse(
                                     [{ engagementId: source.id, yearMonth: ym, days: l.h.days }],
-                                    `${formatContractQuantity(source, l.h.days)} used: ${label}, ${month}`,
+                                    t("plan.grid.used", { quantity: formatContractQuantity(source, l.h.days), label, month }),
                                   )
                                 }
                               />
@@ -815,14 +829,14 @@ export function PlanGrid({
                   {her.length > 0 && (
                     <tr className="border-b border-hairline text-xs">
                       <th scope="row" className={cn(STICKY_EDGE, "bg-card py-1 pl-5 pr-2 text-left font-normal text-subtle-foreground sm:pr-3")}>
-                        you
-                        <span className="sr-only"> (the contract’s days less theirs)</span>
+                        {t("plan.grid.you")}
+                        <span className="sr-only">{t("plan.grid.youSr")}</span>
                       </th>
                       {months.map((ym) => {
                         const cell = cells.get(`${source.id}:${ym}`)
                         return (
                           <td key={ym} className={cn("px-0.5 py-1 text-center text-muted-foreground", current(ym))}>
-                            {cell ? shown(ownerDays(her.map((x) => x.assignment), ym, cell.billableDays), source) : "–"}
+                            {cell ? showText(ownerDays(her.map((x) => x.assignment), ym, cell.billableDays), source) : "–"}
                           </td>
                         )
                       })}
@@ -836,13 +850,13 @@ export function PlanGrid({
                 <>
                   <tr className="border-y border-hairline bg-surface-subtle">
                     <th scope="row" colSpan={months.length + 2} className={cn(STICKY_EDGE, "px-2 py-1.5 text-left text-xs font-medium text-muted-foreground sm:px-3")}>
-                      Your time
+                      {t("plan.grid.yourTime")}
                     </th>
                   </tr>
                   <tr className="border-b border-hairline">
                     <th scope="row" className={cn(STICKY_EDGE, "min-w-32 bg-card px-2 py-2 text-left font-normal sm:min-w-44 sm:px-3")}>
-                      <div className="font-medium">Time off</div>
-                      <div className="whitespace-nowrap text-xs text-muted-foreground">days you will not work</div>
+                      <div className="font-medium">{t("plan.grid.timeOff")}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">{t("plan.grid.timeOffHint")}</div>
                     </th>
                     {months.map((ym) => {
                       const cap = capacityOf.get(ym)
@@ -856,7 +870,7 @@ export function PlanGrid({
                               min="0"
                               max={weekdaysInMonth(ym)}
                               step="0.5"
-                              aria-label={`Time off, ${month}, days`}
+                              aria-label={t("plan.grid.timeOffInput", { month })}
                               value={offDraft}
                               onChange={(e) => setOffDraft(e.target.value)}
                               onBlur={() => commitTimeOff(ym, offDraft)}
@@ -874,8 +888,8 @@ export function PlanGrid({
                               type="button"
                               aria-label={
                                 cap.daysOff > 0
-                                  ? `Time off, ${month}: ${num(cap.daysOff)} ${cap.daysOff === 1 ? "day" : "days"}${cap.reason ? `, ${cap.reason}` : ""}`
-                                  : `Time off, ${month}: none. Click to type days off`
+                                  ? t("plan.grid.timeOffDays", { month, n: cap.daysOff, hasReason: cap.reason ? "yes" : "no", reason: cap.reason ? t(REASON[cap.reason]) : "" })
+                                  : t("plan.grid.timeOffNone", { month })
                               }
                               onClick={() => {
                                 setOffEditing(ym)
@@ -887,34 +901,34 @@ export function PlanGrid({
                                 cap.daysOff > 0 ? "font-semibold" : "text-muted-foreground",
                               )}
                             >
-                              <span>{cap.daysOff > 0 ? num(cap.daysOff) : "–"}</span>
-                              {cap.daysOff > 0 && cap.reason && <span className="text-[11px] font-normal leading-none text-muted-foreground">{cap.reason}</span>}
+                              <span>{cap.daysOff > 0 ? decimal(cap.daysOff) : "–"}</span>
+                              {cap.daysOff > 0 && cap.reason && <span className="text-[11px] font-normal leading-none text-muted-foreground">{t(REASON[cap.reason])}</span>}
                             </button>
                           )}
                         </td>
                       )
                     })}
                     <td className="min-w-28 whitespace-nowrap border-l border-hairline px-3 py-2 text-right">
-                      <span className="block font-medium">{num(capacity.reduce((t, c) => t + (c.yearMonth >= currentMonth ? c.daysOff : 0), 0))} d</span>
-                      <span className="block text-xs text-muted-foreground">from {formatYearMonth(currentMonth, "MMM")}</span>
+                      <span className="block font-medium">{decimal(capacity.reduce((sum, c) => sum + (c.yearMonth >= currentMonth ? c.daysOff : 0), 0))} {unitMark("day")}</span>
+                      <span className="block text-xs text-muted-foreground">{t("plan.grid.fromMonth", { month: formatYearMonth(currentMonth, "MMM") })}</span>
                     </td>
                   </tr>
                   <tr className="border-b border-hairline">
                     <th scope="row" className={cn(STICKY_EDGE, "bg-card px-2 py-2 text-left font-normal sm:px-3")}>
-                      <div className="font-medium">Available</div>
-                      <div className="whitespace-nowrap text-xs text-muted-foreground">weekdays less time off</div>
+                      <div className="font-medium">{t("plan.grid.available")}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">{t("plan.grid.availableHint")}</div>
                     </th>
                     {months.map((ym) => (
                       <td key={ym} className={cn("px-0.5 py-2 text-center font-medium", current(ym))}>
-                        {capacityOf.get(ym) ? num(capacityOf.get(ym)!.availableDays) : "–"}
+                        {capacityOf.get(ym) ? decimal(capacityOf.get(ym)!.availableDays) : "–"}
                       </td>
                     ))}
                     <td className="border-l border-hairline" />
                   </tr>
                   <tr className="border-b border-hairline">
                     <th scope="row" className={cn(STICKY_EDGE, "bg-card px-2 py-2 text-left font-normal sm:px-3")}>
-                      <div className="font-medium">You plan</div>
-                      <div className="whitespace-nowrap text-xs text-muted-foreground">your days, less collaborators’</div>
+                      <div className="font-medium">{t("plan.grid.youPlan")}</div>
+                      <div className="whitespace-nowrap text-xs text-muted-foreground">{t("plan.grid.youPlanHint")}</div>
                     </th>
                     {months.map((ym) => {
                       const cap = capacityOf.get(ym)
@@ -922,7 +936,7 @@ export function PlanGrid({
                         <td key={ym} className={cn("px-0.5 py-1 text-center", current(ym))}>
                           {cap && (
                             <>
-                              <span className="block font-medium">{num(cap.allocatedDays)}</span>
+                              <span className="block font-medium">{decimal(cap.allocatedDays)}</span>
                               <LoadWord planned={cap.allocatedDays} available={cap.availableDays} />
                             </>
                           )}
@@ -937,19 +951,19 @@ export function PlanGrid({
             <tfoot>
               <tr className="border-t bg-surface-subtle font-medium">
                 <th scope="row" className={cn(STICKY_EDGE, "bg-surface-subtle px-2 py-2 text-left font-medium sm:px-3")}>
-                  Planned billing
-                  <span className="block text-xs font-normal text-muted-foreground">net of VAT, billable days</span>
+                  {t("plan.grid.plannedBilling")}
+                  <span className="block text-xs font-normal text-muted-foreground">{t("plan.grid.netOfVatDays")}</span>
                 </th>
                 {monthTotals.map((total, i) => (
                   <td key={months[i]} className={cn("whitespace-nowrap px-0.5 py-2 text-center text-xs", current(months[i]))}>
                     {eur(total.billed)}
-                    <span className="block font-normal text-muted-foreground">{num(total.days)} d</span>
+                    <span className="block font-normal text-muted-foreground">{decimal(total.days)} {unitMark("day")}</span>
                   </td>
                 ))}
                 <td className="min-w-28 whitespace-nowrap border-l border-hairline px-3 py-2 text-right text-xs">
-                  {eur(monthTotals.reduce((sum, t, i) => sum + (months[i] >= currentMonth ? t.billed : 0), 0))}
+                  {eur(monthTotals.reduce((sum, total, i) => sum + (months[i] >= currentMonth ? total.billed : 0), 0))}
                   <span className="block font-normal text-muted-foreground">
-                    {num(monthTotals.reduce((sum, t, i) => sum + (months[i] >= currentMonth ? t.days : 0), 0))} d
+                    {decimal(monthTotals.reduce((sum, total, i) => sum + (months[i] >= currentMonth ? total.days : 0), 0))} {unitMark("day")}
                   </span>
                 </td>
               </tr>
@@ -958,32 +972,32 @@ export function PlanGrid({
         </div>
       </DataTableCard>
       <ul
-        aria-label="Legend"
+        aria-label={t("plan.grid.legend")}
         className="flex flex-wrap gap-x-5 gap-y-1 text-meta text-muted-foreground"
       >
         <li>
           <span aria-hidden className="text-success">
             ✓{" "}
           </span>
-          Taken from logged hours
+          {t("plan.grid.legendHours")}
         </li>
         <li>
           <span aria-hidden className="font-semibold text-foreground">
             12{" "}
           </span>
-          Changed from the contract default
+          {t("plan.grid.legendChanged")}
         </li>
         <li>
           <span
             aria-hidden
             className="mr-1 inline-block size-1.5 rounded-full bg-danger"
           />
-          Over the contract budget, or planned days over the days available
+          {t("plan.grid.legendOver")}
         </li>
         <li>
-          <span aria-hidden>— </span>Contract ended
+          <span aria-hidden>— </span>{t("plan.grid.contractEnded")}
         </li>
-        {capacity ? <li>Time off: type a number of days, empty clears it</li> : null}
+        {capacity ? <li>{t("plan.grid.legendTimeOff")}</li> : null}
       </ul>
     </section>
   )
@@ -1003,9 +1017,10 @@ function HoursLineView({
   name: string
   onUse: () => void
 }) {
+  const t = say(useTranslations())
   // In the contract's unit: an hourly contract's days read as hours, "Use 40 h".
-  const days = shown(line.h.days, source)
-  const planned = shown(line.planned ?? 0, source)
+  const days = showText(line.h.days, source)
+  const planned = showText(line.planned ?? 0, source)
   const d = unitMark(unitOf(source))
   // Wraps inside its slot (two lines at most) instead of clipping: "Use 100 h" and "100 h: over 744" are long.
   const base = "block text-center text-xs leading-4 tabular-nums"
@@ -1015,12 +1030,12 @@ function HoursLineView({
         <button
           type="button"
           disabled={pending}
-          aria-label={`Use hours: ${name}, ${planned} ${d} → ${days} ${d}`}
+          aria-label={t("plan.grid.lineUseLabel", { name, planned, days, mark: d })}
           title={line.title}
           onClick={onUse}
           className={cn(base, "mx-auto rounded-md border px-1.5 font-medium hover:bg-accent disabled:opacity-50 pointer-coarse:min-h-11")}
         >
-          Use {days} {d}
+          {t("plan.grid.lineUse", { days, mark: d })}
         </button>
       )
     case "same":
@@ -1029,19 +1044,19 @@ function HoursLineView({
           title={line.title}
           className={cn(base, "text-emerald-600 dark:text-emerald-400")}
         >
-          ✓<span className="sr-only">, from logged hours</span>
+          ✓<span className="sr-only">{t("plan.grid.lineSame")}</span>
         </span>
       )
     case "pace":
       return (
         <span title={line.title} className={cn(base, "text-muted-foreground")}>
-          {days} of {planned} {d}
+          {t("plan.grid.linePace", { days, planned, mark: d })}
         </span>
       )
     case "over":
       return (
         <span title={line.title} className={cn(base, "text-amber-600 dark:text-amber-400")}>
-          {days} {d}: over {inContractUnit(31, unitOf(source))}
+          {t("plan.grid.lineOver", { days, mark: d, max: inContractUnit(31, unitOf(source)) })}
         </span>
       )
     case "outside":
@@ -1057,7 +1072,8 @@ function HoursLineView({
 
 /** "5 over", "full" or "2 free": the word carries the state, the colour only backs it up. */
 function LoadWord({ planned, available }: { planned: number; available: number }) {
-  const { kind, text } = loadWord(planned, available)
+  const t = useTranslations()
+  const { kind, text } = loadWord(planned, available, t)
   return (
     <span className={cn("block text-[11px] leading-4", kind === "over" ? "font-medium text-danger" : "text-muted-foreground")}>
       {kind === "over" && <span aria-hidden className="mr-1 inline-block size-1.5 rounded-full bg-danger align-middle" />}
@@ -1068,17 +1084,18 @@ function LoadWord({ planned, available }: { planned: number; available: number }
 
 /** The open month on a phone: Time off to type, then Available and You plan in words. */
 function YourTimePhone({ cap, month, onCommit, invalid }: { cap: CapacityMonth; month: string; onCommit: (text: string) => void; invalid: number }) {
+  const t = say(useTranslations())
   return (
     <>
       <div className="flex items-center gap-3 py-3">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="font-medium">Time off</div>
+          <div className="font-medium">{t("plan.grid.timeOff")}</div>
           <div className={cn("text-xs", invalid > 0 ? "text-danger" : "text-muted-foreground")}>
-            {invalid > 0 ? "Type a number of days, like 2 or 2.5." : cap.daysOff > 0 && cap.reason ? cap.reason : "days you will not work"}
+            {invalid > 0 ? t("plan.grid.timeOffBad") : cap.daysOff > 0 && cap.reason ? t(REASON[cap.reason]) : t("plan.grid.timeOffHint")}
           </div>
         </div>
         <Input
-          aria-label={`Time off, ${month}, days`}
+          aria-label={t("plan.grid.timeOffInput", { month })}
           key={`${cap.yearMonth}:${cap.daysOff}:${invalid}`}
           aria-invalid={invalid > 0 || undefined}
           type="text"
@@ -1091,13 +1108,13 @@ function YourTimePhone({ cap, month, onCommit, invalid }: { cap: CapacityMonth; 
         />
       </div>
       <div className="flex items-baseline justify-between py-3">
-        <span>Available</span>
-        <b className="font-medium tabular-nums">{num(cap.availableDays)} d</b>
+        <span>{t("plan.grid.available")}</span>
+        <b className="font-medium tabular-nums">{decimal(cap.availableDays)} {unitMark("day")}</b>
       </div>
       <div className="flex items-baseline justify-between py-3">
-        <span>You plan</span>
+        <span>{t("plan.grid.youPlan")}</span>
         <span className="flex items-baseline gap-2 tabular-nums">
-          <b className="font-medium">{num(cap.allocatedDays)} d</b>
+          <b className="font-medium">{decimal(cap.allocatedDays)} {unitMark("day")}</b>
           <LoadWord planned={cap.allocatedDays} available={cap.availableDays} />
         </span>
       </div>

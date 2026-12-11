@@ -139,11 +139,8 @@ describe("firstLine", () => {
 })
 
 describe("MEETING_HEALTH", () => {
-  it("labels all three lights, each with its own literal chip", () => {
+  it("has all three lights, each with its own literal chip", () => {
     expect(Object.keys(MEETING_HEALTH).sort()).toEqual(["green", "red", "yellow"])
-    expect(MEETING_HEALTH.green.label).toBe("Green")
-    expect(MEETING_HEALTH.yellow.label).toBe("Yellow")
-    expect(MEETING_HEALTH.red.label).toBe("Red")
     expect(MEETING_HEALTH.green.chip).toContain("bg-emerald-100")
     expect(MEETING_HEALTH.yellow.chip).toContain("bg-amber-100")
     expect(MEETING_HEALTH.red.chip).toContain("bg-red-100")

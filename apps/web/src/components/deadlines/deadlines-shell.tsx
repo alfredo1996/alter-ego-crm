@@ -1,5 +1,6 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
@@ -12,9 +13,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alter-ego/ui/ui/tabs"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
-import { format } from "date-fns"
 import { ArrowRight, Check, ChevronDown, CircleCheck, Plus, Undo2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useId, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
@@ -41,6 +42,7 @@ import { buildCompanyCalendar, groupByPeriod, nextDays, overdueItems, overdueSum
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
+import { say, sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { CalendarItem, CalendarItemSource } from "@/lib/company-calendar"
@@ -54,10 +56,10 @@ const DONE_SHOWN = 3
 
 /** A non-manual row's chip; your own deadlines show their kind (Tax, Admin…). */
 const SOURCE_CHIP: Record<Exclude<CalendarItemSource, "manual">, string> = {
-  crm: "Follow-up",
-  invoice: "Invoice",
-  task: "Task",
-  milestone: "Budget",
+  crm: "deadlines.chip.crm",
+  invoice: "deadlines.chip.invoice",
+  task: "deadlines.chip.task",
+  milestone: "deadlines.chip.milestone",
 }
 
 const EYEBROW = "text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground"
@@ -71,6 +73,8 @@ const scrollIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block:
 const day = (iso: string) => new Date(`${iso}T00:00:00`)
 
 export function DeadlinesShell() {
+  const tr = useTranslations()
+  const t = say(tr)
   const { user } = useAuth()
   const deadlinesQuery = useCompanyDeadlines(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -108,7 +112,7 @@ export function DeadlinesShell() {
   const [allDone, setAllDone] = useState(false)
   const id = useId()
 
-  const today = format(new Date(), "yyyy-MM-dd")
+  const today = formatDate(new Date(), "yyyy-MM-dd", "en")
   const fromMonth = today.slice(0, 7)
 
   const items = useMemo(() => {
@@ -117,6 +121,7 @@ export function DeadlinesShell() {
       opportunities,
       clients,
       scenario: "committed",
+      t: tr,
     })
 
     return buildCompanyCalendar({
@@ -133,6 +138,7 @@ export function DeadlinesShell() {
       engagements,
       clients,
       today,
+      t: tr,
     })
   }, [
     engagements,
@@ -145,6 +151,7 @@ export function DeadlinesShell() {
     timecards,
     fromMonth,
     today,
+    tr,
   ])
 
   function toggleDone(item: CalendarItem) {
@@ -159,13 +166,13 @@ export function DeadlinesShell() {
         {
           onSuccess: () =>
             toast({
-              title: `Invoice ${invoice.number} marked unpaid.`,
+              title: t("deadlines.page.invoiceUnpaid", { number: invoice.number }),
               action: (
                 <ToastAction
-                  altText="Undo"
+                  altText={t("accounting.undo")}
                   onClick={() => updateInvoice.mutate({ id: invoice.id, input: { paidDate } })}
                 >
-                  Undo
+                  {t("accounting.undo")}
                 </ToastAction>
               ),
             }),
@@ -181,10 +188,10 @@ export function DeadlinesShell() {
           ? undefined
           : () =>
               toast({
-                title: `${item.label} marked done.`,
+                title: t("deadlines.page.markedDone", { label: item.label }),
                 action: (
-                  <ToastAction altText="Undo" onClick={() => set(false)}>
-                    Undo
+                  <ToastAction altText={t("accounting.undo")} onClick={() => set(false)}>
+                    {t("accounting.undo")}
                   </ToastAction>
                 ),
               }),
@@ -251,7 +258,7 @@ export function DeadlinesShell() {
   const shown = items.filter(
     (i) => (!source || i.source === source) && (!q || `${i.label} ${i.detail}`.toLowerCase().includes(q)),
   )
-  const groups = groupByPeriod(shown, today)
+  const groups = groupByPeriod(shown, today, tr)
   const dayItems = selectedDate ? shown.filter((i) => i.date === selectedDate) : []
   const clearFilters = () => {
     setSearch("")
@@ -260,10 +267,10 @@ export function DeadlinesShell() {
   const noMatch = (
     <EmptyPrompt
       variant="inline"
-      title="No deadlines match these filters."
+      title={t("deadlines.page.noMatch")}
       action={
         <Button variant="outline" onClick={clearFilters}>
-          Show All
+          {t("consulting.common.showAll")}
         </Button>
       }
     />
@@ -272,8 +279,8 @@ export function DeadlinesShell() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Deadlines"
-        subtitle={`Your own deadlines, follow-ups, ${hasInvoicing ? "invoice due dates and budgets" : "and budgets"} running out, in one list.`}
+        title={t("deadlines.page.title")}
+        subtitle={hasInvoicing ? t("deadlines.page.subtitleInvoices") : t("deadlines.page.subtitle")}
         actions={
           <Button
             size="lg"
@@ -284,7 +291,7 @@ export function DeadlinesShell() {
             }}
           >
             <Plus className="mr-2 h-4 w-4" />
-            New Deadline
+            {t("deadlines.page.new")}
           </Button>
         }
       />
@@ -293,22 +300,22 @@ export function DeadlinesShell() {
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           <FilterBar
             className="min-w-0 sm:flex-[1_1_480px]"
-            search={{ value: search, onChange: setSearch, label: "Search deadlines", placeholder: "Search deadlines…" }}
+            search={{ value: search, onChange: setSearch, label: t("deadlines.page.search"), placeholder: t("deadlines.page.searchPlaceholder") }}
             sheet={{ active: source ? 1 : 0 }}
           >
             <FilterSelect
-              label="Source"
+              label={t("deadlines.page.source")}
               value={source}
-              allLabel="All sources"
+              allLabel={t("deadlines.page.allSources")}
               options={Object.entries(SOURCES)
                 .filter(([value]) => hasInvoicing || value !== "invoice")
-                .map(([value, s]) => ({ value, label: s.label }))}
+                .map(([value, s]) => ({ value, label: t(s.label) }))}
               onValueChange={setSource}
             />
           </FilterBar>
-          <TabsList aria-label="View" className="grid grid-cols-2 sm:inline-flex">
-            <TabsTrigger value="list">List</TabsTrigger>
-            <TabsTrigger value="calendar">Calendar</TabsTrigger>
+          <TabsList aria-label={t("deadlines.page.view")} className="grid grid-cols-2 sm:inline-flex">
+            <TabsTrigger value="list">{t("deadlines.page.list")}</TabsTrigger>
+            <TabsTrigger value="calendar">{t("deadlines.page.calendar")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -332,8 +339,8 @@ export function DeadlinesShell() {
         <TabsContent value="list" className="mt-3">
           {items.length === 0 ? (
             <EmptyPrompt
-              title="Nothing due yet"
-              description={`Add a deadline of your own, or give a task${hasInvoicing ? " or an invoice" : ""} a due date: it lands here.`}
+              title={t("deadlines.page.emptyTitle")}
+              description={t("deadlines.page.emptyDescription", { invoice: hasInvoicing ? "yes" : "no" })}
             />
           ) : groups.length === 0 ? (
             noMatch
@@ -376,7 +383,7 @@ export function DeadlinesShell() {
                             section?.querySelector<HTMLElement>(`${first} button, ${first} a`)?.focus()
                           }}
                         >
-                          Show All {group.items.length} Done
+                          {t("deadlines.page.showAllDone", { n: group.items.length })}
                           <ChevronDown aria-hidden className="size-3.5" />
                         </Button>
                       </div>
@@ -395,10 +402,10 @@ export function DeadlinesShell() {
             // Below the month on a phone: tapping a day seemed to do nothing. A new key per day re-runs the ref.
             <section key={selectedDate} ref={scrollIntoView} aria-labelledby={`${id}-day`} className="flex flex-col gap-3">
               <h2 id={`${id}-day`} className="text-lg font-semibold tracking-tight">
-                {format(day(selectedDate), "EEEE d MMMM yyyy")}
+                {sentenceCase(formatDate(day(selectedDate), "EEEE d MMMM yyyy"))}
               </h2>
               {dayItems.length === 0 ? (
-                <EmptyPrompt variant="inline" title="Nothing on this day." />
+                <EmptyPrompt variant="inline" title={t("deadlines.page.nothingDay")} />
               ) : (
                 <ContentCard as="div" padding="none" className="overflow-hidden">
                   <ul className="[&>li:first-child]:border-t-0">
@@ -412,8 +419,7 @@ export function DeadlinesShell() {
       </Tabs>
 
       <p className="-mt-2 text-meta text-muted-foreground">
-        Only your own deadlines{hasInvoicing && " and invoice due dates"} are stored. Follow-ups and budgets are worked out from the
-        pipeline and the plan every time, so they never fall behind.
+        {t("deadlines.page.footer", { invoice: hasInvoicing ? "yes" : "no" })}
       </p>
 
       <DeadlineFormDialog
@@ -462,19 +468,17 @@ function NextDaysStrip({
   overdue: CalendarItem[]
   onOverdue: () => void
 }) {
+  const tr = useTranslations()
+  const t = say(tr)
   const hasInvoicing = isModuleOn("accounting")
-  const short = (iso: string) => format(day(iso), "d MMM")
-  const deadlines = (n: number) => (
-    <>
-      {n} <span className="max-sm:hidden">of your </span>
-      {n === 1 ? "deadline" : "deadlines"}
-    </>
-  )
+  const short = (iso: string) => formatDate(day(iso), "d MMM")
+  const deadlines = (n: number) =>
+    tr.rich("deadlines.strip.ofYour", { n, hide: (chunks) => <span className="max-sm:hidden">{chunks}</span> })
   const overdueFigure = (
     <>
-      <span className="text-meta text-muted-foreground">Overdue</span>
+      <span className="text-meta text-muted-foreground">{t("deadlines.strip.overdue")}</span>
       <span className="text-[15.5px] font-semibold tabular-nums sm:text-base">{next.overdue}</span>
-      <span className="text-xs text-muted-foreground">{overdueSummary(overdue)}</span>
+      <span className="text-xs text-muted-foreground">{overdueSummary(overdue, tr)}</span>
     </>
   )
   return (
@@ -484,10 +488,10 @@ function NextDaysStrip({
     >
       <div className="flex items-baseline justify-between gap-2 sm:contents">
         <h2 id={id} className={EYEBROW}>
-          Next 30 days
+          {t("deadlines.strip.title")}
         </h2>
         <span className="text-meta text-muted-foreground sm:order-last sm:ml-auto">
-          <span className="sm:hidden">to {short(next.to)}</span>
+          <span className="sm:hidden">{t("deadlines.strip.to", { date: short(next.to) })}</span>
           <span className="max-sm:hidden">
             {short(today)} – {short(next.to)}
           </span>
@@ -495,11 +499,11 @@ function NextDaysStrip({
       </div>
       <div className={cn("grid gap-3 sm:contents", hasInvoicing ? "grid-cols-3" : "grid-cols-2")}>
         {hasInvoicing && (
-          <Figure label="To collect" detail={count(next.collect.count, "invoice", "invoices")}>
+          <Figure label={t("deadlines.strip.toCollect")} detail={next.collect.count ? t("deadlines.noun.invoice", { n: next.collect.count }) : t("deadlines.noun.nothingDue")}>
             <SignedAmount amount={next.collect.total} format={eurCents} />
           </Figure>
         )}
-        <Figure label="To pay" detail={next.pay.count ? deadlines(next.pay.count) : "Nothing due"}>
+        <Figure label={t("deadlines.strip.toPay")} detail={next.pay.count ? deadlines(next.pay.count) : t("deadlines.noun.nothingDue")}>
           <SignedAmount amount={next.pay.total} kind="out" format={eurCents} />
         </Figure>
         {next.overdue > 0 ? (
@@ -517,8 +521,6 @@ function NextDaysStrip({
     </section>
   )
 }
-
-const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "Nothing due")
 
 function Figure({ label, detail, children }: { label: string; detail: ReactNode; children: ReactNode }) {
   return (
@@ -557,6 +559,7 @@ const QUIET =
  * row's actions line up. Named by its title: tests find a row by it.
  */
 function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
+  const t = say(useTranslations())
   const titleId = useId()
   const overdue = !item.isDone && item.date < today
   const date = day(item.date)
@@ -571,7 +574,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
     action = (
       <Button asChild variant="ghost" className={QUIET}>
         <Link href={deal ? `/pipeline?client=${item.clientId}` : "/plan"} aria-describedby={titleId}>
-          {label(deal ? "Open Deal" : "Open Plan")}
+          {label(deal ? t("deadlines.row.openDeal") : t("deadlines.row.openPlan"))}
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </Button>
@@ -582,7 +585,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
         <Button variant="outline" aria-haspopup="dialog" aria-describedby={titleId} className={TICK}>
           <Check aria-hidden className="size-[15px] max-sm:hidden" />
           <CircleCheck aria-hidden className="size-5 sm:hidden" />
-          {label("Mark Paid")}
+          {label(t("invoices.markPaid"))}
         </Button>
       </MarkPaid>
     )
@@ -590,7 +593,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
     action = (
       <Button variant="ghost" aria-describedby={titleId} className={QUIET} onClick={onToggle}>
         <Undo2 aria-hidden className="size-4 sm:hidden" />
-        {label(item.invoiceId ? "Mark Unpaid" : "Reopen")}
+        {label(item.invoiceId ? t("deadlines.row.markUnpaid") : t("deadlines.row.reopen"))}
       </Button>
     )
   } else {
@@ -598,7 +601,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
       <Button variant="outline" aria-describedby={titleId} className={TICK} onClick={onToggle}>
         <Check aria-hidden className="size-[15px] max-sm:hidden" />
         <CircleCheck aria-hidden className="size-5 sm:hidden" />
-        {label("Mark Done")}
+        {label(t("monthEnd.markDone"))}
       </Button>
     )
   }
@@ -606,21 +609,21 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
   return (
     <li
       aria-labelledby={titleId}
-      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-hairline px-3.5 py-3 sm:grid-cols-[52px_minmax(0,1fr)_128px_136px] sm:items-center sm:gap-x-[18px] sm:px-[22px] sm:py-3.5"
+      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-hairline px-3.5 py-3 sm:grid-cols-[52px_minmax(0,1fr)_128px_168px] sm:items-center sm:gap-x-[18px] sm:px-[22px] sm:py-3.5"
     >
       <span className="row-span-2 flex h-12 flex-col items-center justify-center gap-px rounded-[10px] border border-hairline bg-surface-subtle font-mono sm:row-span-1 sm:h-[52px]">
         <span aria-hidden className="text-[10.5px] leading-3 tracking-[0.04em] text-muted-foreground uppercase">
-          {format(date, "MMM")}
+          {formatDate(date, "MMM")}
         </span>
         <span aria-hidden className="text-base leading-5 font-medium sm:text-lg">
-          {format(date, "d")}
+          {formatDate(date, "d")}
         </span>
         {item.date.slice(0, 4) !== today.slice(0, 4) && (
           <span aria-hidden className="text-[10px] leading-3 text-muted-foreground">
-            {format(date, "yyyy")}
+            {formatDate(date, "yyyy")}
           </span>
         )}
-        <span className="sr-only">{format(date, "d MMMM yyyy")}</span>
+        <span className="sr-only">{formatDate(date, "d MMMM yyyy")}</span>
       </span>
 
       <div className="col-start-2 flex min-w-0 flex-col gap-1.5">
@@ -643,14 +646,14 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
           </span>
         )}
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-meta text-subtle-foreground">
-          {overdue && <StatusPill tone="danger">Overdue</StatusPill>}
+          {overdue && <StatusPill tone="danger">{t("deadlines.row.overdue")}</StatusPill>}
           {item.isDone && (
             <StatusPill tone="success">
               {/* The year only when it is not this one, as the invoice badges write it. */}
-              {paidOn ? `Paid ${format(paidOn, paidOn.getFullYear() === day(today).getFullYear() ? "d MMM" : "d MMM yyyy")}` : "Done"}
+              {paidOn ? t("deadlines.row.paid", { date: formatDate(paidOn, paidOn.getFullYear() === day(today).getFullYear() ? "d MMM" : "d MMM yyyy") }) : t("deadlines.row.done")}
             </StatusPill>
           )}
-          <TagChip>{item.source === "manual" ? KIND_LABELS[item.kind] : SOURCE_CHIP[item.source]}</TagChip>
+          <TagChip>{t(item.source === "manual" ? KIND_LABELS[item.kind] : SOURCE_CHIP[item.source])}</TagChip>
           <span className="min-w-0 [overflow-wrap:anywhere]">{item.detail}</span>
         </div>
       </div>

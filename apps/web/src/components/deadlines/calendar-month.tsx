@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
 import {
@@ -8,14 +8,15 @@ import {
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
-  format,
   isSameMonth,
   startOfMonth,
   startOfWeek,
 } from "date-fns"
 import { Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
+import { say, sentenceCase } from "@/lib/translate"
 
 import type { CalendarItem, CalendarItemSource } from "@/lib/company-calendar"
 
@@ -27,11 +28,11 @@ const MAX_CHIPS = 3
 
 /** Where an item comes from: the Source filter's words, and the calendar's dot colours. */
 export const SOURCES: Record<CalendarItemSource, { label: string; dot: string }> = {
-  manual: { label: "Yours", dot: "bg-foreground" },
-  crm: { label: "Follow-ups", dot: "bg-warning" },
-  invoice: { label: "Invoices", dot: "bg-success" },
-  task: { label: "Tasks", dot: "bg-info" },
-  milestone: { label: "Budgets", dot: "bg-violet-500" },
+  manual: { label: "deadlines.source.manual", dot: "bg-foreground" },
+  crm: { label: "deadlines.source.crm", dot: "bg-warning" },
+  invoice: { label: "deadlines.source.invoice", dot: "bg-success" },
+  task: { label: "deadlines.source.task", dot: "bg-info" },
+  milestone: { label: "deadlines.source.milestone", dot: "bg-violet-500" },
 }
 
 /**
@@ -51,6 +52,7 @@ export function CalendarMonth({
   selectedDate: string | null
   onSelectDate: (date: string) => void
 }) {
+  const t = say(useTranslations())
   const [month, setMonth] = useState(() => startOfMonth(new Date(`${selectedDate ?? today}T00:00:00`)))
 
   const byDate = useMemo(() => {
@@ -75,13 +77,13 @@ export function CalendarMonth({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Previous month" onClick={() => setMonth((m) => addMonths(m, -1))}>
+        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.prev")} onClick={() => setMonth((m) => addMonths(m, -1))}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <Button variant="outline" size="icon" aria-label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))}>
+        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.next")} onClick={() => setMonth((m) => addMonths(m, 1))}>
           <ChevronRight className="h-4 w-4" />
         </Button>
-        <span className="text-lg font-semibold tracking-tight">{format(month, "MMMM yyyy")}</span>
+        <span className="text-lg font-semibold tracking-tight">{sentenceCase(formatDate(month, "MMMM yyyy"))}</span>
         <Button
           variant="ghost"
           size="sm"
@@ -92,7 +94,7 @@ export function CalendarMonth({
             onSelectDate(today)
           }}
         >
-          Today
+          {t("deadlines.calendar.today")}
         </Button>
       </div>
 
@@ -102,7 +104,7 @@ export function CalendarMonth({
             key={`head-${isoDate(day)}`}
             className="pb-1 text-center text-xs font-medium uppercase text-muted-foreground"
           >
-            {format(day, "EEEEEE")}
+            {formatDate(day, "EEEEEE")}
           </div>
         ))}
 
@@ -115,9 +117,12 @@ export function CalendarMonth({
             <button
               key={date}
               type="button"
-              aria-label={`${format(day, "d MMMM yyyy")}, ${dayItems.length} ${dayItems.length === 1 ? "item" : "items"}${
-                overdueCount ? `, ${overdueCount} overdue` : ""
-              }`}
+              aria-label={t("deadlines.calendar.day", {
+                date: formatDate(day, "d MMMM yyyy"),
+                n: dayItems.length,
+                late: overdueCount ? "yes" : "no",
+                count: overdueCount,
+              })}
               aria-pressed={selectedDate === date}
               onClick={() => onSelectDate(date)}
               className={cn(
@@ -134,7 +139,7 @@ export function CalendarMonth({
                   date === today ? "font-semibold text-foreground" : outside ? "text-muted-foreground" : "text-subtle-foreground",
                 )}
               >
-                {format(day, "d")}
+                {formatDate(day, "d")}
               </span>
 
               {/* A phone has room for a dot per item, coloured by source (the legend below); sm up, the
@@ -179,11 +184,11 @@ export function CalendarMonth({
         })}
       </div>
 
-      <ul aria-label="Sources" className="flex flex-wrap gap-x-4 gap-y-1.5 text-meta text-subtle-foreground">
+      <ul aria-label={t("deadlines.calendar.sources")} className="flex flex-wrap gap-x-4 gap-y-1.5 text-meta text-subtle-foreground">
         {Object.values(SOURCES).map((s) => (
           <li key={s.label} className="inline-flex items-center gap-1.5">
             <span aria-hidden className={cn("size-2 rounded-full", s.dot)} />
-            {s.label}
+            {t(s.label)}
           </li>
         ))}
       </ul>

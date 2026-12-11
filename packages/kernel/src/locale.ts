@@ -22,5 +22,10 @@ export function resolveLanguage(setting: LanguageSetting | null | undefined, bro
   return browserLanguage?.toLowerCase().startsWith("it") ? "it" : "en"
 }
 
+/** "a, b, and c" or "a, b e c": a list joined as the language writes it ("en", not en-IE, keeps the serial comma). */
+export function formatList(items: string[], language: AppLanguage = getAppLanguage()): string {
+  return new Intl.ListFormat(language === "it" ? "it-IT" : "en", { style: "long", type: "conjunction" }).format(items)
+}
+
 /** The Intl tag of each language's formats. */
 export const INTL_LOCALE: Record<AppLanguage, string> = { en: "en-IE", it: "it-IT" }

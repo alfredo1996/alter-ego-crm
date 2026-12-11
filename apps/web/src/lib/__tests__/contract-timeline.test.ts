@@ -226,7 +226,7 @@ describe("what the timeline leaves out or counts differently", () => {
 describe("opportunities", () => {
   it("draw from the expected start for the estimated months, with their stage", () => {
     const b = bar({ opportunities: [opportunity({ id: "o1" })] }, "o1")
-    expect(b).toMatchObject({ kind: "opportunity", state: "opportunity", left: 0.5, width: 2 / 12, stage: "Proposal", estimate: 10 })
+    expect(b).toMatchObject({ kind: "opportunity", state: "opportunity", left: 0.5, width: 2 / 12, stage: "proposal", estimate: 10 })
   })
   it("leave out won and lost deals", () =>
     expect(contractTimeline(input({ opportunities: [opportunity({ id: "w", stage: "won" }), opportunity({ id: "l", stage: "lost" })] })).bars).toEqual([]))

@@ -7,6 +7,8 @@
 
 import { formatYearMonth, quarterMonths } from "@alter-ego/kernel/dates"
 
+import { english, type Translator } from "@/lib/translate"
+
 import type { Collaborator, CollaboratorFee, FeeChange } from "@/types"
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0
@@ -40,16 +42,16 @@ export function quarterCost(c: Collaborator, year: number, q: 1 | 2 | 3 | 4): nu
 }
 
 /** The words under a card's quarter figure, as the mockup's frames have them: why it is what it is. */
-export function quarterNote(c: Collaborator, year: number, q: 1 | 2 | 3 | 4): string {
+export function quarterNote(c: Collaborator, year: number, q: 1 | 2 | 3 | 4, t: Translator = english): string {
   const months = quarterMonths(year, q)
   const f = c.fee
-  if (!f) return "no fixed fee"
-  if (f.until && f.until < months[0]) return "fee ended"
-  if (!c.isActive) return "inactive, out of the plan"
-  if (f.from > months[2]) return `starts ${formatYearMonth(f.from, "MMM yyyy")}`
-  if (f.until && f.until <= months[2]) return "the last one"
+  if (!f) return t("collaborators.quarterNote.none")
+  if (f.until && f.until < months[0]) return t("collaborators.quarterNote.ended")
+  if (!c.isActive) return t("collaborators.quarterNote.inactive")
+  if (f.from > months[2]) return t("collaborators.quarterNote.starts", { from: formatYearMonth(f.from, "MMM yyyy") })
+  if (f.until && f.until <= months[2]) return t("collaborators.quarterNote.last")
   const change = [...f.changes].sort(byFrom).find((x) => months.includes(x.from))
-  return change ? `the change in ${formatYearMonth(change.from, "MMMM")}` : "planned"
+  return change ? t("collaborators.quarterNote.change", { month: formatYearMonth(change.from, "MMMM") }) : t("collaborators.quarterNote.planned")
 }
 
 export interface FeeEvent {

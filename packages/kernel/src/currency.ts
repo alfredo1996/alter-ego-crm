@@ -95,6 +95,11 @@ export function wholeNumber(amount: number, language: AppLanguage = getAppLangua
   return numberFormat("number", language, { maximumFractionDigits: 0 })(amount)
 }
 
+/** A quantity of up to two decimals, ungrouped: "12.5" or "12,5" (a contract's days and hours). */
+export function decimal(amount: number, language: AppLanguage = getAppLanguage()): string {
+  return numberFormat("decimal", language, { maximumFractionDigits: 2, useGrouping: false })(amount)
+}
+
 /** 0.25 as "25%": whole percent. */
 export function percent(fraction: number, language: AppLanguage = getAppLanguage()): string {
   return numberFormat("percent", language, { style: "percent", maximumFractionDigits: 0 })(fraction)

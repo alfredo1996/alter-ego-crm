@@ -13,11 +13,13 @@ import {
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { cn } from "@alter-ego/ui/utils"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useRef } from "react"
 
 import { AssignmentMeter } from "@/components/crm/assignment-meter"
 import { quarterCost, quarterNote, summarizeFee } from "@/lib/collaborators"
 import { contractUnit, rateIn } from "@/lib/engagements"
+import { english, type Translator } from "@/lib/translate"
 
 
 import type { AssignmentUsage } from "@/lib/assignments"
@@ -25,7 +27,6 @@ import type { QuarterBlock } from "@/lib/collaborator-invoices"
 import type { Assignment, Collaborator, CollaboratorFee, Engagement } from "@/types"
 
 const mon = (m: string) => formatYearMonth(m, "MMM yyyy")
-const TYPE_LABEL = { freelancer: "Freelancer", company: "Company" } as const
 
 export interface QuarterRef {
   year: number
@@ -33,15 +34,15 @@ export interface QuarterRef {
 }
 
 /** "€2,400 a month since Jan 2026 · €2,600 from Mar 2027 · no end": the fee today, its next change, its end. */
-export function feeLine(fee: CollaboratorFee | null, currentMonth: string): string {
-  if (!fee) return "No fixed fee"
+export function feeLine(fee: CollaboratorFee | null, currentMonth: string, t: Translator = english): string {
+  if (!fee) return t("collaborators.fee.none")
   const { today, next, ends } = summarizeFee(fee, currentMonth)
-  if (currentMonth < fee.from) return `${eur(fee.amount)} a month from ${mon(fee.from)}${ends ? ` · ends ${mon(ends)}` : ""}`
-  if (ends && ends < currentMonth) return `${eur(fee.changes.at(-1)?.amount ?? fee.amount)} a month · ended ${mon(ends)}`
+  if (currentMonth < fee.from) return [t("collaborators.fee.from", { amount: eur(fee.amount), from: mon(fee.from) }), ...(ends ? [t("collaborators.fee.ends", { until: mon(ends) })] : [])].join(" · ")
+  if (ends && ends < currentMonth) return t("collaborators.fee.endedLine", { amount: eur(fee.changes.at(-1)?.amount ?? fee.amount), until: mon(ends) })
   const started = [...fee.changes].reverse().find((c) => c.from <= currentMonth)?.from ?? fee.from
-  const parts = [`${eur(today)} a month ${started < currentMonth ? "since" : "from"} ${mon(started)}`]
-  if (next) parts.push(`${eur(next.amount)} from ${mon(next.from)}`)
-  parts.push(ends ? `ends ${mon(ends)}` : "no end")
+  const parts = [t(started < currentMonth ? "collaborators.fee.since" : "collaborators.fee.from", { amount: eur(today), from: mon(started) })]
+  if (next) parts.push(t("collaborators.fee.next", { amount: eur(next.amount), from: mon(next.from) }))
+  parts.push(ends ? t("collaborators.fee.ends", { until: mon(ends) }) : t("collaborators.fee.noEnd"))
   return parts.join(" · ")
 }
 
@@ -71,26 +72,31 @@ export interface VariablePlan {
 
 /** The card's invoiced against plan: the latest quarter with ended months, a line per month and a pill. */
 function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: QuarterBlock | null }) {
+  const t = useTranslations()
   const short = (ym: string) => formatYearMonth(ym, "MMM")
   return (
-    <div role="group" aria-label="Invoiced against plan" className="space-y-2 text-sm">
+    <div role="group" aria-label={t("collaborators.invoiced.aria")} className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <p className="tabular-nums">
-          <span className="text-muted-foreground">{block.title}: invoiced </span>
-          <span className="font-medium">{eur(block.invoiced)}</span> of {eur(block.plan)}
+          {t.rich("collaborators.invoiced.line", {
+            title: block.title,
+            invoiced: eur(block.invoiced),
+            plan: eur(block.plan),
+            num: (chunks) => <span className="font-medium">{chunks}</span>,
+          })}
         </p>
         <StatusPill tone={block.missing.length ? "warning" : "success"}>
-          {block.missing.length ? `${block.missing.map(short).join(", ")} not invoiced` : "All invoiced"}
+          {block.missing.length ? t("collaborators.invoiced.missing", { n: block.missing.length, months: block.missing.map(short).join(", ") }) : t("collaborators.invoiced.all")}
         </StatusPill>
       </div>
       <ul className="space-y-1 tabular-nums text-subtle-foreground">
         {block.months.map((m) => {
-          const what = [short(m.yearMonth), m.invoices.map((i) => i.ref).filter(Boolean).join(", "), m.days > 0 ? `${m.days} ${m.days === 1 ? "day" : "days"}` : ""]
+          const what = [short(m.yearMonth), m.invoices.map((i) => i.ref).filter(Boolean).join(", "), m.days > 0 ? t("consulting.common.quantity", { unit: "day", n: m.days }) : ""]
           return (
             <li key={m.yearMonth} className="flex justify-between gap-3">
               <span>{what.filter(Boolean).join(" · ")}</span>
               <span className={cn(m.gap > 0 && "text-warning-soft-foreground")}>
-                {m.gap > 0 ? `${m.invoiced > 0 ? eur(m.invoiced) : "—"} of ${eur(m.plan)}` : `${eur(m.invoiced)} ✓`}
+                {m.gap > 0 ? t("collaborators.invoiced.of", { invoiced: m.invoiced > 0 ? eur(m.invoiced) : "—", plan: eur(m.plan) }) : `${eur(m.invoiced)} ✓`}
               </span>
             </li>
           )
@@ -98,7 +104,7 @@ function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: Quar
       </ul>
       {earlier && (
         <p className="tabular-nums text-warning-soft-foreground">
-          {earlier.title}: {eur(earlier.gap)} not invoiced ({earlier.missing.map(short).join(", ")})
+          {t("collaborators.invoiced.earlier", { title: earlier.title, gap: eur(earlier.gap), months: earlier.missing.map(short).join(", ") })}
         </p>
       )}
     </div>
@@ -123,14 +129,18 @@ interface Props {
 
 /** A collaborator: who and what kind, the fee today, and its fixed cost this quarter and next. */
 export function CollaboratorCard({ collaborator: c, onContracts = [], variable, invoiced, earlier, currentMonth, thisQuarter, nextQuarter, onEdit, onDelete }: Props) {
+  const t = useTranslations()
   const more = useRef<HTMLButtonElement>(null)
   const titleId = `collaborator-${c.id}`
   // The mockup's inactive card swaps Next quarter for its Notes, which then are not repeated below.
   const notesInPlace = !c.isActive && !!c.notes
-  const label = (r: QuarterRef) => `Q${r.q} ${r.year}`
-  const total = (r: QuarterRef, v?: VariablePlan) => quarterCost(c, r.year, r.q) + (c.isActive ? (v?.cost ?? 0) : 0)
+    const total = (r: QuarterRef, v?: VariablePlan) => quarterCost(c, r.year, r.q) + (c.isActive ? (v?.cost ?? 0) : 0)
   const detail = (r: QuarterRef, v?: VariablePlan) =>
-    `${label(r)}, ${c.isActive && v && v.days > 0 ? `${Number(v.days.toFixed(2))} days planned` : quarterNote(c, r.year, r.q)}`
+    t("collaborators.card.quarterDetail", {
+      q: r.q,
+      year: r.year,
+      note: c.isActive && v && v.days > 0 ? t("collaborators.card.daysPlanned", { n: Number(v.days.toFixed(2)) }) : quarterNote(c, r.year, r.q, t),
+    })
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-3 sm:gap-3.5">
       <div className="flex min-h-7 items-start justify-between gap-3">
@@ -138,48 +148,53 @@ export function CollaboratorCard({ collaborator: c, onContracts = [], variable, 
           <h2 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[19px]">
             {c.name}
           </h2>
-          <p className="text-meta text-muted-foreground">{TYPE_LABEL[c.type]}</p>
+          <p className="text-meta text-muted-foreground">{t(`collaborators.type.${c.type}`)}</p>
         </div>
         <span className="flex shrink-0 items-center gap-1">
-          <StatusPill tone={c.isActive ? "success" : "neutral"}>{c.isActive ? "Active" : "Inactive"}</StatusPill>
+          <StatusPill tone={c.isActive ? "success" : "neutral"}>{t(c.isActive ? "consulting.clientStatus.active" : "consulting.clientStatus.inactive")}</StatusPill>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button ref={more} variant="ghost" size="icon" className="-my-1 -mr-2.5 pointer-coarse:-my-2" aria-label={`More actions for ${c.name}`}>
+              <Button ref={more} variant="ghost" size="icon" className="-my-1 -mr-2.5 pointer-coarse:-my-2" aria-label={t("collaborators.card.more", { name: c.name })}>
                 <MoreHorizontal aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => onEdit(more.current)}>
-                <Pencil aria-hidden /> Edit Collaborator
+                <Pencil aria-hidden /> {t("collaborators.card.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => onDelete(more.current)}>
-                <Trash2 aria-hidden /> Delete Collaborator
+                <Trash2 aria-hidden /> {t("collaborators.card.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </span>
       </div>
 
-      <p className="text-sm leading-[1.45] text-subtle-foreground tabular-nums [overflow-wrap:anywhere]">{feeLine(c.fee, currentMonth)}</p>
+      <p className="text-sm leading-[1.45] text-subtle-foreground tabular-nums [overflow-wrap:anywhere]">{feeLine(c.fee, currentMonth, t)}</p>
 
       {onContracts.map((o) => (
         <div key={o.assignment.id} className="space-y-1.5 text-sm">
           <p className="leading-[1.45] text-subtle-foreground tabular-nums [overflow-wrap:anywhere]">
-            On {o.name} at {rateIn(o.assignment.dailyRate, contractUnit(o.engagement))}, {mon(o.assignment.from)} to {o.assignment.until ? mon(o.assignment.until) : "contract end"}
+            {t("collaborators.card.onContract", {
+              name: o.name,
+              rate: rateIn(o.assignment.dailyRate, contractUnit(o.engagement)),
+              from: mon(o.assignment.from),
+              until: o.assignment.until ? mon(o.assignment.until) : t("collaborators.card.contractEnd"),
+            })}
           </p>
-          <AssignmentMeter label={`${contractUnit(o.engagement) === "hour" ? "Hours" : "Days"} used on ${o.name}`} usage={o.usage} unit={contractUnit(o.engagement)} />
+          <AssignmentMeter label={t("collaborators.card.meterLabel", { unit: contractUnit(o.engagement), name: o.name })} usage={o.usage} unit={contractUnit(o.engagement)} />
         </div>
       ))}
 
       <div className="grid grid-cols-2 gap-3 border-y border-hairline py-3 sm:gap-4 sm:py-3.5">
-        <Figure label="This quarter" value={eur(total(thisQuarter, variable?.thisQuarter))} detail={detail(thisQuarter, variable?.thisQuarter)} />
+        <Figure label={t("collaborators.card.thisQuarter")} value={eur(total(thisQuarter, variable?.thisQuarter))} detail={detail(thisQuarter, variable?.thisQuarter)} />
         {notesInPlace ? (
           <div className="flex min-w-0 flex-col items-start gap-1">
-            <span className="text-[12.5px] text-muted-foreground">Notes</span>
+            <span className="text-[12.5px] text-muted-foreground">{t("collaborators.card.notes")}</span>
             <span className="text-sm leading-[1.45] text-subtle-foreground [overflow-wrap:anywhere]">{c.notes}</span>
           </div>
         ) : (
-          <Figure label="Next quarter" value={eur(total(nextQuarter, variable?.nextQuarter))} detail={detail(nextQuarter, variable?.nextQuarter)} />
+          <Figure label={t("collaborators.card.nextQuarter")} value={eur(total(nextQuarter, variable?.nextQuarter))} detail={detail(nextQuarter, variable?.nextQuarter)} />
         )}
       </div>
 

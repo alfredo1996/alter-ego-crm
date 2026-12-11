@@ -13,6 +13,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarMonths, format, subMonths } from "date-fns"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
 import { TimecardWeek } from "@/components/crm/timecard-week"
@@ -44,6 +45,7 @@ import { contractEndDate, engagementLabel } from "@/lib/engagements"
 import { buildProjection } from "@/lib/projection"
 import { buildRunway } from "@/lib/runway"
 import { monthHours, planCells, weekMonday } from "@/lib/timecards"
+import { say } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { RevenueSource } from "@/lib/engagement-burndown"
@@ -57,11 +59,11 @@ const PROJECTION_MONTHS = 24
 const PROJECTION_SHOWN = 12
 /** The page's anchor chips: [section id, label]. */
 const CHIPS = [
-  ["week", "This Week"],
-  ["plan-months", "Days by Month"],
-  ["projection", "Projection"],
-  ["runway", "Runway"],
-  ["quarters", "Quarters"],
+  ["week", "plan.shell.chip.week"],
+  ["plan-months", "plan.shell.chip.months"],
+  ["projection", "plan.shell.chip.projection"],
+  ["runway", "plan.shell.chip.runway"],
+  ["quarters", "plan.shell.chip.quarters"],
 ] as const
 
 /**
@@ -83,6 +85,8 @@ export function plannableSources(
 }
 
 export function PlanShell() {
+  const tr = useTranslations()
+  const t = say(tr)
   const { user } = useAuth()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -142,12 +146,14 @@ export function PlanShell() {
       opportunities,
       clients,
       scenario: "committed",
+      t: tr,
     })
     const weightedSources = toRevenueSources({
       engagements,
       opportunities,
       clients,
       scenario: "weighted",
+      t: tr,
     })
 
     const burnInput = {
@@ -199,12 +205,13 @@ export function PlanShell() {
     collaborators,
     assignments,
     fromMonth,
+    tr,
   ]);
 
   // The grid: light, and apart from the projection, which never reads hours.
   const grid = useMemo(() => {
     const byId = new Map(engagements.map((e) => [e.id, e]))
-    const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed" })
+    const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed", t: tr })
     return {
       rows: plannableSources(sources, allocations, firstMonth)
         .map((source) => {
@@ -218,7 +225,7 @@ export function PlanShell() {
         .sort((a, b) => a.label.localeCompare(b.label)),
       cells: planCells(engagements, allocations, fromMonth),
     }
-  }, [engagements, clients, allocations, fromMonth, firstMonth])
+  }, [engagements, clients, allocations, fromMonth, firstMonth, tr])
   // Your time: each month's time off, the days left and what you plan against them (the connector's own sum).
   const capacity = useMemo(
     () => capacityForMonths({ engagements, allocations, capacityDocs, from: firstMonth, months: gridMonths, collaborators, assignments }),
@@ -268,7 +275,7 @@ export function PlanShell() {
   const net = total.gross - total.costs;
   const range =
     shown.length > 0
-      ? `${formatYearMonth(shown[0].yearMonth, "MMM yyyy")} to ${formatYearMonth(shown[shown.length - 1].yearMonth, "MMM yyyy")}`
+      ? t("plan.projection.range", { from: formatYearMonth(shown[0].yearMonth, "MMM yyyy"), to: formatYearMonth(shown[shown.length - 1].yearMonth, "MMM yyyy") })
       : "";
   const th =
     "px-2 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground";
@@ -277,17 +284,17 @@ export function PlanShell() {
     <div className="space-y-8">
       <div className="space-y-4">
         <PageHeader
-          title="Plan"
-          subtitle="Log hours by the week and plan days by the month. The projection follows the days."
+          title={t("plan.shell.title")}
+          subtitle={t("plan.shell.subtitle")}
         />
-        <nav aria-label="On this page" className="flex flex-wrap gap-2">
+        <nav aria-label={t("kit.onThisPage")} className="flex flex-wrap gap-2">
           {CHIPS.filter(([id]) => (id !== "runway" || hasAccounting) && (id !== "quarters" || hasQuarters)).map(([id, label]) => (
             <a
               key={id}
               href={`#${id}`}
               className="inline-flex min-h-9 items-center rounded-full border bg-card px-3.5 text-[13px] text-subtle-foreground hover:text-foreground pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
-              {label}
+              {t(label)}
             </a>
           ))}
         </nav>
@@ -329,46 +336,46 @@ export function PlanShell() {
       <section className="space-y-4 [&_h2]:scroll-mt-20">
         <SectionHeader
           id="projection"
-          title="Projection"
-          description={`Next ${months} months, net of VAT. Cash flow only: no pay, no taxes.`}
+          title={t("plan.projection.title")}
+          description={t("plan.projection.description", { months })}
           actions={
             <SegmentedButtons
-              aria-label="What to count"
+              aria-label={t("plan.projection.whatToCount")}
               value={scenario}
               onChange={setScenario}
               options={[
-                { value: "committed", label: "Contracts Only" },
-                { value: "weighted", label: "With Weighted Pipeline" },
+                { value: "committed", label: t("plan.projection.committed") },
+                { value: "weighted", label: t("plan.projection.weighted") },
               ]}
             />
           }
         />
 
-        <div role="region" aria-label={`Next ${months} months`} className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-          <StatCard label="Gross" value={eur(total.gross)} detail={range && `What the plan bills, ${range}`} />
+        <div role="region" aria-label={t("plan.projection.region", { months })} className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          <StatCard label={t("plan.projection.gross")} value={eur(total.gross)} detail={range && t("plan.projection.grossDetail", { range })} />
           <span aria-hidden className="flex items-center text-2xl font-light text-muted-foreground max-sm:hidden">−</span>
           <StatCard
-            label="Costs"
+            label={t("plan.projection.costs")}
             value={eur(total.costs)}
-            detail={`About ${eur(Math.round(total.costs / Math.max(1, shown.length)))} a month`}
+            detail={t("plan.projection.costsDetail", { amount: eur(Math.round(total.costs / Math.max(1, shown.length))) })}
           >
             <dl className="space-y-0.5 text-meta text-subtle-foreground">
               <div className="flex justify-between gap-3">
-                <dt>Collaborators</dt>
+                <dt>{t("plan.projection.collaborators")}</dt>
                 <dd className="tabular-nums text-foreground">{eur(total.collaborators)}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt>Other, from the Costs page</dt>
+                <dt>{t("plan.projection.other")}</dt>
                 <dd className="tabular-nums text-foreground">{eur(total.other)}</dd>
               </div>
             </dl>
           </StatCard>
           <span aria-hidden className="flex items-center text-2xl font-light text-muted-foreground max-sm:hidden">=</span>
           <StatCard
-            label="Net"
+            label={t("plan.projection.net")}
             value={eur(net)}
             tone={net < 0 ? "danger" : undefined}
-            detail="What is left before your pay and taxes"
+            detail={t("plan.projection.netDetail")}
             className="border-foreground"
           />
         </div>
@@ -378,24 +385,24 @@ export function PlanShell() {
         <DataTableCard>
           <div className="overflow-x-auto">
             <table className="w-full text-sm tabular-nums">
-              <caption className="sr-only">Projection by month: gross minus costs equals net</caption>
+              <caption className="sr-only">{t("plan.projection.caption")}</caption>
               <thead>
                 <tr className="border-b">
                   <th scope="col" className={cn(th, "text-left")}>
-                    Month
+                    {t("plan.projection.month")}
                   </th>
                   <th scope="col" className={cn(th, "text-right")}>
-                    Gross
+                    {t("plan.projection.gross")}
                   </th>
                   <th scope="col" className={cn(th, "text-right max-sm:hidden")}>
-                    Collaborators
+                    {t("plan.projection.collaborators")}
                   </th>
                   <th scope="col" className={cn(th, "text-right")}>
-                    <span className="sm:hidden">Costs</span>
-                    <span className="max-sm:hidden">Other costs</span>
+                    <span className="sm:hidden">{t("plan.projection.costs")}</span>
+                    <span className="max-sm:hidden">{t("plan.projection.otherCosts")}</span>
                   </th>
                   <th scope="col" className={cn(th, "text-right")}>
-                    Net
+                    {t("plan.projection.net")}
                   </th>
                 </tr>
               </thead>
@@ -425,7 +432,7 @@ export function PlanShell() {
                           {cliff && (
                             <span className="inline-flex items-center gap-1.5 text-xs text-warning-soft-foreground">
                               <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-                              Billing stops
+                              {t("plan.projection.billingStops")}
                               <span className="text-muted-foreground max-sm:hidden">
                                 {cliff.sources
                                   .map((s) => s.clientName)
@@ -436,7 +443,7 @@ export function PlanShell() {
                           {fees.map((f) => (
                             <span key={`${f.kind}-${f.name}`} className="inline-flex items-center gap-1.5 text-xs text-warning-soft-foreground">
                               <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-                              {f.kind === "changes" ? "Fee changes" : "Fee stops"}
+                              {f.kind === "changes" ? t("plan.projection.feeChanges") : t("plan.projection.feeStops")}
                               <span className="text-muted-foreground max-sm:hidden">{f.name}</span>
                             </span>
                           ))}
@@ -470,8 +477,8 @@ export function PlanShell() {
                     scope="row"
                     className="px-2 py-3 text-left font-medium sm:px-4"
                   >
-                    <span className="max-sm:hidden">Next </span>
-                    {shown.length} months
+                    <span className="max-sm:hidden">{t("plan.projection.nextPrefix")}</span>
+                    {t("plan.projection.monthsN", { n: shown.length })}
                   </th>
                   <td className="whitespace-nowrap px-2 py-3 text-right sm:px-4">
                     {eur(total.gross)}
@@ -499,33 +506,33 @@ export function PlanShell() {
 
         <div className="flex justify-center">
           <Button variant="outline" onClick={() => setShowAll((v) => !v)}>
-            {showAll ? `Show ${PROJECTION_SHOWN} Months` : `Show ${PROJECTION_MONTHS} Months`}
+            {showAll ? t("plan.projection.showMonths", { n: PROJECTION_SHOWN }) : t("plan.projection.showMonths", { n: PROJECTION_MONTHS })}
           </Button>
         </div>
         <p className="text-meta text-muted-foreground">
-          Gross is what the plan bills, Collaborators their fees and days that month, Other costs what the Costs page counts. Pay is in the Cash Book; taxes are
-          your accountant&apos;s.
+          {t("plan.projection.note")}
         </p>
       </section>
 
       {hasAccounting && <div>
         {cashQueries.some((q) => q.isError) ? (
-          <p role="alert" className="text-sm text-danger">Could not load the cash data for the Runway.</p>
+          <p role="alert" className="text-sm text-danger">{t("plan.shell.runwayError")}</p>
         ) : cashQueries.some((q) => q.isLoading) ? (
-          <p role="status" className="text-sm text-muted-foreground">Loading runway…</p>
+          <p role="status" className="text-sm text-muted-foreground">{t("plan.shell.runwayLoading")}</p>
         ) : cash.accountCount === 0 ? (
           <section className="space-y-3 [&_h2]:scroll-mt-20">
-            <SectionHeader id="runway" title="Runway" />
+            <SectionHeader id="runway" title={t("plan.runway.title")} />
             <p className="text-sm text-muted-foreground">
-              The runway starts from your company accounts.{" "}
-              <Link href="/cash-book" className="underline underline-offset-2">Add one in the Cash Book</Link> to see how long your money lasts.
+              {tr.rich("plan.shell.runwayNoAccounts", {
+                link: (chunks) => <Link href="/cash-book" className="underline underline-offset-2">{chunks}</Link>,
+              })}
             </p>
           </section>
         ) : (
           <RunwaySection
             runway={runway}
             horizon={timeline.length}
-            scenarioLabel={scenario === "committed" ? "Contracts Only" : "With Weighted Pipeline"}
+            scenarioLabel={scenario === "committed" ? t("plan.projection.committed") : t("plan.projection.weighted")}
             today={new Date()}
             accountCount={cash.accountCount}
             heldDeposits={cash.heldDeposits}
@@ -536,9 +543,9 @@ export function PlanShell() {
 
       {/* The planned months are the Projection's own timeline, so the switch moves both and they agree. */}
       {!hasQuarters ? null : invoicesQuery.isError ? (
-        <p role="alert" className="text-sm text-danger">Could not load the invoices for Quarters.</p>
+        <p role="alert" className="text-sm text-danger">{t("plan.shell.quartersError")}</p>
       ) : invoicesQuery.isLoading ? (
-        <p role="status" className="text-sm text-muted-foreground">Loading quarters…</p>
+        <p role="status" className="text-sm text-muted-foreground">{t("plan.shell.quartersLoading")}</p>
       ) : (
         <QuartersSection
           today={new Date()}

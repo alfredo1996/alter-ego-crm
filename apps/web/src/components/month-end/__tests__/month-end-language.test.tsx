@@ -62,8 +62,8 @@ async function show(language: "en" | "it", h1: string) {
 describe.each([
   {
     language: "it" as const, h1: "Chiusura mese", pack: "Scarica pacchetto", month: "settembre 2026", pill: "Aperto",
-    verdict: /settembre 2026: \d+ passi da fare \(/, steps: ["Ore", "Fatture", "Banca", "Scadenze"], hoursItem: "Lumen Srl · Retainer: registrato 9 d, pianificato 10 d",
-    use: "Usa 9 d", reminders: "Promemoria",
+    verdict: /settembre 2026: \d+ passi da fare \(/, steps: ["Ore", "Fatture", "Banca", "Scadenze"], hoursItem: "Lumen Srl · Retainer: registrato 9 gg, pianificato 10 gg",
+    use: "Usa 9 gg", reminders: "Promemoria",
   },
   {
     language: "en" as const, h1: "Month End", pack: "Download Package", month: "September 2026", pill: "Open",

@@ -1,6 +1,7 @@
 "use client"
 
 
+import { decimal } from "@alter-ego/kernel/currency"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { InlineEditor } from "@alter-ego/ui/page/inline-editor"
@@ -24,6 +25,7 @@ import { format } from "date-fns"
 import { Flag, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
@@ -45,18 +47,22 @@ import { usePresent } from "@/hooks/use-present"
 import { useDeleteSolution, useSolutions, useUpdateSolution } from "@/hooks/use-solutions"
 import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { contractUnit, countIn, engagementLabel, inContractUnit, isOverBudget } from "@/lib/engagements"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
-import { OPEN_STAGES, STAGE_LABELS, STAGE_TONE } from "@/lib/opportunities"
-import { SOLUTION_STATUS, contractState, historyEntries, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, stepContract, stepUsage } from "@/lib/solutions"
+import { OPEN_STAGES, STAGE_TONE } from "@/lib/opportunities"
+import { SOLUTION_STATUS, contractStateLabel, historyEntries, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, stepContract, stepUsage } from "@/lib/solutions"
 import { sortTasks } from "@/lib/tasks"
+import { english, type Translator } from "@/lib/translate"
 import {
   MAX_SOLUTION_ENTITIES,
   MAX_SOLUTION_RELATIONS,
   MAX_SOLUTION_STEPS,
   SOLUTION_SECTIONS,
   SOLUTION_SECTION_MAX,
-  updateSolutionSchema,
+  crmEnglish,
+  solutionSchemas,
+  type CrmMessages,
 } from "@/types/schemas"
 
 import type {
@@ -106,24 +112,28 @@ const same = (a: DataModelDraft, b: DataModelDraft) => JSON.stringify(a) === JSO
  * will sit beside. The Firebase client adapter does not parse, so this is the
  * check: while it reports anything, nothing is written. Each message names its row.
  */
-export function dataModelUpdate(draft: DataModelDraft): { input: UpdateSolutionInput } | { errors: string[] } {
+export function dataModelUpdate(
+  draft: DataModelDraft,
+  t: Translator = english,
+  messages: CrmMessages = crmEnglish,
+): { input: UpdateSolutionInput } | { errors: string[] } {
   const ends = draft.relations.flatMap((r, i) =>
-    r.from !== null && r.to !== null ? [] : [`Relation ${i + 1}: pick an entity at each end`],
+    r.from !== null && r.to !== null ? [] : [t("solutionPage.model.pickEnds", { n: i + 1 })],
   )
   if (ends.length > 0) return { errors: ends }
   const name = (row: number | null) => (row === null ? "" : draft.entities[row].name)
-  const parsed = updateSolutionSchema.safeParse({
+  const parsed = solutionSchemas(messages).update.safeParse({
     entities: draft.entities.map((e) => ({ name: e.name, source: e.source.trim() || null, notes: e.notes.trim() || null })),
     relations: draft.relations.map((r) => ({ from: name(r.from), to: name(r.to), type: r.type })),
   })
   if (parsed.success) return { input: parsed.data }
-  const row = { entities: "Entity", relations: "Relation" } as Record<PropertyKey, string>
+  const row = { entities: "solutionPage.model.rowEntity", relations: "solutionPage.model.rowRelation" } as Record<PropertyKey, "solutionPage.model.rowEntity" | "solutionPage.model.rowRelation">
   return {
     errors: parsed.error.issues
       // An end is an entity's row, so its only fault is that entity's blank name, already reported on the entity.
       .filter(({ path }) => !(path[0] === "relations" && (path[2] === "from" || path[2] === "to")))
       .map(({ path: [list, i], message }) =>
-        typeof i === "number" && row[list as PropertyKey] ? `${row[list as PropertyKey]} ${i + 1}: ${message}` : message,
+        typeof i === "number" && row[list as PropertyKey] ? t(row[list as PropertyKey], { n: i + 1, message }) : message,
       ),
   }
 }
@@ -160,18 +170,9 @@ const SECTION = Object.fromEntries(SOLUTION_SECTIONS.map((s) => [s.key, s])) as 
 const ADDABLE: SolutionSectionKey[] = ["requirements", "sources", "model", "architecture"]
 /** Side by side as cards (Solution.dc): what it measured beside what it delivered. */
 const CARDS: SolutionSectionKey[] = ["kpis", "results"]
-/** Under an empty card's question. Pre-sales reads Results first, so its Write is the one filled button. */
-const NOT_WRITTEN: Partial<Record<SolutionSectionKey, string>> = {
-  kpis: "Not written yet.",
-  results: "The section pre-sales reads first. Not written yet.",
-}
-/** The editor's hint: how its text will show. */
-const PROSE_HINT = 'Plain text: each line shows as its own line, and a "Label:" at its start shows in bold.'
-const HISTORY_HINT = "One line per entry, opening on its date: 2026-07-15 Go-live."
-/** The chips' labels on a phone, where the index's long ones crowd the row. */
-const SHORT: Partial<Record<SolutionSectionKey, string>> = { purpose: "Purpose", sources: "Sources" }
+/** The chips' labels on a phone, where the index's long ones crowd the row (solutionPage.short.*). */
+const SHORT: SolutionSectionKey[] = ["purpose", "sources"]
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const written = (s: Solution, key: SolutionSectionKey) => Boolean(s.sections[key]?.trim())
 
 const PROSE = {
@@ -215,6 +216,7 @@ function Prose({ text, variant }: { text: string; variant: keyof typeof PROSE })
  * own, and the data model. The page is the only place a solution is deleted: chat can create and update.
  */
 export function SolutionPage({ id }: { id: string }) {
+  const t = useTranslations()
   const { user } = useAuth()
   const solutionsQuery = useSolutions(user?.id)
   const clientsQuery = useClients(user?.id)
@@ -233,9 +235,9 @@ export function SolutionPage({ id }: { id: string }) {
     return (
       <PageHeader
         size="detail"
-        back={{ href: "/solutions", label: "Solutions" }}
-        title="Solution not found"
-        subtitle="It was deleted, or the link is wrong."
+        back={{ href: "/solutions", label: t("solutions.title") }}
+        title={t("solutionPage.notFound.title")}
+        subtitle={t("solutionPage.notFound.subtitle")}
       />
     )
   }
@@ -279,6 +281,8 @@ function SolutionBody({
   tasks: Task[]
   journal: JournalEntry[]
 }) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
   const router = useRouter()
   const { present, href } = usePresent()
   const update = useUpdateSolution(userId)
@@ -322,8 +326,10 @@ function SolutionBody({
   const lastMeeting = contract && sortMeetings(meetings.filter((m) => m.engagementId === contract.id))[0]
   const edited = solution.updatedAt.getTime() > solution.createdAt.getTime()
   // The kind's own sections count; Steps and History show only while they hold text, an Advisory's others once added or written.
-  const kindKeys = sectionsFor(solution.kind).map((x) => x.key)
-  const labelOf = (key: SolutionSectionKey) => sectionsFor(solution.kind).find((x) => x.key === key)?.label ?? SECTION[key].label
+  const kindKeys = sectionsFor(solution.kind, t).map((x) => x.key)
+  const labelOf = (key: SolutionSectionKey) =>
+    solution.kind === "advisory" && key === "results" ? t("solutionPage.section.resultsAdvisory") : t(`solutionPage.section.${key}.label`)
+  const questionOf = (key: SolutionSectionKey) => t(`solutionPage.section.${key}.question`)
   const modelPresent = solution.entities.length > 0 || solution.relations.length > 0
   const shown = (key: SolutionSectionKey) =>
     kindKeys.includes(key) || written(solution, key) || added.includes(key) || drafts[key] !== undefined || (key === "model" && modelPresent)
@@ -343,8 +349,8 @@ function SolutionBody({
   const nowHealth = nowContract && healthByContract(meetings).get(nowContract.id)
   const nowCall = nowContract && sortMeetings(meetings.filter((m) => m.engagementId === nowContract.id))[0]
   const nowUnit = nowContract ? contractUnit(nowContract) : "day"
-  const nowLine = nowUsage ? `${inContractUnit(nowUsage.used, nowUnit)} of ${countIn(nowUsage.total, nowUnit)} used` : null
-  const nowTasks = nowContract ? sortTasks(tasks.filter((t) => !t.isDone && t.engagementId === nowContract.id)) : []
+  const nowLine = nowUsage ? t("solutionPage.now.used", { unit: nowUnit, used: decimal(inContractUnit(nowUsage.used, nowUnit)), total: countIn(nowUsage.total, nowUnit) }) : null
+  const nowTasks = nowContract ? sortTasks(tasks.filter((x) => !x.isDone && x.engagementId === nowContract.id)) : []
   const pipeline = pipelineSteps(solution.steps, opportunities)
   /** The solution's own contract and the contracts its steps follow: their meetings are the Journal's calls. */
   const journalContracts = solutionContractIds(solution, opportunities)
@@ -352,17 +358,17 @@ function SolutionBody({
   const payers: StepPayerOption[] = [
     ...engagements
       .filter((e) => e.clientId === solution.clientId)
-      .map((e) => ({ type: "contract" as const, id: e.id, label: `Contract · ${engagementLabel(e)} · ${contractState(e).toLowerCase()}` })),
+      .map((e) => ({ type: "contract" as const, id: e.id, label: t("solutionPage.page.payerContract", { name: engagementLabel(e), state: contractStateLabel(e, t).toLowerCase() }) })),
     ...opportunities
       .filter((o) => o.clientId === solution.clientId && (OPEN_STAGES as readonly string[]).includes(o.stage))
-      .map((o) => ({ type: "opportunity" as const, id: o.id, label: `Opportunity · ${o.title} · ${STAGE_LABELS[o.stage]}` })),
+      .map((o) => ({ type: "opportunity" as const, id: o.id, label: t("solutionPage.page.payerOpportunity", { title: o.title, stage: t(`consulting.stage.${o.stage}`) }) })),
   ]
   /** Paid by for a payer the client does not list as open: a won opportunity reads as the contract it became. */
   const payerLabel = (p: SolutionStepPayer) => {
     const o = p.type === "opportunity" ? opportunities.find((x) => x.id === p.id) : undefined
     const won = o?.engagementId ? engagements.find((e) => e.id === o.engagementId) : undefined
-    if (won) return `Won · Contract ${engagementLabel(won)}`
-    return o ? `Opportunity · ${o.title} · ${STAGE_LABELS[o.stage]}` : "No longer listed"
+    if (won) return t("solutionPage.page.payerWon", { name: engagementLabel(won) })
+    return o ? t("solutionPage.page.payerOpportunity", { title: o.title, stage: t(`consulting.stage.${o.stage}`) }) : t("solutionPage.page.payerGone")
   }
   const changed = (key: SolutionSectionKey) => drafts[key] !== undefined && drafts[key] !== opened[key]
   const modelChanged = !same(model, base)
@@ -427,10 +433,10 @@ function SolutionBody({
   }
 
   async function saveModel() {
-    const result = dataModelUpdate(model)
+    const result = dataModelUpdate(model, t, messages)
     if ("errors" in result) return setModelErrors(result.errors)
     setModelErrors([])
-    if (!(await write("model", result.input))) return setModelErrors(["Save failed. Try again."])
+    if (!(await write("model", result.input))) return setModelErrors([t("consulting.meeting.saveFailed")])
     const saved = dataModelDraft({ entities: result.input.entities ?? [], relations: result.input.relations ?? [] })
     setBase(saved)
     // An edit made while it saved stays, and stays unsaved.
@@ -453,13 +459,13 @@ function SolutionBody({
     const value = model.relations[i][end]
     return (
       <Select value={value === null ? "" : String(value)} onValueChange={(v) => setRelation(i, { [end]: Number(v) })}>
-        <SelectTrigger aria-label={`Relation ${i + 1} ${label}`}>
+        <SelectTrigger aria-label={t("solutionPage.model.relationEnd", { n: i + 1, end: label })}>
           <SelectValue placeholder={label} />
         </SelectTrigger>
         <SelectContent>
           {model.entities.map((e, j) => (
             <SelectItem key={j} value={String(j)}>
-              {e.name.trim() || `Entity ${j + 1} (no name)`}
+              {e.name.trim() || t("solutionPage.model.unnamed", { n: j + 1 })}
             </SelectItem>
           ))}
         </SelectContent>
@@ -477,20 +483,20 @@ function SolutionBody({
     <InlineEditor
       id={`solution-editor-${key}`}
       labelledBy={labelId}
-      question={SECTION[key].question}
+      question={questionOf(key)}
       value={drafts[key] ?? ""}
       onChange={(value) => setDrafts((d) => ({ ...d, [key]: value }))}
       maxLength={SOLUTION_SECTION_MAX}
-      hint={key === "history" ? HISTORY_HINT : PROSE_HINT}
-      saveLabel={`Save ${name}`}
+      hint={key === "history" ? t("solutionPage.hint.history") : t("solutionPage.hint.prose")}
+      saveLabel={t("solutionPage.page.save", { name })}
       saving={saves[key] === "saving"}
-      error={saves[key] === "failed" ? "Save failed. Try again." : null}
+      error={saves[key] === "failed" ? t("consulting.meeting.saveFailed") : null}
       onSave={() => saveSection(key)}
       onCancel={() => closeEditor(key)}
     />
   )
 
-  const unsaved = (key: SolutionSectionKey) => changed(key) && <StatusPill tone="warning">Unsaved changes</StatusPill>
+  const unsaved = (key: SolutionSectionKey) => changed(key) && <StatusPill tone="warning">{t("solutionPage.page.unsaved")}</StatusPill>
 
   /** A written section's pencil. History's way in is Add an Entry: the editor opens with a line for today under the rest. */
   const editButton = (key: SolutionSectionKey, label: string, className?: string) =>
@@ -500,13 +506,13 @@ function SolutionBody({
         variant="ghost"
         size="lg"
         className="-mr-2 px-2 text-foreground/80 sm:mr-0 sm:px-3"
-        aria-label="Add an Entry"
+        aria-label={t("solutionPage.page.addEntry")}
         onClick={() => openEditor("history", `${(solution.sections.history ?? "").trimEnd()}\n${format(new Date(), "yyyy-MM-dd")} `)}
       >
         <Plus aria-hidden />
         {/* One flex item: the button's gap would split the words. */}
         <span>
-          Add<span className="max-sm:hidden"> an Entry</span>
+          {t("solutionPage.page.addShort")}<span className="max-sm:hidden">{t("solutionPage.page.addLong")}</span>
         </span>
       </Button>
     ) : (
@@ -515,7 +521,7 @@ function SolutionBody({
         variant="ghost"
         size="icon-lg"
         className={cn("text-muted-foreground", className)}
-        aria-label={`Edit ${label}`}
+        aria-label={t("solutionPage.page.editSection", { label })}
         onClick={() => openEditor(key, solution.sections[key] ?? "")}
       >
         <Pencil aria-hidden />
@@ -524,7 +530,7 @@ function SolutionBody({
 
   /** One section, the data model aside: a dashed prompt while empty, else its heading over its text or its editor. */
   function block(key: SolutionSectionKey) {
-    const { question } = SECTION[key]
+    const question = questionOf(key)
     const label = labelOf(key)
     const headingId = `solution-section-${key}`
     const text = solution.sections[key] ?? ""
@@ -542,7 +548,7 @@ function SolutionBody({
               card ? (
                 <>
                   {question}
-                  <span className="mt-1.5 block text-meta text-muted-foreground">{NOT_WRITTEN[key]}</span>
+                  <span className="mt-1.5 block text-meta text-muted-foreground">{t(`solutionPage.notWritten.${key as "kpis" | "results"}`)}</span>
                 </>
               ) : (
                 question
@@ -556,7 +562,7 @@ function SolutionBody({
                 className="shrink-0"
                 onClick={() => openEditor(key, "")}
               >
-                Write {label}
+                {t("solutionPage.page.write", { label })}
               </Button>
             }
             className={card ? "h-full justify-center" : "sm:flex-row sm:items-center sm:justify-between"}
@@ -612,7 +618,7 @@ function SolutionBody({
   const more = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={moreButton} variant="outline" size="icon-lg" className="max-sm:border-transparent" aria-label="More actions">
+        <Button ref={moreButton} variant="outline" size="icon-lg" className="max-sm:border-transparent" aria-label={t("solutionPage.page.more")}>
           <MoreHorizontal aria-hidden />
         </Button>
       </DropdownMenuTrigger>
@@ -620,10 +626,10 @@ function SolutionBody({
       <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         {/* A phone has no room for Edit Details beside the title: it lives here. */}
         <DropdownMenuItem className="sm:hidden" onClick={() => setEditing(true)}>
-          <Pencil aria-hidden /> Edit Details
+          <Pencil aria-hidden /> {t("solutionPage.page.editDetails")}
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
-          <Trash2 aria-hidden /> Delete Solution
+          <Trash2 aria-hidden /> {t("solutionPage.page.deleteSolution")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -633,7 +639,7 @@ function SolutionBody({
   const presentModel = (
     <ContentCard as="section" id="model" labelledBy="solution-section-model" className="flex scroll-mt-20 flex-col gap-4 rounded-2xl">
       <h2 id="solution-section-model" className="text-[17px] font-semibold tracking-tight">
-        Data Model
+        {t("solutionPage.model.title")}
       </h2>
       <div className="rounded-xl border border-hairline bg-surface-subtle p-2">
         <SolutionGraph entities={solution.entities} relations={solution.relations} />
@@ -653,16 +659,16 @@ function SolutionBody({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 id="solution-section-model" className="text-[17px] font-semibold tracking-tight">
-              Data Model
+              {t("solutionPage.model.title")}
             </h2>
             <span className="text-meta text-muted-foreground">
-              {count(solution.entities.length, "entity", "entities")} · {count(solution.relations.length, "relation", "relations")}
+              {t("solutions.card.entities", { n: solution.entities.length })} · {t("solutions.card.relations", { n: solution.relations.length })}
             </span>
           </div>
-          <TabsList aria-label="Data model view" className="max-sm:grid max-sm:w-full max-sm:grid-cols-3">
-            <TabsTrigger value="graph">Graph</TabsTrigger>
-            <TabsTrigger value="entities">Entities</TabsTrigger>
-            <TabsTrigger value="relations">Relations</TabsTrigger>
+          <TabsList aria-label={t("solutionPage.model.view")} className="max-sm:grid max-sm:w-full max-sm:grid-cols-3">
+            <TabsTrigger value="graph">{t("solutionPage.model.graph")}</TabsTrigger>
+            <TabsTrigger value="entities">{t("solutionPage.model.entities")}</TabsTrigger>
+            <TabsTrigger value="relations">{t("solutionPage.model.relations")}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -674,10 +680,10 @@ function SolutionBody({
               <div className="rounded-xl border border-hairline bg-surface-subtle p-2">
                 <SolutionGraph entities={solution.entities} relations={solution.relations} />
               </div>
-              {modelChanged && <p className="text-xs text-muted-foreground">The graph shows the saved model.</p>}
+              {modelChanged && <p className="text-xs text-muted-foreground">{t("solutionPage.model.graphSaved")}</p>}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No entities yet: add them under Entities, then how they relate.</p>
+            <p className="text-sm text-muted-foreground">{t("solutionPage.model.empty")}</p>
           )}
         </TabsContent>
 
@@ -695,17 +701,17 @@ function SolutionBody({
                 disabled={model.entities.length >= MAX_SOLUTION_ENTITIES}
                 onClick={() => setModel((m) => ({ ...m, entities: [...m.entities, { name: "", source: "", notes: "" }] }))}
               >
-                <Plus aria-hidden /> Add Entity
+                <Plus aria-hidden /> {t("solutionPage.model.addEntity")}
               </Button>
             </div>
             {model.entities.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No entities yet.</p>
+              <p className="text-sm text-muted-foreground">{t("solutionPage.model.noEntities")}</p>
             ) : (
               <>
                 <div aria-hidden className="hidden grid-cols-[repeat(3,minmax(0,1fr))_2.25rem] gap-2 text-xs text-muted-foreground sm:grid">
-                  <span>Name</span>
-                  <span>Source</span>
-                  <span>Notes</span>
+                  <span>{t("solutionPage.model.name")}</span>
+                  <span>{t("solutionPage.model.source")}</span>
+                  <span>{t("solutionPage.model.notes")}</span>
                 </div>
                 {/* A phone has a card per entity: the name beside Remove, then source and notes full width. */}
                 {model.entities.map((e, i) => (
@@ -713,28 +719,28 @@ function SolutionBody({
                     key={i}
                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border p-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:border-0 sm:p-0"
                   >
-                    <Field label="Name">
+                    <Field label={t("solutionPage.model.name")}>
                       <Input
-                        aria-label={`Entity ${i + 1} name`}
-                        placeholder="Name"
+                        aria-label={t("solutionPage.model.entityName", { n: i + 1 })}
+                        placeholder={t("solutionPage.model.name")}
                         maxLength={100}
                         value={e.name}
                         onChange={(ev) => setEntity(i, { name: ev.target.value })}
                       />
                     </Field>
-                    <Field label="Source" className="max-sm:col-span-2">
+                    <Field label={t("solutionPage.model.source")} className="max-sm:col-span-2">
                       <Input
-                        aria-label={`Entity ${i + 1} source`}
-                        placeholder="Source, e.g. SAP MARA"
+                        aria-label={t("solutionPage.model.entitySource", { n: i + 1 })}
+                        placeholder={t("solutionPage.model.sourcePlaceholder")}
                         maxLength={200}
                         value={e.source}
                         onChange={(ev) => setEntity(i, { source: ev.target.value })}
                       />
                     </Field>
-                    <Field label="Notes" className="max-sm:col-span-2">
+                    <Field label={t("solutionPage.model.notes")} className="max-sm:col-span-2">
                       <Input
-                        aria-label={`Entity ${i + 1} notes`}
-                        placeholder="Notes"
+                        aria-label={t("solutionPage.model.entityNotes", { n: i + 1 })}
+                        placeholder={t("solutionPage.model.notes")}
                         maxLength={1000}
                         value={e.notes}
                         onChange={(ev) => setEntity(i, { notes: ev.target.value })}
@@ -745,7 +751,7 @@ function SolutionBody({
                       variant="ghost"
                       size="icon"
                       className="self-end max-sm:col-start-2 max-sm:row-start-1"
-                      aria-label={`Remove entity ${i + 1}`}
+                      aria-label={t("solutionPage.model.removeEntity", { n: i + 1 })}
                       onClick={() => removeRow("entity", i, model.entities.length, (m) => removeEntity(m, i))}
                     >
                       <X aria-hidden />
@@ -768,19 +774,19 @@ function SolutionBody({
                 disabled={model.relations.length >= MAX_SOLUTION_RELATIONS || model.entities.length === 0}
                 onClick={() => setModel((m) => ({ ...m, relations: [...m.relations, { from: null, to: null, type: "" }] }))}
               >
-                <Plus aria-hidden /> Add Relation
+                <Plus aria-hidden /> {t("solutionPage.model.addRelation")}
               </Button>
             </div>
             {model.relations.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {model.entities.length === 0 ? "Add an entity first: a relation joins two of them." : "No relations yet."}
+                {model.entities.length === 0 ? t("solutionPage.model.addEntityFirst") : t("solutionPage.model.noRelations")}
               </p>
             ) : (
               <>
                 <div aria-hidden className="hidden grid-cols-[repeat(3,minmax(0,1fr))_2.25rem] gap-2 text-xs text-muted-foreground sm:grid">
-                  <span>From</span>
-                  <span>To</span>
-                  <span>Type</span>
+                  <span>{t("solutionPage.model.from")}</span>
+                  <span>{t("solutionPage.model.to")}</span>
+                  <span>{t("solutionPage.model.type")}</span>
                 </div>
                 {/* A phone has From and To side by side beside Remove, then the type full width. */}
                 {model.relations.map((r, i) => (
@@ -788,12 +794,12 @@ function SolutionBody({
                     key={i}
                     className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 rounded-md border p-2 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto] sm:border-0 sm:p-0"
                   >
-                    <Field label="From">{endSelect(i, "from", "From")}</Field>
-                    <Field label="To">{endSelect(i, "to", "To")}</Field>
-                    <Field label="Type" className="max-sm:col-span-full">
+                    <Field label={t("solutionPage.model.from")}>{endSelect(i, "from", t("solutionPage.model.from"))}</Field>
+                    <Field label={t("solutionPage.model.to")}>{endSelect(i, "to", t("solutionPage.model.to"))}</Field>
+                    <Field label={t("solutionPage.model.type")} className="max-sm:col-span-full">
                       <Input
-                        aria-label={`Relation ${i + 1} type`}
-                        placeholder="Type, e.g. IN_CATEGORY"
+                        aria-label={t("solutionPage.model.relationType", { n: i + 1 })}
+                        placeholder={t("solutionPage.model.typePlaceholder")}
                         maxLength={60}
                         value={r.type}
                         onChange={(ev) => setRelation(i, { type: ev.target.value })}
@@ -804,7 +810,7 @@ function SolutionBody({
                       variant="ghost"
                       size="icon"
                       className="self-end max-sm:col-start-3 max-sm:row-start-1"
-                      aria-label={`Remove relation ${i + 1}`}
+                      aria-label={t("solutionPage.model.removeRelation", { n: i + 1 })}
                       onClick={() =>
                         removeRow("relation", i, model.relations.length, (m) => ({
                           ...m,
@@ -831,9 +837,9 @@ function SolutionBody({
           {/* Saves both tables together. Pinned inside the page's scroll: a long data model keeps Save in reach. */}
           {(tab !== "graph" || modelChanged) && (
             <div className="sticky bottom-0 z-10 mx-[calc(var(--card-padding)*-1)] flex flex-wrap items-center justify-end gap-2 border-y border-hairline bg-card px-(--card-padding) py-3">
-              {modelChanged && <span className="mr-auto text-xs text-warning-soft-foreground">Unsaved changes</span>}
+              {modelChanged && <span className="mr-auto text-xs text-warning-soft-foreground">{t("solutionPage.page.unsaved")}</span>}
               <Button disabled={savingModel} onClick={saveModel}>
-                {savingModel ? "Saving…" : "Save Data Model"}
+                {savingModel ? t("consulting.common.saving") : t("solutionPage.model.save")}
               </Button>
             </div>
           )}
@@ -845,23 +851,23 @@ function SolutionBody({
           <div className="flex flex-wrap items-center gap-2.5">
             {/* The Data Model section's prose, named apart from the card: its Save is not Save Data Model. */}
             <p id="solution-modelling-choices" className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-              Modelling choices
+              {t("solutionPage.page.modelling")}
             </p>
             {unsaved("model")}
           </div>
-          {drafts.model === undefined && written(solution, "model") && editButton("model", "Modelling Choices", "-my-2.5 -mr-2.5")}
+          {drafts.model === undefined && written(solution, "model") && editButton("model", t("solutionPage.page.modellingTitle"), "-my-2.5 -mr-2.5")}
         </div>
         {drafts.model !== undefined ? (
-          editor("model", "Modelling Choices", "solution-modelling-choices")
+          editor("model", t("solutionPage.page.modellingTitle"), "solution-modelling-choices")
         ) : written(solution, "model") ? (
           <Prose text={solution.sections.model ?? ""} variant="small" />
         ) : (
           <EmptyPrompt
             variant="inline"
-            title={SECTION.model.question}
+            title={questionOf("model")}
             action={
               <Button id="solution-edit-model" variant="outline" size="sm" onClick={() => openEditor("model", "")}>
-                Write Modelling Choices
+                {t("solutionPage.page.writeModelling")}
               </Button>
             }
           />
@@ -877,8 +883,8 @@ function SolutionBody({
         size="detail"
         back={{
           href: href("/solutions"),
-          label: "Solutions",
-          current: client?.name ?? "Unknown client",
+          label: t("solutions.title"),
+          current: client?.name ?? t("solutions.unknownClient"),
           onNavigate: (e) => {
             if (!dirty) return
             e.preventDefault()
@@ -887,8 +893,8 @@ function SolutionBody({
         }}
         pills={
           <>
-            <StatusPill tone={SOLUTION_STATUS[solution.status].tone}>{SOLUTION_STATUS[solution.status].label}</StatusPill>
-            <span className={cn(badgeVariants({ variant: "outline" }), "font-normal")}>{solution.kind === "advisory" ? "Advisory" : "Product"}</span>
+            <StatusPill tone={SOLUTION_STATUS[solution.status].tone}>{t(`solutions.status.${solution.status}`)}</StatusPill>
+            <span className={cn(badgeVariants({ variant: "outline" }), "font-normal")}>{t(`solutions.kind.${solution.kind === "advisory" ? "advisory" : "product"}`)}</span>
             {solution.domain && (
               <span className={cn(badgeVariants({ variant: "outline" }), "font-normal [overflow-wrap:anywhere]")}>{solution.domain}</span>
             )}
@@ -898,20 +904,20 @@ function SolutionBody({
         meta={
           <>
             <MetaRow className="[overflow-wrap:anywhere]">
-              <span>{client?.name ?? "Unknown client"}</span>
+              <span>{client?.name ?? t("solutions.unknownClient")}</span>
               {contract ? (
                 <StatusDot tone={health ? MEETING_HEALTH[health.health!].tone : contract.isActive ? "success" : "neutral"}>
                   <span>
                     {present ? null : `${engagementLabel(contract)} · `}
-                    {health ? `${health.health} on ${formatMeetingDate(health.date)}` : contractState(contract)}
+                    {health ? t("solutionPage.page.healthOn", { health: t(`consulting.health.${health.health!}`).toLowerCase(), date: formatMeetingDate(health.date) }) : contractStateLabel(contract, t)}
                   </span>
                 </StatusDot>
               ) : (
-                <StatusDot outline>Pre-sales</StatusDot>
+                <StatusDot outline>{contractStateLabel(undefined, t)}</StatusDot>
               )}
               <span className="text-muted-foreground">
-                {lastMeeting && `Last meeting ${shortDay(new Date(`${lastMeeting.date}T00:00:00`))} · `}
-                {edited ? `updated ${shortDay(solution.updatedAt)}` : `created ${shortDay(solution.createdAt)}`}
+                {lastMeeting && t("solutionPage.page.lastMeeting", { day: shortDay(new Date(`${lastMeeting.date}T00:00:00`)) })}
+                {edited ? t("solutions.card.updated", { day: shortDay(solution.updatedAt) }) : t("solutions.card.created", { day: shortDay(solution.createdAt) })}
               </span>
             </MetaRow>
             {solution.stack.length > 0 && <TagList items={solution.stack} />}
@@ -920,12 +926,12 @@ function SolutionBody({
         actions={
           present ? undefined : (
             <>
-              <PresentButton blockedBy={Object.keys(drafts).length > 0 || modelChanged ? "Save or cancel your edits first." : undefined} />
+              <PresentButton blockedBy={Object.keys(drafts).length > 0 || modelChanged ? t("solutionPage.page.blocked") : undefined} />
               <Button variant="outline" size="lg" onClick={() => openLog("new")}>
-                <Plus aria-hidden /> Log Work
+                <Plus aria-hidden /> {t("solutionPage.page.logWork")}
               </Button>
               <Button variant="outline" size="lg" className="max-sm:hidden" onClick={() => setEditing(true)}>
-                <Pencil aria-hidden /> Edit Details
+                <Pencil aria-hidden /> {t("solutionPage.page.editDetails")}
               </Button>
             </>
           )
@@ -938,7 +944,7 @@ function SolutionBody({
           <Flag aria-hidden className="mt-1 size-5 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id="solution-target" className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-              Target
+              {t("solutionPage.page.target")}
             </h2>
             <p className="text-[17px] leading-[1.5] [overflow-wrap:anywhere]">{solution.target}</p>
           </div>
@@ -947,7 +953,7 @@ function SolutionBody({
 
       {saves.road === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          Saving the roadmap failed. Try again.
+          {t("solutionPage.page.roadFailed")}
         </p>
       )}
       <SolutionRoad
@@ -969,7 +975,7 @@ function SolutionBody({
       {now && (
         <ContentCard as="section" labelledBy="solution-now" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <p className="text-xs font-semibold tracking-[0.08em] text-warning-soft-foreground uppercase">Now · Step {nowIndex + 1}</p>
+            <p className="text-xs font-semibold tracking-[0.08em] text-warning-soft-foreground uppercase">{t("solutionPage.now.eyebrow", { n: nowIndex + 1 })}</p>
             <h2 id="solution-now" className="text-lg font-semibold [overflow-wrap:anywhere]">
               {now.title}
             </h2>
@@ -984,42 +990,42 @@ function SolutionBody({
                     <ProgressBar
                       value={nowUsage.used / nowUsage.total}
                       tone={isOverBudget(nowUsage) ? "danger" : "default"}
-                      label={nowUnit === "hour" ? "Hours used" : "Days used"}
+                      label={t("solutionPage.now.barLabel", { unit: nowUnit })}
                     />
                   </>
                 ) : (
-                  <p className="text-sm font-medium">Time and materials, no cap</p>
+                  <p className="text-sm font-medium">{t("solutionPage.now.tm")}</p>
                 )}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                   <span>
-                    Contract · {present ? null : `${engagementLabel(nowContract)} · `}{contractState(nowContract).toLowerCase()}
-                    {nowCall && ` · last call ${formatMeetingDate(nowCall.date)}`}
+                    {t("solutionPage.now.contract", { rest: `${present ? "" : `${engagementLabel(nowContract)} · `}${contractStateLabel(nowContract, t).toLowerCase()}` })}
+                    {nowCall && t("solutionPage.now.lastCall", { date: formatMeetingDate(nowCall.date) })}
                   </span>
-                  {nowHealth?.health && <StatusDot tone={MEETING_HEALTH[nowHealth.health].tone}>{MEETING_HEALTH[nowHealth.health].label}</StatusDot>}
+                  {nowHealth?.health && <StatusDot tone={MEETING_HEALTH[nowHealth.health].tone}>{t(`consulting.health.${nowHealth.health}`)}</StatusDot>}
                 </div>
               </div>
               <div className="flex flex-col gap-2">
-                <p className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">Open tasks</p>
+                <p className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t("solutionPage.now.openTasks")}</p>
                 {nowTasks.length === 0 ? (
-                  <p className="text-sm">No open tasks on this contract.</p>
+                  <p className="text-sm">{t("solutionPage.now.noTasks")}</p>
                 ) : (
                   <ul className="flex flex-col gap-1.5 text-sm">
-                    {nowTasks.slice(0, 5).map((t) => (
-                      <li key={t.id} className="flex justify-between gap-3">
-                        <span className="[overflow-wrap:anywhere]">{t.title}</span>
-                        {t.dueDate && <span className="shrink-0 tabular-nums">{format(t.dueDate, "d MMM")}</span>}
+                    {nowTasks.slice(0, 5).map((task) => (
+                      <li key={task.id} className="flex justify-between gap-3">
+                        <span className="[overflow-wrap:anywhere]">{task.title}</span>
+                        {task.dueDate && <span className="shrink-0 tabular-nums">{shortDay(task.dueDate)}</span>}
                       </li>
                     ))}
                   </ul>
                 )}
                 <Link href="/tasks" className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-2">
-                  Open in Tasks
+                  {t("solutionPage.now.openInTasks")}
                 </Link>
               </div>
             </>
           ) : (
             <p className="text-sm">
-              {nowPayer ? "No contract yet: days and tasks follow once the opportunity is won." : "Nothing pays for this step yet."}
+              {nowPayer ? t("solutionPage.now.noContract") : t("solutionPage.now.nobody")}
             </p>
           )}
         </ContentCard>
@@ -1027,7 +1033,7 @@ function SolutionBody({
 
       {pipeline.length > 0 && (
         <section aria-labelledby="solution-pipeline" className="flex flex-col gap-3">
-          <SectionHeader id="solution-pipeline" variant="card" title="Next Steps in the Pipeline" description={pipeline.length} />
+          <SectionHeader id="solution-pipeline" variant="card" title={t("solutionPage.pipeline.title")} description={pipeline.length} />
           <ul className="flex flex-col gap-2">
             {pipeline.map(({ number, step, opportunity }) => {
               const full = opportunities.find((o) => o.id === opportunity.id)!
@@ -1040,7 +1046,7 @@ function SolutionBody({
                     {step.goal && <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{step.goal}</span>}
                   </div>
                   <div className="flex items-center gap-3 text-sm">
-                    <StatusPill tone={STAGE_TONE[full.stage]}>{STAGE_LABELS[full.stage]}</StatusPill>
+                    <StatusPill tone={STAGE_TONE[full.stage]}>{t(`consulting.stage.${full.stage}`)}</StatusPill>
                     {!present && (
                       <span className="tabular-nums">{countIn(full.estimatedDaysPerMonth * full.estimatedDurationMonths, full.unit ?? "day")}</span>
                     )}
@@ -1050,9 +1056,9 @@ function SolutionBody({
             })}
           </ul>
           <p className="text-sm text-muted-foreground">
-            Each step names the opportunity behind it. Once won, the step follows its contract: days, invoices and health.{" "}
+            {t("solutionPage.pipeline.explain")}{" "}
             <Link href={`/pipeline?client=${solution.clientId}`} className="underline underline-offset-2">
-              Open in Pipeline
+              {t("solutionPage.pipeline.open")}
             </Link>
           </p>
         </section>
@@ -1070,18 +1076,18 @@ function SolutionBody({
         readOnly={present}
       />
 
-      <h2 className="-mb-2 text-xl font-semibold tracking-tight">What We Know</h2>
+      <h2 className="-mb-2 text-xl font-semibold tracking-tight">{t("solutionPage.page.whatWeKnow")}</h2>
 
       {/* How much is written: on a desktop a quiet bar with the missing sections' links, on a phone a line over full-width segments. */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] sm:rounded-xl sm:border sm:border-hairline sm:bg-sidebar sm:px-[18px] sm:py-3.5 sm:text-sm">
         <span className="font-medium">
-          {filled} of {kindKeys.length} sections written
+          {t("solutions.card.sectionsWritten", { filled, total: kindKeys.length })}
         </span>
         <SegmentedProgress size="banner" done={filled} total={kindKeys.length} className="max-sm:order-last max-sm:basis-full" />
         {missing.length > 0 && !present && (
           <>
             <span className="text-subtle-foreground max-sm:hidden">
-              Still to write:{" "}
+              {t("solutionPage.page.stillToWrite")}{" "}
               {missing.map(({ key, label }, i) => (
                 <Fragment key={key}>
                   {i > 0 && ", "}
@@ -1092,7 +1098,7 @@ function SolutionBody({
               ))}
             </span>
             <a href={`#${missing[0].key}`} className="-my-3 ml-auto inline-flex py-3 text-subtle-foreground underline underline-offset-2 sm:hidden">
-              Still to write: {missing.length}
+              {t("solutionPage.page.stillToWriteN", { n: missing.length })}
             </a>
           </>
         )}
@@ -1100,11 +1106,11 @@ function SolutionBody({
 
       <div className="flex flex-col gap-6 lg:flex-row lg:gap-12">
         <OnThisPage
-          aria-label="Sections"
+          aria-label={t("solutionPage.page.sections")}
           items={SECTIONS.filter(({ key }) => rendered(key)).map(({ key, label }) => ({
             id: key,
             label,
-            short: SHORT[key],
+            short: SHORT.includes(key) ? t(`solutionPage.short.${key as "purpose" | "sources"}`) : undefined,
             state: written(solution, key) ? "done" : "empty",
           }))}
         />
@@ -1121,7 +1127,7 @@ function SolutionBody({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="lg" className="self-start">
-                  <Plus aria-hidden /> Add Section
+                  <Plus aria-hidden /> {t("solutionPage.page.addSection")}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
@@ -1134,7 +1140,7 @@ function SolutionBody({
                       else openEditor(key, "")
                     }}
                   >
-                    {SECTION[key].label}
+                    {labelOf(key)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -1168,9 +1174,9 @@ function SolutionBody({
       <ConfirmDeleteDialog
         open={deletingStep !== null}
         onOpenChange={(o) => !o && setDeletingStep(null)}
-        title="Delete Step"
-        description={`"${deletingStep === null ? "" : solution.steps[deletingStep]?.title}" is removed from the road. This can't be undone.`}
-        confirmLabel="Delete Step"
+        title={t("solutionPage.deleteStep.title")}
+        description={t("solutionPage.deleteStep.description", { title: deletingStep === null ? "" : (solution.steps[deletingStep]?.title ?? "") })}
+        confirmLabel={t("solutionPage.deleteStep.title")}
         isPending={saves.road === "saving"}
         onConfirm={async () => {
           const at = deletingStep!
@@ -1193,9 +1199,9 @@ function SolutionBody({
       <ConfirmDeleteDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete Solution"
-        description={`"${solution.name}" is deleted, with its nine sections, its data model and its journal. This can't be undone.`}
-        confirmLabel="Delete Solution"
+        title={t("solutionPage.page.deleteSolution")}
+        description={t("solutionPage.deleteSolution.description", { name: solution.name })}
+        confirmLabel={t("solutionPage.page.deleteSolution")}
         isPending={remove.isPending}
         onCloseAutoFocus={(e) => {
           e.preventDefault()
@@ -1205,7 +1211,7 @@ function SolutionBody({
           remove.mutate(solution.id, {
             onSuccess: () => {
               router.push("/solutions")
-              toast({ title: `Solution "${solution.name}" deleted.` })
+              toast({ title: t("solutionPage.deleteSolution.toast", { name: solution.name }) })
             },
           })
         }
@@ -1213,10 +1219,10 @@ function SolutionBody({
       <ConfirmDeleteDialog
         open={leaving}
         onOpenChange={setLeaving}
-        title="Discard Changes"
-        description="Some edits on this page are not saved. Leaving now loses them."
-        confirmLabel="Discard Changes"
-        cancelLabel="Keep Editing"
+        title={t("solutionPage.discard.title")}
+        description={t("solutionPage.discard.description")}
+        confirmLabel={t("solutionPage.discard.title")}
+        cancelLabel={t("solutionPage.discard.keep")}
         isPending={false}
         onConfirm={() => router.push("/solutions")}
       />

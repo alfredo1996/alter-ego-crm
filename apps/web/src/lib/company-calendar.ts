@@ -8,13 +8,16 @@
  * which is exactly the bug this app exists to avoid.
  */
 
-import { isoDate } from "@alter-ego/kernel/dates"
-import { addDays, endOfMonth, endOfWeek, format, lastDayOfMonth } from "date-fns"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
+import { addDays, endOfMonth, endOfWeek, lastDayOfMonth } from "date-fns"
+
+import { english, say } from "@/lib/translate"
 
 import { invoiceClientId, invoiceTotal } from "./invoices"
 import { taskClientId } from "./tasks"
 
 import type { EngagementBurnDown } from "./engagement-burndown"
+import type { Translator } from "@/lib/translate"
 import type {
   Client,
   CompanyDeadline,
@@ -66,6 +69,8 @@ export interface BuildCompanyCalendarInput {
   to?: string
   /** ISO "YYYY-MM-DD"; defaults to today. Derived items before it count as done. */
   today?: string
+  /** The words of the derived labels (Invoice 14, a budget used up); English by default. */
+  t?: Translator
 }
 
 function monthEnd(yearMonth: string): string {
@@ -76,10 +81,11 @@ function monthEnd(yearMonth: string): string {
 export function buildCompanyCalendar(input: BuildCompanyCalendarInput): CalendarItem[] {
   const today = input.today ?? isoDate(new Date())
   const items: CalendarItem[] = []
+  const t = say(input.t ?? english)
 
   const clientNameById = new Map((input.clients ?? []).map((c) => [c.id, c.name]))
   const clientName = (clientId: string | null | undefined) =>
-    clientNameById.get(clientId ?? "") || "Unknown client"
+    clientNameById.get(clientId ?? "") || t("deadlines.item.unknownClient")
 
   for (const deadline of input.deadlines ?? []) {
     items.push({
@@ -87,7 +93,7 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
       source: "manual",
       kind: deadline.kind,
       label: deadline.title,
-      detail: "Yours",
+      detail: t("deadlines.item.yours"),
       amount: deadline.amount,
       isDone: deadline.isDone,
       deadlineId: deadline.id,
@@ -115,13 +121,13 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
   for (const burnDown of input.burnDowns ?? []) {
     if (!burnDown.exhaustionMonth) continue
     const date = monthEnd(burnDown.exhaustionMonth)
-    const contract = input.engagements?.find((e) => e.id === burnDown.sourceId)
+    const name = input.engagements?.find((e) => e.id === burnDown.sourceId)?.name?.trim()
     items.push({
       date,
       source: "milestone",
       kind: "contract",
-      label: `${contract?.name?.trim() || "Contract"} budget used up`,
-      detail: `${burnDown.clientName} · from the plan`,
+      label: name ? t("deadlines.item.budgetUsed", { name }) : t("deadlines.item.budgetUsedUnnamed"),
+      detail: t("deadlines.item.fromPlan", { client: burnDown.clientName }),
       amount: null,
       isDone: date < today,
     })
@@ -136,7 +142,7 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
         date: isoDate(invoice.dueDate),
         source: "invoice",
         kind: "admin",
-        label: `Invoice ${invoice.number}`,
+        label: t("deadlines.item.invoice", { number: invoice.number }),
         detail: clientName(invoiceClientId(invoice, input.engagements ?? [])),
         amount: invoiceTotal(invoice),
         isDone: invoice.paidDate != null,
@@ -184,25 +190,26 @@ export interface PeriodGroup {
 }
 
 const PERIOD_TITLES: Record<PeriodKey, string> = {
-  overdue: "Overdue",
-  week: "This week",
-  month: "This month",
-  later: "Later",
-  done: "Done",
+  overdue: "deadlines.group.overdue",
+  week: "deadlines.group.week",
+  month: "deadlines.group.month",
+  later: "deadlines.group.later",
+  done: "deadlines.group.done",
 }
 
 const day = (iso: string) => new Date(`${iso}T00:00:00`)
 
 /** "15–18 Oct", "29 Oct – 1 Nov", or "18 Oct" for one day. */
 function dayRange(from: string, to: string): string {
-  if (from === to) return format(day(from), "d MMM")
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${format(day(from), "d")}–${format(day(to), "d MMM")}`
-  return `${format(day(from), "d MMM")} – ${format(day(to), "d MMM")}`
+  const f = (iso: string, pattern: string) => formatDate(day(iso), pattern)
+  if (from === to) return f(from, "d MMM")
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${f(from, "d")}–${f(to, "d MMM")}`
+  return `${f(from, "d MMM")} – ${f(to, "d MMM")}`
 }
 
 /** "Nov 2026 – Apr 2027", or "Nov 2026" for one month. */
 function monthRange(from: string, to: string): string {
-  const [a, b] = [format(day(from), "MMM yyyy"), format(day(to), "MMM yyyy")]
+  const [a, b] = [formatDate(day(from), "MMM yyyy"), formatDate(day(to), "MMM yyyy")]
   return a === b ? a : `${a} – ${b}`
 }
 
@@ -211,7 +218,7 @@ function monthRange(from: string, to: string): string {
  * the rest of this month, everything after, and what is done: newest day first, a day's items A to Z.
  * Empty periods are left out.
  */
-export function groupByPeriod(items: CalendarItem[], today: string): PeriodGroup[] {
+export function groupByPeriod(items: CalendarItem[], today: string, t: Translator = english): PeriodGroup[] {
   const weekEnd = isoDate(endOfWeek(day(today), { weekStartsOn: 1 }))
   const monthEnd = isoDate(endOfMonth(day(today)))
   const keyOf = (item: CalendarItem): PeriodKey =>
@@ -226,7 +233,7 @@ export function groupByPeriod(items: CalendarItem[], today: string): PeriodGroup
             : "later"
   const groups: PeriodGroup[] = (Object.keys(PERIOD_TITLES) as PeriodKey[]).map((key) => ({
     key,
-    title: PERIOD_TITLES[key],
+    title: say(t)(PERIOD_TITLES[key]),
     range: "",
     items: items.filter((item) => keyOf(item) === key).sort(byDate),
   }))
@@ -237,7 +244,7 @@ export function groupByPeriod(items: CalendarItem[], today: string): PeriodGroup
       const last = g.items[g.items.length - 1].date
       switch (g.key) {
         case "overdue":
-          return { ...g, range: "before today" }
+          return { ...g, range: say(t)("deadlines.group.beforeToday") }
         case "week":
           return { ...g, range: dayRange(today, weekEnd) }
         case "month":
@@ -247,7 +254,7 @@ export function groupByPeriod(items: CalendarItem[], today: string): PeriodGroup
         case "done":
           return {
             ...g,
-            range: "newest first",
+            range: say(t)("deadlines.group.newestFirst"),
             items: [...g.items].sort((a, b) => b.date.localeCompare(a.date) || a.label.localeCompare(b.label)),
           }
       }
@@ -280,19 +287,20 @@ export function nextDays(items: CalendarItem[], today: string, days = 30): NextD
   }
 }
 
-const NOUNS: [CalendarItemSource, string, string][] = [
-  ["invoice", "invoice", "invoices"],
-  ["task", "task", "tasks"],
-  ["manual", "deadline", "deadlines"],
-  ["crm", "follow-up", "follow-ups"],
-  ["milestone", "budget", "budgets"],
+/** Each source's count with its noun, as a message: "{n} invoice(s)", in the order the summary lists them. */
+export const NOUNS: [CalendarItemSource, string][] = [
+  ["invoice", "deadlines.noun.invoice"],
+  ["task", "deadlines.noun.task"],
+  ["manual", "deadlines.noun.manual"],
+  ["crm", "deadlines.noun.crm"],
+  ["milestone", "deadlines.noun.milestone"],
 ]
 
 /** "1 invoice, 1 task": what the overdue items are. */
-export function overdueSummary(overdue: CalendarItem[]): string {
-  const parts = NOUNS.flatMap(([source, one, many]) => {
+export function overdueSummary(overdue: CalendarItem[], t: Translator = english): string {
+  const parts = NOUNS.flatMap(([source, key]) => {
     const n = overdue.filter((i) => i.source === source).length
-    return n ? [`${n} ${n === 1 ? one : many}`] : []
+    return n ? [say(t)(key, { n })] : []
   })
-  return parts.join(", ") || "Nothing late"
+  return parts.join(", ") || t("deadlines.noun.nothingLate")
 }

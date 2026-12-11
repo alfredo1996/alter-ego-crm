@@ -1,7 +1,7 @@
 "use client"
 
 import { eurShort } from "@alter-ego/kernel/currency"
-import { formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -20,11 +20,13 @@ import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { addMonths, differenceInCalendarMonths, format, parseISO } from "date-fns"
-import { useEffect, useId } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useId, useMemo } from "react"
 import { type Resolver, useForm, useWatch } from "react-hook-form"
 import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { monthsFrom } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
@@ -42,7 +44,7 @@ import {
   unitNoun,
 } from "@/lib/engagements"
 import { monthRun } from "@/lib/invoices"
-import { createEngagementSchema, updateEngagementSchema } from "@/types/schemas"
+import { type createEngagementSchema, engagementSchemas } from "@/types/schemas"
 
 import type { Allocation, Client, Engagement, Timecard } from "@/types"
 
@@ -55,12 +57,12 @@ type FormValues = z.infer<typeof createEngagementSchema> & { isActive?: boolean 
  */
 type Terms = Pick<FormValues, "unit" | "dailyRate" | "contractedDays" | "defaultDaysPerMonth">
 const toStored = <T extends Terms>(v: T): T => {
-  const t = fromContractUnit({ unit: v.unit, rate: v.dailyRate, contracted: v.contractedDays ?? null, perMonth: v.defaultDaysPerMonth })
-  return { ...v, ...t, contractedDays: v.contractedDays === undefined ? undefined : t.contractedDays }
+  const c = fromContractUnit({ unit: v.unit, rate: v.dailyRate, contracted: v.contractedDays ?? null, perMonth: v.defaultDaysPerMonth })
+  return { ...v, ...c, contractedDays: v.contractedDays === undefined ? undefined : c.contractedDays }
 }
 const toShown = <T extends Terms>(v: T): T => {
-  const t = toContractUnit({ ...v, contractedDays: v.contractedDays ?? null })
-  return { ...v, dailyRate: t.rate, defaultDaysPerMonth: t.perMonth, contractedDays: v.contractedDays === undefined ? undefined : t.contracted }
+  const c = toContractUnit({ ...v, contractedDays: v.contractedDays ?? null })
+  return { ...v, dailyRate: c.rate, defaultDaysPerMonth: c.perMonth, contractedDays: v.contractedDays === undefined ? undefined : c.contracted }
 }
 
 const EMPTY: FormValues = {
@@ -107,12 +109,15 @@ export function EngagementFormDialog({
   isPending,
   onCloseAutoFocus,
 }: Props) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const schemas = useMemo(() => engagementSchemas(messages), [messages])
   const isEditing = !!engagement
   const unitLabelId = useId()
   const isConversion = !isEditing && !!prefill?.opportunityId
   // The update schema keeps isActive, which the create schema would strip on the way
   // out. The cast: TS cannot infer one resolver type from a union of two schemas.
-  const stored = zodResolver(isEditing ? updateEngagementSchema : createEngagementSchema) as Resolver<FormValues>
+  const stored = zodResolver(isEditing ? schemas.update : schemas.create) as Resolver<FormValues>
   const form = useForm<FormValues>({
     resolver: (values, context, options) => stored(toStored(values), context, options),
     defaultValues: EMPTY,
@@ -140,7 +145,7 @@ export function EngagementFormDialog({
 
   // Owner decision (2026-10-07), as update_engagement: once hours exist the signed rate is what
   // invoiced months were priced at, so a new one is an amendment from a month on.
-  const rateLocked = !!engagement && timecards.some((t) => t.engagementId === engagement.id)
+  const rateLocked = !!engagement && timecards.some((c) => c.engagementId === engagement.id)
   const amendments = engagement?.amendments ?? []
   const addedDays = contractDays({ contractedDays: 0, amendments }) ?? 0
   const addedShown = inContractUnit(addedDays, unit)
@@ -157,32 +162,31 @@ export function EngagementFormDialog({
   const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
   const startsBefore = startMonth ? amendments.filter((a) => a.from < startMonth) : []
   // Refused, as Close and update_engagement refuse it.
-  const endsBeforeError = endBeforeAmendmentError({ amendments }, endMonth ?? null, "app")
+  const endsBeforeError = endBeforeAmendmentError({ amendments }, endMonth ?? null, "app", t)
   // Against the values the form opened with: before the reset lands they equal the empty form's, so nothing flashes.
   const opened = form.formState.defaultValues
   const signedDays = opened?.contractedDays ?? null
   const repriceWarnings = !engagement || !started
     ? []
     : [
-        dailyRate !== opened?.dailyRate && "Changes the rate on every month since the start, in the Plan.",
-        vatApplicable !== opened?.vatApplicable &&
-          "Changes VAT on every month since the start; a VAT change is usually a new contract.",
+        dailyRate !== opened?.dailyRate && t("contractForm.warn.rate"),
+        vatApplicable !== opened?.vatApplicable && t("contractForm.warn.vat"),
         daysPerMonth !== opened?.defaultDaysPerMonth &&
           unconfirmed.length > 0 &&
-          `Changes every past month not confirmed with Use: ${monthRun(unconfirmed)}. Confirm them in the Plan first.`,
+          t("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) }),
         contractedDays !== signedDays &&
           (contractedDays === null || (signedDays !== null && contractedDays > signedDays)
-            ? "Months that ran over budget can bill again."
-            : `Fewer ${noun} can cap months already planned and lower their revenue.`),
+            ? t("contractForm.warn.raise")
+            : t("contractForm.warn.lower", { noun })),
         startsBefore.length > 0 &&
-          `Start moves past the ${startsBefore.map((a) => mon(a.from)).join(", ")} amendment${startsBefore.length > 1 ? "s" : ""}: from the start on, ${startsBefore.length > 1 ? "they apply" : "it applies"} as if dated then.`,
+          t("contractForm.warn.start", { months: startsBefore.map((a) => mon(a.from)).join(", "), n: startsBefore.length }),
       ].filter((w): w is string => !!w)
 
   function submit(values: FormValues) {
     // Added days need a budget to add to: amendContract never adds them to time and materials either.
     if (values.contractedDays === null && addedDays > 0) {
       form.setError("contractedDays", {
-        message: `Amendments add ${addedShown} ${noun} to this budget, so it can't become time and materials. Remove them with Amend Contract first.`,
+        message: t("contractForm.cannotBeTm", { added: addedShown, noun }),
       })
       return
     }
@@ -242,14 +246,14 @@ export function EngagementFormDialog({
       <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>
-            {isEditing ? "Edit Contract" : isConversion ? "Create Contract" : "New Contract"}
+            {isEditing ? t("contractForm.titleEdit") : isConversion ? t("contractForm.titleCreate") : t("contractForm.titleNew")}
           </DialogTitle>
           <DialogDescription>
             {isConversion
-              ? `Prefilled from the opportunity's estimate. Correct the rate and ${noun} to match the signed contract.`
+              ? t("contractForm.descConversion", { noun })
               : isEditing
-                ? "Fixes what was signed. A new rate, more days or a later end agreed with the client is Amend Contract, so earlier months keep their price."
-                : `Contracted ${noun} are the budget: when they run out, revenue drops to zero, and the plan tells you ahead of time.`}
+                ? t("contractForm.descEdit")
+                : t("contractForm.descNew", { unit })}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -261,7 +265,7 @@ export function EngagementFormDialog({
               name="clientId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Client</FormLabel>
+                  <FormLabel>{t("consulting.common.client")}</FormLabel>
                   <FormControl>
                     <ClientCombobox
                       clients={clients}
@@ -280,10 +284,10 @@ export function EngagementFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t("contractForm.name")}</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="e.g. Cloud migration"
+                      placeholder={t("contractForm.namePlaceholder")}
                       maxLength={120}
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value.trim() === "" ? null : e.target.value)}
@@ -298,19 +302,19 @@ export function EngagementFormDialog({
                 contract stays in its unit (converting one would reprice its hours and invoices). */}
             {!isEditing && !isConversion && (
               <div className="space-y-2">
-                <Label id={unitLabelId}>Unit</Label>
+                <Label id={unitLabelId}>{t("pipeline.form.unit")}</Label>
                 <div>
                   <SegmentedButtons
                     aria-labelledby={unitLabelId}
                     value={unit}
                     options={[
-                      { value: "hour", label: "Hours" },
-                      { value: "day", label: "Days" },
+                      { value: "hour", label: t("pipeline.form.hours") },
+                      { value: "day", label: t("pipeline.form.days") },
                     ]}
                     onChange={(next) => {
                       // The numbers change with the unit, not their meaning: €500/day, 10 days is €62.5/h, 80 h.
-                      const t = fromContractUnit({ unit, rate: dailyRate, contracted: contractedDays, perMonth: daysPerMonth })
-                      const shown = toShown({ unit: next, dailyRate: t.dailyRate, contractedDays: t.contractedDays, defaultDaysPerMonth: t.defaultDaysPerMonth })
+                      const c = fromContractUnit({ unit, rate: dailyRate, contracted: contractedDays, perMonth: daysPerMonth })
+                      const shown = toShown({ unit: next, dailyRate: c.dailyRate, contractedDays: c.contractedDays, defaultDaysPerMonth: c.defaultDaysPerMonth })
                       form.setValue("unit", next)
                       form.setValue("dailyRate", shown.dailyRate)
                       form.setValue("defaultDaysPerMonth", shown.defaultDaysPerMonth)
@@ -327,10 +331,10 @@ export function EngagementFormDialog({
                 name="dailyRate"
                 render={({ field }) => (
                   <FormItem className={cn(rateLocked && "sm:col-span-2")}>
-                    <FormLabel>{hourly ? "Hourly rate" : "Day rate"}</FormLabel>
+                    <FormLabel>{hourly ? t("pipeline.form.hourlyRate") : t("pipeline.form.dayRate")}</FormLabel>
                     <FormControl>
                       {rateLocked && engagement ? (
-                        <Input readOnly className="bg-muted/40" value={`${eurShort(toContractUnit(engagement).rate)}/${hourly ? "h" : "day"} signed`} />
+                        <Input readOnly className="bg-muted/40" value={t("contractForm.signedRate", { unit, rate: eurShort(toContractUnit(engagement).rate) })} />
                       ) : (
                         <Input
                           type="number"
@@ -345,8 +349,12 @@ export function EngagementFormDialog({
                       // The amended rates as text, not in the input: on a phone they would be cut off.
                       <FormDescription>
                         {rateSteps(amendments).length > 0 &&
-                          `Amended: ${rateSteps(amendments).map((r) => `${eurShort(toContractUnit({ ...r, unit, contractedDays: null, defaultDaysPerMonth: 0 }).rate)} from ${mon(r.from)}`).join(" · ")}. `}
-                        Change it with Amend Contract, from a month on, so invoiced months keep their price.
+                          t("contractForm.amended", {
+                            list: rateSteps(amendments)
+                              .map((r) => t("contractCard.meta.rateFrom", { rate: eurShort(toContractUnit({ ...r, unit, contractedDays: null, defaultDaysPerMonth: 0 }).rate), month: mon(r.from) }))
+                              .join(" · "),
+                          })}
+                        {t("contractForm.lockedHelp")}
                       </FormDescription>
                     )}
                     <FormMessage />
@@ -358,7 +366,7 @@ export function EngagementFormDialog({
                 name="defaultDaysPerMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{hourly ? "Hours/month" : "Days/month"}</FormLabel>
+                    <FormLabel>{hourly ? t("pipeline.form.hoursMonth") : t("pipeline.form.daysMonth")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -381,19 +389,19 @@ export function EngagementFormDialog({
                 name="contractedDays"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{isEditing ? `Signed ${noun}` : `Contracted ${noun}`}</FormLabel>
+                    <FormLabel>{isEditing ? t("contractForm.signedLabel", { unit }) : t("contractForm.contractedLabel", { unit })}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
                         min="1"
-                        placeholder="empty = time and materials"
+                        placeholder={t("contractForm.contractedPlaceholder")}
                         value={field.value ?? ""}
                         onChange={(e) => field.onChange(e.target.valueAsNumber || null)}
                       />
                     </FormControl>
                     {addedDays > 0 && (
                       <FormDescription>
-                        +{addedShown} from amendments{field.value != null && ` = ${field.value + addedShown}`}
+                        {t("contractForm.fromAmendments", { added: addedShown, total: field.value != null ? String(field.value + addedShown) : "none" })}
                       </FormDescription>
                     )}
                     <FormMessage />
@@ -405,7 +413,7 @@ export function EngagementFormDialog({
                 name="startMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Start</FormLabel>
+                    <FormLabel>{t("contractForm.start")}</FormLabel>
                     <FormControl>
                       <Input
                         type="month"
@@ -436,8 +444,8 @@ export function EngagementFormDialog({
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between rounded-lg border p-3">
                   <div className="space-y-0.5">
-                    <FormLabel>VAT applicable</FormLabel>
-                    <p className="text-xs text-muted-foreground">22% on invoices</p>
+                    <FormLabel>{t("pipeline.form.vat")}</FormLabel>
+                    <p className="text-xs text-muted-foreground">{t("pipeline.form.vatHint")}</p>
                   </div>
                   <FormControl>
                     <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -453,10 +461,9 @@ export function EngagementFormDialog({
                 render={({ field }) => (
                   <FormItem className="flex items-center justify-between rounded-lg border p-3">
                     <div className="space-y-0.5">
-                      <FormLabel>Active</FormLabel>
+                      <FormLabel>{t("contractForm.active")}</FormLabel>
                       <p className="text-xs text-muted-foreground">
-                        Closed, it counts up to its end date&apos;s month: past revenue stays, and no
-                        hours go after the end date
+                        {t("contractForm.activeHint")}
                       </p>
                     </div>
                     <FormControl>
@@ -482,7 +489,7 @@ export function EngagementFormDialog({
                 name="endDate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>End date</FormLabel>
+                    <FormLabel>{t("contractForm.endDate")}</FormLabel>
                     <FormControl>
                       {/* Required when closing a running contract: without one it would drop out of past months too.
                           A contract ended by month (legacy, a conversion) shows that month's last day. */}
@@ -500,22 +507,25 @@ export function EngagementFormDialog({
                     )}
                     {!isActive && !end && (
                       <p className="text-xs text-muted-foreground">
-                        Without an end date it leaves the plan, past months included.
+                        {t("contractForm.noEnd")}
                       </p>
                     )}
                     {afterEnd.length > 0 && (
                       <p className="text-xs text-amber-600 dark:text-amber-400">
-                        {inContractUnit(afterEnd.reduce((sum, a) => sum + a.days, 0), unit)} {noun} planned after the end month
-                        ({afterEnd.map((a) => formatYearMonth(a.yearMonth, "MMM yyyy")).join(", ")}) still count
-                        as revenue: zero them in the Plan grid if they won&apos;t happen.
+                        {t("contractForm.afterEnd", {
+                          unit,
+                          n: inContractUnit(afterEnd.reduce((sum, a) => sum + a.days, 0), unit),
+                          months: afterEnd.map((a) => formatYearMonth(a.yearMonth, "MMM yyyy")).join(", "),
+                        })}
                       </p>
                     )}
                     {hoursAfterEnd.length > 0 && (
                       <p className="text-xs text-amber-600 dark:text-amber-400">
-                        {Number(hoursAfterEnd.reduce((sum, t) => sum + t.hours, 0).toFixed(2))} h logged{" "}
-                        {end ? "after the end date" : "on this contract"} (
-                        {[...new Set([hoursAfterEnd[0], hoursAfterEnd.at(-1)!].map((t) => format(parseISO(t.date), "d MMM")))].join(" – ")}
-                        ) stay: clear them on Plan if they won&apos;t happen.
+                        {t("contractForm.hoursAfterEnd", {
+                          hours: Number(hoursAfterEnd.reduce((sum, c) => sum + c.hours, 0).toFixed(2)),
+                          end: end ? "yes" : "no",
+                          range: [...new Set([hoursAfterEnd[0], hoursAfterEnd.at(-1)!].map((c) => formatDate(parseISO(c.date), "d MMM")))].join(" – "),
+                        })}
                       </p>
                     )}
                     <FormMessage />
@@ -529,7 +539,7 @@ export function EngagementFormDialog({
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Notes</FormLabel>
+                  <FormLabel>{t("consulting.common.notes")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
@@ -552,10 +562,10 @@ export function EngagementFormDialog({
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("consulting.common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving…" : isEditing ? "Save" : "Create Contract"}
+                {isPending ? t("consulting.common.saving") : isEditing ? t("consulting.common.save") : t("contractForm.create")}
               </Button>
             </DialogFooter>
           </form>
