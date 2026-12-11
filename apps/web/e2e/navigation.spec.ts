@@ -7,6 +7,16 @@ test.describe("Navigation", () => {
     await signIn(page)
   })
 
+  // #109: a scroll past either end stops there; the page, and the sticky sidebar with it, never bounces back.
+  test("the page and the sidebar's links do not bounce at their ends", async ({ page, isMobile }) => {
+    const overscroll = (selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).overscrollBehaviorY)
+    expect(await overscroll("html")).toBe("none")
+    expect(await overscroll("body")).toBe("none")
+    // Only the vertical axis: the horizontal one is the browser's swipe back and forward.
+    expect(await page.locator("html").evaluate((el) => getComputedStyle(el).overscrollBehaviorX)).toBe("auto")
+    if (!isMobile) expect(await overscroll("aside nav > div")).toBe("none")
+  })
+
   test("sidebar links navigate correctly", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "Sidebar is hidden on mobile")
 

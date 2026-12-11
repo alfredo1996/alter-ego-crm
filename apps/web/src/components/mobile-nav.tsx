@@ -47,7 +47,7 @@ export function MobileNav() {
           </SheetHeader>
 
           <nav aria-label={t("nav.main")} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-none px-3 pb-3">
               {navGroups.map((group) => (
                 <NavGroupSection
                   key={group.label}
