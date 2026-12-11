@@ -609,7 +609,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
   return (
     <li
       aria-labelledby={titleId}
-      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-hairline px-3.5 py-3 sm:grid-cols-[52px_minmax(0,1fr)_128px_136px] sm:items-center sm:gap-x-[18px] sm:px-[22px] sm:py-3.5"
+      className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 border-t border-hairline px-3.5 py-3 sm:grid-cols-[52px_minmax(0,1fr)_128px_168px] sm:items-center sm:gap-x-[18px] sm:px-[22px] sm:py-3.5"
     >
       <span className="row-span-2 flex h-12 flex-col items-center justify-center gap-px rounded-[10px] border border-hairline bg-surface-subtle font-mono sm:row-span-1 sm:h-[52px]">
         <span aria-hidden className="text-[10.5px] leading-3 tracking-[0.04em] text-muted-foreground uppercase">

@@ -343,6 +343,18 @@ test.describe("Italiano: Consulenza", () => {
     await expect(page.getByRole("button", { name: title })).toBeVisible()
   })
 
+  test("a deadline row's Segna come pagata button sits beside its amount, not over it", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The phone's action is an icon")
+    await signIn(page)
+    await seed(page, { client: uniqueName("Theta Srl"), deals: ["a", "b", "c", "d", "e"].map((d) => uniqueName(d)) as [string, string, string, string, string] })
+    await navigateTo(page, "Scadenze", "/deadlines")
+    const row = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Segna come pagata" }) }).first()
+    const button = await row.getByRole("button", { name: "Segna come pagata" }).boundingBox()
+    const amount = await row.getByText(/1\.220,00/).boundingBox()
+    expect(button && amount).toBeTruthy()
+    expect(button!.x).toBeGreaterThanOrEqual(amount!.x + amount!.width)
+  })
+
   test("a task is created from the client page and moved across the board, and a step joins a solution, in Italian", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "The flow is checked on desktop")
     const client = uniqueName("Delta Srl")
