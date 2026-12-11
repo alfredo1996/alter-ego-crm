@@ -1264,7 +1264,7 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
     const args = { target: i.kind === "file_cost" ? "cost" : "invoice", id: i.ref }
     out.set(i, [
       { tool: "attach_file", args, note: "Add name and content_base64 for a file under about 10 KB, or name and an https url the server downloads (up to 10 MB)." },
-      { tool: "create_upload_url", args, note: "A larger file: add name; PUT the file to the uploadUrl, then call complete_upload with the uploadId." },
+      { tool: "create_upload_url", args, note: "A larger file: add name; PUT the file to the uploadUrl or have the owner send it from pageUrl, then call complete_upload with the uploadId." },
     ])
   }
 

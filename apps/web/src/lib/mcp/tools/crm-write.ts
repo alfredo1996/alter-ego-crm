@@ -4236,8 +4236,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         `(hex) are optional and checked when the upload completes. A row holds up to ${INVOICE_FILES_MAX} files and each link adds one, ` +
         "so make one link per file; links for the same row can be completed in any order. replace: true swaps the file of a row " +
         "that holds exactly one (ask the owner first). It runs attach_file's checks and returns uploadId, uploadUrl, method PUT, headers, expiresAt " +
-        `(15 minutes) and maxBytes. The link takes one file, once, with no key: upload with ${CURL}, then call complete_upload ` +
-        "with the uploadId. The row changes only at complete_upload; an upload never completed is deleted once the link expires.",
+        `(15 minutes), maxBytes and pageUrl. The link takes one file, once, with no key: upload with ${CURL}, then call complete_upload ` +
+        "with the uploadId. When you cannot run curl (the Claude chat), give the owner pageUrl: they open it, pick the file and it is " +
+        "sent from their browser; call complete_upload once they say the file has arrived. " +
+        "The row changes only at complete_upload; an upload never completed is deleted once the link expires.",
       inputSchema: z.object({
         target: fileTargetInput,
         id: z.string().min(1),
@@ -4271,9 +4273,10 @@ export function registerCrmWriteTools(server: McpServer): void {
           payload: {
             summary:
               `Upload link for ${input.name} on ${holder.label}, valid for 15 minutes. Upload the file with ${CURL}, then call complete_upload ` +
-              "with the uploadId: the row changes only then.",
+              "with the uploadId: the row changes only then. Without curl, give the owner pageUrl to pick the file in a browser.",
             uploadId,
             uploadUrl: `${origin}/api/uploads/${token}`,
+            pageUrl: `${origin}/upload/${token}`,
             method: "PUT",
             headers: {},
             expiresAt: expiresAt.toISOString(),
@@ -4292,7 +4295,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "Finishes an upload made with create_upload_url: checks that the file arrived and that its size and sha256 match the " +
         "declared ones, then adds it to the cost or invoice the link was made for, and returns what attach_file returns " +
         "(fileId, name, kind, size, sha256). Only now does the row change; with replace: true the old file is deleted at this point. " +
-        "Call it after the PUT answered 201.",
+        "Call it after the PUT answered 201, or after the owner says the file has arrived on the pageUrl page.",
       inputSchema: z.object({ uploadId: z.string().regex(/^[A-Za-z0-9_-]{43}$/, "uploadId is the one create_upload_url returned") }),
     },
     async (input, ctx) =>
@@ -4304,7 +4307,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (upload.status === "completed") throw new ToolInputError("This upload was already completed.")
         if (upload.expiresAt <= new Date()) throw new ToolInputError("This upload link has expired and its file was discarded. Call create_upload_url again.")
         if (upload.status === "pending") {
-          throw new ToolInputError(`The file has not arrived: upload it with ${CURL}, then call complete_upload again.`)
+          throw new ToolInputError(`The file has not arrived: upload it with ${CURL}, or have the owner send it from pageUrl, then call complete_upload again.`)
         }
         if (upload.status === "receiving") throw new ToolInputError("The file is still arriving: wait for the upload to finish, then call complete_upload again.")
         if (upload.status === "completing") throw new ToolInputError("This upload is already being completed.")

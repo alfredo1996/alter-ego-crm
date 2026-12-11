@@ -56,6 +56,7 @@ export default defineConfig({
         "plan-time-off.spec.ts",
         "invoice-files.spec.ts",
         "month-end-files.spec.ts",
+        "upload-page.spec.ts",
       ],
       use: { ...devices["Pixel 5"] },
     },
