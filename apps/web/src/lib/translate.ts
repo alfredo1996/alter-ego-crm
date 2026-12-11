@@ -11,7 +11,8 @@ export type Translator = ReturnType<typeof useTranslations<never>>
  */
 export const english = createTranslator({ locale: "en", messages: catalogs.en }) as unknown as Translator
 
-/** A translator that takes a key built at run time: what a helper's call site passes, since its keys are literals checked by the catalog scan. */
+/** A translator that takes a key built at run time: what a helper's call site passes, since its keys are literals the catalog scan (messages/__tests__/catalogs.test.ts) reads in the forms `say(t)("…")`, `s("…")`, `refuse("…")` and `.rich("…")`.
+ * A call it cannot read (a key passed in a variable) is unchecked: write the literal at the call. */
 export type Say = (key: string, values?: Record<string, string | number>) => string
 export const say = (t: Translator) => t as unknown as Say
 

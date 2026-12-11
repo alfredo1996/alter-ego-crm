@@ -22,8 +22,10 @@ export function flatten(catalog: Catalog, prefix = ""): string[] {
 /** `*` stands for the part a `${…}` fills; the list is every key that template can reach, derived from data. */
 export type DynamicKeys = Record<string, string[]>
 
-// A call of the translator: t("key"), t.rich("key"), t.raw("key"), t.has("key"). A `.t(` of something else is not one.
-const CALL = /(?<![\w.$])t(?:\.(?:rich|raw|has|markup))?\(\s*(["'`])((?:(?!\1)[^\n])*)\1/g
+// A call of the translator: t("key"), t.rich("key"), t.raw("key"), t.has("key"); and what a helper calls it by:
+// say(t)("key"), s("a.key") (a helper's `s` is its translator; a schema's `s("name")` has no dot), refuse("a.key") and (t as RichT).rich("key").
+// A `.t(` of something else is not one.
+const CALL = /(?:(?<![\w.$])(?:t(?:\.(?:rich|raw|has|markup))?|say\(\w+\)|(?:s|refuse)(?=\(\s*["'`][\w-]+\.))|\)\.rich)\(\s*(["'`])((?:(?!\1)[^\n])*)\1/g
 // A namespace a file reads under: useTranslations("finance.settings") makes t("tags.label") mean finance.settings.tags.label.
 // A translator made outside a component says it the same way: createTranslator({ locale, messages, namespace: "rent.errors" }).
 const NAMESPACE = /(?:(?:useTranslations|getTranslations)\(\s*|namespace:\s*)["']([^"']+)["'](?:\s*\))?/g

@@ -86,11 +86,14 @@ export function usedStack(solutions: Pick<Solution, "stack">[]): string[] {
  * The sections a kind asks for, in order. An Advisory's results are presented as
  * "Results and Lessons"; the stored key stays `results`.
  */
-export function sectionsFor(kind: SolutionKind, t: Translator = english): { key: SolutionSectionKey; label: string; question: string }[] {
+export function sectionsFor(kind: SolutionKind, t?: Translator): { key: SolutionSectionKey; label: string; question: string }[] {
   return SOLUTION_KIND_SECTIONS[kind].map((key) => {
-    // The words are the catalog's (solutionPage.section.*); SOLUTION_SECTIONS keeps the English the MCP interview asks in.
-    const section = { key, label: t(`solutionPage.section.${key}.label`), question: t(`solutionPage.section.${key}.question`) }
-    return kind === "advisory" && key === "results" ? { ...section, label: t("solutionPage.section.resultsAdvisory") } : section
+    // The page passes its translator: the words are the catalog's (solutionPage.section.*). Without one, the caller is the MCP
+    // interview, which asks in SOLUTION_SECTIONS' English whatever the app language is.
+    const section = t
+      ? { key, label: t(`solutionPage.section.${key}.label`), question: t(`solutionPage.section.${key}.question`) }
+      : { ...SOLUTION_SECTIONS.find((s) => s.key === key)! }
+    return kind === "advisory" && key === "results" ? { ...section, label: t ? t("solutionPage.section.resultsAdvisory") : "Results and Lessons" } : section
   })
 }
 
