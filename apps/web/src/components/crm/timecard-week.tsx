@@ -1,6 +1,6 @@
 "use client"
 
-import { eur } from "@alter-ego/kernel/currency"
+import { decimal, eur } from "@alter-ego/kernel/currency"
 import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { MonthStepper } from "@alter-ego/ui/page/month-stepper"
@@ -43,7 +43,6 @@ import {
   lastLoggableDay,
   NOTE_MAX,
   noteEdit,
-  num,
   planCells,
   refusalText,
   shiftDays,
@@ -98,12 +97,12 @@ function weekTotal(t: Translator, { worked, scheduled }: Pick<WeekResult, "worke
   const line = "block text-xs font-normal text-muted-foreground"
   return (
     <>
-      {num(worked.hours)} h
-      {unit === "day" && <span className={line}>{num(hoursToDays(worked.hours))} {unitMark("day")}</span>}
+      {decimal(worked.hours)} h
+      {unit === "day" && <span className={line}>{decimal(hoursToDays(worked.hours))} {unitMark("day")}</span>}
       <span className={line}>{eurCents(worked.value)}</span>
       {/* Two lines kept for it: the text wraps in the fixed column and may appear while you type. */}
       <span className={`${line} min-h-8 whitespace-normal`}>
-        {scheduled.hours > 0 && say(t)("timecardWeek.scheduledTotal", { hours: num(scheduled.hours), amount: eurCents(scheduled.value) })}
+        {scheduled.hours > 0 && say(t)("timecardWeek.scheduledTotal", { hours: decimal(scheduled.hours), amount: eurCents(scheduled.value) })}
       </span>
     </>
   )
@@ -114,15 +113,15 @@ function hoursTotal(t: Translator, worked: number, scheduled: number) {
   // The second line is always there, empty or not: a day typed in adds a "scheduled" line to the row.
   return (
     <>
-      {worked === 0 && scheduled === 0 ? <span className="text-muted-foreground">—</span> : `${num(worked)} h`}
-      <span className="block min-h-4 text-xs font-normal text-muted-foreground">{scheduled > 0 && say(t)("timecardWeek.scheduledHours", { hours: num(scheduled) })}</span>
+      {worked === 0 && scheduled === 0 ? <span className="text-muted-foreground">—</span> : `${decimal(worked)} h`}
+      <span className="block min-h-4 text-xs font-normal text-muted-foreground">{scheduled > 0 && say(t)("timecardWeek.scheduledHours", { hours: decimal(scheduled) })}</span>
     </>
   )
 }
 
 /** "Collaborators: 8 h · €500.00" on its own line when anyone but you logged hours; nothing otherwise. */
 const withOthers = (t: Translator, hours: number, value: number) =>
-  hours > 0.005 ? <span className="block">{say(t)("timecardWeek.others", { hours: num(hours), amount: eurCents(value) })}</span> : null
+  hours > 0.005 ? <span className="block">{say(t)("timecardWeek.others", { hours: decimal(hours), amount: eurCents(value) })}</span> : null
 
 /** What the week is worth: its hours at the contracts' rates, and the plan's share of its weekdays. `unit`: hour when every contract of the week is hourly. */
 function WeekResultCards({ result, scheduledOn, unit }: { result: WeekResult; scheduledOn: string; unit: ContractUnit }) {
@@ -133,20 +132,20 @@ function WeekResultCards({ result, scheduledOn, unit }: { result: WeekResult; sc
       {/* Yours: your hours, days and money. What collaborators logged is one line apart. */}
       <StatCard
         label={t("timecardWeek.worked")}
-        value={`${num(result.own.worked)} h`}
+        value={`${decimal(result.own.worked)} h`}
         detail={
           <>
-            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.worked))} ${unitMark("day")} · `}${eurCents(result.own.workedValue)}`}
+            {`${unit === "hour" ? "" : `${decimal(hoursToDays(result.own.worked))} ${unitMark("day")} · `}${eurCents(result.own.workedValue)}`}
             {withOthers(t, worked.hours - result.own.worked, worked.value - result.own.workedValue)}
           </>
         }
       />
       <StatCard
         label={t("timecardWeek.scheduled")}
-        value={`${num(result.own.scheduled)} h`}
+        value={`${decimal(result.own.scheduled)} h`}
         detail={
           <>
-            {`${unit === "hour" ? "" : `${num(hoursToDays(result.own.scheduled))} ${unitMark("day")} · `}${eurCents(result.own.scheduledValue)}${scheduledOn}`}
+            {`${unit === "hour" ? "" : `${decimal(hoursToDays(result.own.scheduled))} ${unitMark("day")} · `}${eurCents(result.own.scheduledValue)}${scheduledOn}`}
             {withOthers(t, scheduled.hours - result.own.scheduled, scheduled.value - result.own.scheduledValue)}
           </>
         }
@@ -563,7 +562,7 @@ function WeekGrid({
             >
               <span className="block font-medium">{dayText(date, "EEE")}</span>
               <span className="block">{dayText(date, "d")}</span>
-              <span className="block h-4 text-[10px] tabular-nums">{dayTotals[d] > 0 && `${num(dayTotals[d])} h`}</span>
+              <span className="block h-4 text-[10px] tabular-nums">{dayTotals[d] > 0 && `${decimal(dayTotals[d])} h`}</span>
             </button>
           ))}
         </div>
@@ -649,7 +648,7 @@ function WeekGrid({
                         d !== shown && onlyWide,
                       )}
                     >
-                      {h > 0 && `${num(h)} h`}
+                      {h > 0 && `${decimal(h)} h`}
                     </td>
                   ))}
                   <td className={`${TOTAL_COL} whitespace-nowrap px-3 py-2 text-right tabular-nums`}>
@@ -689,7 +688,7 @@ function WeekGrid({
                               const h = lines.reduce((sum, x, i) => (x.e.id === e.id ? sum + grid[i][d].stored : sum), 0)
                               return (
                                 <td key={date} className={cn("px-1 py-1 text-center text-xs tabular-nums text-muted-foreground", date === today && "bg-primary/5", d !== shown && onlyWide)}>
-                                  {h > 0 && `${num(h)} h`}
+                                  {h > 0 && `${decimal(h)} h`}
                                 </td>
                               )
                             })}
@@ -806,7 +805,7 @@ function WeekGrid({
                     d !== shown && onlyWide,
                   )}
                 >
-                  {hours > 0 && `${num(hours)} h`}
+                  {hours > 0 && `${decimal(hours)} h`}
                 </td>
               ))}
               <td aria-live="polite" className={`${TOTAL_COL} whitespace-nowrap px-3 py-2 text-right tabular-nums`}>

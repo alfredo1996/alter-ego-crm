@@ -1,5 +1,6 @@
 "use client"
 
+import { decimal } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
@@ -562,7 +563,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
             <p>
               {sentenceCase(
                 t("contractCard.progress.line", { month: formatYearMonth(currentMonth, "MMMM"), hours }) +
-                  (unit === "day" ? ` · ${Number(hoursToDays(hours).toFixed(2))} ${short}` : "") +
+                  (unit === "day" ? ` · ${decimal(hoursToDays(hours))} ${short}` : "") +
                   (now ? t("contractCard.progress.planned", { planned: inContractUnit(now.days, unit), mark: short }) : ""),
               )}
             </p>
@@ -570,7 +571,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
           {upcoming.length > 0 && (
             <p className="text-subtle-foreground">
               {t("contractCard.progress.upcoming", {
-                list: upcoming.map((p) => `${formatYearMonth(p.yearMonth, "MMM")} ${inContractUnit(p.days, unit)} ${short}`).join(" · "),
+                list: upcoming.map((p) => `${formatYearMonth(p.yearMonth, "MMM")} ${decimal(inContractUnit(p.days, unit))} ${short}`).join(" · "),
                 amount: eurCents(upcoming.reduce((sum, p) => sum + p.value, 0)),
               })}
             </p>

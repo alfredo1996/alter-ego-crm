@@ -1056,7 +1056,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                       {t("clientPage.month.invoiced", { amount: eurCents(m.invoiced) })}
                     </span>
                   </TableHead>
-                  <TableCell className={cn("hidden align-top sm:table-cell", MONEY)}>{m.hours === null ? "—" : `${m.hours} h`}</TableCell>
+                  <TableCell className={cn("hidden align-top sm:table-cell", MONEY)}>{m.hours === null ? "—" : `${decimal(m.hours)} h`}</TableCell>
                   <TableCell className={cn("hidden align-top sm:table-cell", MONEY)}>{m.logged === null ? "—" : eurCents(m.logged)}</TableCell>
                   <TableCell className={cn("hidden align-top sm:table-cell", MONEY, m.invoices.length === 0 && "text-muted-foreground")}>
                     {m.invoices.length > 0 ? eurCents(m.invoiced) : status === "current" ? t("clientPage.month.notYet") : "—"}
@@ -1088,7 +1088,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                   <TableHead scope="row" className="text-sm font-medium tracking-normal text-subtle-foreground normal-case">
                     {t("clientPage.month.since", { month: formatYearMonth(since, since.startsWith(currentMonth.slice(0, 4)) ? "MMMM" : "MMMM yyyy") })}
                   </TableHead>
-                  <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{round(sum(tracked.map((m) => m.hours ?? 0)))} h</TableCell>
+                  <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{decimal(round(sum(tracked.map((m) => m.hours ?? 0))))} h</TableCell>
                   <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{eurCents(logged)}</TableCell>
                   <TableCell className={cn("hidden font-semibold sm:table-cell", MONEY)}>{eurCents(invoiced)}</TableCell>
                   <TableCell className="text-sm text-subtle-foreground tabular-nums">
@@ -1293,7 +1293,7 @@ function ReadyList({ items, onRecord }: { items: InvoiceSuggestion[]; onRecord: 
           className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0 sm:flex sm:flex-wrap"
         >
           <span className="font-medium">
-            {invoicePeriodLabel(s)} · {s.hours} h
+            {invoicePeriodLabel(s)} · {decimal(s.hours)} h
           </span>
           <span className="text-right tabular-nums sm:text-left">
             <span className="whitespace-nowrap font-medium">{t("clientPage.ready.net", { amount: eurCents(s.amount) })}</span>

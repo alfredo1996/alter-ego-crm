@@ -63,6 +63,8 @@ const CASES = [
     day: "Sono 9 h su questo cliente in un giorno: più di 8.",
     note: { open: "Nota per Acme · Platform, martedì 15 set", label: "Nota", cancel: "Annulla", save: "Salva" },
     closed: "Acme · Ended · chiuso",
+    half: "7,5 h",
+    halfWrong: "7.5 h",
   },
   {
     language: "en" as const,
@@ -78,6 +80,8 @@ const CASES = [
     day: "That makes 9 h on this client in one day: more than 8.",
     note: { open: "Note for Acme · Platform, Tuesday 15 Sep", label: "Note", cancel: "Cancel", save: "Save" },
     closed: "Acme · Ended · closed",
+    half: "7.5 h",
+    halfWrong: "7,5 h",
   },
 ]
 
@@ -103,6 +107,15 @@ describe.each(CASES)("the week of hours under $language", (w) => {
     fireEvent.change(input, { target: { value: "9" } })
     fireEvent.blur(input)
     expect(await screen.findByRole("alert")).toHaveTextContent(w.day)
+  })
+
+  it("writes half an hour with the language's decimal mark", async () => {
+    const saved = DATA.getTimecards
+    DATA.getTimecards = [timecard("e1", "2026-09-14", 7.5, null)]
+    await renderGrid(w.language)
+    DATA.getTimecards = saved
+    expect(text(document.body)).toContain(w.half)
+    expect(text(document.body)).not.toContain(w.halfWrong)
   })
 
   it("opens a cell's note in the language", async () => {

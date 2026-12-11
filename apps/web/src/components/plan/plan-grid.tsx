@@ -16,7 +16,7 @@ import { ContractRemainingLines } from "@/components/plan/contract-remaining";
 import { assignedDays, countedDays, ownerDays } from "@/lib/assignment-plan";
 import { loadWord } from "@/lib/capacity";
 import { contractAnchors, rateAt } from "@/lib/engagement-burndown";
-import { contractDays, contractUnit, formatContractQuantity, inContractUnit, rateIn, rateSteps, unitMark, unitNoun } from "@/lib/engagements";
+import { contractDays, contractUnit, countIn, formatContractQuantity, inContractUnit, rateIn, rateSteps, unitMark, unitNoun } from "@/lib/engagements";
 import { hoursLine, num } from "@/lib/timecards";
 import { say } from "@/lib/translate";
 
@@ -393,7 +393,7 @@ export function PlanGrid({
           rate: unitOf(source) === "hour" ? rateIn(nextRate.dailyRate, "hour") : eurShort(nextRate.dailyRate),
           month: formatYearMonth(nextRate.from, "MMM yyyy"),
         }),
-      budget !== null && `${inContractUnit(budget, unitOf(source))} ${unitNoun(unitOf(source))}`,
+      budget !== null && countIn(budget, unitOf(source)),
       source.endMonth &&
         t("plan.grid.until", { month: formatYearMonth(source.endMonth, "MMM yyyy") }),
     ]

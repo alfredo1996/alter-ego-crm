@@ -1,6 +1,6 @@
 "use client"
 
-import { eurShort } from "@alter-ego/kernel/currency"
+import { decimal, eurShort } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -309,7 +309,7 @@ function AmendForm({
               min="0"
               step="0.01"
               className="w-44"
-              placeholder={String(shownRate(rateAt(e, shownFrom)))}
+              placeholder={decimal(shownRate(rateAt(e, shownFrom)))}
               value={rate}
               onChange={(ev) => {
                 pinFrom()

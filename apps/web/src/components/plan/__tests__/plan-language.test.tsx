@@ -82,6 +82,16 @@ describe("Days by Month in Italian", () => {
     expect(screen.getByRole("button", { name: "Assenze, agosto 2026: nessuna. Clicca per scrivere i giorni di assenza" })).toBeInTheDocument()
   })
 
+  it.each([
+    ["it", 1, "1 giorno"],
+    ["it", 1.5, "1,5 giorni"],
+    ["en", 1, "1 day"],
+    ["en", 1.5, "1.5 days"],
+  ] as const)("counts the budget in the terms line under %s: %s days is %s", (language, days, line) => {
+    inLanguage(language, grid([contract("e1", "Platform", { contractedDays: days })]))
+    expect(text()).toMatch(new RegExp(`(^|\\s)${line}(?![a-z])`))
+  })
+
   it("offers Use in the contract's unit, and a cell's name says what is planned", () => {
     inLanguage("it", grid([contract("e1", "Platform")]))
     expect(screen.getByRole("button", { name: /^Usa le ore: Acme · Platform, settembre 2026, 10 gg → 2,5 gg/ })).toBeInTheDocument()
