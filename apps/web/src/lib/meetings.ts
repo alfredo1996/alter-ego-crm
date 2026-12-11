@@ -12,7 +12,7 @@ import type { Meeting, MeetingHealth } from "@/types"
  */
 export const MEETING_HEALTH: Record<
   MeetingHealth,
-  { label: "Green" | "Yellow" | "Red"; tone: "success" | "warning" | "danger"; chip: string; dot: string }
+  { label: "Green" | "At Risk" | "Red"; tone: "success" | "warning" | "danger"; chip: string; dot: string }
 > = {
   green: {
     label: "Green",
@@ -21,7 +21,7 @@ export const MEETING_HEALTH: Record<
     dot: "text-success",
   },
   yellow: {
-    label: "Yellow",
+    label: "At Risk",
     tone: "warning",
     chip: "border-info/50 bg-info-soft text-info-soft-foreground",
     dot: "text-info-soft-foreground",

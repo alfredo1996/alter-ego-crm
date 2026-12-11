@@ -630,16 +630,16 @@ test.describe("CRM", () => {
         await expect(dialog).toBeHidden()
       }
 
-      await logVerbale("Test slittati di una settimana", { date: yesterday, time: "15:00", health: "Yellow" })
-      await expect(chip).toContainText(`Yellow · ${short(yesterday)}`)
+      await logVerbale("Test slittati di una settimana", { date: yesterday, time: "15:00", health: "At Risk" })
+      await expect(chip).toContainText(`At Risk · ${short(yesterday)}`)
 
       // A newer verbale with no light keeps the status and its date: the date means "last assessed".
       await logMeetingOnContract()
       await expect(dialog.getByRole("button", { name: "None", exact: true })).toHaveAttribute("aria-pressed", "true")
-      await expect(dialog.getByText(`Current: Yellow since ${short(yesterday)}`)).toBeVisible()
+      await expect(dialog.getByText(`Current: At Risk since ${short(yesterday)}`)).toBeVisible()
       await dialog.getByRole("button", { name: "Cancel" }).click()
       await logVerbale("Call veloce, nulla di nuovo", {})
-      await expect(chip).toContainText(`Yellow · ${short(yesterday)}`)
+      await expect(chip).toContainText(`At Risk · ${short(yesterday)}`)
 
       // No time, like a status change made without a call: written after "Call veloce", so newer.
       await logVerbale("Bloccati i pagamenti", { health: "Red" })
@@ -647,7 +647,7 @@ test.describe("CRM", () => {
 
       // Newest first, each row with its own light: reading down is the history.
       const rows = meetings.getByRole("listitem")
-      await expect(rows).toHaveText([/Bloccati i pagamenti.*Red/, /Call veloce/, /Test slittati.*Yellow/])
+      await expect(rows).toHaveText([/Bloccati i pagamenti.*Red/, /Call veloce/, /Test slittati.*At Risk/])
 
       await rows.filter({ hasText: "Call veloce" }).getByRole("button").click()
       await expect(dialog.getByLabel("What happened")).toHaveValue("Call veloce, nulla di nuovo")
@@ -667,7 +667,7 @@ test.describe("CRM", () => {
       await confirm.getByRole("button", { name: /^delete$/i }).click()
       await expect(dialog).toBeHidden()
       await expect(rows).toHaveCount(2)
-      await expect(chip).toContainText(`Yellow · ${short(yesterday)}`)
+      await expect(chip).toContainText(`At Risk · ${short(yesterday)}`)
 
       // Deleting the contract hands its verbali to the client, lights intact.
       await contractMenu(page, row, "Delete Contract")
@@ -678,7 +678,7 @@ test.describe("CRM", () => {
       await expect(row).toHaveCount(0)
       await expect(rows).toHaveCount(2)
       const kept = rows.filter({ hasText: "Test slittati" })
-      await expect(kept).toContainText("Yellow")
+      await expect(kept).toContainText("At Risk")
       await expect(kept).toContainText("About the client")
     })
 

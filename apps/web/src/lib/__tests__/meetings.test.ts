@@ -142,7 +142,8 @@ describe("MEETING_HEALTH", () => {
   it("labels all three lights, each with its own literal chip", () => {
     expect(Object.keys(MEETING_HEALTH).sort()).toEqual(["green", "red", "yellow"])
     expect(MEETING_HEALTH.green.label).toBe("Green")
-    expect(MEETING_HEALTH.yellow.label).toBe("Yellow")
+    // The stored value stays "yellow"; the word says what the sky chip means (owner, 2026-12-11).
+    expect(MEETING_HEALTH.yellow.label).toBe("At Risk")
     expect(MEETING_HEALTH.red.label).toBe("Red")
     expect(MEETING_HEALTH.green.chip).toContain("bg-success-soft")
     expect(MEETING_HEALTH.yellow.chip).toContain("bg-info-soft")
