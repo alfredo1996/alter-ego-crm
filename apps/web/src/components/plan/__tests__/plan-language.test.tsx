@@ -254,6 +254,15 @@ describe("the chart and the remaining lines in Italian", () => {
   })
 
   it.each([
+    ["it", ["3k €", "2k €", "1k €", "0 €"]],
+    ["en", ["€3k", "€2k", "€1k", "€0"]],
+  ] as const)("writes the projection chart's axis the %s way", (language, expected) => {
+    inLanguage(language, <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 3000, costs: 1000, collaborators: 0, otherCosts: 1000 }]} />)
+    const axis = [...document.querySelectorAll("svg text")].map((el) => text(el as unknown as HTMLElement))
+    expect(axis).toEqual(expect.arrayContaining([...expected]))
+  })
+
+  it.each([
     ["it", { hours: 103 }, "3 h oltre il budget su 100", "0 h da pianificare"],
     ["it", { hours: 40 }, "Residuo 60 h su 100", "0 h da pianificare"],
     ["en", { hours: 103 }, "3 h over budget of 100", "0 h not planned"],

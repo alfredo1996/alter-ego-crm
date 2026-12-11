@@ -1,10 +1,12 @@
 "use client"
 
-import { decimal, eur } from "@alter-ego/kernel/currency"
+import { eur } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "@/hooks/use-element-width"
+
+import { abbreviate } from "./axis-money"
 
 import type { ProjectionMonth } from "@/lib/projection"
 
@@ -14,12 +16,6 @@ const DEFAULT_W = 700
 const CHART_H = 180
 /** Room for one month label ("09") and a gap, in px. */
 const LABEL_ROOM = 28
-
-function abbreviate(v: number): string {
-  if (v >= 1_000_000) return `${decimal(+(v / 1_000_000).toFixed(1))}M`
-  if (v >= 1_000) return `${decimal(+(v / 1_000).toFixed(v % 1_000 === 0 || v >= 10_000 ? 0 : 1))}k`
-  return v.toFixed(0)
-}
 
 /** The smallest tidy step (1, 2, 2.5, 4, 5 × 10ⁿ) that three of cover `max`: ticks at €4k, €8k, €12k, not €3,527. */
 function tickStep(max: number): number {
@@ -97,7 +93,7 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
                 className="stroke-border"
               />
               <text x={PAD.left - 8} y={toY(step * i) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
-                €{abbreviate(step * i)}
+                {abbreviate(step * i)}
               </text>
             </g>
           ))}

@@ -109,8 +109,8 @@ const onlyWords = (run: string, words: Set<string>) => {
   return tokens.length > 0 && tokens.every((t) => /^\d+$/.test(t) || (!ENGLISH_MONTH.test(t) && words.has(t.toLowerCase())))
 }
 // A number the English way: a decimal point ("7.5", "€2.5k") or a comma grouping thousands ("2,509.15"). Italian writes
-// "7,5" and "2.509,15"; a dot before exactly three digits is its grouping, and "10.12.2026" is a date.
-const ENGLISH_NUMBER = /(?<![\d.])\d+\.\d{1,2}(?![\d.])|\d,\d{3}(?!\d)/
+// "7,5" and "2.509,15", and puts the euro after the number ("3k €"), never before it ("€3k"); a dot before exactly three digits is its grouping, and "10.12.2026" is a date.
+const ENGLISH_NUMBER = /(?<![\d.])\d+\.\d{1,2}(?![\d.])|\d,\d{3}(?!\d)|€\s?\d/
 // A placeholder-only message ("{type}: {category}") cannot be a pattern: each side of it must be a catalog message.
 const joined = (run: string) => run.includes(": ") && run.split(": ").every((part) => EXACT.has(part))
 

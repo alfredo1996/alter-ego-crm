@@ -22,11 +22,13 @@ describe("the no-English scan", () => {
     "7.5",
     "Mar 2026",
     "7.5 h",
+    "€3k",
+    "€0",
   ])("rejects %s", (run) => {
     expect(isClean(run)).toBe(false)
   })
 
-  it.each(["2.509,15 €", "7,5", "12 mar 2026", "10.12.2026", "40 ore", "Alter Ego"])("accepts %s", (run) => {
+  it.each(["2.509,15 €", "7,5", "12 mar 2026", "10.12.2026", "40 ore", "Alter Ego", "3k €", "0 €"])("accepts %s", (run) => {
     expect(isClean(run)).toBe(true)
   })
 })

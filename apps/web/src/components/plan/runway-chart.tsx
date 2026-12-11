@@ -1,23 +1,17 @@
 "use client"
 
-import { decimal, eur } from "@alter-ego/kernel/currency"
+import { eur } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
-import { getAppLanguage } from "@alter-ego/kernel/locale"
 import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "@/hooks/use-element-width"
+
+import { abbreviate } from "./axis-money"
 
 const PAD = { top: 16, right: 16, bottom: 30, left: 52 }
 const DEFAULT_W = 700
 const CHART_H = 200
 const LABEL_ROOM = 44
-
-/** "€2.5k" in English, "2,5k €" in Italian: the sign, the abbreviated number and the euro where the language puts it. */
-function abbreviate(v: number): string {
-  const a = Math.abs(v)
-  const s = a >= 1_000_000 ? `${decimal(+(a / 1_000_000).toFixed(1))}M` : a >= 1_000 ? `${decimal(+(a / 1_000).toFixed(1))}k` : decimal(a)
-  return `${v < 0 ? "-" : ""}${getAppLanguage() === "it" ? `${s}\u00a0€` : `€${s}`}`
-}
 
 /** A tidy step (1, 2, 2.5, 5 × 10ⁿ) so the range holds about four gridlines. */
 function niceStep(range: number): number {
