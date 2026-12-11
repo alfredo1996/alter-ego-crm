@@ -146,12 +146,14 @@ export function PlanShell() {
       opportunities,
       clients,
       scenario: "committed",
+      t: tr,
     })
     const weightedSources = toRevenueSources({
       engagements,
       opportunities,
       clients,
       scenario: "weighted",
+      t: tr,
     })
 
     const burnInput = {
@@ -203,12 +205,13 @@ export function PlanShell() {
     collaborators,
     assignments,
     fromMonth,
+    tr,
   ]);
 
   // The grid: light, and apart from the projection, which never reads hours.
   const grid = useMemo(() => {
     const byId = new Map(engagements.map((e) => [e.id, e]))
-    const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed" })
+    const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed", t: tr })
     return {
       rows: plannableSources(sources, allocations, firstMonth)
         .map((source) => {
@@ -222,7 +225,7 @@ export function PlanShell() {
         .sort((a, b) => a.label.localeCompare(b.label)),
       cells: planCells(engagements, allocations, fromMonth),
     }
-  }, [engagements, clients, allocations, fromMonth, firstMonth])
+  }, [engagements, clients, allocations, fromMonth, firstMonth, tr])
   // Your time: each month's time off, the days left and what you plan against them (the connector's own sum).
   const capacity = useMemo(
     () => capacityForMonths({ engagements, allocations, capacityDocs, from: firstMonth, months: gridMonths, collaborators, assignments }),

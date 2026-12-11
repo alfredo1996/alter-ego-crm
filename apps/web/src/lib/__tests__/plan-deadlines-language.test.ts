@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { loadWord } from "@/lib/capacity"
 import { buildCompanyCalendar, groupByPeriod, overdueSummary } from "@/lib/company-calendar"
+import { contractTimeline } from "@/lib/contract-timeline"
+import { toRevenueSources } from "@/lib/engagement-burndown"
 import { monthHours, hoursLine, planCells } from "@/lib/timecards"
 import { catalogs } from "@/messages"
 
@@ -98,5 +100,21 @@ describe("the dated list in Italian", () => {
     const late = (source: CalendarItem["source"]): CalendarItem => ({ date: "2026-10-01", source, kind: "admin", label: "x", detail: "", amount: null, isDone: false })
     expect(overdueSummary([late("invoice"), late("task"), late("manual"), late("manual")], italian)).toBe("1 fattura, 1 attività, 2 scadenze")
     expect(overdueSummary([], italian)).toBe("Niente in ritardo")
+  })
+})
+
+describe("a client that is gone", () => {
+  // The contract's client "c1" is in no list: the Contracts timeline and the revenue sources (the Deadlines detail, the revenue cliff) name it.
+  const timeline = (t?: Translator) =>
+    contractTimeline({ today: "2026-10-20", from: "2026-07", clients: [], engagements: [contract as unknown as Engagement], opportunities: [], allocations: [], timecards: [], invoices: [], solutions: [], ...(t && { t }) }).bars[0].clientName
+  const sources = (t?: Translator) => toRevenueSources({ engagements: [contract as unknown as Engagement], opportunities: [], clients: [], scenario: "committed", ...(t && { t }) })[0].clientName
+
+  it.each([
+    ["no translator (the MCP)", undefined, "Unknown client"],
+    ["English", translator("en"), "Unknown client"],
+    ["Italian", italian, "Cliente sconosciuto"],
+  ])("is named under %s", (_name, t, expected) => {
+    expect(timeline(t)).toBe(expected)
+    expect(sources(t)).toBe(expected)
   })
 })

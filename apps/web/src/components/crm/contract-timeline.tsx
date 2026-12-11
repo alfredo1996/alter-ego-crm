@@ -352,6 +352,7 @@ export function ContractTimeline() {
   const from = windowFrom(today, shift)
   const months = monthsFrom(from, WINDOW_MONTHS)
   const { bars: all, stats } = contractTimeline({
+    t,
     today,
     from,
     clients: clientsQuery.data ?? [],

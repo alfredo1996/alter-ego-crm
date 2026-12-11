@@ -121,6 +121,7 @@ export function DeadlinesShell() {
       opportunities,
       clients,
       scenario: "committed",
+      t: tr,
     })
 
     return buildCompanyCalendar({

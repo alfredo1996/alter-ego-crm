@@ -12,6 +12,7 @@ import { contractDays, contractEndDate, contractUnit, engagementLabel, hoursToDa
 import { clientBilling, invoiceClientId } from "@/lib/invoices"
 import { OPEN_STAGES } from "@/lib/opportunities"
 import { stepContract } from "@/lib/solutions"
+import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Client, Engagement, Invoice, Opportunity, Solution, Timecard } from "@/types"
 
@@ -119,6 +120,8 @@ export interface TimelineStats {
 }
 
 export interface TimelineInput {
+  /** The words for a client that is gone; none = English, for the MCP and the helpers. */
+  t?: Translator
   /** "YYYY-MM-DD". */
   today: string
   /** The window's first month. */
@@ -163,6 +166,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
   const months = monthsFrom(input.from, WINDOW_MONTHS)
   const thisQuarter = quarterOf(today.slice(0, 7))
   const clientName = new Map(input.clients.map((c) => [c.id, c.name]))
+  const unknownClient = say(input.t ?? english)("deadlines.item.unknownClient")
 
   // Hours up to today, as clientBilling counts them.
   const hoursBy = new Map<string, number>()
@@ -282,7 +286,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     const fill = total !== null ? (total > 0 ? used / total : null) : plannedToDate > 0 ? used / plannedToDate : null
     const state: BarState = ended ? "ended" : fill !== null && total !== null && fill >= NEARLY_FULL ? "full" : e.endMonth === null ? "open" : "active"
     bars.push({
-      ...span, id: e.id, kind: "contract", clientId: e.clientId, clientName: clientName.get(e.clientId) ?? "Unknown client",
+      ...span, id: e.id, kind: "contract", clientId: e.clientId, clientName: clientName.get(e.clientId) ?? unknownClient,
       name: engagementLabel(e), state, start, end, used, total, fill, plannedToDate, stage: null, estimate: null, rate: rateIn(e.dailyRate, contractUnit(e)),
       solution: solutionFor({ type: "contract", id: e.id }, input.solutions, opportunities), quarters, sum,
     })
@@ -301,7 +305,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     if (!span) continue
     const empty: QuarterLine = { label: "Total", planned: 0, logged: 0, invoiced: null, fill: null }
     bars.push({
-      ...span, id: o.id, kind: "opportunity", clientId: o.clientId, clientName: clientName.get(o.clientId) ?? "Unknown client",
+      ...span, id: o.id, kind: "opportunity", clientId: o.clientId, clientName: clientName.get(o.clientId) ?? unknownClient,
       name: o.title, state: "opportunity", start, end, used: 0, total: null, fill: null, plannedToDate: 0, stage: o.stage, estimate, rate: null,
       solution: solutionFor({ type: "opportunity", id: o.id }, input.solutions, opportunities), quarters: [], sum: empty,
     })
