@@ -3763,8 +3763,8 @@
     "item": {
       "yours": "Tua",
       "unknownClient": "Cliente sconosciuto",
-      "contract": "Contratto",
       "budgetUsed": "Budget di {name} esaurito",
+      "budgetUsedUnnamed": "Budget del contratto esaurito",
       "fromPlan": "{client} · dal piano",
       "invoice": "Fattura {number}"
     },

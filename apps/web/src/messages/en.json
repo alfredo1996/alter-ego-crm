@@ -3763,8 +3763,8 @@
     "item": {
       "yours": "Yours",
       "unknownClient": "Unknown client",
-      "contract": "Contract",
       "budgetUsed": "{name} budget used up",
+      "budgetUsedUnnamed": "Contract budget used up",
       "fromPlan": "{client} · from the plan",
       "invoice": "Invoice {number}"
     },
