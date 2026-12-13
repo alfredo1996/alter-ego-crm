@@ -1,8 +1,10 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
-import { differenceInCalendarDays, format as formatDate } from "date-fns"
+import { differenceInCalendarDays } from "date-fns"
+import { useTranslations } from "next-intl"
 
 import { DashboardCard } from "./dashboard-card"
 
@@ -18,6 +20,7 @@ const ROWS = 5
 
 /** The bills (money out) due in the next 30 days; income is not a bill. A bill gets a pill only when it is due within the week. */
 export function UpcomingBillsWidget({ rules, format, className }: UpcomingBillsWidgetProps) {
+  const t = useTranslations("finance")
   const now = new Date()
   const due = rules
     .filter((r) => r.isActive && r.type !== "income" && differenceInCalendarDays(r.nextDueDate, now) <= 30)
@@ -32,19 +35,19 @@ export function UpcomingBillsWidget({ rules, format, className }: UpcomingBillsW
   return (
     <DashboardCard
       id="bills-title"
-      title="Upcoming Bills"
-      description="Next 30 days"
+      title={t("dashboard.bills.title")}
+      description={t("dashboard.bills.description")}
       href="/recurring"
-      what="recurring"
+      viewAll={t("dashboard.bills.viewAll")}
       className={className}
       footer={
         <>
           <span>
-            {due.length} {due.length === 1 ? "bill" : "bills"}
+            {t("dashboard.bills.count", { count: due.length })}
           </span>
           {oneCurrency && (
             <span>
-              <SignedAmount amount={total} kind="out" format={(n) => format(n, currency)} className="font-normal" /> in all
+              <SignedAmount amount={total} kind="out" format={(n) => format(n, currency)} className="font-normal" /> {t("dashboard.bills.inAll")}
             </span>
           )}
         </>
@@ -59,14 +62,13 @@ export function UpcomingBillsWidget({ rules, format, className }: UpcomingBillsW
               <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="truncate text-sm font-medium">{rule.description}</span>
                 <span className="font-mono text-xs text-muted-foreground">
-                  {formatDate(rule.nextDueDate, "d MMM")}
-                  {!soon && ` · in ${days} days`}
+                  {soon ? formatDate(rule.nextDueDate, "d MMM") : t("dashboard.bills.later", { date: formatDate(rule.nextDueDate, "d MMM"), days })}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2 text-sm">
                 {soon && (
                   <StatusPill tone={days <= 3 ? "danger" : "warning"}>
-                    {days <= 0 ? "Due today" : days === 1 ? "Tomorrow" : `In ${days} days`}
+                    {days <= 0 ? t("dashboard.bills.today") : days === 1 ? t("dashboard.bills.tomorrow") : t("dashboard.bills.inDays", { days })}
                   </StatusPill>
                 )}
                 <SignedAmount amount={rule.amount} kind="out" format={(n) => format(n, rule.currency)} />

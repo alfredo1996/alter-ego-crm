@@ -14,10 +14,6 @@
         "other": "Other currency",
         "otherPlaceholder": "Other"
       },
-      "format": {
-        "label": "Language and Format",
-        "hint": "Dates read {date}; amounts {amount}."
-      },
       "sorting": {
         "title": "Categories & Tags",
         "description": "Sort transactions without doing it by hand.",
@@ -110,6 +106,175 @@
           "reset": "Categories reset to default"
         }
       }
+    },
+    "common": {
+      "delete": "Delete",
+      "deleting": "Deleting...",
+      "cancel": "Cancel",
+      "tryAgain": "Try Again",
+      "viewAll": "View all",
+      "of": "{amount} of {total}",
+      "unknown": "Unknown",
+      "uncategorized": "Uncategorized",
+      "transfer": "Transfer",
+      "date": "Date",
+      "description": "Description",
+      "category": "Category",
+      "amount": "Amount",
+      "newTransaction": "New Transaction",
+      "newAccount": "New Account"
+    },
+    "chart": {
+      "range": "Range",
+      "1M": "1M",
+      "3M": "3M",
+      "6M": "6M",
+      "1Y": "1Y",
+      "All": "All",
+      "clearZoom": "Clear zoom"
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "welcome": "Welcome back",
+      "welcomeName": "Welcome back, {name}",
+      "loadFailed": "Failed to load dashboard data",
+      "empty": {
+        "title": "Get started with Alter Ego",
+        "description": "Add your first account to start tracking your finances: a bank account, a credit card, cash.",
+        "action": "Add Your First Account"
+      },
+      "uncategorized": "{count, plural, one {# uncategorized transaction} other {# uncategorized transactions}} in recent activity",
+      "categorize": "Categorize",
+      "loading": "Loading {what}",
+      "slot": {
+        "budgets": "budgets",
+        "bills": "upcoming bills",
+        "goals": "savings goals"
+      },
+      "alerts": {
+        "exceededTitle": "Budget exceeded",
+        "exceededBody": "\"{name}\" has exceeded its limit.",
+        "approachingTitle": "Budgets approaching limit",
+        "approachingBody": "{count, plural, one {# budget is} other {# budgets are}} at 80%+."
+      },
+      "summary": {
+        "glance": "{month} at a glance",
+        "netWorth": "Net worth",
+        "assetsLiabilities": "Assets {assets} · Liabilities {liabilities}",
+        "noChange": "No change since {date}",
+        "up": "Up {amount} since {date}",
+        "down": "Down {amount} since {date}",
+        "in": "This month in",
+        "out": "This month out",
+        "inAllOf": "{amount} in all of {month}",
+        "savingsRate": "Savings rate",
+        "closedAt": "{month} closed at {rate}"
+      },
+      "accounts": {
+        "title": "Accounts",
+        "count": "{count, plural, one {# account} other {# accounts}}",
+        "viewAll": "View all accounts",
+        "youOwe": "{type} · you owe this",
+        "owedToYou": "{type} · owed to you"
+      },
+      "spending": {
+        "title": "Spending by Category",
+        "empty": "No spending recorded in {period} yet.",
+        "label": "Spending by category in {period}, {total} in all: {summary}.",
+        "total": "Total",
+        "rest": "Everything else"
+      },
+      "budgets": {
+        "title": "Budgets",
+        "daysLeft": "{days, plural, one {# day} other {# days}} left in {month}",
+        "viewAll": "View all budgets",
+        "count": "{count, plural, one {# budget} other {# budgets}} · {near} near limit",
+        "spent": "{spent} of {total} spent",
+        "over": "Over limit",
+        "near": "Near limit"
+      },
+      "bills": {
+        "title": "Upcoming Bills",
+        "description": "Next 30 days",
+        "viewAll": "View all recurring",
+        "count": "{count, plural, one {# bill} other {# bills}}",
+        "inAll": "in all",
+        "later": "{date} · in {days} days",
+        "today": "Due today",
+        "tomorrow": "Tomorrow",
+        "inDays": "In {days} days"
+      },
+      "goals": {
+        "title": "Goals",
+        "saved": "{current} of {target} saved",
+        "inProgress": "{count} in progress",
+        "by": "by {date}",
+        "viewAll": "View all goals"
+      },
+      "recent": {
+        "emptyTitle": "No transactions yet",
+        "emptyDescription": "Add the first one and it shows up here.",
+        "addFirst": "Add First Transaction",
+        "title": "Recent Activity",
+        "last": "Last {count, plural, one {# transaction} other {# transactions}}",
+        "viewAll": "View all transactions"
+      }
+    },
+    "labels": {
+      "accountType": {
+        "checking": "Checking",
+        "savings": "Savings",
+        "credit_card": "Credit Card",
+        "cash": "Cash",
+        "investment": "Investment",
+        "loan": "Loan",
+        "other": "Other"
+      }
+    },
+    "categorySeeds": {
+      "salary": "Salary",
+      "primaryJob": "Primary Job",
+      "sideJob": "Side Job",
+      "freelance": "Freelance",
+      "investments": "Investments",
+      "giftsReceived": "Gifts Received",
+      "rent": "Rent",
+      "mortgage": "Mortgage",
+      "propertyTax": "Property Tax",
+      "homeInsurance": "Home Insurance",
+      "homeMaintenance": "Home Maintenance",
+      "gas": "Gas",
+      "publicTransit": "Public Transit",
+      "carPayment": "Car Payment",
+      "carInsurance": "Car Insurance",
+      "parking": "Parking",
+      "groceries": "Groceries",
+      "restaurants": "Restaurants",
+      "coffee": "Coffee",
+      "delivery": "Delivery",
+      "electricity": "Electricity",
+      "water": "Water",
+      "internet": "Internet",
+      "phone": "Phone",
+      "doctor": "Doctor",
+      "pharmacy": "Pharmacy",
+      "healthInsurance": "Health Insurance",
+      "clothing": "Clothing",
+      "personalCare": "Personal Care",
+      "giftsGiven": "Gifts Given",
+      "streaming": "Streaming",
+      "games": "Games",
+      "hobbies": "Hobbies",
+      "diningOut": "Dining Out",
+      "tuition": "Tuition",
+      "books": "Books",
+      "courses": "Courses",
+      "emergencyFund": "Emergency Fund",
+      "retirement": "Retirement",
+      "creditCardPayment": "Credit Card Payment",
+      "loanPayment": "Loan Payment",
+      "uncategorized": "Uncategorized",
+      "miscellaneous": "Miscellaneous"
     }
   }
 }

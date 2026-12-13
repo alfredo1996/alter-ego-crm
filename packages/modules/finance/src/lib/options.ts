@@ -71,14 +71,3 @@ export const CATEGORY_GROUPS: { value: CategoryGroup; label: string }[] = [
   { value: "debt", label: "Debt" },
   { value: "other", label: "Other" },
 ]
-
-export const localeOptions = [
-  { value: "en-US", label: "English (US)" },
-  { value: "en-GB", label: "English (UK)" },
-  { value: "de-DE", label: "German" },
-  { value: "fr-FR", label: "French" },
-  { value: "es-ES", label: "Spanish" },
-  { value: "it-IT", label: "Italian" },
-  { value: "pt-BR", label: "Portuguese (Brazil)" },
-  { value: "ja-JP", label: "Japanese" },
-]

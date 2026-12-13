@@ -14,10 +14,6 @@
         "other": "Altra valuta",
         "otherPlaceholder": "Altra"
       },
-      "format": {
-        "label": "Lingua e formato",
-        "hint": "Le date si leggono {date}; gli importi {amount}."
-      },
       "sorting": {
         "title": "Categorie e tag",
         "description": "Classifica le transazioni senza farlo a mano.",
@@ -110,6 +106,175 @@
           "reset": "Categorie ripristinate"
         }
       }
+    },
+    "common": {
+      "delete": "Elimina",
+      "deleting": "Eliminazione...",
+      "cancel": "Annulla",
+      "tryAgain": "Riprova",
+      "viewAll": "Vedi tutto",
+      "of": "{amount} su {total}",
+      "unknown": "Sconosciuto",
+      "uncategorized": "Senza categoria",
+      "transfer": "Trasferimento",
+      "date": "Data",
+      "description": "Descrizione",
+      "category": "Categoria",
+      "amount": "Importo",
+      "newTransaction": "Nuova transazione",
+      "newAccount": "Nuovo conto"
+    },
+    "chart": {
+      "range": "Periodo",
+      "1M": "1M",
+      "3M": "3M",
+      "6M": "6M",
+      "1Y": "1A",
+      "All": "Tutto",
+      "clearZoom": "Annulla zoom"
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "welcome": "Bentornato",
+      "welcomeName": "Bentornato, {name}",
+      "loadFailed": "Impossibile caricare i dati della dashboard",
+      "empty": {
+        "title": "Inizia con Alter Ego",
+        "description": "Aggiungi il tuo primo conto per iniziare a seguire le tue finanze: un conto bancario, una carta di credito, i contanti.",
+        "action": "Aggiungi il tuo primo conto"
+      },
+      "uncategorized": "{count, plural, one {# transazione senza categoria} other {# transazioni senza categoria}} nelle attività recenti",
+      "categorize": "Categorizza",
+      "loading": "Caricamento: {what}",
+      "slot": {
+        "budgets": "budget",
+        "bills": "bollette in arrivo",
+        "goals": "obiettivi di risparmio"
+      },
+      "alerts": {
+        "exceededTitle": "Budget superato",
+        "exceededBody": "“{name}” ha superato il limite.",
+        "approachingTitle": "Budget vicini al limite",
+        "approachingBody": "{count, plural, one {# budget è} other {# budget sono}} all'80% o più."
+      },
+      "summary": {
+        "glance": "{month} in sintesi",
+        "netWorth": "Patrimonio netto",
+        "assetsLiabilities": "Attività {assets} · Passività {liabilities}",
+        "noChange": "Nessuna variazione dal {date}",
+        "up": "In aumento di {amount} dal {date}",
+        "down": "In calo di {amount} dal {date}",
+        "in": "Entrate del mese",
+        "out": "Uscite del mese",
+        "inAllOf": "{amount} in tutto {month}",
+        "savingsRate": "Tasso di risparmio",
+        "closedAt": "{month} si è chiuso al {rate}"
+      },
+      "accounts": {
+        "title": "Conti",
+        "count": "{count, plural, one {# conto} other {# conti}}",
+        "viewAll": "Vedi tutti i conti",
+        "youOwe": "{type} · lo devi tu",
+        "owedToYou": "{type} · ti è dovuto"
+      },
+      "spending": {
+        "title": "Spesa per categoria",
+        "empty": "Nessuna spesa registrata in {period}.",
+        "label": "Spesa per categoria in {period}, {total} in tutto: {summary}.",
+        "total": "Totale",
+        "rest": "Tutto il resto"
+      },
+      "budgets": {
+        "title": "Budget",
+        "daysLeft": "{days, plural, one {Resta # giorno} other {Restano # giorni}} in {month}",
+        "viewAll": "Vedi tutti i budget",
+        "count": "{count, plural, one {# budget} other {# budget}} · {near} vicini al limite",
+        "spent": "{spent} spesi su {total}",
+        "over": "Oltre il limite",
+        "near": "Vicino al limite"
+      },
+      "bills": {
+        "title": "Bollette in arrivo",
+        "description": "Prossimi 30 giorni",
+        "viewAll": "Vedi tutte le ricorrenti",
+        "count": "{count, plural, one {# bolletta} other {# bollette}}",
+        "inAll": "in tutto",
+        "later": "{date} · tra {days} giorni",
+        "today": "Scade oggi",
+        "tomorrow": "Domani",
+        "inDays": "Tra {days} giorni"
+      },
+      "goals": {
+        "title": "Obiettivi",
+        "saved": "{current} risparmiati su {target}",
+        "inProgress": "{count} in corso",
+        "by": "entro {date}",
+        "viewAll": "Vedi tutti gli obiettivi"
+      },
+      "recent": {
+        "emptyTitle": "Ancora nessuna transazione",
+        "emptyDescription": "Aggiungi la prima e comparirà qui.",
+        "addFirst": "Aggiungi la prima transazione",
+        "title": "Attività recente",
+        "last": "{count, plural, one {Ultima transazione} other {Ultime # transazioni}}",
+        "viewAll": "Vedi tutte le transazioni"
+      }
+    },
+    "labels": {
+      "accountType": {
+        "checking": "Conto corrente",
+        "savings": "Risparmio",
+        "credit_card": "Carta di credito",
+        "cash": "Contanti",
+        "investment": "Investimenti",
+        "loan": "Prestito",
+        "other": "Altro"
+      }
+    },
+    "categorySeeds": {
+      "salary": "Stipendio",
+      "primaryJob": "Lavoro principale",
+      "sideJob": "Lavoro secondario",
+      "freelance": "Freelance",
+      "investments": "Investimenti",
+      "giftsReceived": "Regali ricevuti",
+      "rent": "Affitto",
+      "mortgage": "Mutuo",
+      "propertyTax": "Imposta sulla casa",
+      "homeInsurance": "Assicurazione casa",
+      "homeMaintenance": "Manutenzione casa",
+      "gas": "Carburante",
+      "publicTransit": "Trasporti pubblici",
+      "carPayment": "Rata auto",
+      "carInsurance": "Assicurazione auto",
+      "parking": "Parcheggio",
+      "groceries": "Spesa alimentare",
+      "restaurants": "Ristoranti",
+      "coffee": "Caffè",
+      "delivery": "Consegne a domicilio",
+      "electricity": "Elettricità",
+      "water": "Acqua",
+      "internet": "Internet",
+      "phone": "Telefono",
+      "doctor": "Medico",
+      "pharmacy": "Farmacia",
+      "healthInsurance": "Assicurazione sanitaria",
+      "clothing": "Abbigliamento",
+      "personalCare": "Cura della persona",
+      "giftsGiven": "Regali fatti",
+      "streaming": "Streaming",
+      "games": "Giochi",
+      "hobbies": "Hobby",
+      "diningOut": "Cene fuori",
+      "tuition": "Rette scolastiche",
+      "books": "Libri",
+      "courses": "Corsi",
+      "emergencyFund": "Fondo di emergenza",
+      "retirement": "Pensione",
+      "creditCardPayment": "Pagamento carta di credito",
+      "loanPayment": "Rata del prestito",
+      "uncategorized": "Senza categoria",
+      "miscellaneous": "Varie"
     }
   }
 }

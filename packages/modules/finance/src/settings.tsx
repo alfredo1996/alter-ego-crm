@@ -26,7 +26,7 @@ import { useDeleteAllAccountData } from "./hooks/use-accounts"
 import { useCategories, useDeleteAllCategories } from "./hooks/use-categories"
 import { useTransactions, useDeleteAllTransactions } from "./hooks/use-transactions"
 import { useAuth } from "./host"
-import { currencyOptionsShort, localeOptions } from "./lib/options"
+import { currencyOptionsShort } from "./lib/options"
 import { useFinanceSettingsStore } from "./stores/finance-settings-store"
 import { useImportStore } from "./stores/import-store"
 
@@ -35,17 +35,12 @@ import type { Currency } from "./types"
 const MAIN_CURRENCIES: Currency[] = ["EUR", "USD", "GBP"]
 const CURRENCY_SYMBOL: Record<string, string> = { EUR: "€", USD: "$", GBP: "£" }
 
-/** The Preferences rows finance owns: currency and locale. The host puts them in its Preferences section. */
+/** The Preferences rows finance owns: the currency (the language and the formats are the app's one Language setting). The host puts them in its Preferences section. */
 export function FinancePreferenceRows() {
   const t = useTranslations("finance.settings")
-  const { defaultCurrency, locale, setDefaultCurrency, setLocale } = useFinanceSettingsStore()
+  const { defaultCurrency, setDefaultCurrency } = useFinanceSettingsStore()
 
   const isOtherCurrency = !MAIN_CURRENCIES.includes(defaultCurrency)
-  const today = new Date()
-  const formatHint = t("format.hint", {
-    date: today.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }),
-    amount: new Intl.NumberFormat(locale, { style: "currency", currency: defaultCurrency }).format(1488.93),
-  })
 
   return (
     <>
@@ -78,20 +73,6 @@ export function FinancePreferenceRows() {
             </Select>
           }
         />
-      </SettingsRow>
-      <SettingsRow label={t("format.label")} htmlFor="locale" hint={formatHint}>
-        <Select value={locale} onValueChange={setLocale}>
-          <SelectTrigger id="locale" className="w-full sm:w-56">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {localeOptions.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </SettingsRow>
     </>
   )

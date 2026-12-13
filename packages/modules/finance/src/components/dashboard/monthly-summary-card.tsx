@@ -1,7 +1,10 @@
-import { formatMonthYear } from "@alter-ego/kernel/dates"
+import { formatDate, formatMonthYear } from "@alter-ego/kernel/dates"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
-import { format as formatDate, subMonths } from "date-fns"
+import { subMonths } from "date-fns"
+import { useTranslations } from "next-intl"
+
+import { capitalize, percentOneDecimal } from "../../lib/language"
 
 import type { Currency, MonthlySummary } from "../../types"
 
@@ -35,6 +38,7 @@ export function MonthlySummaryCard({
   monthlySummary = [],
   format,
 }: MonthlySummaryCardProps) {
+  const t = useTranslations("finance")
   const now = new Date()
   const last = subMonths(now, 1)
   const before = monthlySummary.find((m) => m.month === formatDate(last, "yyyy-MM"))
@@ -43,11 +47,11 @@ export function MonthlySummaryCard({
   const change = lastMonthNetWorth == null ? 0 : Math.round((netWorth - lastMonthNetWorth) * 100) / 100
 
   return (
-    <StatStrip aria-label={`${formatMonthYear(now)} at a glance`} phone="grid">
+    <StatStrip aria-label={t("dashboard.summary.glance", { month: capitalize(formatMonthYear(now)) })} phone="grid">
       <StatCard
-        label="Net worth"
+        label={t("dashboard.summary.netWorth")}
         value={format(netWorth)}
-        detail={`Assets ${format(totalAssets)} · Liabilities ${format(totalLiabilities)}`}
+        detail={t("dashboard.summary.assetsLiabilities", { assets: format(totalAssets), liabilities: format(totalLiabilities) })}
       >
         {lastMonthNetWorth !== null && lastMonthEnd && (
           <p data-slot="stat-detail" className="text-meta text-muted-foreground tabular-nums">
@@ -55,28 +59,31 @@ export function MonthlySummaryCard({
               <span aria-hidden>&nbsp;</span>
             ) : (
               <>
-                {change === 0 ? "No change" : `${change > 0 ? "Up" : "Down"} ${format(Math.abs(change))}`} since{" "}
-                {formatDate(lastMonthEnd, "d MMMM")}
+                {change === 0
+                  ? t("dashboard.summary.noChange", { date: formatDate(lastMonthEnd, "d MMMM") })
+                  : change > 0
+                    ? t("dashboard.summary.up", { amount: format(change), date: formatDate(lastMonthEnd, "d MMMM") })
+                    : t("dashboard.summary.down", { amount: format(-change), date: formatDate(lastMonthEnd, "d MMMM") })}
               </>
             )}
           </p>
         )}
       </StatCard>
       <StatCard
-        label="This month in"
+        label={t("dashboard.summary.in")}
         value={<SignedAmount amount={monthlyIncome} kind="in" format={(n) => format(n)} className="font-semibold" />}
-        detail={before && `${format(before.income)} in all of ${lastName}`}
+        detail={before && t("dashboard.summary.inAllOf", { amount: format(before.income), month: lastName })}
       />
       <StatCard
-        label="This month out"
+        label={t("dashboard.summary.out")}
         value={<SignedAmount amount={monthlyExpenses} kind="out" format={(n) => format(n)} className="font-semibold" />}
-        detail={before && `${format(before.expenses)} in all of ${lastName}`}
+        detail={before && t("dashboard.summary.inAllOf", { amount: format(before.expenses), month: lastName })}
       />
       <StatCard
-        label="Savings rate"
+        label={t("dashboard.summary.savingsRate")}
         // The backends give a fraction (0.59), not a percentage: printed as is it read 0.6%.
-        value={`${(monthlySavingsRate * 100).toFixed(1)}%`}
-        detail={before && before.income > 0 ? `${lastName} closed at ${(((before.income - before.expenses) / before.income) * 100).toFixed(1)}%` : undefined}
+        value={percentOneDecimal(monthlySavingsRate * 100)}
+        detail={before && before.income > 0 ? t("dashboard.summary.closedAt", { month: capitalize(lastName), rate: percentOneDecimal(((before.income - before.expenses) / before.income) * 100) }) : undefined}
       />
     </StatStrip>
   )

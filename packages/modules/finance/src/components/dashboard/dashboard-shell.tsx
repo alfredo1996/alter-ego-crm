@@ -1,6 +1,6 @@
 "use client"
 
-import { formatMonthYear, isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, formatMonthYear, isoDate } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { MetaRow } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -8,9 +8,10 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Card, CardContent } from "@alter-ego/ui/ui/card"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { useToast } from "@alter-ego/ui/use-toast"
-import { endOfMonth, format as formatDate, subMonths } from "date-fns"
+import { endOfMonth, subMonths } from "date-fns"
 import { AlertCircle, Plus } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
 import { AccountCardsRow } from "./account-cards-row"
@@ -56,14 +57,16 @@ function DashboardSkeleton() {
 
 /** Holds a card's place, at its height, until its data is in. */
 function WidgetSlot({ label }: { label: string }) {
+  const t = useTranslations("finance")
   return (
-    <div role="status" aria-label={`Loading ${label}`}>
+    <div role="status" aria-label={t("dashboard.loading", { what: label })}>
       <Skeleton className="h-64 w-full rounded-xl" />
     </div>
   )
 }
 
 export function DashboardShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { data, isPending, isError, error, refetch } = useDashboard(user?.id)
   const { format } = useCurrency()
@@ -119,23 +122,23 @@ export function DashboardShell() {
 
     dangerBudgets.forEach((b) => {
       toast({
-        title: "Budget exceeded",
-        description: `"${b.name}" has exceeded its limit.`,
+        title: t("dashboard.alerts.exceededTitle"),
+        description: t("dashboard.alerts.exceededBody", { name: b.name }),
         variant: "destructive",
       })
     })
 
     if (warningBudgets.length > 0) {
       toast({
-        title: "Budgets approaching limit",
-        description: `${warningBudgets.length} budget${warningBudgets.length > 1 ? "s are" : " is"} at 80%+.`,
+        title: t("dashboard.alerts.approachingTitle"),
+        description: t("dashboard.alerts.approachingBody", { count: warningBudgets.length }),
       })
     }
 
     if (dangerBudgets.length > 0 || warningBudgets.length > 0) {
       localStorage.setItem(storageKey, "1")
     }
-  }, [budgets, toast])
+  }, [budgets, toast, t])
 
   if (loading) {
     return (
@@ -152,15 +155,15 @@ export function DashboardShell() {
   if (isError && !data) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Dashboard" />
+        <PageHeader className="mb-6" title={t("dashboard.title")} />
         <Card>
           <CardContent className="flex flex-col items-center gap-4 p-8">
             <AlertCircle className="h-10 w-10 text-destructive" />
             <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Failed to load dashboard data"}
+              {error instanceof Error ? error.message : t("dashboard.loadFailed")}
             </p>
             <Button variant="outline" onClick={() => refetch()}>
-              Try Again
+              {t("common.tryAgain")}
             </Button>
           </CardContent>
         </Card>
@@ -171,7 +174,7 @@ export function DashboardShell() {
   const isEmpty = data && data.accountBalances.length === 0 && data.recentTransactions.length === 0
 
   const now = new Date()
-  const greeting = `${user?.displayName ? `Welcome back, ${user.displayName}` : "Welcome back"} · ${formatMonthYear(now)}`
+  const greeting = `${user?.displayName ? t("dashboard.welcomeName", { name: user.displayName }) : t("dashboard.welcome")} · ${formatMonthYear(now)}`
   const uncategorized = data?.recentTransactions.filter((t) => t.categoryId === null && t.type !== "transfer").length ?? 0
   const hasBudgets = !!budgets && budgets.length > 0
   const hasBills = !!recurringRules && recurringRules.length > 0
@@ -181,13 +184,13 @@ export function DashboardShell() {
     <PullToRefresh onRefresh={async () => { await refetch() }}>
       <PageHeader
         className="mb-6"
-        title="Dashboard"
+        title={t("dashboard.title")}
         subtitle={greeting}
         actions={
           // From md up the header carries it; a phone has the + in the top bar.
           <Button size="lg" className="max-md:hidden" onClick={() => setNewTransactionOpen(true)}>
             <Plus className="h-4 w-4" />
-            New Transaction
+            {t("common.newTransaction")}
           </Button>
         }
       />
@@ -195,23 +198,21 @@ export function DashboardShell() {
       {isEmpty ? (
         <EmptyPrompt
           titleId="get-started-title"
-          title="Get started with Alter Ego"
-          description="Add your first account to start tracking your finances: a bank account, a credit card, cash."
-          action={<Button onClick={() => setNewAccountOpen(true)}>Add Your First Account</Button>}
+          title={t("dashboard.empty.title")}
+          description={t("dashboard.empty.description")}
+          action={<Button onClick={() => setNewAccountOpen(true)}>{t("dashboard.empty.action")}</Button>}
         />
       ) : data ? (
         <div className="flex flex-col gap-5 sm:gap-7">
           {uncategorized > 0 && (
             <MetaRow className="gap-x-3">
               <AlertCircle aria-hidden className="size-4 shrink-0 text-info-soft-foreground" />
-              <span>
-                {uncategorized} uncategorized {uncategorized === 1 ? "transaction" : "transactions"} in recent activity
-              </span>
+              <span>{t("dashboard.uncategorized", { count: uncategorized })}</span>
               <Link
                 href="/transactions?uncategorized=true"
                 className="-my-3 py-3 font-medium text-foreground underline underline-offset-2"
               >
-                Categorize
+                {t("dashboard.categorize")}
               </Link>
             </MetaRow>
           )}
@@ -238,15 +239,16 @@ export function DashboardShell() {
             <SpendingByCategoryCard
               className="flex-[4_1_380px]"
               categorySpending={data.categorySpending}
+              categories={categories}
               period={formatDate(now, "MMMM")}
               format={format}
             />
           </div>
           {(hasBudgets || hasBills || hasGoals || budgetsLoading || billsLoading || goalsLoading) && (
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
-              {budgetsLoading ? <WidgetSlot label="budgets" /> : hasBudgets && <BudgetsAtRiskWidget budgets={budgets} format={format} />}
-              {billsLoading ? <WidgetSlot label="upcoming bills" /> : hasBills && <UpcomingBillsWidget rules={recurringRules} format={format} />}
-              {goalsLoading ? <WidgetSlot label="savings goals" /> : hasGoals && <SavingsGoalsWidget goals={goals} format={format} />}
+              {budgetsLoading ? <WidgetSlot label={t("dashboard.slot.budgets")} /> : hasBudgets && <BudgetsAtRiskWidget budgets={budgets} format={format} />}
+              {billsLoading ? <WidgetSlot label={t("dashboard.slot.bills")} /> : hasBills && <UpcomingBillsWidget rules={recurringRules} format={format} />}
+              {goalsLoading ? <WidgetSlot label={t("dashboard.slot.goals")} /> : hasGoals && <SavingsGoalsWidget goals={goals} format={format} />}
             </div>
           )}
           <RecentTransactionsCard

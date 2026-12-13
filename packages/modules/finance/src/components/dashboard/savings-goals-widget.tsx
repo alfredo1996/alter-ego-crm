@@ -1,7 +1,8 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { ProgressBar } from "@alter-ego/ui/page/progress"
-import { format as formatDate } from "date-fns"
+import { useTranslations } from "next-intl"
 
 import { DashboardCard } from "./dashboard-card"
 
@@ -17,6 +18,7 @@ const ROWS = 3
 
 /** The goals still being saved for, the closest to done first. */
 export function SavingsGoalsWidget({ goals, format, className }: SavingsGoalsWidgetProps) {
+  const t = useTranslations("finance")
   const active = goals.filter((g) => !g.isCompleted).sort((a, b) => b.percentage - a.percentage)
   if (active.length === 0) return null
 
@@ -26,14 +28,17 @@ export function SavingsGoalsWidget({ goals, format, className }: SavingsGoalsWid
   return (
     <DashboardCard
       id="goals-title"
-      title="Goals"
+      title={t("dashboard.goals.title")}
       description={
         oneCurrency
-          ? `${format(active.reduce((s, g) => s + g.currentAmount, 0), currency)} of ${format(active.reduce((s, g) => s + g.targetAmount, 0), currency)} saved`
-          : `${active.length} in progress`
+          ? t("dashboard.goals.saved", {
+              current: format(active.reduce((s, g) => s + g.currentAmount, 0), currency),
+              target: format(active.reduce((s, g) => s + g.targetAmount, 0), currency),
+            })
+          : t("dashboard.goals.inProgress", { count: active.length })
       }
       href="/goals"
-      what="goals"
+      viewAll={t("dashboard.goals.viewAll")}
       className={className}
     >
       <ul className="flex flex-col gap-3.5">
@@ -45,8 +50,8 @@ export function SavingsGoalsWidget({ goals, format, className }: SavingsGoalsWid
             </div>
             <ProgressBar label={goal.name} value={goal.percentage / 100} />
             <span className="text-[12.5px] text-muted-foreground tabular-nums">
-              {format(goal.currentAmount, goal.currency)} of {format(goal.targetAmount, goal.currency)}
-              {goal.targetDate && ` · by ${formatDate(goal.targetDate, "MMMM yyyy")}`}
+              {t("common.of", { amount: format(goal.currentAmount, goal.currency), total: format(goal.targetAmount, goal.currency) })}
+              {goal.targetDate && ` · ${t("dashboard.goals.by", { date: formatDate(goal.targetDate, "MMMM yyyy") })}`}
             </span>
           </li>
         ))}

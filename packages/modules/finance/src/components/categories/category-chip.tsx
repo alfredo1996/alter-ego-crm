@@ -1,10 +1,13 @@
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
+
+import { useCategoryName } from "../../hooks/use-category-name"
 
 import type { Category } from "../../types"
 
 interface CategoryChipProps {
   /** null or undefined reads "Uncategorized", in sky. */
-  category: Pick<Category, "name" | "color"> | null | undefined
+  category: (Pick<Category, "name" | "color"> & { isDefault?: boolean }) | null | undefined
   /** Dot and name only, no chip background: for option lists and inline text. */
   plain?: boolean
   className?: string
@@ -12,6 +15,8 @@ interface CategoryChipProps {
 
 /** A category as its colour dot and name. The icon field is a lucide name, never shown as text. */
 export function CategoryChip({ category, plain = false, className }: CategoryChipProps) {
+  const t = useTranslations("finance.common")
+  const nameOf = useCategoryName()
   return (
     <span
       className={cn(
@@ -28,7 +33,7 @@ export function CategoryChip({ category, plain = false, className }: CategoryChi
       ) : (
         <span aria-hidden className="size-2 shrink-0 rounded-full border-[1.5px] border-dashed border-info/50" />
       )}
-      <span className="truncate">{category?.name ?? "Uncategorized"}</span>
+      <span className="truncate">{category ? nameOf(category) : t("uncategorized")}</span>
     </span>
   )
 }

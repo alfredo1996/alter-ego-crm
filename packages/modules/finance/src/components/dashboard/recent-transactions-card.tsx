@@ -1,15 +1,16 @@
 "use client"
 
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
-import { format as formatDate } from "date-fns"
 import { ArrowLeftRight } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
 import { CategoryChip } from "../categories/category-chip"
 
@@ -26,37 +27,40 @@ interface RecentTransactionsCardProps {
 const ROWS = 8
 
 function ViewAll() {
+  const t = useTranslations("finance")
   return (
     <Link
       href="/transactions"
+      aria-label={t("dashboard.recent.viewAll")}
       className="-my-2.5 -mr-2 inline-flex min-h-11 items-center rounded-lg px-2 text-sm text-foreground/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      View all<span className="sr-only"> transactions</span>
+      {t("common.viewAll")}
     </Link>
   )
 }
 
 /** The last eight transactions: a table on a desktop, a list on a phone. Read-only: a row's edit is on the Transactions page. */
 export function RecentTransactionsCard({ recentTransactions, accounts, categories, format, onNewTransaction }: RecentTransactionsCardProps) {
+  const t = useTranslations("finance")
   if (recentTransactions.length === 0) {
     return (
       <EmptyPrompt
         titleId="activity-title"
-        title="No transactions yet"
-        description="Add the first one and it shows up here."
-        action={<Button onClick={onNewTransaction}>Add First Transaction</Button>}
+        title={t("dashboard.recent.emptyTitle")}
+        description={t("dashboard.recent.emptyDescription")}
+        action={<Button onClick={onNewTransaction}>{t("dashboard.recent.addFirst")}</Button>}
       />
     )
   }
 
   const rows = recentTransactions.slice(0, ROWS)
-  const nameOf = (id: string | null | undefined) => accounts.find((a) => a.id === id)?.name ?? "Unknown"
+  const nameOf = (id: string | null | undefined) => accounts.find((a) => a.id === id)?.name ?? t("common.unknown")
   const categoryOf = (tx: Transaction) => categories.find((c) => c.id === tx.categoryId) ?? null
   const category = (tx: Transaction) =>
     tx.type === "transfer" ? (
       <span className="inline-flex items-center gap-1.5 text-[12.5px] text-subtle-foreground">
         <ArrowLeftRight aria-hidden className="size-3" />
-        Transfer
+        {t("common.transfer")}
       </span>
     ) : (
       <CategoryChip category={categoryOf(tx)} />
@@ -74,8 +78,8 @@ export function RecentTransactionsCard({ recentTransactions, accounts, categorie
     <SectionHeader
       variant="card"
       id="activity-title"
-      title="Recent Activity"
-      description={`Last ${rows.length} ${rows.length === 1 ? "transaction" : "transactions"}`}
+      title={t("dashboard.recent.title")}
+      description={t("dashboard.recent.last", { count: rows.length })}
       actions={<ViewAll />}
     />
   )
@@ -86,10 +90,10 @@ export function RecentTransactionsCard({ recentTransactions, accounts, categorie
       <table className="hidden w-full text-sm sm:table">
         <thead>
           <tr className="border-y border-hairline text-left text-xs font-medium text-muted-foreground">
-            <th scope="col" className="w-24 py-2 pl-[22px] font-medium">Date</th>
-            <th scope="col" className="py-2 font-medium">Description</th>
-            <th scope="col" className="py-2 font-medium">Category</th>
-            <th scope="col" className="py-2 pr-[22px] text-right font-medium">Amount</th>
+            <th scope="col" className="w-24 py-2 pl-[22px] font-medium">{t("common.date")}</th>
+            <th scope="col" className="py-2 font-medium">{t("common.description")}</th>
+            <th scope="col" className="py-2 font-medium">{t("common.category")}</th>
+            <th scope="col" className="py-2 pr-[22px] text-right font-medium">{t("common.amount")}</th>
           </tr>
         </thead>
         <tbody>
