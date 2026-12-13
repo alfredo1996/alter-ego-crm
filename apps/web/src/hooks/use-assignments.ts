@@ -1,6 +1,7 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 
 import { getBackend } from "@/lib/backend"
 
@@ -36,13 +37,14 @@ export const useDeleteAssignment = createDeleteHook(ASSIGNMENTS_KEY, (userId, as
  * away so the default counts again. The stored map is read fresh and merged, never the cached copy.
  */
 export function useSetAssignmentMonthDays(userId: string | undefined) {
+  const t = useTranslations("consulting.errors")
   const queryClient = useQueryClient()
   return useMutation({
     scope: { id: `assignment-days:${userId}` },
     mutationFn: async ({ assignmentId, yearMonth, days }: { assignmentId: string; yearMonth: string; days: number | null }) => {
       const db = getBackend().db
       const a = (await db.getAssignments(userId!)).find((x) => x.id === assignmentId)
-      if (!a) throw new Error("Assignment not found")
+      if (!a) throw new Error(t("assignmentNotFound"))
       const monthDays = { ...a.monthDays }
       if (days === null) delete monthDays[yearMonth]
       else monthDays[yearMonth] = days

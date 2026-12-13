@@ -7,17 +7,14 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { toast } from "@alter-ego/ui/use-toast"
-import { useState } from "react"
+import { useTranslations } from "next-intl"
+import { useMemo, useState } from "react"
 
 import { useCreateJournalEntry, useUpdateJournalEntry } from "@/hooks/use-journal"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { linesOf, stepNumberOf } from "@/lib/solution-journal"
 import { nowStep } from "@/lib/solutions"
-import {
-  JOURNAL_LINE_MAX,
-  JOURNAL_TEXT_MAX,
-  createJournalEntrySchema,
-  updateJournalEntrySchema,
-} from "@/types/schemas"
+import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, journalEntrySchemas } from "@/types/schemas"
 
 import type { JournalEntry, Solution } from "@/types"
 
@@ -43,6 +40,10 @@ export function LogWorkDialog({ entry, session, ...rest }: Props) {
 }
 
 function LogWorkBody({ entry, solution, userId, today, onClose }: Omit<Props, "session" | "entry"> & { entry: JournalEntry | "new" }) {
+  const t = useTranslations("journalDialog")
+  const tAll = useTranslations()
+  const messages = useCrmMessages()
+  const schemas = useMemo(() => journalEntrySchemas(messages), [messages])
   const create = useCreateJournalEntry(userId)
   const update = useUpdateJournalEntry(userId)
   const editing = entry === "new" ? null : entry
@@ -71,10 +72,10 @@ function LogWorkBody({ entry, solution, userId, today, onClose }: Omit<Props, "s
       ...(isDecision ? {} : { decisions: linesOf(decided), links: linesOf(links), next: next.trim() || null }),
     }
     const parsed = editing
-      ? updateJournalEntrySchema.safeParse(fields)
-      : createJournalEntrySchema.safeParse({ solutionId: solution.id, clientId: solution.clientId, kind: "work", ...fields })
+      ? schemas.update.safeParse(fields)
+      : schemas.create.safeParse({ solutionId: solution.id, clientId: solution.clientId, kind: "work", ...fields })
     if (!parsed.success) {
-      const field: Record<string, string> = { date: "Date", text: isDecision ? "Decision" : "Did", decisions: "Decided", links: "Links", next: "Next", stepTitle: "Step" }
+      const field: Record<string, string> = { date: t("date"), text: isDecision ? t("decision") : t("did"), decisions: t("decided"), links: t("links"), next: t("next"), stepTitle: t("step") }
       return setErrors(
         parsed.error.issues.map((i) => {
           const label = field[String(i.path[0])]
@@ -86,19 +87,19 @@ function LogWorkBody({ entry, solution, userId, today, onClose }: Omit<Props, "s
     try {
       if (editing) await update.mutateAsync({ id: editing.id, input: parsed.data })
       else await create.mutateAsync(parsed.data as Parameters<typeof create.mutateAsync>[0])
-      toast({ title: editing ? "Entry saved." : "Work logged." })
+      toast({ title: editing ? t("saved") : t("logged") })
       onClose()
     } catch {
-      setErrors(["Save failed. Try again."])
+      setErrors([tAll("consulting.meeting.saveFailed")])
     }
   }
 
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle className="pr-6">{editing ? (isDecision ? "Edit Decision" : "Edit Work Session") : "Log Work"}</DialogTitle>
+        <DialogTitle className="pr-6">{editing ? (isDecision ? t("titleDecision") : t("titleEdit")) : t("title")}</DialogTitle>
         <DialogDescription>
-          {editing ? `Entry of ${editing.date} on ${solution.name}.` : `A work session on ${solution.name}. It is dated today unless you change the date.`}
+          {editing ? t("descEdit", { date: editing.date, name: solution.name }) : t("descNew", { name: solution.name })}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -110,43 +111,42 @@ function LogWorkBody({ entry, solution, userId, today, onClose }: Omit<Props, "s
         }}
       >
         <div className="space-y-2">
-          <Label htmlFor="log-date">Date</Label>
+          <Label htmlFor="log-date">{t("date")}</Label>
           <Input id="log-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="log-did">{isDecision ? "Decision" : "Did"}</Label>
+          <Label htmlFor="log-did">{isDecision ? t("decision") : t("did")}</Label>
           <Textarea id="log-did" rows={3} autoFocus maxLength={JOURNAL_TEXT_MAX} value={did} onChange={(e) => setDid(e.target.value)} />
         </div>
         {!isDecision && (
           <>
             <div className="space-y-2">
-              <Label htmlFor="log-decided">Decided</Label>
+              <Label htmlFor="log-decided">{t("decided")}</Label>
               <Textarea id="log-decided" rows={2} value={decided} onChange={(e) => setDecided(e.target.value)} />
-              <p className="text-xs text-muted-foreground">One decision per line. Each shows as its own Decision line in the Journal.</p>
+              <p className="text-xs text-muted-foreground">{t("decidedHint")}</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="log-links">Links</Label>
+              <Label htmlFor="log-links">{t("links")}</Label>
               <Textarea id="log-links" rows={2} value={links} onChange={(e) => setLinks(e.target.value)} />
-              <p className="text-xs text-muted-foreground">One per line: a web address, or a name such as PR #7.</p>
+              <p className="text-xs text-muted-foreground">{t("linksHint")}</p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="log-next">Next</Label>
+              <Label htmlFor="log-next">{t("next")}</Label>
               <Input id="log-next" value={next} maxLength={JOURNAL_LINE_MAX} onChange={(e) => setNext(e.target.value)} />
             </div>
           </>
         )}
         <div className="space-y-2">
-          <Label htmlFor="log-step">Step</Label>
+          <Label htmlFor="log-step">{t("step")}</Label>
           <Select value={step} onValueChange={setStep}>
             <SelectTrigger id="log-step">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NO_STEP}>{editing?.stepTitle && stepNumberOf(solution.steps, editing.stepTitle) === null ? `${editing.stepTitle} (no longer on the road)` : "No step"}</SelectItem>
+              <SelectItem value={NO_STEP}>{editing?.stepTitle && stepNumberOf(solution.steps, editing.stepTitle) === null ? t("gone", { title: editing.stepTitle }) : t("noStep")}</SelectItem>
               {solution.steps.map((s, i) => (
                 <SelectItem key={i} value={String(i + 1)}>
-                  {i + 1}. {s.title}
-                  {s.state === "now" ? " (Now)" : ""}
+                  {t("stepOption", { n: i + 1, title: s.title, now: s.state === "now" ? "yes" : "no" })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -161,10 +161,10 @@ function LogWorkBody({ entry, solution, userId, today, onClose }: Omit<Props, "s
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
+            {tAll("consulting.common.cancel")}
           </Button>
           <Button type="submit" disabled={saving}>
-            {editing ? "Save Entry" : "Log Work"}
+            {editing ? t("saveEntry") : t("title")}
           </Button>
         </DialogFooter>
       </form>

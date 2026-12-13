@@ -1,14 +1,13 @@
 "use client"
 
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 import { useCallback, useMemo, useState } from "react"
 
 import { useElementWidth } from "@/hooks/use-element-width"
 import { layoutSolutionGraph, type TextMeasure } from "@/lib/solution-graph"
 
 import type { SolutionEntity, SolutionRelation } from "@/types"
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /**
  * Text widths from a canvas, in the families the graph draws with: its box's (the boxes' text) and the one a
@@ -34,6 +33,7 @@ function canvasMeasure(box: HTMLElement): TextMeasure | undefined {
  * taller rather than wider. The tables beside it stay the editable record.
  */
 export function SolutionGraph({ entities, relations }: { entities: SolutionEntity[]; relations: SolutionRelation[] }) {
+  const t = useTranslations()
   const [observe, width] = useElementWidth<HTMLDivElement>()
   // Made when the box is on the page (never on the server, where the graph is not drawn), and again once
   // the web fonts are in: Geist still loading measures as its fallback, and a label would be cut short.
@@ -54,7 +54,10 @@ export function SolutionGraph({ entities, relations }: { entities: SolutionEntit
     () => (width > 0 ? layoutSolutionGraph(entities, relations, { width: Math.floor(width), measure }) : null),
     [entities, relations, width, measure],
   )
-  const summary = `Data model graph: ${count(entities.length, "entity", "entities")}, ${count(relations.length, "relation", "relations")}`
+  const summary = t("solutionPage.graph.summary", {
+    entities: t("solutions.card.entities", { n: entities.length }),
+    relations: t("solutions.card.relations", { n: relations.length }),
+  })
   const said = (e: { from: string; type: string; to: string }) => `${e.from} ${e.type} ${e.to}`
   return (
     // Wider than its container only when not even one box fits: then it scrolls here, never the page.
@@ -80,7 +83,7 @@ export function SolutionGraph({ entities, relations }: { entities: SolutionEntit
           {/* The fonts the layout measured: a name 500 13 px, its source 12 px, a label 12 px mono. */}
           {layout.nodes.map((n) => (
             <g key={n.name}>
-              <title>{n.source ? `${n.name}, from ${n.source}` : `${n.name}, derived`}</title>
+              <title>{n.source ? t("solutionPage.graph.from", { name: n.name, source: n.source }) : t("solutionPage.graph.derived", { name: n.name })}</title>
               <rect x={n.x} y={n.y} width={n.w} height={n.h} rx={6} className="fill-muted/50 stroke-muted-foreground/40" />
               <text x={n.x + n.w / 2} y={n.y + 19} textAnchor="middle" className="fill-foreground text-[13px] font-medium">
                 {n.nameText}
@@ -91,7 +94,7 @@ export function SolutionGraph({ entities, relations }: { entities: SolutionEntit
                 textAnchor="middle"
                 className={cn("fill-muted-foreground text-[12px]", !n.sourceText && "italic")}
               >
-                {n.sourceText ?? "derived"}
+                {n.sourceText ?? t("solutionPage.graph.derivedWord")}
               </text>
             </g>
           ))}

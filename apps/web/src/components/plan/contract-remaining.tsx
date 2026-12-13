@@ -1,4 +1,5 @@
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 
 import { contractRemaining, formatContractQuantity, inContractUnit, isOverBudget, unitMark } from "@/lib/engagements"
 
@@ -12,6 +13,7 @@ type Input = Parameters<typeof contractRemaining>[0]
  * changing while typing never resizes or moves the table.
  */
 export function ContractRemainingLines({ unit, id, ...input }: Input & { unit: ContractUnit | null | undefined; id?: string }) {
+  const t = useTranslations()
   const r = contractRemaining(input)
   const u = { unit }
   const mark = unitMark(unit ?? "day")
@@ -24,22 +26,30 @@ export function ContractRemainingLines({ unit, id, ...input }: Input & { unit: C
         <>
           {overBudget ? (
             <div>
-              <span className="font-medium text-danger">{formatContractQuantity(u, r.worked - r.total)} over budget</span> of{" "}
-              {inContractUnit(r.total, unit ?? "day")}
+              {t.rich("plan.remaining.overBudget", {
+                b: (chunks) => <span className="font-medium text-danger">{chunks}</span>,
+                qty: formatContractQuantity(u, r.worked - r.total),
+                total: inContractUnit(r.total, unit ?? "day"),
+              })}
             </div>
           ) : (
             <div>
-              <span className="font-medium text-foreground">{formatContractQuantity(u, r.left)}</span> left of{" "}
-              {inContractUnit(r.total, unit ?? "day")}
+              {t.rich("plan.remaining.left", {
+                b: (chunks) => <span className="font-medium text-foreground">{chunks}</span>,
+                qty: formatContractQuantity(u, r.left),
+                total: inContractUnit(r.total, unit ?? "day"),
+              })}
             </div>
           )}
           <div className={cn(over && "font-medium text-danger")}>
-            {formatContractQuantity(u, Math.abs(r.notPlanned))} {over ? "over plan" : "not planned"}
+            {over
+              ? t("plan.remaining.overPlan", { qty: formatContractQuantity(u, Math.abs(r.notPlanned)) })
+              : t("plan.remaining.notPlanned", { qty: formatContractQuantity(u, Math.abs(r.notPlanned)) })}
           </div>
         </>
       ) : (
         <div>
-          No cap · {inContractUnit(r.worked, unit ?? "day")} {mark} worked
+          {t("plan.remaining.noCap", { n: inContractUnit(r.worked, unit ?? "day"), mark })}
         </div>
       )}
     </div>

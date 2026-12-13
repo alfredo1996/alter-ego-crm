@@ -1,6 +1,7 @@
 "use client"
 
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { decimal } from "@alter-ego/kernel/currency"
+import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -15,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { Clock, Loader2, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useId, useRef, useState, type RefObject } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -42,11 +44,12 @@ import {
   rateSteps,
   runOutMonth,
   timecardsAfterEnd,
+  unitMark,
   unitNoun,
 } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
 import { MEETING_HEALTH, formatMeetingDate } from "@/lib/meetings"
-
+import { say, sentenceCase, type Translator } from "@/lib/translate"
 
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
 import type { ContractUsage } from "@/lib/engagements"
@@ -89,6 +92,7 @@ export function useContractActions({
   const updateEngagement = useUpdateEngagement(userId)
   const deleteEngagement = useDeleteEngagement(userId)
   const queryClient = useQueryClient()
+  const t = useTranslations()
 
   // New Contract; Edit opens through `asked`. editingEngagement outlives the dialog, so its title holds while it fades.
   const [engagementFormOpen, setEngagementFormOpen] = useState(false)
@@ -151,12 +155,12 @@ export function useContractActions({
   // against. The dialog has three modes: Delete (no hours), Close (hours, active), explain (hours, closed).
   const deletingHours = deletingEngagement
     ? Math.round(
-        timecards.filter((t) => t.engagementId === deletingEngagement.id).reduce((h, t) => h + t.hours, 0) * 100,
+        timecards.filter((c) => c.engagementId === deletingEngagement.id).reduce((h, c) => h + c.hours, 0) * 100,
       ) / 100
     : 0
   const closing = deletingHours > 0 && !!deletingEngagement?.isActive
   const hoursSentence = deletingEngagement
-    ? `“${engagementLabel(deletingEngagement)}” has ${deletingHours} h logged, so it can’t be deleted: its hours are what the client’s invoices are checked against.`
+    ? t("contractCard.delete.hours", { name: engagementLabel(deletingEngagement), hours: deletingHours })
     : ""
   // What a closed contract keeps still counts, as the form and update_engagement warn: hours past
   // its last day bill once their day passes (no last day: all of them), plan rows past its month stay revenue.
@@ -167,26 +171,32 @@ export function useContractActions({
         ? closingEndDate(deletingEngagement, isoDate(new Date()))
         : contractEndDate(deletingEngagement)
   // Refused, as Edit and update_engagement refuse it: closing today must not strand a later amendment.
-  const closeError = closing ? endBeforeAmendmentError(deletingEngagement, lastDay?.slice(0, 7) ?? null, "app") : null
+  const closeError = closing ? endBeforeAmendmentError(deletingEngagement, lastDay?.slice(0, 7) ?? null, "app", t) : null
   const lateHours =
     deletingEngagement && deletingHours > 0 ? timecardsAfterEnd(timecards, deletingEngagement.id, lastDay ?? "") : []
-  const lateTotal = Math.round(lateHours.reduce((h, t) => h + t.hours, 0) * 100) / 100
+  const lateTotal = Math.round(lateHours.reduce((h, c) => h + c.hours, 0) * 100) / 100
   const lateDays = deletingEngagement && lastDay ? allocationsAfterEnd(allocations, deletingEngagement.id, lastDay.slice(0, 7)) : []
   const leftoverSentence =
     (lateHours.length > 0
-      ? ` ${lastDay ? `${lateTotal} h dated after its last day` : `With no last day, all ${lateTotal} h`} (` +
-        [...new Set([lateHours[0], lateHours.at(-1)!].map((t) => format(parseISO(t.date), "d MMM")))].join(" – ") +
-        `) still bill once their day passes: clear them on Plan if they won’t happen` +
-        (lateTotal === deletingHours ? ", and it can then be deleted." : ".")
+      ? t("contractCard.delete.lateHours", {
+          last: lastDay ? "yes" : "no",
+          total: lateTotal,
+          range: [...new Set([lateHours[0], lateHours.at(-1)!].map((c) => formatDate(parseISO(c.date), "d MMM")))].join(" – "),
+          deletable: lateTotal === deletingHours ? "yes" : "no",
+        })
       : "") +
     (lateDays.length > 0
-      ? ` ${inContractUnit(lateDays.reduce((d, a) => d + a.days, 0), contractUnit(deletingEngagement!))} ${unitNoun(contractUnit(deletingEngagement!))} planned after ${formatYearMonth(lastDay!.slice(0, 7), "MMM yyyy")} still count as revenue: zero them in the Plan grid if they won’t happen.`
+      ? t("contractCard.delete.lateDays", {
+          unit: contractUnit(deletingEngagement!),
+          n: inContractUnit(lateDays.reduce((d, a) => d + a.days, 0), contractUnit(deletingEngagement!)),
+          month: formatYearMonth(lastDay!.slice(0, 7), "MMM yyyy"),
+        })
       : "")
 
   const dialogs = (
     <>
       <p aria-live="polite" className="sr-only">
-        {asked?.status === "loading" ? "Loading the logged hours…" : ""}
+        {asked?.status === "loading" ? t("contractCard.loadingHours") : ""}
       </p>
 
       <EngagementFormDialog
@@ -231,19 +241,19 @@ export function useContractActions({
         open={!!deletingEngagement}
         onOpenChange={(open) => !open && setAsked(null)}
         onCloseAutoFocus={restoreFocus}
-        title={closing ? "Close Contract" : "Delete Contract"}
+        title={closing ? t("contractCard.close") : t("contractCard.deleteContract")}
         description={
           deletingHours === 0
-            ? "It leaves the plan and the projection, along with its allocations. Its tasks and meetings stay with the client. So do its invoices."
+            ? t("contractCard.delete.leaves")
             : closeError
               ? `${hoursSentence} ${closeError}`
             : closing
-              ? `${hoursSentence} Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.${leftoverSentence}`
-              : `${hoursSentence} It is closed already, which keeps them as history.${leftoverSentence}`
+              ? t("contractCard.delete.closeIt", { sentence: hoursSentence, leftover: leftoverSentence })
+              : t("contractCard.delete.closedAlready", { sentence: hoursSentence, leftover: leftoverSentence })
         }
         isPending={deleteEngagement.isPending || updateEngagement.isPending}
-        confirmLabel={closing ? "Close Contract" : "Delete"}
-        pendingLabel={closing ? "Closing..." : "Deleting..."}
+        confirmLabel={closing ? t("contractCard.close") : undefined}
+        pendingLabel={closing ? t("contractCard.closing") : undefined}
         onConfirm={
           !deletingEngagement ? undefined
           : deletingHours === 0 ? () =>
@@ -282,7 +292,8 @@ export function useContractActions({
  * The days line under the name: "8 days/month × €520 · 80 days · runs out Apr 2027", then each later
  * refill and the newest rate. One text node: tests and people read it as one sentence.
  */
-function metaLine(engagement: Engagement, exhaustionMonth: string | null, currentMonth: string, runsOut: string | null): string {
+function metaLine(t: Translator, engagement: Engagement, exhaustionMonth: string | null, currentMonth: string, runsOut: string | null): string {
+  const s = say(t)
   const total = contractDays(engagement)
   const signed = engagement.contractedDays ?? 0
   const unit = contractUnit(engagement)
@@ -296,12 +307,12 @@ function metaLine(engagement: Engagement, exhaustionMonth: string | null, curren
   return [
     engagement.name?.trim() && engagementRateLabel(engagement),
     total === null
-      ? "Time and materials, no cap"
+      ? s("contractCard.meta.timeAndMaterials")
       : runsOut
-        ? `${budget} · ${runsOut < currentMonth ? "ran out" : "runs out"} ${formatYearMonth(runsOut, "MMM yyyy")}`
-        : `${budget} contracted`,
-    ...refills.map((a) => `+${countIn(a.addedDays!, unit)} from ${formatYearMonth(a.from, "MMM yyyy")}`),
-    latestRate && `${rateIn(latestRate.dailyRate, unit)} from ${formatYearMonth(latestRate.from, "MMM yyyy")}`,
+        ? s(runsOut < currentMonth ? "contractCard.meta.ranOut" : "contractCard.meta.runsOut", { budget, month: formatYearMonth(runsOut, "MMM yyyy") })
+        : s("contractCard.meta.contracted", { budget }),
+    ...refills.map((a) => s("contractCard.meta.refill", { days: countIn(a.addedDays!, unit), month: formatYearMonth(a.from, "MMM yyyy") })),
+    latestRate && s("contractCard.meta.rateFrom", { rate: rateIn(latestRate.dailyRate, unit), month: formatYearMonth(latestRate.from, "MMM yyyy") }),
   ]
     .filter(Boolean)
     .join(" · ")
@@ -323,11 +334,12 @@ function DaysBar({
   exhaustionMonth: string | null
   currentMonth: string
 }) {
+  const t = useTranslations()
   const { total, used, left, months } = usage
   if (months.length === 0) return null
   // The bar is told in the contract's unit: an hourly one counts hours, never days.
   const q = (n: number) => inContractUnit(n, unit)
-  const short = unit === "hour" ? "h" : "d"
+  const short = unitMark(unit)
   const noun = unitNoun(unit)
   const blockDays = (m: (typeof months)[number]) => Math.max(m.used, m.planned)
   const past = months.filter((m) => m.yearMonth < currentMonth)
@@ -337,11 +349,16 @@ function DaysBar({
   const ranOut = exhaustionMonth !== null && exhaustionMonth < currentMonth
   const overBudget = isOverBudget(usage)
   const label = [
-    `Contract ${noun} by month.`,
+    t("contractCard.bar.label", { unit }),
     (past.length > 0 || now) &&
-      `Used: ${[...past.map((m) => `${month(m.yearMonth)} ${q(m.used)}`), ...(now ? [`${month(now.yearMonth)} ${q(now.used)} of ${q(now.planned)} so far`] : [])].join(", ")}.`,
-    ahead.length > 0 && `Planned: ${ahead.map((m) => `${month(m.yearMonth)} ${q(m.planned)}`).join(", ")}.`,
-    exhaustionMonth && `The ${q(total)} ${noun} ${ranOut ? "ran" : "run"} out in ${formatYearMonth(exhaustionMonth, "MMMM yyyy")}.`,
+      t("contractCard.bar.used", {
+        list: [
+          ...past.map((m) => `${month(m.yearMonth)} ${q(m.used)}`),
+          ...(now ? [t("contractCard.bar.usedNow", { month: month(now.yearMonth), used: q(now.used), planned: q(now.planned) })] : []),
+        ].join(", "),
+      }),
+    ahead.length > 0 && t("contractCard.bar.planned", { list: ahead.map((m) => `${month(m.yearMonth)} ${q(m.planned)}`).join(", ") }),
+    exhaustionMonth && t("contractCard.bar.exhausted", { past: ranOut ? "yes" : "no", unit, total: q(total), noun, month: formatYearMonth(exhaustionMonth, "MMMM yyyy") }),
   ]
     .filter(Boolean)
     .join(" ")
@@ -352,24 +369,23 @@ function DaysBar({
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
         <p>
           <span className="font-semibold tabular-nums">
-            {unit === "hour" ? `${q(used)} h of ${q(total)} h used` : `${q(used)} of ${q(total)} days used`}
+            {unit === "hour" ? t("contractCard.bar.usedHours", { used: q(used), total: q(total) }) : t("contractCard.bar.usedDays", { used: q(used), total: q(total) })}
           </span>
           <span className="text-subtle-foreground tabular-nums"> · {total ? Math.round((used / total) * 100) : 0}%</span>
         </p>
         <p className="text-subtle-foreground tabular-nums">
           {overBudget ? (
             <span className="font-medium text-danger">
-              {countIn(used - total, unit)} over budget
+              {t("contractCard.bar.over", { amount: countIn(used - total, unit) })}
             </span>
           ) : (
-            `${countIn(left, unit)} left at plan`
+            t("contractCard.bar.left", { amount: countIn(left, unit) })
           )}
-          {exhaustionMonth && (
-            <>
-              {` · ${ranOut ? "ran" : "runs"} out `}
-              <span className="font-semibold text-foreground">{formatYearMonth(exhaustionMonth, "MMM yyyy")}</span>
-            </>
-          )}
+          {exhaustionMonth &&
+            t.rich(ranOut ? "contractCard.bar.ranOut" : "contractCard.bar.runsOut", {
+              month: formatYearMonth(exhaustionMonth, "MMM yyyy"),
+              num: (chunks) => <span className="font-semibold text-foreground">{chunks}</span>,
+            })}
         </p>
       </div>
       <div role="img" aria-label={label} className="flex flex-col gap-1.5">
@@ -399,7 +415,7 @@ function DaysBar({
               <span key={m.yearMonth} className={cn("min-w-1 truncate", strong && "font-semibold text-foreground")} style={{ flex: `${blockDays(m)} 1 0%` }}>
                 {formatYearMonth(m.yearMonth, "MMM")}
                 <br />
-                {m.yearMonth === currentMonth ? `${q(m.used)} of ${q(m.planned)}` : `${q(m.yearMonth < currentMonth ? m.used : m.planned)} ${short}`}
+                {m.yearMonth === currentMonth ? t("contractCard.bar.ofNow", { used: q(m.used), planned: q(m.planned) }) : `${q(m.yearMonth < currentMonth ? m.used : m.planned)} ${short}`}
               </span>
             )
           })}
@@ -412,17 +428,18 @@ function DaysBar({
       <p aria-hidden className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-subtle-foreground">
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2.5 rounded-[2px] bg-primary" />
-          Used
+          {t("contractCard.bar.legendUsed")}
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2.5 rounded-[2px] bg-border" />
-          Planned
+          {t("contractCard.bar.legendPlanned")}
         </span>
         <span className="text-muted-foreground">
           <span className="max-sm:hidden">
-            {formatYearMonth(first, "MMM yyyy")} to {formatYearMonth(last, "MMM yyyy")},{" "}
+            {t("contractCard.bar.range", { first: formatYearMonth(first, "MMM yyyy"), last: formatYearMonth(last, "MMM yyyy") })}
           </span>
-          one block per month<span className="max-sm:hidden">, width by {noun}</span>
+          {t("contractCard.bar.blocks")}
+          <span className="max-sm:hidden">{t("contractCard.bar.width", { noun })}</span>
         </span>
       </p>
     </div>
@@ -449,6 +466,7 @@ interface ContractCardProps {
  * against the plan. Log Time and Amend Contract in sight; Edit and Delete behind More.
  */
 export function ContractCard({ engagement, burn, health, usage, progress, margin, actions }: ContractCardProps) {
+  const t = useTranslations()
   const titleId = useId()
   const more = useRef<HTMLButtonElement>(null)
   const currentMonth = format(new Date(), "yyyy-MM")
@@ -464,7 +482,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
   const upcoming = progress?.planned.filter((p) => p.yearMonth > currentMonth) ?? []
   const hours = progress?.line?.hours ?? 0
   const unit = contractUnit(engagement)
-  const short = unit === "hour" ? "h" : "d"
+  const short = unitMark(unit)
 
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-4">
@@ -476,27 +494,26 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
             </h3>
             {!engagement.isActive && (
               <StatusPill>
-                Closed
-                {lastDay && ` · ended ${format(parseISO(lastDay), "d MMM yyyy")}`}
+                {lastDay ? t("contractCard.closedEnded", { date: formatDate(parseISO(lastDay), "d MMM yyyy") }) : t("contractCard.closed")}
               </StatusPill>
             )}
             {margin && <MarginPill margin={margin.total} quarter={margin.quarter} />}
             {light?.health && (
-              <span title={`Status from the meeting on ${formatMeetingDate(light.date)}`}>
+              <span title={t("contractCard.healthTitle", { date: formatMeetingDate(light.date) })}>
                 <StatusPill tone={MEETING_HEALTH[light.health].tone}>
-                  {MEETING_HEALTH[light.health].label} · {formatMeetingDate(light.date, "d MMM")}
+                  {t(`consulting.health.${light.health}`)} · {formatMeetingDate(light.date, "d MMM")}
                 </StatusPill>
               </span>
             )}
           </div>
-          <p className="text-sm text-subtle-foreground [overflow-wrap:anywhere]">{metaLine(engagement, exhaustionMonth, currentMonth, runsOut)}</p>
+          <p className="text-sm text-subtle-foreground [overflow-wrap:anywhere]">{metaLine(t, engagement, exhaustionMonth, currentMonth, runsOut)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {engagement.isActive && (
             <Button asChild variant="outline" size="lg" className="px-3.5">
               <Link href="/plan">
                 <Clock aria-hidden />
-                Log Time
+                {t("contractCard.logTime")}
               </Link>
             </Button>
           )}
@@ -509,7 +526,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
             onClick={(ev) => actions.ask("amend", engagement, ev.currentTarget)}
           >
             {loading("amend") && <Loader2 aria-hidden className="animate-spin" />}
-            Amend Contract
+            {t("contractCard.amend")}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -517,7 +534,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
                 ref={more}
                 variant="ghost"
                 size="icon-lg"
-                aria-label={`More actions for ${label}`}
+                aria-label={t("contractCard.more", { name: label })}
                 aria-busy={loading("edit") || loading("delete") || undefined}
               >
                 {loading("edit") || loading("delete") ? <Loader2 aria-hidden className="animate-spin" /> : <MoreHorizontal aria-hidden />}
@@ -526,10 +543,10 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
             {/* The menu hands focus back to More while the hours load (or fail); a dialog that opens takes it, and gives it back to More. */}
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => actions.ask("edit", engagement, more.current)}>
-                <Pencil aria-hidden /> Edit Contract
+                <Pencil aria-hidden /> {t("contractCard.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => actions.ask("delete", engagement, more.current)}>
-                <Trash2 aria-hidden /> Delete Contract
+                <Trash2 aria-hidden /> {t("contractCard.deleteContract")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -544,15 +561,19 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
         <div className="flex flex-col gap-1 border-t border-hairline pt-4 text-sm">
           {(progress.line || now) && (
             <p>
-              {formatYearMonth(currentMonth, "MMMM")} in progress: {hours} h
-              {unit === "day" && ` · ${Number(hoursToDays(hours).toFixed(2))} d`}
-              {now && ` of ${inContractUnit(now.days, unit)} ${short} planned`}
+              {sentenceCase(
+                t("contractCard.progress.line", { month: formatYearMonth(currentMonth, "MMMM"), hours }) +
+                  (unit === "day" ? ` · ${decimal(hoursToDays(hours))} ${short}` : "") +
+                  (now ? t("contractCard.progress.planned", { planned: inContractUnit(now.days, unit), mark: short }) : ""),
+              )}
             </p>
           )}
           {upcoming.length > 0 && (
             <p className="text-subtle-foreground">
-              Planned: {upcoming.map((p) => `${formatYearMonth(p.yearMonth, "MMM")} ${inContractUnit(p.days, unit)} ${short}`).join(" · ")} —{" "}
-              {eurCents(upcoming.reduce((sum, p) => sum + p.value, 0))} (from the plan, not hours)
+              {t("contractCard.progress.upcoming", {
+                list: upcoming.map((p) => `${formatYearMonth(p.yearMonth, "MMM")} ${decimal(inContractUnit(p.days, unit))} ${short}`).join(" · "),
+                amount: eurCents(upcoming.reduce((sum, p) => sum + p.value, 0)),
+              })}
             </p>
           )}
         </div>
@@ -560,8 +581,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
 
       {state?.status === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          Couldn&apos;t load the logged hours and invoices, so this contract can&apos;t be changed right now. Try again in a
-          moment.
+          {t("contractCard.failed")}
         </p>
       )}
     </ContentCard>

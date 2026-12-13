@@ -1,6 +1,7 @@
 "use client"
 
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -18,6 +19,7 @@ import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { format } from "date-fns"
 import { Trash2, X } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -152,6 +154,7 @@ function TaskDetails({
   allLabels: string[]
   onClose: () => void
 }) {
+  const t = useTranslations()
   const updateTask = useUpdateTask(userId)
   const deleteTask = useDeleteTask(userId)
   // The task as opened: a refetch while the dialog is open must not turn an
@@ -174,9 +177,9 @@ function TaskDetails({
   const suggestions = labelSuggestions(allLabels, form.labels, labelDraft)
   const full = form.labels.length >= MAX_LABELS
   const dates = [
-    { label: "Created", date: task.createdAt },
-    { label: "Started", date: task.startedAt },
-    { label: "Updated", date: task.updatedAt },
+    { label: t("tasks.detail.created"), date: task.createdAt },
+    { label: t("tasks.detail.started"), date: task.startedAt },
+    { label: t("tasks.detail.updated"), date: task.updatedAt },
   ]
 
   function save() {
@@ -211,7 +214,7 @@ function TaskDetails({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-[1fr_13rem]">
           <div className="min-w-0 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="task-detail-title">Title</Label>
+              <Label htmlFor="task-detail-title">{t("tasks.field.title")}</Label>
               <Input
                 id="task-detail-title"
                 value={form.title}
@@ -221,19 +224,19 @@ function TaskDetails({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="task-detail-notes">Description</Label>
+              <Label htmlFor="task-detail-notes">{t("tasks.detail.description")}</Label>
               <Textarea
                 id="task-detail-notes"
                 rows={6}
                 maxLength={1000}
-                placeholder="Add a more detailed description…"
+                placeholder={t("tasks.detail.descriptionPlaceholder")}
                 value={form.notes}
                 onChange={(e) => set({ notes: e.target.value })}
               />
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="task-detail-label">Labels</Label>
+              <Label htmlFor="task-detail-label">{t("tasks.detail.labels")}</Label>
               {form.labels.length > 0 && (
                 <ul className="flex flex-wrap gap-1.5">
                   {form.labels.map((label) => (
@@ -242,7 +245,7 @@ function TaskDetails({
                         <button
                           type="button"
                           className="-mr-0.5 rounded-sm pointer-coarse:inline-flex pointer-coarse:size-11 pointer-coarse:items-center pointer-coarse:justify-center opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          aria-label={`Remove Label ${label}`}
+                          aria-label={t("tasks.detail.removeLabel", { label })}
                           onClick={() => set({ labels: form.labels.filter((l) => l !== label) })}
                         >
                           <X className="h-3 w-3" />
@@ -256,7 +259,7 @@ function TaskDetails({
                 id="task-detail-label"
                 value={labelDraft}
                 disabled={full}
-                placeholder={full ? `At most ${MAX_LABELS} labels` : "Type, then press Enter or comma"}
+                placeholder={full ? t("tasks.detail.labelsMax", { n: MAX_LABELS }) : t("tasks.detail.labelHint")}
                 onChange={(e) => {
                   // A comma, typed or pasted, confirms what comes before it.
                   const parts = e.target.value.split(",")
@@ -273,13 +276,13 @@ function TaskDetails({
               />
               {!full && suggestions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Already used:</span>
+                  <span className="text-xs text-muted-foreground">{t("tasks.detail.used")}</span>
                   {suggestions.map((label) => (
                     <button
                       key={label}
                       type="button"
                       className="rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-                      aria-label={`Add Label ${label}`}
+                      aria-label={t("tasks.detail.addLabel", { label })}
                       onClick={() => {
                         addLabels([label])
                         setLabelDraft("")
@@ -295,7 +298,7 @@ function TaskDetails({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="task-detail-status">Status</Label>
+              <Label htmlFor="task-detail-status">{t("tasks.detail.status")}</Label>
               <Select value={form.status} onValueChange={(value) => set({ status: value as TaskStatus })}>
                 <SelectTrigger id="task-detail-status">
                   <SelectValue />
@@ -303,7 +306,7 @@ function TaskDetails({
                 <SelectContent>
                   {TASK_STATUSES.map((s) => (
                     <SelectItem key={s.status} value={s.status}>
-                      {s.label}
+                      {t(`tasks.status.${s.status}`)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -311,7 +314,7 @@ function TaskDetails({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="task-detail-due">Due date</Label>
+              <Label htmlFor="task-detail-due">{t("tasks.field.dueDate")}</Label>
               <Input
                 id="task-detail-due"
                 type="date"
@@ -321,7 +324,7 @@ function TaskDetails({
             </div>
 
             <div className="space-y-1">
-              <p className="text-sm font-medium">Client</p>
+              <p className="text-sm font-medium">{t("consulting.common.client")}</p>
               <Link
                 href={clientId ? `/clients/${clientId}` : "/clients"}
                 className="text-sm text-primary underline-offset-4 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
@@ -331,7 +334,7 @@ function TaskDetails({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="task-detail-engagement">Contract</Label>
+              <Label htmlFor="task-detail-engagement">{t("tasks.field.contract")}</Label>
               <Select
                 value={form.engagementId ?? NO_CONTRACT}
                 onValueChange={(value) => set({ engagementId: value === NO_CONTRACT ? null : value })}
@@ -341,11 +344,11 @@ function TaskDetails({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_CONTRACT}>No contract</SelectItem>
+                  <SelectItem value={NO_CONTRACT}>{t("consulting.meeting.noContract")}</SelectItem>
                   {contracts.map((e) => (
                     <SelectItem key={e.id} value={e.id}>
                       {engagementLabel(e)}
-                      {!e.isActive && " (closed)"}
+                      {!e.isActive && t("consulting.meeting.closed")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -356,7 +359,7 @@ function TaskDetails({
               {dates.map(({ label, date }) => (
                 <div key={label} className="contents">
                   <dt>{label}</dt>
-                  <dd>{date ? format(date, "d MMM yyyy") : "—"}</dd>
+                  <dd>{date ? formatDate(date, "d MMM yyyy") : "—"}</dd>
                 </div>
               ))}
             </dl>
@@ -365,7 +368,7 @@ function TaskDetails({
 
         {updateTask.isError && (
           <p role="alert" className="text-sm text-destructive">
-            Save failed. Try again.
+            {t("consulting.meeting.saveFailed")}
           </p>
         )}
 
@@ -377,15 +380,15 @@ function TaskDetails({
             onClick={() => setConfirmDelete(true)}
           >
             <Trash2 className="h-4 w-4 sm:mr-2" />
-            <span className="max-sm:sr-only">Delete Task</span>
+            <span className="max-sm:sr-only">{t("tasks.detail.delete")}</span>
           </Button>
           {/* ml-auto: wrapped onto its own line, the group still ends at the right. */}
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
+              {t("consulting.common.cancel")}
             </Button>
             <Button type="submit" disabled={!form.title.trim() || updateTask.isPending}>
-              Save
+              {t("consulting.common.save")}
             </Button>
           </div>
         </DialogFooter>
@@ -394,8 +397,8 @@ function TaskDetails({
       <ConfirmDeleteDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete Task"
-        description={`"${task.title}" is removed from the board, the client and the calendar.`}
+        title={t("tasks.detail.delete")}
+        description={t("tasks.detail.deleteDescription", { title: task.title })}
         isPending={deleteTask.isPending}
         onConfirm={() => deleteTask.mutate(task.id, { onSuccess: onClose })}
       />

@@ -24,14 +24,16 @@ import {
 import { Switch } from "@alter-ego/ui/ui/switch"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect, useId } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useId, useMemo } from "react"
 import { type Resolver, useForm, useWatch } from "react-hook-form"
 import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { contractUnit, fromContractUnit, toContractUnit } from "@/lib/engagements"
-import { STAGE_LABELS, STAGE_PROBABILITY } from "@/lib/opportunities"
-import { createOpportunitySchema } from "@/types/schemas"
+import { STAGE_PROBABILITY } from "@/lib/opportunities"
+import { opportunitySchemas, type createOpportunitySchema } from "@/types/schemas"
 
 import type { Client, Opportunity, OpportunityStage } from "@/types"
 
@@ -94,10 +96,13 @@ export function OpportunityFormDialog({
   isPending,
   onCloseAutoFocus,
 }: Props) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const schema = useMemo(() => opportunitySchemas(messages).create, [messages])
   const isEditing = !!opportunity
   const unitLabelId = useId()
   const form = useForm<FormValues>({
-    resolver: (values, context, options) => (zodResolver(createOpportunitySchema) as Resolver<FormValues>)(toStored(values), context, options),
+    resolver: (values, context, options) => (zodResolver(schema) as Resolver<FormValues>)(toStored(values), context, options),
     defaultValues: EMPTY,
   })
   const unit = useWatch({ control: form.control, name: "unit" }) ?? "day"
@@ -136,10 +141,9 @@ export function OpportunityFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Opportunity" : "New Opportunity"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("pipeline.form.titleEdit") : t("pipeline.form.titleNew")}</DialogTitle>
           <DialogDescription>
-            The estimate has the same shape as a contract, so it enters the projection
-            right away, weighted by its probability.
+            {t("pipeline.form.description")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -149,7 +153,7 @@ export function OpportunityFormDialog({
               name="clientId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Client</FormLabel>
+                  <FormLabel>{t("consulting.common.client")}</FormLabel>
                   <FormControl>
                     <ClientCombobox
                       clients={clients}
@@ -168,9 +172,9 @@ export function OpportunityFormDialog({
               name="title"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Title</FormLabel>
+                  <FormLabel>{t("pipeline.form.title")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Retainer renewal 2027" {...field} />
+                    <Input placeholder={t("pipeline.form.titlePlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -183,7 +187,7 @@ export function OpportunityFormDialog({
                 name="stage"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Stage</FormLabel>
+                    <FormLabel>{t("pipeline.form.stage")}</FormLabel>
                     <Select
                       value={field.value}
                       onValueChange={(stage: OpportunityStage) => {
@@ -200,7 +204,7 @@ export function OpportunityFormDialog({
                       <SelectContent>
                         {STAGES.map((stage) => (
                           <SelectItem key={stage} value={stage}>
-                            {STAGE_LABELS[stage]}
+                            {t(`consulting.stage.${stage}`)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -214,7 +218,7 @@ export function OpportunityFormDialog({
                 name="probability"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Probability (%)</FormLabel>
+                    <FormLabel>{t("pipeline.form.probability")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -233,19 +237,19 @@ export function OpportunityFormDialog({
             {/* Chosen when the deal is created; it stays in its unit after, and its contract follows it. */}
             {!isEditing && (
               <div className="space-y-2">
-                <Label id={unitLabelId}>Unit</Label>
+                <Label id={unitLabelId}>{t("pipeline.form.unit")}</Label>
                 <div>
                   <SegmentedButtons
                     aria-labelledby={unitLabelId}
                     value={unit}
                     options={[
-                      { value: "hour", label: "Hours" },
-                      { value: "day", label: "Days" },
+                      { value: "hour", label: t("pipeline.form.hours") },
+                      { value: "day", label: t("pipeline.form.days") },
                     ]}
                     onChange={(next) => {
                       // The numbers change with the unit, not their meaning: €500/day, 10 days is €62.5/h, 80 h.
-                      const t = fromContractUnit({ unit, rate: dailyRate, contracted: null, perMonth })
-                      const shown = toShown({ ...form.getValues(), unit: next, dailyRate: t.dailyRate, estimatedDaysPerMonth: t.defaultDaysPerMonth })
+                      const stored = fromContractUnit({ unit, rate: dailyRate, contracted: null, perMonth })
+                      const shown = toShown({ ...form.getValues(), unit: next, dailyRate: stored.dailyRate, estimatedDaysPerMonth: stored.defaultDaysPerMonth })
                       form.setValue("unit", next)
                       form.setValue("dailyRate", shown.dailyRate)
                       form.setValue("estimatedDaysPerMonth", shown.estimatedDaysPerMonth)
@@ -261,7 +265,7 @@ export function OpportunityFormDialog({
                 name="dailyRate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{hourly ? "Hourly rate" : "Day rate"}</FormLabel>
+                    <FormLabel>{hourly ? t("pipeline.form.hourlyRate") : t("pipeline.form.dayRate")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -280,7 +284,7 @@ export function OpportunityFormDialog({
                 name="estimatedDaysPerMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{hourly ? "Hours/month" : "Days/month"}</FormLabel>
+                    <FormLabel>{hourly ? t("pipeline.form.hoursMonth") : t("pipeline.form.daysMonth")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -300,7 +304,7 @@ export function OpportunityFormDialog({
                 name="estimatedDurationMonths"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Duration (months)</FormLabel>
+                    <FormLabel>{t("pipeline.form.duration")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -322,7 +326,7 @@ export function OpportunityFormDialog({
                 name="expectedStartMonth"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Expected start</FormLabel>
+                    <FormLabel>{t("pipeline.form.start")}</FormLabel>
                     <FormControl>
                       <Input
                         type="month"
@@ -339,7 +343,7 @@ export function OpportunityFormDialog({
                 name="nextActionDate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Next action</FormLabel>
+                    <FormLabel>{t("pipeline.form.nextAction")}</FormLabel>
                     <FormControl>
                       <Input
                         type="date"
@@ -360,10 +364,10 @@ export function OpportunityFormDialog({
               name="nextActionNote"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>What to do</FormLabel>
+                  <FormLabel>{t("pipeline.form.whatToDo")}</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="e.g. call back after the board meeting"
+                      placeholder={t("pipeline.form.whatPlaceholder")}
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value || null)}
                     />
@@ -380,10 +384,10 @@ export function OpportunityFormDialog({
                 name="lostReason"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Why it was lost</FormLabel>
+                    <FormLabel>{t("pipeline.form.whyLost")}</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="e.g. price too high"
+                        placeholder={t("pipeline.form.lostPlaceholder")}
                         value={field.value ?? ""}
                         onChange={(e) => field.onChange(e.target.value || null)}
                       />
@@ -400,8 +404,8 @@ export function OpportunityFormDialog({
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between rounded-lg border p-3">
                   <div className="space-y-0.5">
-                    <FormLabel>VAT applicable</FormLabel>
-                    <p className="text-xs text-muted-foreground">22% on invoices</p>
+                    <FormLabel>{t("pipeline.form.vat")}</FormLabel>
+                    <p className="text-xs text-muted-foreground">{t("pipeline.form.vatHint")}</p>
                   </div>
                   <FormControl>
                     <Switch checked={field.value} onCheckedChange={field.onChange} />
@@ -415,7 +419,7 @@ export function OpportunityFormDialog({
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Notes</FormLabel>
+                  <FormLabel>{t("consulting.common.notes")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
@@ -430,10 +434,10 @@ export function OpportunityFormDialog({
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("consulting.common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving…" : isEditing ? "Save" : "Create Opportunity"}
+                {isPending ? t("consulting.common.saving") : isEditing ? t("consulting.common.save") : t("pipeline.form.create")}
               </Button>
             </DialogFooter>
           </form>

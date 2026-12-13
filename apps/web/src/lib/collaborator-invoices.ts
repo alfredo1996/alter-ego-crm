@@ -130,14 +130,14 @@ function blockOf(c: Collaborator, input: InvoiceInputs & { today: string }, [y, 
 }
 
 /** One collaborator's ended months of the latest quarter that has any, or null with nothing planned or invoiced in them. */
-export function lastQuarterBlock(c: Collaborator, input: InvoiceInputs & { today: string }): QuarterBlock | null {
+export function lastQuarterBlock(c: Collaborator, input: InvoiceInputs & { today: string }, t: Translator = english): QuarterBlock | null {
   const { year, q, sofar, previous } = quarterOf(input.today)
-  return blockOf(c, input, sofar ? [year, q] : previous, sofar ? `Q${q} so far` : "Last quarter")
+  return blockOf(c, input, sofar ? [year, q] : previous, sofar ? t("collaborators.invoiced.soFar", { q }) : t("collaborators.invoiced.last"))
 }
 
 /** In a quarter with an ended month, the quarter before it while it still has months not invoiced: a gap does not vanish on the 1st. */
-export function earlierGapBlock(c: Collaborator, input: InvoiceInputs & { today: string }): QuarterBlock | null {
+export function earlierGapBlock(c: Collaborator, input: InvoiceInputs & { today: string }, t: Translator = english): QuarterBlock | null {
   const { sofar, previous } = quarterOf(input.today)
-  const b = sofar ? blockOf(c, input, previous, `Q${previous[1]}`) : null
+  const b = sofar ? blockOf(c, input, previous, t("collaborators.invoiced.quarter", { q: previous[1] })) : null
   return b && b.gap > 0 ? b : null
 }

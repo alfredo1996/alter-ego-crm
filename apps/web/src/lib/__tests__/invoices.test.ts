@@ -1245,6 +1245,14 @@ describe("amendmentEffects", () => {
     )
   })
 
+  it("agrees the verb with the hours left, not the days", () => {
+    // One day left on an hourly contract is 8 hours: "are", not "is".
+    const hourly = contract({ unit: "hour", dailyRate: 700, contractedDays: 80, defaultDaysPerMonth: 10, amendments: [amend({ from: "2026-10", addedDays: 31 })] })
+    expect(effects(migration, hourly, "2026-10").warnings).toContain(
+      "8 hours of the budget are left after Dec 2026, the last month: the Plan never bills them. Extend the end, or plan more hours in the months before it.",
+    )
+  })
+
   it("names the stored 0 rows the extension now covers", () => {
     const renewal = contract({
       endMonth: "2027-06", endDate: "2027-06-30",

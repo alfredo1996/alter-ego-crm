@@ -15,6 +15,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { format } from "date-fns"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useRef } from "react"
 
 
@@ -22,7 +23,7 @@ import { rateAt } from "@/lib/engagement-burndown"
 import { engagementLabel, engagementRateLabel } from "@/lib/engagements"
 import { eurCents, isInvoiceOverdue, outstanding } from "@/lib/invoices"
 import { MEETING_HEALTH } from "@/lib/meetings"
-import { STAGE_LABELS, nextFollowUp, weightedMonthlyValue } from "@/lib/opportunities"
+import { nextFollowUp, weightedMonthlyValue } from "@/lib/opportunities"
 import { shortDay } from "@/lib/solutions"
 import { isTaskOverdue } from "@/lib/tasks"
 import { isModuleOn } from "@/modules"
@@ -33,10 +34,11 @@ import type { ReactNode } from "react"
 
 export type ClientStatus = "active" | "prospect" | "inactive"
 
-export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: Tone }> = {
-  active: { label: "Active", tone: "success" },
-  prospect: { label: "Prospect", tone: "info" },
-  inactive: { label: "Inactive", tone: "neutral" },
+/** Each status's pill tone. Its words are the catalog's `consulting.clientStatus.*`. */
+export const CLIENT_STATUS: Record<ClientStatus, { tone: Tone }> = {
+  active: { tone: "success" },
+  prospect: { tone: "info" },
+  inactive: { tone: "neutral" },
 }
 
 /**
@@ -51,7 +53,6 @@ export function clientStatus(client: Pick<Client, "id" | "isActive">, engagement
 /** A contract's € a month at plan: the rate in force this month (list_clients' formula). */
 export const monthlyAtPlan = (e: Engagement, yearMonth: string) => e.defaultDaysPerMonth * rateAt(e, yearMonth)
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const day = (date: string) => shortDay(new Date(`${date}T00:00:00`))
 /** Above the stretched title link: a link or button inside the card stays its own target. */
 const ABOVE = "relative z-10"
@@ -111,6 +112,7 @@ export function ClientCard({
   onEdit,
   onDelete,
 }: ClientCardProps) {
+  const t = useTranslations()
   const more = useRef<HTMLButtonElement>(null)
   const titleId = `client-${client.id}`
   const currentMonth = format(new Date(), "yyyy-MM")
@@ -133,25 +135,27 @@ export function ClientCard({
 
   const unpaid = (
     <Figure
-      label="Unpaid"
+      label={t("invoices.stat.unpaid")}
       value={eurCents(owed)}
       href={`/clients/${client.id}#invoices`}
       aria-label={
         overdue.length > 0
-          ? `Invoices: ${eurCents(owed)} unpaid · ${overdue.length} overdue`
+          ? t("clients.card.unpaidOverdueName", { amount: eurCents(owed), n: overdue.length })
           : owed > 0
-            ? `Invoices: ${eurCents(owed)} unpaid${due ? `, due ${shortDay(due)}` : ""}`
-            : "Invoices: nothing unpaid"
+            ? due
+              ? t("clients.card.unpaidDueName", { amount: eurCents(owed), date: shortDay(due) })
+              : t("clients.card.unpaidName", { amount: eurCents(owed) })
+            : t("clients.card.nothingUnpaidName")
       }
       detail={
         overdue.length > 0 ? (
-          <StatusPill tone="danger">Overdue · due {shortDay(overdue[0].dueDate!)}</StatusPill>
+          <StatusPill tone="danger">{t("invoices.status.overdue", { date: shortDay(overdue[0].dueDate!) })}</StatusPill>
         ) : owed > 0 ? (
-          <StatusPill tone="warning">{due ? `Due ${shortDay(due)}` : "Not due yet"}</StatusPill>
+          <StatusPill tone="warning">{due ? t("clients.card.dueOn", { date: shortDay(due) }) : t("clients.card.notDue")}</StatusPill>
         ) : invoices.length > 0 ? (
-          <StatusPill tone="success">All paid</StatusPill>
+          <StatusPill tone="success">{t("clients.card.allPaid")}</StatusPill>
         ) : (
-          <StatusPill>Nothing invoiced yet</StatusPill>
+          <StatusPill>{t("clients.card.nothingInvoiced")}</StatusPill>
         )
       }
     />
@@ -165,7 +169,7 @@ export function ClientCard({
       <div className="flex min-h-7 items-center justify-between gap-3">
         <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{client.contactName || client.email}</span>
         <span className="flex shrink-0 items-center gap-1">
-          <StatusPill tone={CLIENT_STATUS[status].tone}>{CLIENT_STATUS[status].label}</StatusPill>
+          <StatusPill tone={CLIENT_STATUS[status].tone}>{t(`consulting.clientStatus.${status}`)}</StatusPill>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -173,17 +177,17 @@ export function ClientCard({
                 variant="ghost"
                 size="icon"
                 className={cn(ABOVE, "-my-1 -mr-2.5 pointer-coarse:-my-2")}
-                aria-label={`More actions for ${client.name}`}
+                aria-label={t("clients.card.more", { name: client.name })}
               >
                 <MoreHorizontal aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => onEdit(more.current)}>
-                <Pencil aria-hidden /> Edit Client
+                <Pencil aria-hidden /> {t("clients.card.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => onDelete(more.current)}>
-                <Trash2 aria-hidden /> Delete Client
+                <Trash2 aria-hidden /> {t("clients.card.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -199,17 +203,24 @@ export function ClientCard({
 
       <p className="text-sm text-subtle-foreground">
         {!last ? (
-          <StatusDot outline>No meetings yet</StatusDot>
+          <StatusDot outline>{t("clients.card.noMeetings")}</StatusDot>
         ) : last.health ? (
           <StatusDot tone={MEETING_HEALTH[last.health].tone}>
             <span>
-              Last meeting {MEETING_HEALTH[last.health].label.toLowerCase()} · <span className="font-mono text-meta">{day(last.date)}</span>
+              {t.rich("clients.card.lastMeeting", {
+                health: t(`consulting.health.${last.health}`).toLowerCase(),
+                date: day(last.date),
+                mono: (chunks) => <span className="font-mono text-meta">{chunks}</span>,
+              })}
             </span>
           </StatusDot>
         ) : (
           <StatusDot outline>
             <span>
-              Last meeting <span className="font-mono text-meta">{day(last.date)}</span> · no health set
+              {t.rich("clients.card.lastMeetingNoHealth", {
+                date: day(last.date),
+                mono: (chunks) => <span className="font-mono text-meta">{chunks}</span>,
+              })}
             </span>
           </StatusDot>
         )}
@@ -222,55 +233,55 @@ export function ClientCard({
             {main.name?.trim() && ` · ${engagementRateLabel(main)}`}
             {" · "}
             {runsOut
-              ? `${runsOut < currentMonth ? "ran out" : "runs out"} ${formatYearMonth(runsOut, "MMM yyyy")}`
+              ? t(runsOut < currentMonth ? "clients.card.ranOut" : "clients.card.runsOut", { month: formatYearMonth(runsOut, "MMM yyyy") })
               : main.endMonth
-                ? `ends ${formatYearMonth(main.endMonth, "MMM yyyy")}`
-                : "no end date"}
-            {active.length > 1 && ` · +${active.length - 1} more`}
+                ? t("clients.card.ends", { month: formatYearMonth(main.endMonth, "MMM yyyy") })
+                : t("clients.card.noEnd")}
+            {active.length > 1 && ` · ${t("clients.card.moreContracts", { n: active.length - 1 })}`}
           </>
         ) : (
           <>
-            {contracts.length > 0 ? "No active contract" : "No contract yet"}
-            {deals.length > 0 && ` · ${count(deals.length, "deal")} in the pipeline`}
+            {contracts.length > 0 ? t("clients.card.noActiveContract") : t("clients.card.noContract")}
+            {deals.length > 0 && ` · ${t("clients.card.dealsInPipeline", { n: deals.length })}`}
           </>
         )}
       </p>
 
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-3 border-y border-hairline py-3 sm:grid-cols-2 sm:gap-4 sm:py-3.5">
         {main ? (
-          <Figure label="Monthly" value={eurCents(active.reduce((sum, e) => sum + monthlyAtPlan(e, currentMonth), 0))} detail={count(active.length, "active contract")} />
+          <Figure label={t("clients.card.monthly")} value={eurCents(active.reduce((sum, e) => sum + monthlyAtPlan(e, currentMonth), 0))} detail={t("clients.summary.active", { n: active.length })} />
         ) : (
           <Figure
-            label="Weighted"
+            label={t("clients.card.weighted")}
             href={deals.length > 0 ? `/pipeline?client=${client.id}` : undefined}
             value={
               <>
                 {eurCents(deals.reduce((sum, o) => sum + weightedMonthlyValue(o), 0))}
-                <span className="text-meta font-normal tracking-normal text-subtle-foreground">/month</span>
+                <span className="text-meta font-normal tracking-normal text-subtle-foreground">{t("consulting.common.perMonth")}</span>
               </>
             }
-            detail={top ? `${top.title} · ${STAGE_LABELS[top.stage]} ${top.probability}%` : "No open deals"}
+            detail={top ? t("clients.card.topDeal", { title: top.title, stage: t(`consulting.stage.${top.stage}`), p: top.probability }) : t("clients.card.noDeals")}
           />
         )}
         {hasInvoicing && (main || invoices.length > 0) ? (
           unpaid
         ) : (
           <Figure
-            label="Next step"
-            value={next?.nextActionDate ? shortDay(next.nextActionDate) : "None"}
-            detail={next ? next.nextActionNote || "Follow up" : "No follow-up set"}
+            label={t("clients.card.nextStep")}
+            value={next?.nextActionDate ? shortDay(next.nextActionDate) : t("consulting.common.none")}
+            detail={next ? next.nextActionNote || t("clients.card.followUp") : t("clients.card.noFollowUp")}
           />
         )}
       </div>
 
       {/* Running text, not flex: the separators keep their spaces for a screen reader and a copy. */}
       <p className="text-meta leading-relaxed text-muted-foreground">
-        {openTasks.length > 0 ? count(openTasks.length, "open task") : "No open tasks"}
+        {openTasks.length > 0 ? t("clients.summary.openTasks", { n: openTasks.length }) : t("clients.card.noOpenTasks")}
         {lateTask && (
           <>
             {" "}
             <StatusPill tone="danger" className="align-middle">
-              Overdue since {shortDay(lateTask.dueDate!)}
+              {t("clients.card.overdueSince", { date: shortDay(lateTask.dueDate!) })}
             </StatusPill>
           </>
         )}
@@ -281,12 +292,12 @@ export function ClientCard({
             href={`/solutions?client=${client.id}`}
             className={cn(ABOVE, LINK, "text-subtle-foreground underline underline-offset-4 hover:text-foreground pointer-coarse:-my-3 pointer-coarse:py-3")}
           >
-            {count(solutions, "solution")}
+            {t("clients.card.solutions", { n: solutions })}
           </Link>
         ) : (
-          "No solutions"
+          t("clients.card.noSolutions")
         )}
-        {main ? top && ` · Open deal: ${top.title}, ${top.probability}%` : hasInvoicing && invoices.length === 0 && " · Nothing invoiced yet"}
+        {main ? top && ` · ${t("clients.card.openDeal", { title: top.title, p: top.probability })}` : hasInvoicing && invoices.length === 0 && ` · ${t("clients.card.nothingInvoiced")}`}
       </p>
     </ContentCard>
   )

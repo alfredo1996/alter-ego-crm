@@ -25,9 +25,9 @@ import {
   solutionNameTaken,
   usedStack,
 } from "@/lib/solutions"
-import { normalizeSolutionSections } from "@/types/schemas"
+import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, normalizeSolutionSections } from "@/types/schemas"
 
-import type { JournalEntry, Meeting, Solution, SolutionStep } from "@/types"
+import type { JournalEntry, Meeting, Solution, SolutionKind, SolutionStep } from "@/types"
 
 /** Made-up data: Nordwind Retail S.p.A.'s product knowledge graph and a second, older solution. */
 const solution = (o: Partial<Solution> & Pick<Solution, "id">): Solution => ({
@@ -249,6 +249,17 @@ describe("sectionsFor", () => {
     ])
     expect(sectionsFor("product").map((s) => s.key)).toEqual(["purpose", "requirements", "kpis", "sources", "model", "architecture", "results"])
     expect(sectionsFor("product").find((s) => s.key === "results")?.label).toBe("Results")
+  })
+})
+
+describe("sectionsFor without a translator", () => {
+  // The MCP interview asks in SOLUTION_SECTIONS' English, whatever the catalog says: the words the tools were written with.
+  it.each(Object.keys(SOLUTION_KIND_SECTIONS) as SolutionKind[])("is %s's slice of SOLUTION_SECTIONS", (kind) => {
+    const expected = SOLUTION_KIND_SECTIONS[kind].map((key) => {
+      const { label, question } = SOLUTION_SECTIONS.find((s) => s.key === key)!
+      return { key, label: kind === "advisory" && key === "results" ? "Results and Lessons" : label, question }
+    })
+    expect(sectionsFor(kind)).toEqual(expected)
   })
 })
 

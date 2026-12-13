@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 const ROOT = join(__dirname, "../../../../..")
 const SCANNED = ["apps/web/src", "packages/ui/src", "packages/modules/rent/src"]
-const FORMAT = /new Intl\.NumberFormat\(|Intl\.DateTimeFormat\(|\.toLocale(?:Date|Time)?String\(/
+const FORMAT = /new Intl\.NumberFormat\(|Intl\.DateTimeFormat\(|Intl\.ListFormat\(|\.toLocale(?:Date|Time)?String\(/
 
 /** A file that may format by hand, with the reason. Everything else goes through `@alter-ego/kernel`. */
 const ALLOWED: Record<string, string> = {

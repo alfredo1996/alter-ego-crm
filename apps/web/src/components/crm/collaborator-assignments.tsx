@@ -8,7 +8,8 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
-import { useEffect, useId, useState } from "react"
+import { useTranslations } from "next-intl"
+import { useEffect, useId, useMemo, useState } from "react"
 
 import { AssignmentMeter } from "@/components/crm/assignment-meter"
 import { useAllocations } from "@/hooks/use-allocations"
@@ -20,10 +21,12 @@ import { useEngagements } from "@/hooks/use-engagements"
 import { useTimecards } from "@/hooks/use-timecards"
 import { countedIn, liveAssignments, onContract, planOver } from "@/lib/assignment-plan"
 import { assignmentUsage } from "@/lib/assignments"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { rateAt } from "@/lib/engagement-burndown"
 import { contractUnit, engagementLabel, perDay, rateIn } from "@/lib/engagements"
 import { planCells } from "@/lib/timecards"
-import { createAssignmentSchema } from "@/types/schemas"
+import { english, type Translator } from "@/lib/translate"
+import { assignmentSchemas } from "@/types/schemas"
 
 import type { Assignment, Collaborator, Engagement } from "@/types"
 
@@ -31,12 +34,12 @@ const mon = (m: string) => formatYearMonth(m, "MMM yyyy")
 const n = (x: number) => Number(x.toFixed(2))
 
 /** "4 days a month, 6 in Nov": the default and the overrides inside the run. */
-function daysLine(a: Assignment): string {
+function daysLine(a: Assignment, t: Translator = english): string {
   const overrides = Object.entries(a.monthDays)
     .filter(([m]) => m >= a.from && (!a.until || m <= a.until))
     .sort(([x], [y]) => x.localeCompare(y))
-    .map(([m, d]) => `${n(d)} in ${formatYearMonth(m, "MMM")}`)
-  return [`${n(a.defaultDays)} days a month`, ...overrides].join(", ")
+    .map(([m, d]) => t("collaborators.assignments.override", { n: n(d), month: formatYearMonth(m, "MMM") }))
+  return [t("collaborators.assignments.daysLine", { n: n(a.defaultDays) }), ...overrides].join(", ")
 }
 
 /**
@@ -45,6 +48,9 @@ function daysLine(a: Assignment): string {
  * once, like the fee changes of Add Change are not: an assignment is its own record.
  */
 export function CollaboratorAssignments({ collaborator, onDirtyChange }: { collaborator: Collaborator; onDirtyChange?: (dirty: boolean) => void }) {
+  const t = useTranslations()
+  const messages = useCrmMessages()
+  const createAssignmentSchema = useMemo(() => assignmentSchemas(messages).create, [messages])
   const { user } = useAuth()
   const id = useId()
   const { data: assignments = [] } = useAssignments(user?.id)
@@ -128,15 +134,15 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
   return (
     <fieldset className="space-y-3 rounded-lg border p-3.5">
       <div className="flex items-center justify-between gap-3">
-        <legend className="text-sm font-medium">On Contracts</legend>
+        <legend className="text-sm font-medium">{t("collaborators.assignments.title")}</legend>
         {!form && (
           <Button type="button" variant="ghost" size="sm" onClick={() => open(null)}>
-            <Plus aria-hidden /> Assign to Contract
+            <Plus aria-hidden /> {t("collaborators.assignments.assign")}
           </Button>
         )}
       </div>
 
-      {mine.length === 0 && !form && <p className="text-meta text-muted-foreground">Not on any contract yet.</p>}
+      {mine.length === 0 && !form && <p className="text-meta text-muted-foreground">{t("collaborators.assignments.none")}</p>}
 
       {mine.map((a) => {
         const e = byId.get(a.engagementId)
@@ -147,26 +153,32 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium [overflow-wrap:anywhere]">{contractName(e)}</span>
               <span className="flex shrink-0 gap-1">
-                <Button type="button" variant="ghost" size="sm" aria-label={`Edit the assignment on ${contractName(e)}`} onClick={() => open(a)}>
-                  Edit
+                <Button type="button" variant="ghost" size="sm" aria-label={t("collaborators.assignments.editAria", { name: contractName(e) })} onClick={() => open(a)}>
+                  {t("collaborators.assignments.edit")}
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Remove the assignment on ${contractName(e)}`}
+                  aria-label={t("collaborators.assignments.removeAria", { name: contractName(e) })}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate(a.id)}
                 >
-                  Remove
+                  {t("collaborators.assignments.remove")}
                 </Button>
               </span>
             </div>
             <p className="text-meta tabular-nums text-subtle-foreground">
-              {rateIn(a.dailyRate, contractUnit(e))} · {mon(a.from)} to {a.until ? mon(a.until) : "contract end"} · {daysLine(a)} · the client pays {rateIn(rateAt(e, thisMonth), contractUnit(e))}
+              {t("collaborators.assignments.line", {
+                rate: rateIn(a.dailyRate, contractUnit(e)),
+                from: mon(a.from),
+                until: a.until ? mon(a.until) : t("collaborators.card.contractEnd"),
+                days: daysLine(a, t),
+                billed: rateIn(rateAt(e, thisMonth), contractUnit(e)),
+              })}
             </p>
             <AssignmentMeter
-              label={`${eUnit === "hour" ? "Hours" : "Days"} used on ${contractName(e)}`}
+              label={t("collaborators.card.meterLabel", { unit: eUnit, name: contractName(e) })}
               usage={assignmentUsage(a, e, timecards, today, countedIn(a, onContract(live, e.id), cells, thisMonth))}
               unit={eUnit}
             />
@@ -178,7 +190,7 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
         <div
           role="group"
           className="space-y-3 rounded-md border border-dashed p-3"
-          aria-label={form.editing ? "Edit assignment" : "New assignment"}
+          aria-label={t(form.editing ? "collaborators.assignments.editGroup" : "collaborators.assignments.newGroup")}
           onKeyDown={(ev) => {
             // Enter in a field saves the assignment, not the collaborator form this sits in.
             if (ev.key === "Enter" && (ev.target as HTMLElement).tagName === "INPUT") {
@@ -188,10 +200,10 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
           }}
         >
           <div className="space-y-2">
-            <Label htmlFor={`${id}-contract`}>Contract</Label>
+            <Label htmlFor={`${id}-contract`}>{t("collaborators.assignments.contract")}</Label>
             <Select value={engagementId} onValueChange={setEngagementId} disabled={!!form.editing}>
               <SelectTrigger id={`${id}-contract`}>
-                <SelectValue placeholder="Pick a contract" />
+                <SelectValue placeholder={t("collaborators.assignments.pick")} />
               </SelectTrigger>
               <SelectContent>
                 {choices.map((e) => (
@@ -204,39 +216,51 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
-              <Label htmlFor={`${id}-rate`}>{unit === "hour" ? "An Hour" : "A Day"}</Label>
+              <Label htmlFor={`${id}-rate`}>{t("collaborators.assignments.rate", { unit })}</Label>
               <Input id={`${id}-rate`} type="number" inputMode="decimal" min="0" step="any" placeholder="280" value={rate} onChange={(e) => setRate(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-days`}>{unit === "hour" ? "Hours a Month" : "Days a Month"}</Label>
+              <Label htmlFor={`${id}-days`}>{t("collaborators.assignments.daysMonth", { unit })}</Label>
               <Input id={`${id}-days`} type="number" inputMode="decimal" min="0" max={31 * perDay(unit)} step="any" placeholder="4" value={days} onChange={(e) => setDays(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-from`}>Assignment From</Label>
+              <Label htmlFor={`${id}-from`}>{t("collaborators.assignments.from")}</Label>
               <Input id={`${id}-from`} type="month" value={from} onChange={(e) => setFrom(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor={`${id}-until`}>Assignment Until</Label>
+              <Label htmlFor={`${id}-until`}>{t("collaborators.assignments.until")}</Label>
               <Input id={`${id}-until`} type="month" value={until} onChange={(e) => setUntil(e.target.value)} />
             </div>
           </div>
           {picked && dailyRate > 0 && (
             <p className="text-meta tabular-nums text-subtle-foreground" role="status">
-              {clientName(picked)} bills {rateIn(billed, unit)}: {eur((billed - dailyRate) / perDay(unit))} {unit === "hour" ? "an hour" : "a day"} of margin on their days, {billed > 0 ? `${Math.round(((billed - dailyRate) / billed) * 100)}%` : "—"}.
+              {t("collaborators.assignments.margin", {
+                client: clientName(picked),
+                rate: rateIn(billed, unit),
+                amount: eur((billed - dailyRate) / perDay(unit)),
+                unit,
+                percent: billed > 0 ? `${Math.round(((billed - dailyRate) / billed) * 100)}%` : "—",
+              })}
             </p>
           )}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setForm(null)}>Cancel Assignment</Button>
-            <Button type="button" onClick={save} disabled={create.isPending || update.isPending}>{form.editing ? "Save Assignment" : "Add Assignment"}</Button>
+            <Button type="button" variant="outline" onClick={() => setForm(null)}>{t("collaborators.assignments.cancel")}</Button>
+            <Button type="button" onClick={save} disabled={create.isPending || update.isPending}>{t(form.editing ? "collaborators.assignments.save" : "collaborators.assignments.add")}</Button>
           </div>
         </div>
       )}
 
       {mine.length > 0 && (
-        <p className="text-sm text-subtle-foreground tabular-nums" aria-label="Variable cost preview">
-          Q{q} {now.getFullYear()} planned <b className="text-foreground">{eur(plan.cost)}</b> ({n(plan.days)} days) · margin on their days{" "}
-          <b className="text-foreground">{eur(plan.billed - plan.cost)}</b>
+        <p className="text-sm text-subtle-foreground tabular-nums" aria-label={t("collaborators.assignments.preview")}>
+          {t.rich("collaborators.assignments.previewLine", {
+            q,
+            year: now.getFullYear(),
+            cost: eur(plan.cost),
+            days: t("consulting.common.quantity", { unit: "day", n: n(plan.days) }),
+            margin: eur(plan.billed - plan.cost),
+            b: (chunks) => <b className="text-foreground">{chunks}</b>,
+          })}
         </p>
       )}
     </fieldset>

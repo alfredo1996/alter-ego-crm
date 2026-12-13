@@ -3,6 +3,7 @@ import { addMonths, differenceInCalendarMonths, format } from "date-fns"
 
 import { liveAssignments, onContract, plannedIn } from "@/lib/assignment-plan"
 import { resolveAllocationGrid, toRevenueSources } from "@/lib/engagement-burndown"
+import { english, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, CapacityDoc, Collaborator, Engagement } from "@/types"
 
@@ -59,11 +60,11 @@ export function timeOffDoc(input: {
 }
 
 /** A month's load in words: "5 over", "full" or "2 free" (colour is never the only signal). */
-export function loadWord(planned: number, available: number): { kind: "over" | "full" | "free"; text: string } {
+export function loadWord(planned: number, available: number, t: Translator = english): { kind: "over" | "full" | "free"; text: string } {
   const gap = round2(planned - available)
-  if (gap > 0) return { kind: "over", text: `${gap} over` }
-  if (gap === 0) return { kind: "full", text: "full" }
-  return { kind: "free", text: `${-gap} free` }
+  if (gap > 0) return { kind: "over", text: t("plan.load.over", { n: gap }) }
+  if (gap === 0) return { kind: "full", text: t("plan.load.full") }
+  return { kind: "free", text: t("plan.load.free", { n: -gap }) }
 }
 
 /**

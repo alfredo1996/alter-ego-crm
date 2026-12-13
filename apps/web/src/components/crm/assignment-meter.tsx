@@ -1,5 +1,6 @@
 import { ProgressBar } from "@alter-ego/ui/page/progress"
 import { cn } from "@alter-ego/ui/utils"
+import { useTranslations } from "next-intl"
 
 import { inContractUnit } from "@/lib/engagements"
 
@@ -12,17 +13,20 @@ import type { ContractUnit } from "@/types"
  * Stored days are shown in the contract's `unit`.
  */
 export function AssignmentMeter({ usage, label, unit = "day", className }: { usage: AssignmentUsage; label: string; unit?: ContractUnit; className?: string }) {
+  const t = useTranslations("contractCard.meter")
   const over = usage.over.length > 0
   const n = (days: number) => inContractUnit(days, unit)
-  const word = unit === "hour" ? "hours" : "days"
   const { month, planned } = usage
   const share = planned === null ? (month.planned > 0 ? month.used / month.planned : month.used > 0 ? 1 : 0) : planned > 0 ? usage.used / planned : usage.used > 0 ? 1 : 0
   return (
     <div className={cn("space-y-1.5", className)}>
       <ProgressBar label={label} value={share} tone={over ? "warning" : "default"} />
       <p className="text-meta tabular-nums text-subtle-foreground">
-        {planned === null ? `${n(usage.used)} ${n(usage.used) === 1 ? word.slice(0, -1) : word} used` : `${n(usage.used)} of ${n(planned)} ${word} used · ${n(usage.left ?? 0)} left`} · this month {n(month.used)} of {n(month.planned)}
-        {month.used > month.planned && <b className="font-medium text-foreground"> · over this month</b>}
+        {planned === null
+          ? t("usedOnly", { unit, n: n(usage.used) })
+          : t("usedOf", { unit, used: n(usage.used), total: n(planned), left: n(usage.left ?? 0) })}
+        {t("month", { used: n(month.used), planned: n(month.planned) })}
+        {month.used > month.planned && <b className="font-medium text-foreground">{t("over")}</b>}
       </p>
     </div>
   )

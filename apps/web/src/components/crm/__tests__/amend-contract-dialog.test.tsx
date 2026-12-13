@@ -10,8 +10,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { amendContract } from "@/lib/engagements"
+import { english } from "@/lib/translate"
 
-import { AmendContractDialog, inDialogWords } from "../amend-contract-dialog"
+import { AmendContractDialog } from "../amend-contract-dialog"
 
 import type { ContractAmendment, Engagement, Invoice, Timecard } from "@/types"
 
@@ -283,36 +284,45 @@ describe("AmendContractDialog", () => {
   })
 })
 
-describe("inDialogWords", () => {
-  it("names the dialog's fields and Edit Contract instead of the tool's parameters", () => {
-    expect(inDialogWords("dailyRate is more than 0 and at most 100000 €/day.")).toBe(
+describe("amendContract with the dialog's translator", () => {
+  const ctx = { today: "2026-09-15", allocations: [] }
+  const GAP = contract({ endMonth: "2027-01", endDate: "2027-01-31" })
+  // chat's words (no translator) against the dialog's (english): what each refuses, for the same input.
+  const REFUSALS: [string, Engagement, Parameters<typeof amendContract>[1], string, string][] = [
+    [
+      "a rate that is not allowed",
+      MIGRATION,
+      { from: "2026-10", dailyRate: 0 },
+      "dailyRate is more than 0 and at most 100000 €/day.",
       "New Day Rate is more than 0 and at most 100000 €/day.",
-    )
-    expect(inDialogWords("…would never apply. Pass a new end (endDate or endMonth) to extend it too.")).toBe(
-      "…would never apply. Set a New End Date to extend it too.",
-    )
-  })
-
-  it("writes ISO dates as the dialog does, and the engine's words as the owner's", () => {
-    expect(
-      inDialogWords(
-        "The contract ends on 2027-01-31: extending it from Mar 2027 leaves a gap that would fill with default days. " +
-          "Start the renewal from 2027-02 and set the gap months to 0 in the Plan, or make it a new contract.",
-      ),
-    ).toBe(
+    ],
+    [
+      "a month typed so far",
+      MIGRATION,
+      { from: "2026-1", dailyRate: 800 },
+      'from is a month as YYYY-MM, 01 to 12: "2026-1" is not one.',
+      'From is a month as YYYY-MM: "2026-1" is not one.',
+    ],
+    [
+      "a renewal with a gap",
+      GAP,
+      { from: "2027-03", dailyRate: 800, lastDay: "2027-06-30" },
+      "The contract ends on 2027-01-31: extending it from Mar 2027 leaves a gap that would fill with default days. " +
+        "Start the renewal from 2027-02 and set the gap months to 0 in the Plan, or make it a new contract.",
       "The contract ends on 31 Jan 2027: extending it from Mar 2027 leaves a gap that would fill with default days. " +
         "Start the renewal from Feb 2027 and set the months in between to 0 in the Plan, or make it a new contract.",
-    )
-    expect(inDialogWords("Jan 2027 stays capped. Add days from 2027-01 if the contract includes them.")).toBe(
-      "Jan 2027 bills less than planned. Add days from Jan 2027 if the contract includes them.",
-    )
-    // A browser without a month picker hands over what is typed so far.
-    expect(inDialogWords('from is a month as YYYY-MM, 01 to 12: "2026-1" is not one.')).toBe(
-      'From is a month as YYYY-MM: "2026-1" is not one.',
-    )
-    expect(inDialogWords("€650 less, so €650 reads as invoiced ahead: issue a credit note")).toBe(
-      "€650 less, so €650 is invoiced ahead: issue a credit note",
-    )
+    ],
+    [
+      "a rate from a month past the end",
+      GAP,
+      { from: "2027-03", dailyRate: 800 },
+      "The contract ends on 2027-01-31: an amendment from Mar 2027 would never apply. Pass a new end (endDate or endMonth) to extend it too.",
+      "The contract ends on 31 Jan 2027: an amendment from Mar 2027 would never apply. Set a New End Date to extend it too.",
+    ],
+  ]
+  it.each(REFUSALS)("words %s in chat's words without a translator, the dialog's with one", (_name, e, input, chat, dialog) => {
+    expect(amendContract(e, input, ctx)).toEqual({ error: chat })
+    expect(amendContract(e, input, { ...ctx, t: english })).toEqual({ error: dialog })
   })
 })
 

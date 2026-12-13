@@ -6,7 +6,10 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { createTranslator } from "next-intl"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { catalogs } from "@/messages"
 
 import { ClientsShell, describeClientDeletion } from "../clients-shell"
 import { solution } from "./solution-fixtures"
@@ -314,69 +317,70 @@ describe("the Clients page", () => {
  * harmless one.
  */
 describe("describeClientDeletion", () => {
+  const t = createTranslator({ locale: "en", messages: catalogs.en }) as unknown as Parameters<typeof describeClientDeletion>[0]
   it("says only the client goes when nothing hangs off it", () => {
-    const text = describeClientDeletion("Acme", 0, 0, 0, 0)
+    const text = describeClientDeletion(t, "Acme", 0, 0, 0, 0)
     expect(text).toBe('"Acme" is deleted. Nothing else depends on it.')
     expect(text).not.toContain("contract")
     expect(text).not.toContain("allocations")
   })
 
   it("uses the singular for one contract", () => {
-    expect(describeClientDeletion("Acme", 1, 0, 0, 0)).toContain("1 contract,")
+    expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0)).toContain("1 contract,")
   })
 
   it("uses the plural beyond one", () => {
-    expect(describeClientDeletion("Acme", 2, 0, 0, 0)).toContain("2 contracts")
+    expect(describeClientDeletion(t, "Acme", 2, 0, 0, 0)).toContain("2 contracts")
   })
 
   it("names the allocations only when a contract carries them", () => {
-    expect(describeClientDeletion("Acme", 1, 0, 0, 0)).toContain("the contract allocations")
+    expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0)).toContain("the contract allocations")
     // Opportunities have no allocations, so promising their loss would be a lie.
-    expect(describeClientDeletion("Acme", 0, 3, 0, 0)).not.toContain("allocations")
+    expect(describeClientDeletion(t, "Acme", 0, 3, 0, 0)).not.toContain("allocations")
   })
 
   it("lists both kinds when both exist", () => {
-    const text = describeClientDeletion("Acme", 2, 3, 0, 0)
+    const text = describeClientDeletion(t, "Acme", 2, 3, 0, 0)
     expect(text).toContain("2 contracts and 3 opportunities")
     expect(text).toContain("The plan loses the revenue")
   })
 
   // #164: a prospect can have tasks and nothing else; they go with it.
   it("warns about tasks even when nothing else hangs off the client", () => {
-    const text = describeClientDeletion("Acme", 0, 0, 3, 0)
+    const text = describeClientDeletion(t, "Acme", 0, 0, 3, 0)
     expect(text).toBe('"Acme" is deleted along with 3 tasks.')
     // Tasks carry no revenue, so the plan loses nothing.
     expect(text).not.toContain("The plan")
   })
 
   it("counts tasks alongside contracts and opportunities", () => {
-    const text = describeClientDeletion("Acme", 1, 2, 4, 0)
+    const text = describeClientDeletion(t, "Acme", 1, 2, 4, 0)
     expect(text).toContain("1 contract, 2 opportunities, and 4 tasks")
     expect(text).toContain("The plan loses the revenue")
   })
 
   // Verbali go with the client for good: the call history is lost, so it is counted.
   it("counts verbali, singular and plural", () => {
-    expect(describeClientDeletion("Acme", 1, 0, 2, 1)).toContain("1 contract, 2 tasks, and 1 meeting,")
-    expect(describeClientDeletion("Acme", 0, 0, 0, 5)).toContain("5 meetings")
+    expect(describeClientDeletion(t, "Acme", 1, 0, 2, 1)).toContain("1 contract, 2 tasks, and 1 meeting,")
+    expect(describeClientDeletion(t, "Acme", 0, 0, 0, 5)).toContain("5 meetings")
   })
 
   it("does not call a client with only verbali harmless, nor charge the plan for them", () => {
-    const text = describeClientDeletion("Acme", 0, 0, 0, 2)
+    const text = describeClientDeletion(t, "Acme", 0, 0, 0, 2)
     expect(text).toBe('"Acme" is deleted along with 2 meetings.')
     expect(text).not.toContain("Nothing else")
   })
 
   // A solution's nine sections and data model go with it: counted, and no charge to the plan.
   it("counts solutions", () => {
-    expect(describeClientDeletion("Acme", 1, 0, 0, 0, 0, 2)).toContain("1 contract and 2 solutions")
-    expect(describeClientDeletion("Acme", 0, 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 solution.')
+    expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0, 0, 2)).toContain("1 contract and 2 solutions")
+    expect(describeClientDeletion(t, "Acme", 0, 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 solution.')
   })
 
   // The one path that still deletes invoices, so it counts them.
   it("counts invoices", () => {
-    expect(describeClientDeletion("Acme", 1, 0, 0, 0, 2)).toContain("2 invoices")
-    expect(describeClientDeletion("Acme", 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 invoice.')
+    expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0, 2)).toContain("2 invoices")
+    expect(describeClientDeletion(t, "Acme", 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 invoice.')
   })
 })
 

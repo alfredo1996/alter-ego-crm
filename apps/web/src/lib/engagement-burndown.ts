@@ -13,6 +13,8 @@
 
 import { addMonths, differenceInCalendarMonths, format } from "date-fns"
 
+import { english, say, type Translator } from "@/lib/translate"
+
 import type { Allocation, Client, ContractAmendment, Engagement, Opportunity } from "@/types"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -161,9 +163,11 @@ export function toRevenueSources(input: {
   opportunities: Opportunity[]
   clients: Client[]
   scenario: "committed" | "weighted"
+  /** The words for a client that is gone; the MCP and the helpers call with none and get English. */
+  t?: Translator
 }): RevenueSource[] {
   const nameById = new Map(input.clients.map((c) => [c.id, c.name]))
-  const unknown = "Unknown client"
+  const unknown = say(input.t ?? english)("deadlines.item.unknownClient")
   const sources: RevenueSource[] = []
 
   for (const e of input.engagements) {

@@ -3,6 +3,7 @@
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 import { useRef } from "react"
 
 
@@ -75,6 +76,7 @@ export function useSetMonthDays(userId: string | undefined) {
  * so Undo always knows what was there. Resolves to whether it was written.
  */
 export function useApplyHours(userId: string | undefined) {
+  const t = useTranslations("accounting")
   const setMonthDays = useSetMonthDays(userId)
   const using = useRef(false)
   async function apply(writes: { engagementId: string; yearMonth: string; days: number }[], title: string): Promise<boolean> {
@@ -91,8 +93,8 @@ export function useApplyHours(userId: string | undefined) {
     toast({
       title,
       action: (
-        <ToastAction altText="Undo" onClick={() => done.forEach((w) => setMonthDays.mutate(w))}>
-          Undo
+        <ToastAction altText={t("undo")} onClick={() => done.forEach((w) => setMonthDays.mutate(w))}>
+          {t("undo")}
         </ToastAction>
       ),
     })

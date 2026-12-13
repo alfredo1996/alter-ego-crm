@@ -1,5 +1,6 @@
 "use client"
 
+import { formatList } from "@alter-ego/kernel/locale"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar } from "@alter-ego/ui/page/filter-bar"
 import { MetaRow, StatusDot } from "@alter-ego/ui/page/meta-row"
@@ -11,6 +12,7 @@ import { format } from "date-fns"
 import { Plus } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
@@ -40,7 +42,7 @@ import { closestToSigning, isOpen } from "@/lib/opportunities"
 import { taskClientId } from "@/lib/tasks"
 import { isModuleOn } from "@/modules"
 
-import type { ClientStatus } from "@/components/crm/client-card"
+import type { Translator } from "@/lib/translate"
 import type { Client } from "@/types"
 
 /** Long enough to see most contracts run out; short enough to stay meaningful. */
@@ -48,9 +50,7 @@ const HORIZON_MONTHS = 36
 /** The Status tabs' "no filter"; `?status=` holds the others. */
 const ALL = "all"
 const STATUSES = ["active", "prospect", "inactive"] as const
-const TAB_LABEL: Record<ClientStatus, string> = { active: "Active", prospect: "Prospects", inactive: "Inactive" }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /**
  * Deleting a client takes its contracts, opportunities, allocations, tasks,
@@ -59,6 +59,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  * describing the cascade in the abstract.
  */
 export function describeClientDeletion(
+  t: Translator,
   name: string,
   contracts: number,
   opportunities: number,
@@ -68,19 +69,19 @@ export function describeClientDeletion(
   solutions = 0,
 ) {
   if (!contracts && !opportunities && !tasks && !meetings && !invoices && !solutions) {
-    return `"${name}" is deleted. Nothing else depends on it.`
+    return t("clients.delete.nothing", { name })
   }
   const parts: string[] = []
-  if (contracts) parts.push(`${contracts} ${contracts === 1 ? "contract" : "contracts"}`)
-  if (opportunities) parts.push(`${opportunities} ${opportunities === 1 ? "opportunity" : "opportunities"}`)
-  if (tasks) parts.push(`${tasks} ${tasks === 1 ? "task" : "tasks"}`)
-  if (meetings) parts.push(`${meetings} ${meetings === 1 ? "meeting" : "meetings"}`)
-  if (invoices) parts.push(`${invoices} ${invoices === 1 ? "invoice" : "invoices"}`)
-  if (solutions) parts.push(`${solutions} ${solutions === 1 ? "solution" : "solutions"}`)
-  const allocations = contracts ? ", plus the contract allocations" : ""
+  if (contracts) parts.push(t("clients.delete.contracts", { n: contracts }))
+  if (opportunities) parts.push(t("clients.delete.opportunities", { n: opportunities }))
+  if (tasks) parts.push(t("clients.delete.tasks", { n: tasks }))
+  if (meetings) parts.push(t("clients.delete.meetings", { n: meetings }))
+  if (invoices) parts.push(t("clients.delete.invoices", { n: invoices }))
+  if (solutions) parts.push(t("clients.delete.solutions", { n: solutions }))
+  const allocations = contracts ? t("clients.delete.allocations") : ""
   // Tasks, verbali and solutions carry no revenue, so only contracts or opportunities cost the plan.
-  const plan = contracts || opportunities ? " The plan loses the revenue they brought in." : ""
-  return `"${name}" is deleted along with ${new Intl.ListFormat("en").format(parts)}${allocations}.${plan}`
+  const plan = contracts || opportunities ? t("clients.delete.plan") : ""
+  return t("clients.delete.along", { name, parts: formatList(parts), allocations, plan })
 }
 
 /**
@@ -90,6 +91,7 @@ export function describeClientDeletion(
  * Delete on a card.
  */
 export function ClientsShell() {
+  const t = useTranslations()
   const { user } = useAuth()
   const router = useRouter()
   const params = useSearchParams()
@@ -179,7 +181,7 @@ export function ClientsShell() {
   }
 
   const invoicesOf = (id: string) => invoices.filter((i) => invoiceClientId(i, engagements) === id)
-  const openTasks = tasks.filter((t) => !t.isDone)
+  const openTasks = tasks.filter((task) => !task.isDone)
   // The line on top counts the whole book; the search and the tabs narrow the cards only.
   const active = engagements.filter((e) => e.isActive)
   // Summed per client, as each card's Unpaid: a credit note nets within its own client.
@@ -202,24 +204,24 @@ export function ClientsShell() {
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Clients"
-        subtitle={isModuleOn("accounting") ? "Who you work for, what is signed and what is owed." : "Who you work for and what is signed."}
+        title={t("clients.title")}
+        subtitle={isModuleOn("accounting") ? t("clients.subtitle") : t("clients.subtitleNoInvoices")}
         actions={
           <>
             <Button size="lg" variant="outline" aria-haspopup="dialog" onClick={(ev) => contracts.newContract(ev.currentTarget)}>
               <Plus aria-hidden />
-              New Contract
+              {t("clients.newContract")}
             </Button>
             <Button size="lg" aria-haspopup="dialog" onClick={(ev) => newClient(ev.currentTarget)}>
               <Plus aria-hidden />
-              New Client
+              {t("clients.newClient")}
             </Button>
           </>
         }
       />
 
       {clients.length === 0 ? (
-        <EmptyPrompt title="No clients yet" description="Add one, or log an opportunity and it is created for you." />
+        <EmptyPrompt title={t("clients.empty.title")} description={t("clients.empty.description")} />
       ) : (
         <>
           {/* Where the work stands, in one line: contracts, money, tasks. */}
@@ -228,16 +230,16 @@ export function ClientsShell() {
               {/* Two facts on a desktop; one line, joined by "·", on a phone (Clients-phone.dc). */}
               <span className="sm:contents">
                 {active.length === 0 ? (
-                  <span className="font-medium">No active contracts</span>
+                  <span className="font-medium">{t("clients.summary.noActive")}</span>
                 ) : (
                   <>
-                    <span className="font-medium">{count(active.length, "active contract")}</span>
+                    <span className="font-medium">{t("clients.summary.active", { n: active.length })}</span>
                     <span className="tabular-nums text-subtle-foreground">
                       <span className="sm:hidden">{" · "}</span>
                       <span className="text-foreground">
                         {eurCents(active.reduce((sum, e) => sum + monthlyAtPlan(e, currentMonth), 0))}
                       </span>{" "}
-                      a month at plan
+                      {t("clients.summary.atPlan")}
                     </span>
                   </>
                 )}
@@ -245,27 +247,32 @@ export function ClientsShell() {
               {isModuleOn("accounting") && (
                 <StatusDot tone={overdue ? "danger" : owed ? "warning" : "success"}>
                   {owed === 0 && overdue === 0 ? (
-                    "Nothing owed"
+                    t("clients.summary.nothingOwed")
                   ) : (
                     <span className="text-subtle-foreground">
-                      <span className="tabular-nums text-foreground">{eurCents(owed)}</span> unpaid,{" "}
-                      {overdue ? `${overdue} overdue` : "nothing overdue"} ·{" "}
-                      <Link
-                        href="/invoices"
-                        className="rounded-sm text-foreground underline underline-offset-4 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
-                      >
-                        See Invoices
-                      </Link>
+                      {t.rich("clients.summary.unpaid", {
+                        amount: eurCents(owed),
+                        late: overdue ? t("clients.summary.overdue", { n: overdue }) : t("clients.summary.nothingOverdue"),
+                        num: (chunks) => <span className="tabular-nums text-foreground">{chunks}</span>,
+                        link: (chunks) => (
+                          <Link
+                            href="/invoices"
+                            className="rounded-sm text-foreground underline underline-offset-4 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                          >
+                            {chunks}
+                          </Link>
+                        ),
+                      })}
                     </span>
                   )}
                 </StatusDot>
               )}
               <span className="text-subtle-foreground">
-                {count(openTasks.length, "open task")}
+                {t("clients.summary.openTasks", { n: openTasks.length })}
                 {/* The phone board says whose. */}
                 <span className="sm:hidden">
                   {" "}
-                  across {count(new Set(openTasks.map((t) => taskClientId(t, engagements))).size, "client")}
+                  {t("clients.summary.acrossClients", { n: new Set(openTasks.map((task) => taskClientId(task, engagements))).size })}
                 </span>
               </span>
             </MetaRow>
@@ -273,27 +280,27 @@ export function ClientsShell() {
 
           <FilterBar
             search={{
-              label: "Search clients",
+              label: t("clients.search.label"),
               // Clients-phone.dc's copy: the desktop board's "…contact or email…" is cut off on a phone.
-              placeholder: "Search name, VAT number, contact…",
+              placeholder: t("clients.search.placeholder"),
               value: search,
               onChange: setSearch,
             }}
           />
 
           <StatusTabs
-            aria-label="Status"
+            aria-label={t("clients.tabs.label")}
             value={tab}
             onValueChange={setTab}
             items={[
-              { value: ALL, label: "All", count: matching.length },
-              ...STATUSES.map((s) => ({ value: s, label: TAB_LABEL[s], count: matching.filter((m) => m.status === s).length })),
+              { value: ALL, label: t("clients.tabs.all"), count: matching.length },
+              ...STATUSES.map((s) => ({ value: s, label: t(`clients.tabs.${s}`), count: matching.filter((m) => m.status === s).length })),
             ]}
           >
             {shown.length === 0 ? (
               <EmptyPrompt
                 variant="inline"
-                title="No clients match these filters."
+                title={t("clients.noMatch")}
                 action={
                   <Button
                     variant="outline"
@@ -302,7 +309,7 @@ export function ClientsShell() {
                       setTab(ALL)
                     }}
                   >
-                    Show All
+                    {t("consulting.common.showAll")}
                   </Button>
                 }
               />
@@ -316,7 +323,7 @@ export function ClientsShell() {
                     contracts={engagements.filter((e) => e.clientId === client.id)}
                     invoices={invoicesOf(client.id)}
                     deals={opportunities.filter((o) => o.clientId === client.id && isOpen(o)).sort(closestToSigning)}
-                    openTasks={openTasks.filter((t) => taskClientId(t, engagements) === client.id)}
+                    openTasks={openTasks.filter((task) => taskClientId(task, engagements) === client.id)}
                     meetings={sortMeetings(meetings.filter((m) => m.clientId === client.id))}
                     solutions={solutions.filter((x) => x.clientId === client.id).length}
                     exhaustionMonth={(id) => {
@@ -368,14 +375,15 @@ export function ClientsShell() {
         open={!!deletingClient}
         onOpenChange={(open) => !open && setDeletingClient(null)}
         onCloseAutoFocus={restoreFocus}
-        title="Delete Client"
+        title={t("clients.delete.title")}
         description={
           deletingClient
             ? describeClientDeletion(
+                t,
                 deletingClient.name,
                 engagements.filter((e) => e.clientId === deletingClient.id).length,
                 opportunities.filter((o) => o.clientId === deletingClient.id).length,
-                tasks.filter((t) => taskClientId(t, engagements) === deletingClient.id).length,
+                tasks.filter((task) => taskClientId(task, engagements) === deletingClient.id).length,
                 meetings.filter((m) => m.clientId === deletingClient.id).length,
                 invoicesOf(deletingClient.id).length,
                 solutions.filter((x) => x.clientId === deletingClient.id).length,

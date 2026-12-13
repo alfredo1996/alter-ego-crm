@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest"
 
 import { BOTTOM_ITEMS, NAV_GROUPS } from "@/lib/nav"
 import { MODULES } from "@/modules"
+import { crmEnglish } from "@/types/schemas"
 
 import { catalogs, packageCatalogs } from ".."
 import en from "../en.json"
@@ -21,8 +22,10 @@ export function flatten(catalog: Catalog, prefix = ""): string[] {
 /** `*` stands for the part a `${…}` fills; the list is every key that template can reach, derived from data. */
 export type DynamicKeys = Record<string, string[]>
 
-// A call of the translator: t("key"), t.rich("key"), t.raw("key"), t.has("key"). A `.t(` of something else is not one.
-const CALL = /(?<![\w.$])t(?:\.(?:rich|raw|has|markup))?\(\s*(["'`])((?:(?!\1)[^\n])*)\1/g
+// A call of the translator: t("key"), t.rich("key"), t.raw("key"), t.has("key"); and what a helper calls it by:
+// say(t)("key"), s("a.key") (a helper's `s` is its translator; a schema's `s("name")` has no dot), refuse("a.key") and (t as RichT).rich("key").
+// A `.t(` of something else is not one.
+const CALL = /(?:(?<![\w.$])(?:t(?:\.(?:rich|raw|has|markup))?|say\(\w+\)|(?:s|refuse)(?=\(\s*["'`][\w-]+\.))|\)\.rich)\(\s*(["'`])((?:(?!\1)[^\n])*)\1/g
 // A namespace a file reads under: useTranslations("finance.settings") makes t("tags.label") mean finance.settings.tags.label.
 // A translator made outside a component says it the same way: createTranslator({ locale, messages, namespace: "rent.errors" }).
 const NAMESPACE = /(?:(?:useTranslations|getTranslations)\(\s*|namespace:\s*)["']([^"']+)["'](?:\s*\))?/g
@@ -76,11 +79,14 @@ function sourceFiles(dir: string): string[] {
 const root = join(__dirname, "../../../../..")
 const appSources = sourceFiles(join(root, "apps/web/src"))
 const packageSources = Object.values(packageCatalogs).flatMap((p) => sourceFiles(join(root, p.source)))
-const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8"))
+/** A key named in a comment is not a use of it: block comments and whole `//` tails go (a `//` in a URL has no space before it). */
+export const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1")
+const read = (files: string[]) => files.map((f) => stripComments(readFileSync(f, "utf8")))
 
 // The templates the source writes, and the keys each reaches, from the nav table and the module registry.
 const slugs = [...NAV_GROUPS.flatMap((g) => g.items), ...BOTTOM_ITEMS].map((i) => i.href.slice(1))
 const dynamic: DynamicKeys = {
+  "clientPage.task.pill.*": ["todo", "doing", "done"].map((x) => `clientPage.task.pill.${x}`),
   "nav.item.*": slugs.map((s) => `nav.item.${s}`),
   "nav.group.*": NAV_GROUPS.flatMap((g) => (g.module ? [`nav.group.${g.module}`] : [])),
   "modules.*.label": MODULES.map((m) => `modules.${m.id}.label`),
@@ -88,6 +94,26 @@ const dynamic: DynamicKeys = {
   "consent.data.*": MODULES.map((m) => `consent.data.${m.id}`),
   // The kit's words: the catalog's `kit` section has exactly the keys the kit asks for (KitLabels).
   "kit.*": Object.keys(defaultLabels).map((k) => `kit.${k}`),
+  // The Consulting words: the stage, status and health tables, the page tabs, and the schema messages (one per CrmMessages key).
+  "consulting.stage.*": ["lead", "proposal", "negotiation", "won", "lost"].map((s) => `consulting.stage.${s}`),
+  "consulting.clientStatus.*": ["active", "prospect", "inactive"].map((s) => `consulting.clientStatus.${s}`),
+  "consulting.health.*": ["green", "yellow", "red", "none"].map((s) => `consulting.health.${s}`),
+  "collaborators.type.*": ["freelancer", "company"].map((s) => `collaborators.type.${s}`),
+  "tasks.column.*": ["todo", "doing", "done"].map((s) => `tasks.column.${s}`),
+  "tasks.status.*": ["todo", "doing", "done"].map((s) => `tasks.status.${s}`),
+  "tasks.empty.*": ["todo", "doing", "done"].map((s) => `tasks.empty.${s}`),
+  "solutionPage.section.*.label": ["purpose", "requirements", "kpis", "sources", "model", "architecture", "steps", "history", "results"].map((s) => `solutionPage.section.${s}.label`),
+  "solutionPage.section.*.question": ["purpose", "requirements", "kpis", "sources", "model", "architecture", "steps", "history", "results"].map((s) => `solutionPage.section.${s}.question`),
+  "solutions.status.*": ["proposed", "building", "delivered", "retired"].map((s) => `solutions.status.${s}`),
+  "solutions.kind.*": ["product", "advisory"].map((s) => `solutions.kind.${s}`),
+  "solutionPage.state.*": ["done", "now", "next", "later"].map((s) => `solutionPage.state.${s}`),
+  "solutionPage.journal.filter.*": ["all", "work", "calls", "decisions", "steps"].map((s) => `solutionPage.journal.filter.${s}`),
+  "solutionPage.journal.empty.*": ["all", "work", "calls", "decisions", "steps"].map((s) => `solutionPage.journal.empty.${s}`),
+  "solutionPage.short.*": ["purpose", "sources"].map((s) => `solutionPage.short.${s}`),
+  "solutionPage.notWritten.*": ["kpis", "results"].map((s) => `solutionPage.notWritten.${s}`),
+  "clients.tabs.*": ["active", "prospect", "inactive"].map((s) => `clients.tabs.${s}`),
+  "contracts.state.*": ["active", "full", "ended", "opportunity"].map((s) => `contracts.state.${s}`),
+  "consulting.schema.*": Object.keys(crmEnglish).map((k) => `consulting.schema.${k}`),
   // The invoice form words a period problem by its code (lib/invoices.ts invoicePeriodProblem, and "pick" for no months).
   "invoices.sheet.errors.period.*": ["pick", "order", "span"].map((c) => `invoices.sheet.errors.period.${c}`),
 }
@@ -136,6 +162,11 @@ describe("the source", () => {
 })
 
 describe("the catalog check", () => {
+  it("does not count a key named only in a comment", () => {
+    const source = stripComments(`// t("a.one")\n/* t("a.two") */\nconst u = "https://x.test"; t("a.three") // t("a.one")`)
+    expect([...scan(["a.one", "a.two", "a.three"], [source]).used]).toEqual(["a.three"])
+  })
+
   const keys = ["a.one", "a.two", "nav.item.x", "nav.item.gone"]
   const nav: DynamicKeys = { "nav.item.*": ["nav.item.x"] }
 
