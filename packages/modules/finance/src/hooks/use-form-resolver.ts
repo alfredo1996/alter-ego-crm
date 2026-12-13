@@ -19,6 +19,12 @@ export function useFormResolver<I extends FieldValues, O>(schema: z.ZodType<O, I
   const words: Record<string, string> = {
     "Account name is required": t("accountName"),
     "Account type is required": t("accountType"),
+    "Account is required": t("accountRequired"),
+    "Amount must be positive": t("amountPositive"),
+    "Description is required": t("descriptionRequired"),
+    "Select the destination account": t("destinationRequired"),
+    "Source and destination must differ": t("destinationDiffers"),
+    "Split amount must be positive": t("splitPositive"),
   }
   const base = zodResolver(schema) as Resolver<I, unknown, O>
   const translate = (errors: FieldErrors<I>): FieldErrors<I> =>

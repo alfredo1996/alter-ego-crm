@@ -13,6 +13,10 @@ import { ChartTimeRangeSelector } from "../components/charts/chart-time-range-se
 import { ConfirmDeleteDialog } from "../components/confirm-delete-dialog"
 import { DashboardShell } from "../components/dashboard/dashboard-shell"
 import { QuickAddFab } from "../components/quick-add-fab"
+import { MMImportDialog } from "../components/transactions/mm-import-dialog"
+import { NewTransactionDialog } from "../components/transactions/new-transaction-dialog"
+import { TransactionExportDialog } from "../components/transactions/transaction-export-dialog"
+import { TransactionsShell } from "../components/transactions/transactions-shell"
 import { FinancePreferenceRows } from "../settings"
 import { plain, showIn } from "./helpers/language"
 
@@ -225,5 +229,58 @@ describe("Accounts", () => {
     showIn("it", <AccountDetailShell accountId="nope" />)
     expect(await screen.findByText("Conto non trovato.")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Torna ai conti" })).toBeInTheDocument()
+  })
+})
+
+describe("Transactions", () => {
+  async function seed() {
+    const acc = await mockFinance.createAccount("u1", { name: "Everyday", type: "checking", currency: "USD", balance: 100 })
+    await mockFinance.createTransaction("u1", { accountId: acc.id, type: "expense", amount: 20, currency: "USD", description: "Beans", date: new Date() })
+    return acc
+  }
+
+  it.each([
+    { lang: "it" as const, title: "Transazioni", sub: "1 transazione", tabs: ["Tutti", "Entrate", "Uscite", "Trasferimenti"], search: "Cerca transazioni", add: "Nuova transazione", today: "Oggi", empty: null },
+    { lang: "en" as const, title: "Transactions", sub: "1 transaction", tabs: ["All", "Income", "Expenses", "Transfers"], search: "Search transactions", add: "New Transaction", today: "Today", empty: null },
+  ])("$lang: the page, its tabs and its filters", async ({ lang, title, sub, tabs, search, add, today }) => {
+    await seed()
+    showIn(lang, <TransactionsShell />)
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument()
+    expect(await screen.findByText(sub)).toBeInTheDocument()
+    for (const tab of tabs) expect(screen.getByRole("tab", { name: new RegExp(`^${tab}`) })).toBeInTheDocument()
+    expect(screen.getAllByRole("searchbox", { name: search }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole("button", { name: add }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(today).length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    { lang: "it" as const, head: "Nuova transazione", labels: ["Tipo", "Importo", "Data", "Descrizione", "Note (facoltative)"], submit: "Aggiungi transazione" },
+    { lang: "en" as const, head: "New Transaction", labels: ["Type", "Amount", "Date", "Description", "Notes (optional)"], submit: "Add Transaction" },
+  ])("$lang: the new-transaction form", async ({ lang, head, labels, submit }) => {
+    await seed()
+    showIn(lang, <NewTransactionDialog open onOpenChange={() => {}} />)
+    expect(await screen.findByRole("heading", { name: head })).toBeInTheDocument()
+    for (const l of labels) expect(screen.getByText(l)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: submit })).toBeInTheDocument()
+  })
+
+  it.each([
+    { lang: "it" as const, title: "Esporta transazioni", pick: "Scegli un intervallo di date per vedere l'anteprima.", dl: "Scarica CSV" },
+    { lang: "en" as const, title: "Export Transactions", pick: "Pick a date range to preview the export.", dl: "Download CSV" },
+  ])("$lang: the export dialog", async ({ lang, title, pick, dl }) => {
+    showIn(lang, <TransactionExportDialog open onOpenChange={() => {}} />)
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument()
+    expect(screen.getByText(pick)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: dl })).toBeInTheDocument()
+  })
+
+  it.each([
+    { lang: "it" as const, title: "Importa da Money Manager", step: "1. Carica", hint: "Esporta da Money Manager → Impostazioni → Esporta dati" },
+    { lang: "en" as const, title: "Import from Money Manager", step: "1. Upload", hint: "Export from Money Manager → Settings → Export Data" },
+  ])("$lang: the Money Manager import's first step", async ({ lang, title, step, hint }) => {
+    showIn(lang, <MMImportDialog open onOpenChange={() => {}} />)
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument()
+    expect(screen.getByText(step)).toBeInTheDocument()
+    expect(screen.getByText(hint)).toBeInTheDocument()
   })
 })

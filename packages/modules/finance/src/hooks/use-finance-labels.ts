@@ -27,7 +27,22 @@ export function useFinanceLabels() {
       investments: t("accountGroup.investments"),
       other: t("accountGroup.other"),
     }
+    const categoryGroups: Record<string, string> = {
+      income: t("categoryGroup.income"),
+      housing: t("categoryGroup.housing"),
+      transportation: t("categoryGroup.transportation"),
+      food: t("categoryGroup.food"),
+      utilities: t("categoryGroup.utilities"),
+      healthcare: t("categoryGroup.healthcare"),
+      personal: t("categoryGroup.personal"),
+      entertainment: t("categoryGroup.entertainment"),
+      education: t("categoryGroup.education"),
+      savings: t("categoryGroup.savings"),
+      debt: t("categoryGroup.debt"),
+      other: t("categoryGroup.other"),
+    }
     return {
+      categoryGroup: (group: string) => categoryGroups[group] ?? group,
       accountType: (type: string) => accountTypes[type] ?? type,
       accountGroup: (group: string) => accountGroups[group] ?? group,
     }

@@ -1,5 +1,6 @@
 "use client"
 
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
 import { ConfirmDeleteDialog } from "../confirm-delete-dialog"
@@ -22,6 +23,7 @@ export function TransactionSelectionBar({ selected, accounts, onClear }: Transac
   const { user } = useAuth()
   const updateTransaction = useUpdateTransaction(user?.id)
   const bulkDelete = useBulkDeleteTransactions(user?.id)
+  const t = useTranslations("finance")
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [changeMode, setChangeMode] = useState<"account" | "date" | null>(null)
   const [pending, setPending] = useState(false)
@@ -64,8 +66,8 @@ export function TransactionSelectionBar({ selected, accounts, onClear }: Transac
       <ConfirmDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title="Delete Transactions"
-        description={`Are you sure you want to delete ${selected.size} transaction${selected.size > 1 ? "s" : ""}? This action cannot be undone.`}
+        title={t("transactions.bulk.deleteTitle")}
+        description={t("transactions.bulk.deleteDescription", { count: selected.size })}
         onConfirm={handleDelete}
         isPending={pending}
       />

@@ -5,6 +5,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Input } from "@alter-ego/ui/ui/input"
 import { cn } from "@alter-ego/ui/utils"
 import { Plus, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 import { CategoryCombobox } from "./category-combobox"
 
@@ -28,6 +29,7 @@ export function SplitEditor({
   onChange,
   categories,
 }: SplitEditorProps) {
+  const t = useTranslations("finance")
   const allocated = splits.reduce((sum, s) => sum + s.amount, 0)
   const remaining = totalAmount - allocated
   const isOver = remaining < -0.005
@@ -55,7 +57,7 @@ export function SplitEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between text-sm">
-        <span className="text-muted-foreground">Split breakdown</span>
+        <span className="text-muted-foreground">{t("transactions.splitEditor.breakdown")}</span>
         <span
           className={cn(
             "font-medium",
@@ -65,10 +67,10 @@ export function SplitEditor({
           )}
         >
           {isExact
-            ? "Balanced"
+            ? t("transactions.splitEditor.balanced")
             : isOver
-              ? `Over by ${Math.abs(remaining).toFixed(2)}`
-              : `${remaining.toFixed(2)} remaining`}
+              ? t("transactions.splitEditor.over", { amount: Math.abs(remaining).toFixed(2) })
+              : t("transactions.splitEditor.remaining", { amount: remaining.toFixed(2) })}
         </span>
       </div>
 
@@ -94,7 +96,7 @@ export function SplitEditor({
           />
           <Input
             className="w-32"
-            placeholder="Note..."
+            placeholder={t("transactions.splitEditor.notePlaceholder")}
             value={split.note ?? ""}
             onChange={(e) =>
               updateSplit(index, { note: e.target.value || null })
@@ -104,7 +106,7 @@ export function SplitEditor({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={`Remove split ${index + 1}`}
+            aria-label={t("transactions.splitEditor.remove", { number: index + 1 })}
             className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
             onClick={() => removeSplit(index)}
           >
@@ -121,7 +123,7 @@ export function SplitEditor({
         disabled={isExact && splits.length > 0}
       >
         <Plus className="mr-1.5 h-3.5 w-3.5" />
-        Add Split
+        {t("transactions.splitEditor.add")}
       </Button>
     </div>
   )

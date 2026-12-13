@@ -1,6 +1,7 @@
 "use client"
 
 import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate as format_ } from "@alter-ego/kernel/dates"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -13,9 +14,9 @@ import {
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { cn } from "@alter-ego/ui/utils"
-import { format as format_ } from "date-fns"
 import { Plus, AlertCircle, Upload, Download, MoreHorizontal, X } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useState, useCallback, useEffect } from "react"
 
 import { ConfirmDeleteDialog } from "../confirm-delete-dialog"
@@ -90,6 +91,7 @@ function useTypeCounts(userId: string | undefined, base: TransactionFilters) {
 }
 
 export function TransactionsShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { format, defaultCurrency } = useCurrency()
   const router = useRouter()
@@ -124,7 +126,10 @@ export function TransactionsShell() {
   const { data: paginatedResult, isPending, isError, error, refetch } = useTransactions(user?.id, filters)
   const transactions = paginatedResult?.data
   const { all, income, expense, transfer, unfiltered } = useTypeCounts(user?.id, baseFilters)
-  const datesLabel = [filters.dateFrom, filters.dateTo].filter(Boolean).map((d) => format_(d!, "d MMM yyyy")).join(" to ")
+  const datesLabel =
+    filters.dateFrom && filters.dateTo
+      ? t("transactions.dateRange", { from: format_(filters.dateFrom, "d MMM yyyy"), to: format_(filters.dateTo, "d MMM yyyy") })
+      : [filters.dateFrom, filters.dateTo].filter(Boolean).map((d) => format_(d!, "d MMM yyyy")).join("")
   const totalCount = paginatedResult?.total ?? 0
   const totalPages = Math.ceil(totalCount / PAGE_SIZE)
   // Anything narrowing the list: search, the type tab, or a control of the sheet.
@@ -245,15 +250,15 @@ export function TransactionsShell() {
   if (isError && !paginatedResult) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Transactions" />
+        <PageHeader className="mb-6" title={t("transactions.title")} />
         <Card>
           <CardContent className="flex flex-col items-center gap-4 p-8">
             <AlertCircle className="h-10 w-10 text-destructive" />
             <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Failed to load transactions"}
+              {error instanceof Error ? error.message : t("transactions.loadFailed")}
             </p>
             <Button variant="outline" onClick={() => refetch()}>
-              Try Again
+              {t("common.tryAgain")}
             </Button>
           </CardContent>
         </Card>
@@ -265,36 +270,36 @@ export function TransactionsShell() {
     <div>
       <PageHeader
         className="mb-6"
-        title="Transactions"
-        subtitle={unfiltered === undefined ? undefined : `${unfiltered} ${unfiltered === 1 ? "transaction" : "transactions"}`}
+        title={t("transactions.title")}
+        subtitle={unfiltered === undefined ? undefined : t("transactions.subtitle", { count: unfiltered })}
         actions={
           <>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="lg" className="max-sm:w-11 max-sm:px-0">
                   <MoreHorizontal aria-hidden />
-                  <span className="max-sm:sr-only">More</span>
+                  <span className="max-sm:sr-only">{t("transactions.more")}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => setMmImportOpen(true)}>
                   <Upload aria-hidden className="mr-2 h-4 w-4" />
-                  Money Manager
+                  {t("transactions.moneyManager")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setImportOpen(true)}>
                   <Upload aria-hidden className="mr-2 h-4 w-4" />
-                  Import CSV
+                  {t("transactions.importCsv")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setExportOpen(true)}>
                   <Download aria-hidden className="mr-2 h-4 w-4" />
-                  Export…
+                  {t("transactions.export")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             {/* The label collapses below sm; aria-label keeps the name. */}
-            <Button size="lg" aria-label="New Transaction" className="max-sm:w-11 max-sm:px-0" onClick={handleCreate}>
+            <Button size="lg" aria-label={t("common.newTransaction")} className="max-sm:w-11 max-sm:px-0" onClick={handleCreate}>
               <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">New Transaction</span>
+              <span className="hidden sm:inline">{t("common.newTransaction")}</span>
             </Button>
           </>
         }
@@ -309,34 +314,34 @@ export function TransactionsShell() {
           tags={tags ?? []}
         />
         <StatusTabs
-          aria-label="Transaction type"
+          aria-label={t("transactions.typeTabs")}
           value={filters.type ?? "all"}
           onValueChange={(type) => setFilters({ ...filters, type: type === "all" ? undefined : (type as TransactionType) })}
           items={[
-            { value: "all", label: "All", count: all },
-            { value: "income", label: "Income", count: income },
-            { value: "expense", label: "Expenses", count: expense },
-            { value: "transfer", label: "Transfers", count: transfer },
+            { value: "all", label: t("common.all"), count: all },
+            { value: "income", label: t("transactions.income"), count: income },
+            { value: "expense", label: t("transactions.expenses"), count: expense },
+            { value: "transfer", label: t("transactions.transfers"), count: transfer },
           ]}
           // Always mounted, only hidden: a toolbar that came and went would remount the tabs and drop their focus.
           toolbar={
             <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground", !narrowed && "hidden")}>
               <span>
-                <span className="tabular-nums">{totalCount}</span> of <span className="tabular-nums">{unfiltered}</span> match
+                {t.rich("transactions.match", { count: totalCount, total: unfiltered ?? 0, n: (chunks) => <span className="tabular-nums">{chunks}</span> })}
               </span>
               {(filters.dateFrom || filters.dateTo) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  aria-label={`Remove filter: Dates ${datesLabel}`}
+                  aria-label={t("transactions.removeDates", { range: datesLabel })}
                   onClick={() => setFilters({ ...filters, dateFrom: undefined, dateTo: undefined })}
                 >
-                  Dates · {datesLabel}
+                  {t("transactions.dates", { range: datesLabel })}
                   <X aria-hidden />
                 </Button>
               )}
               <Button variant="ghost" size="sm" onClick={() => setFilters({})}>
-                Clear All
+                {t("transactions.clearAll")}
               </Button>
             </div>
           }
@@ -392,8 +397,8 @@ export function TransactionsShell() {
       <ConfirmDeleteDialog
         open={!!deletingTransaction}
         onOpenChange={(open) => !open && setDeletingTransaction(null)}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete \u201c${deletingTransaction?.description}\u201d? This action cannot be undone and account balances will be updated.`}
+        title={t("transactions.delete.title")}
+        description={t("transactions.delete.description", { description: deletingTransaction?.description ?? "" })}
         onConfirm={handleDeleteConfirm}
         isPending={deleteTransaction.isPending}
       />

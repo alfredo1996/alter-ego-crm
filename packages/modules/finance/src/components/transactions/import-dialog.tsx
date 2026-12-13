@@ -1,5 +1,6 @@
 "use client"
 
+import { formatNumericDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Checkbox } from "@alter-ego/ui/ui/checkbox"
 import {
@@ -30,6 +31,7 @@ import {
   FileText,
   Loader2,
 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState, useRef, useMemo, useEffect } from "react"
 
 
@@ -85,6 +87,8 @@ const SKIP = "__skip__"
 const PREVIEW_ROWS = 5
 
 export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps) {
+  const t = useTranslations("finance")
+  const fieldLabel = (field: "date" | "description" | "amount" | "type" | "notes") => ({ date: t("transactions.csv.field.date"), description: t("transactions.csv.field.description"), amount: t("transactions.csv.field.amount"), type: t("transactions.csv.field.type"), notes: t("transactions.csv.field.notes") })[field]
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const importStore = useImportStore()
@@ -155,13 +159,13 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
           notes: suggestions.notes ?? "",
         })
       } catch (err) {
-        setParseError(err instanceof Error ? err.message : "Failed to parse CSV")
+        setParseError(err instanceof Error ? err.message : t("transactions.csv.parseFailed"))
       } finally {
         setIsParsing(false)
       }
     }
     reader.onerror = () => {
-      setParseError("Failed to read file")
+      setParseError(t("transactions.csv.readFailed"))
       setIsParsing(false)
     }
     reader.readAsText(file)
@@ -208,9 +212,9 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
       const rawAmount = tryParseAmount(amtVal, resolvedDecimalSeparator)
 
       let error: string | null = null
-      if (!date) error = `Invalid date: "${dateVal}"`
-      else if (rawAmount === null) error = `Invalid amount: "${amtVal}"`
-      else if (!descVal.trim()) error = "Empty description"
+      if (!date) error = t("transactions.csv.invalidDate", { value: dateVal })
+      else if (rawAmount === null) error = t("transactions.csv.invalidAmount", { value: amtVal })
+      else if (!descVal.trim()) error = t("transactions.csv.emptyDescription")
 
       const amount = rawAmount !== null ? Math.abs(rawAmount) : null
       const type: TransactionType =
@@ -239,7 +243,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
         error,
       }
     })
-  }, [parsed, columnMap, flipSigns, resolvedDateOrder, resolvedDecimalSeparator, rules, categories])
+  }, [parsed, columnMap, flipSigns, resolvedDateOrder, resolvedDecimalSeparator, rules, categories, t])
 
   // Asynchronously compute hashes for all valid rows whenever inputs change
   useEffect(() => {
@@ -272,7 +276,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
   async function handleImport() {
     if (!user || !selectedAccount) return
     setImportProgress({ done: 0, total: validRows.length })
-    importStore.setActive({ label: "Importing CSV...", done: 0, total: validRows.length })
+    importStore.setActive({ label: t("transactions.csv.importing"), done: 0, total: validRows.length })
     const db = getBackend().db
     const BATCH_SIZE = 50
     let done = 0
@@ -317,14 +321,14 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {step === "upload" && "Import Transactions"}
-            {step === "map" && "Map CSV Columns"}
-            {step === "review" && "Review & Import"}
+            {step === "upload" && t("transactions.csv.stepUpload")}
+            {step === "map" && t("transactions.csv.stepMap")}
+            {step === "review" && t("transactions.csv.stepReview")}
           </DialogTitle>
           <DialogDescription>
-            {step === "upload" && "Select an account and upload a CSV file to import transactions."}
-            {step === "map" && "Match each CSV column to the corresponding transaction field."}
-            {step === "review" && "Review the parsed transactions before importing."}
+            {step === "upload" && t("transactions.csv.descUpload")}
+            {step === "map" && t("transactions.csv.descMap")}
+            {step === "review" && t("transactions.csv.descReview")}
           </DialogDescription>
         </DialogHeader>
 
@@ -344,10 +348,10 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
         {step === "upload" && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Account</Label>
+              <Label>{t("transactions.csv.account")}</Label>
               <Select value={accountId} onValueChange={setAccountId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select account…" />
+                  <SelectValue placeholder={t("transactions.csv.selectAccount")} />
                 </SelectTrigger>
                 <SelectContent>
                   {accounts
@@ -362,7 +366,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
             </div>
 
             <div className="space-y-2">
-              <Label>CSV File</Label>
+              <Label>{t("transactions.csv.file")}</Label>
               <div
                 className={cn(
                   "flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-8 transition-colors",
@@ -380,7 +384,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   <>
                     <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
                     <div className="text-center">
-                      <p className="text-sm font-medium">Parsing CSV…</p>
+                      <p className="text-sm font-medium">{t("transactions.csv.parsing")}</p>
                       <p className="text-xs text-muted-foreground">{fileName}</p>
                     </div>
                   </>
@@ -388,8 +392,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   <>
                     <XCircle className="h-8 w-8 text-destructive" />
                     <div className="text-center">
-                      <p className="text-sm font-medium">Couldn&apos;t parse {fileName}</p>
-                      <p className="text-xs text-muted-foreground">{parseError} — click to try another file</p>
+                      <p className="text-sm font-medium">{t("transactions.csv.couldNotParse", { file: fileName })}</p>
+                      <p className="text-xs text-muted-foreground">{t("transactions.csv.tryAnother", { error: parseError })}</p>
                     </div>
                   </>
                 ) : parsed ? (
@@ -398,7 +402,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                     <div className="text-center">
                       <p className="text-sm font-medium">{fileName}</p>
                       <p className="text-xs text-muted-foreground">
-                        {parsed.rows.length} rows · {parsed.headers.length} columns
+                        {t("transactions.csv.counts", { rows: parsed.rows.length, columns: parsed.headers.length })}
                       </p>
                     </div>
                   </>
@@ -406,8 +410,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   <>
                     <Upload className="h-8 w-8 text-muted-foreground" />
                     <div className="text-center">
-                      <p className="text-sm font-medium">Click to upload CSV</p>
-                      <p className="text-xs text-muted-foreground">Comma-separated values (.csv)</p>
+                      <p className="text-sm font-medium">{t("transactions.csv.upload")}</p>
+                      <p className="text-xs text-muted-foreground">{t("transactions.csv.format")}</p>
                     </div>
                   </>
                 )}
@@ -429,8 +433,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {(["date", "description", "amount"] as const).map((field) => (
                 <div key={field} className="space-y-1.5">
-                  <Label className="capitalize">
-                    {field} <span className="text-destructive">*</span>
+                  <Label>
+                    {fieldLabel(field)} <span className="text-destructive">*</span>
                   </Label>
                   <Select
                     value={columnMap[field] || SKIP}
@@ -439,7 +443,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select column…" />
+                      <SelectValue placeholder={t("transactions.csv.selectColumn")} />
                     </SelectTrigger>
                     <SelectContent>
                       {parsed.headers.map((h) => (
@@ -454,9 +458,9 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
 
               {(["type", "notes"] as const).map((field) => (
                 <div key={field} className="space-y-1.5">
-                  <Label className="capitalize">
-                    {field}{" "}
-                    <span className="text-xs text-muted-foreground">(optional)</span>
+                  <Label>
+                    {fieldLabel(field)}{" "}
+                    <span className="text-xs text-muted-foreground">{t("transactions.csv.optional")}</span>
                   </Label>
                   <Select
                     value={columnMap[field] || SKIP}
@@ -465,10 +469,10 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Not mapped" />
+                      <SelectValue placeholder={t("transactions.csv.notMapped")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={SKIP}>Not mapped</SelectItem>
+                      <SelectItem value={SKIP}>{t("transactions.csv.notMapped")}</SelectItem>
                       {parsed.headers.map((h) => (
                         <SelectItem key={h} value={h}>
                           {h}
@@ -480,24 +484,24 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
               ))}
 
               <div className="space-y-1.5">
-                <Label htmlFor="csv-date-format">Date format</Label>
+                <Label htmlFor="csv-date-format">{t("transactions.csv.dateFormat")}</Label>
                 <Select
                   value={dateFormat}
                   onValueChange={(v) => setDateFormat(v as "auto" | DateOrder)}
                 >
                   <SelectTrigger id="csv-date-format">
-                    <SelectValue placeholder="Auto" />
+                    <SelectValue placeholder={t("transactions.csv.auto")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Auto</SelectItem>
-                    <SelectItem value="dmy">Day first (DD/MM/YYYY)</SelectItem>
-                    <SelectItem value="mdy">Month first (MM/DD/YYYY)</SelectItem>
+                    <SelectItem value="auto">{t("transactions.csv.auto")}</SelectItem>
+                    <SelectItem value="dmy">{t("transactions.csv.dayFirst")}</SelectItem>
+                    <SelectItem value="mdy">{t("transactions.csv.monthFirst")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="csv-decimal-separator">Decimal separator</Label>
+                <Label htmlFor="csv-decimal-separator">{t("transactions.csv.decimal")}</Label>
                 <Select
                   value={decimalSeparator}
                   onValueChange={(v) => setDecimalSeparator(v as "auto" | DecimalSeparator)}
@@ -507,8 +511,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">Auto</SelectItem>
-                    <SelectItem value=".">Period (1,234.56)</SelectItem>
-                    <SelectItem value=",">Comma (1.234,56)</SelectItem>
+                    <SelectItem value=".">{t("transactions.csv.period")}</SelectItem>
+                    <SelectItem value=",">{t("transactions.csv.comma")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -537,11 +541,11 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b bg-muted/20">
-                        <th className="px-3 py-1.5 text-left font-medium">Date</th>
-                        <th className="px-3 py-1.5 text-left font-medium">Description</th>
-                        <th className="px-3 py-1.5 text-right font-medium">Amount</th>
-                        <th className="px-3 py-1.5 text-left font-medium">Type</th>
-                        <th className="px-3 py-1.5 text-left font-medium">Category</th>
+                        <th className="px-3 py-1.5 text-left font-medium">{t("common.date")}</th>
+                        <th className="px-3 py-1.5 text-left font-medium">{t("common.description")}</th>
+                        <th className="px-3 py-1.5 text-right font-medium">{t("common.amount")}</th>
+                        <th className="px-3 py-1.5 text-left font-medium">{t("common.type")}</th>
+                        <th className="px-3 py-1.5 text-left font-medium">{t("common.category")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -552,9 +556,9 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                         >
                           <td className="px-3 py-1.5 text-muted-foreground">
                             {row.date ? (
-                              row.date.toLocaleDateString()
+                              formatNumericDate(row.date)
                             ) : (
-                              <span className="text-destructive">Invalid</span>
+                              <span className="text-destructive">{t("transactions.csv.invalid")}</span>
                             )}
                           </td>
                           <td className="max-w-[180px] px-3 py-1.5">
@@ -605,16 +609,15 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
             {importDone ? (
               <div className="flex flex-col items-center gap-3 py-6">
                 <CheckCircle2 className="h-12 w-12 text-success-soft-foreground" />
-                <p className="text-base font-semibold">Import complete!</p>
+                <p className="text-base font-semibold">{t("transactions.csv.complete")}</p>
                 <p className="text-sm text-muted-foreground">
-                  {validRows.length} transaction{validRows.length !== 1 ? "s" : ""} processed
-                  (already-imported rows were skipped automatically).
+                  {t("transactions.csv.processed", { count: validRows.length })}
                 </p>
               </div>
             ) : importProgress ? (
               <div className="flex flex-col items-center gap-3 py-6">
                 <p className="text-sm font-medium">
-                  Importing {importProgress.done} of {importProgress.total}…
+                  {t("transactions.csv.progress", { done: importProgress.done, total: importProgress.total })}
                 </p>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div
@@ -632,7 +635,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   <div className="rounded-lg border p-3 text-center">
                     <CheckCircle2 className="mx-auto mb-1 h-4 w-4 text-success-soft-foreground" />
                     <p className="text-xl font-bold">{validRows.length}</p>
-                    <p className="text-xs text-muted-foreground">Ready to import</p>
+                    <p className="text-xs text-muted-foreground">{t("transactions.csv.ready")}</p>
                   </div>
                   <div className="rounded-lg border p-3 text-center">
                     <XCircle
@@ -642,23 +645,23 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                       )}
                     />
                     <p className="text-xl font-bold">{errorRows.length}</p>
-                    <p className="text-xs text-muted-foreground">Parse errors</p>
+                    <p className="text-xs text-muted-foreground">{t("transactions.csv.errors")}</p>
                   </div>
                 </div>
 
                 <p className="text-xs text-muted-foreground">
                   <AlertTriangle className="mr-1 inline h-3 w-3 text-info-soft-foreground" />
-                  Rows already imported (matching a previous import) will be skipped automatically.
+                  {t("transactions.csv.dedup")}
                 </p>
 
                 {errorRows.length > 0 && (
                   <div className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-destructive/20 bg-destructive/5 p-3">
                     <p className="text-xs font-medium text-destructive">
-                      Rows with errors (will be skipped):
+                      {t("transactions.csv.rowErrors")}
                     </p>
                     {errorRows.map((r) => (
                       <p key={r.index} className="text-xs text-muted-foreground">
-                        Row {r.index + 2}: {r.error}
+                        {t("transactions.csv.row", { number: r.index + 2, error: r.error ?? "" })}
                       </p>
                     ))}
                   </div>
@@ -677,29 +680,29 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   onClick={() => setStep(step === "review" ? "map" : "upload")}
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Back
+                  {t("transactions.csv.back")}
                 </Button>
               )}
               {step === "upload" && (
                 <Button disabled={!canProceedUpload} onClick={() => setStep("map")}>
-                  Next
+                  {t("transactions.csv.next")}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               )}
               {step === "map" && (
                 <Button disabled={!canProceedMap} onClick={() => setStep("review")}>
-                  Next
+                  {t("transactions.csv.next")}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               )}
               {step === "review" && (
                 <Button disabled={validRows.length === 0} onClick={handleImport}>
-                  Import {validRows.length} transaction{validRows.length !== 1 ? "s" : ""}
+                  {t("transactions.csv.import", { count: validRows.length })}
                 </Button>
               )}
             </>
           )}
-          {importDone && <Button onClick={() => handleClose(false)}>Done</Button>}
+          {importDone && <Button onClick={() => handleClose(false)}>{t("transactions.csv.done")}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

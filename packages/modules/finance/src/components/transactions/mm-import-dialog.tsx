@@ -33,11 +33,13 @@ import {
   FileText,
   ArrowRight,
 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState, useRef, useCallback } from "react"
 
 
 import { useAccounts } from "../../hooks/use-accounts"
 import { useCategories } from "../../hooks/use-categories"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { useAuth } from "../../host"
 import { getBackend } from "../../host"
 import { partitionByImportHash } from "../../lib/import-dedup"
@@ -82,6 +84,8 @@ interface ImportDuplicate {
 }
 
 export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const importStore = useImportStore()
@@ -269,7 +273,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
     )
 
     setProgress({ done: 0, total: newRows.length })
-    importStore.setActive({ label: "Importing transactions...", done: 0, total: newRows.length })
+    importStore.setActive({ label: t("transactions.mm.descRunning"), done: 0, total: newRows.length })
 
     const BATCH_SIZE = 50
     let done = 0
@@ -329,10 +333,10 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
 
   const steps: Step[] = ["upload", "reconcile", "preview", "import"]
   const stepLabels: Record<Step, string> = {
-    upload: "Upload",
-    reconcile: "Reconcile",
-    preview: "Preview",
-    import: "Import",
+    upload: t("transactions.mm.step.upload"),
+    reconcile: t("transactions.mm.step.reconcile"),
+    preview: t("transactions.mm.step.preview"),
+    import: t("transactions.mm.step.import"),
   }
   const enabledAccounts = accountMappings.filter((a) => a.enabled)
   // Names stand in for ids here: the preview only needs to know which accounts are imported.
@@ -353,12 +357,12 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col">
         <DialogHeader>
-          <DialogTitle>Import from Money Manager</DialogTitle>
+          <DialogTitle>{t("transactions.mm.title")}</DialogTitle>
           <DialogDescription>
-            {step === "upload" && "Upload your Money Manager CSV export to import transactions."}
-            {step === "reconcile" && "Review accounts and categories found in your export."}
-            {step === "preview" && "Review parsed transactions before importing."}
-            {step === "import" && (isDone ? "Import complete." : "Importing transactions…")}
+            {step === "upload" && t("transactions.mm.descUpload")}
+            {step === "reconcile" && t("transactions.mm.descReconcile")}
+            {step === "preview" && t("transactions.mm.descPreview")}
+            {step === "import" && (isDone ? t("transactions.mm.descDone") : t("transactions.mm.descRunning"))}
           </DialogDescription>
         </DialogHeader>
 
@@ -394,34 +398,34 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                   <div className="text-center">
                     <p className="text-sm font-medium">{fileName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {parseResult.rows.length} transactions · {parseResult.accountNames.length} accounts · {parseResult.categoryNames.length} categories
+                      {t("transactions.mm.summary", { rows: parseResult.rows.length, accounts: parseResult.accountNames.length, categories: parseResult.categoryNames.length })}
                     </p>
                     {(parseResult.errors.length > 0 || parseResult.skippedIngresso > 0) && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         {parseResult.skippedIngresso > 0 && (
-                          <span>{parseResult.skippedIngresso} duplicate transfer row{parseResult.skippedIngresso !== 1 ? "s" : ""} removed</span>
+                          <span>{t("transactions.mm.duplicateTransfers", { count: parseResult.skippedIngresso })}</span>
                         )}
                         {parseResult.errors.length > 0 && (
                           <span className="text-info-soft-foreground">
                             {parseResult.skippedIngresso > 0 ? " · " : ""}
-                            {parseResult.errors.length} parse error{parseResult.errors.length !== 1 ? "s" : ""}
+                            {t("transactions.mm.parseErrors", { count: parseResult.errors.length })}
                           </span>
                         )}
                       </p>
                     )}
                   </div>
                   <Badge variant="secondary" className="text-xs">
-                    Money Manager format detected
+                    {t("transactions.mm.detected")}
                   </Badge>
                 </>
               ) : parseError ? (
                 <>
                   <XCircle className="h-8 w-8 text-destructive" />
                   <div className="text-center">
-                    <p className="text-sm font-medium text-destructive">Not a Money Manager file</p>
+                    <p className="text-sm font-medium text-destructive">{t("transactions.mm.notMm")}</p>
                     <p className="text-xs text-muted-foreground">{parseError}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      For other CSV formats, use the generic Import CSV button.
+                      {t("transactions.mm.otherFormats")}
                     </p>
                   </div>
                 </>
@@ -429,9 +433,9 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                 <>
                   <Upload className="h-8 w-8 text-muted-foreground" />
                   <div className="text-center">
-                    <p className="text-sm font-medium">Click to upload Money Manager CSV</p>
+                    <p className="text-sm font-medium">{t("transactions.mm.click")}</p>
                     <p className="text-xs text-muted-foreground">
-                      Export from Money Manager → Settings → Export Data
+                      {t("transactions.mm.where")}
                     </p>
                   </div>
                 </>
@@ -453,14 +457,14 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             {/* Accounts */}
             <div className="space-y-2">
               <h3 className="text-sm font-semibold">
-                Accounts
+                {t("transactions.mm.accounts")}
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  {enabledAccounts.length} selected · {newAccounts.length} new
-                  {disabledCount > 0 && ` · ${disabledCount} skipped`}
+                  {t("transactions.mm.accountsCount", { selected: enabledAccounts.length, added: newAccounts.length })}
+                  {disabledCount > 0 && t("transactions.mm.skipped", { count: disabledCount })}
                 </span>
               </h3>
               <p className="text-xs text-muted-foreground">
-                Uncheck accounts you don&apos;t want to import.
+                {t("transactions.mm.uncheck")}
               </p>
               <div className="space-y-2">
                 {accountMappings.map((mapping) => (
@@ -486,8 +490,8 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                         prev.map((m) => m.sourceName === mapping.sourceName ? { ...m, type: v as AccountType } : m)
                       )
                     }
-                    selectOptions={ACCOUNT_TYPES.map((t) => ({ value: t, label: t.replace("_", " ") }))}
-                    selectPlaceholder="Account type"
+                    selectOptions={ACCOUNT_TYPES.map((ty) => ({ value: ty, label: labels.accountType(ty) }))}
+                    selectPlaceholder={t("transactions.mm.accountType")}
                   />
                 ))}
               </div>
@@ -497,9 +501,9 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             {categoryMappings.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold">
-                  Categories
+                  {t("transactions.mm.categories")}
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
-                    {categoryMappings.length - newCategories.length} matched · {newCategories.length} new
+                    {t("transactions.mm.categoriesCount", { matched: categoryMappings.length - newCategories.length, added: newCategories.length })}
                   </span>
                 </h3>
                 <div className="space-y-2">
@@ -520,8 +524,8 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                           prev.map((m) => m.sourceName === mapping.sourceName ? { ...m, group: v as CategoryGroup } : m)
                         )
                       }
-                      selectOptions={CATEGORY_GROUPS.map((g) => ({ value: g, label: g }))}
-                      selectPlaceholder="Group"
+                      selectOptions={CATEGORY_GROUPS.map((g) => ({ value: g, label: labels.categoryGroup(g) }))}
+                      selectPlaceholder={t("transactions.mm.group")}
                     />
                   ))}
                 </div>
@@ -536,17 +540,17 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-md border p-2">
                 <p className="text-lg font-bold">{filteredRows.length}</p>
-                <p className="text-xs text-muted-foreground">Transactions</p>
+                <p className="text-xs text-muted-foreground">{t("transactions.mm.transactions")}</p>
               </div>
               <div className="rounded-md border p-2">
                 <p className="text-lg font-bold">
                   {filteredRows.filter((r) => r.type === "transfer").length}
                 </p>
-                <p className="text-xs text-muted-foreground">Transfers</p>
+                <p className="text-xs text-muted-foreground">{t("transactions.mm.transfers")}</p>
               </div>
               <div className="rounded-md border p-2">
                 <p className="text-lg font-bold">{parseResult.errors.length}</p>
-                <p className="text-xs text-muted-foreground text-info-soft-foreground">Skipped</p>
+                <p className="text-xs text-muted-foreground text-info-soft-foreground">{t("transactions.mm.skippedLabel")}</p>
               </div>
             </div>
 
@@ -555,11 +559,11 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                 <table className="w-full">
                   <thead className="sticky top-0 bg-muted/90">
                     <tr className="border-b">
-                      <th className="px-2 py-1.5 text-left font-medium">Date</th>
-                      <th className="px-2 py-1.5 text-left font-medium">Account</th>
-                      <th className="px-2 py-1.5 text-left font-medium">Type</th>
-                      <th className="px-2 py-1.5 text-left font-medium">Description</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Amount</th>
+                      <th className="px-2 py-1.5 text-left font-medium">{t("common.date")}</th>
+                      <th className="px-2 py-1.5 text-left font-medium">{t("transactions.filters.account")}</th>
+                      <th className="px-2 py-1.5 text-left font-medium">{t("common.type")}</th>
+                      <th className="px-2 py-1.5 text-left font-medium">{t("common.description")}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{t("common.amount")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -580,7 +584,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                               row.type === "transfer" && "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
                             )}
                           >
-                            {row.type}
+                            {row.type === "income" ? t("transactions.form.income") : row.type === "expense" ? t("transactions.form.expense") : t("transactions.form.transfer")}
                           </span>
                         </td>
                         <td className="max-w-[150px] px-2 py-1.5">
@@ -605,11 +609,11 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             {parseResult.errors.length > 0 && (
               <div className="rounded-md border border-info/50 bg-info-soft p-2">
                 <p className="mb-1 text-xs font-medium text-info-soft-foreground">
-                  Rows that will be skipped ({parseResult.errors.length}):
+                  {t("transactions.mm.rowsSkipped", { count: parseResult.errors.length })}
                 </p>
                 {parseResult.errors.map((e, i) => (
                   <p key={i} className="text-xs text-muted-foreground">
-                    Row {e.line}: {e.message}
+                    {t("transactions.mm.row", { line: e.line, message: e.message })}
                   </p>
                 ))}
               </div>
@@ -623,8 +627,8 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
               />
               <span>
                 {reimportDuplicates
-                  ? "Duplicates will be re-imported — already-imported transactions matching this file will be created again."
-                  : "Re-importing the same file is safe — duplicate transactions are detected and skipped automatically. Check to import them anyway."}
+                  ? t("transactions.mm.reimport")
+                  : t("transactions.mm.safe")}
               </span>
             </label>
           </div>
@@ -636,20 +640,20 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             {isDone ? (
               <>
                 <CheckCircle2 className={cn("h-12 w-12", importFailed > 0 ? "text-info-soft-foreground" : "text-success-soft-foreground")} />
-                <p className="text-base font-semibold">Import complete</p>
+                <p className="text-base font-semibold">{t("transactions.mm.complete")}</p>
                 <p className="text-sm text-muted-foreground text-center">
-                  {totalProcessed} new transaction{totalProcessed !== 1 ? "s" : ""} imported.
+                  {t("transactions.mm.imported", { count: totalProcessed })}
                   {importFailed > 0 && (
                     <>
                       <br />
-                      <span className="text-info-soft-foreground">{importFailed} failed (skipped).</span>
+                      <span className="text-info-soft-foreground">{t("transactions.mm.failed", { count: importFailed })}</span>
                     </>
                   )}
                 </p>
                 {duplicateRows.length > 0 && (
                   <details className="w-full max-w-md text-sm">
                     <summary className="cursor-pointer text-info-soft-foreground">
-                      {duplicateRows.length} duplicate{duplicateRows.length !== 1 ? "s" : ""} skipped (already imported) — show
+                      {t("transactions.mm.duplicatesSkipped", { count: duplicateRows.length })}
                     </summary>
                     <ul className="mt-2 max-h-48 space-y-1 overflow-auto rounded-md border bg-muted/40 p-2">
                       {duplicateRows.slice(0, 100).map((d, i) => (
@@ -664,7 +668,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                       ))}
                       {duplicateRows.length > 100 && (
                         <li className="text-xs text-muted-foreground">
-                          …and {duplicateRows.length - 100} more
+                          {t("transactions.mm.more", { count: duplicateRows.length - 100 })}
                         </li>
                       )}
                     </ul>
@@ -674,7 +678,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             ) : progress ? (
               <>
                 <p className="text-sm font-medium">
-                  Importing {progress.done} of {progress.total}…
+                  {t("transactions.mm.progress", { done: progress.done, total: progress.total })}
                 </p>
                 <div className="h-2 w-full max-w-xs overflow-hidden rounded-full bg-muted">
                   <div
@@ -684,7 +688,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                 </div>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">Preparing…</p>
+              <p className="text-sm text-muted-foreground">{t("transactions.mm.preparing")}</p>
             )}
           </div>
         )}
@@ -694,13 +698,13 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
           {step === "upload" && (
             <>
               <Button variant="outline" onClick={() => handleClose(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button
                 disabled={!parseResult || parseResult.rows.length === 0}
                 onClick={handleProceedToReconcile}
               >
-                Next
+                {t("transactions.csv.next")}
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </>
@@ -710,10 +714,10 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             <>
               <Button variant="outline" onClick={() => setStep("upload")}>
                 <ChevronLeft className="h-4 w-4" />
-                Back
+                {t("transactions.csv.back")}
               </Button>
               <Button onClick={() => setStep("preview")}>
-                Next
+                {t("transactions.csv.next")}
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </>
@@ -729,14 +733,13 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                 disabled={!parseResult || filteredRows.length === 0}
                 onClick={handleImport}
               >
-                Import {filteredRows.length} transaction
-                {filteredRows.length !== 1 ? "s" : ""}
+                {t("transactions.mm.import", { count: filteredRows.length })}
               </Button>
             </>
           )}
 
           {step === "import" && isDone && (
-            <Button onClick={() => handleClose(false)}>Done</Button>
+            <Button onClick={() => handleClose(false)}>{t("transactions.csv.done")}</Button>
           )}
         </DialogFooter>
       </DialogContent>
@@ -773,6 +776,7 @@ function ReconcileRow({
   selectPlaceholder,
 }: ReconcileRowProps) {
   const isDisabled = enabled === false
+  const t = useTranslations("finance")
   return (
     <div className={cn("rounded-md border p-3", isDisabled && "opacity-50")}>
       <div className="mb-1.5 flex items-center gap-2">
@@ -780,18 +784,18 @@ function ReconcileRow({
           <Checkbox
             checked={enabled ?? true}
             onCheckedChange={(v) => onEnabledChange(v === true)}
-            aria-label={`Include ${sourceName}`}
+            aria-label={t("transactions.mm.include", { name: sourceName })}
           />
         )}
         <p className="text-xs text-muted-foreground">
-          CSV: <span className="font-mono">{sourceName}</span>
+          {t("transactions.mm.csv")} <span className="font-mono">{sourceName}</span>
         </p>
       </div>
       {isNew ? (
         <div className="flex items-center gap-2">
           <Badge className="shrink-0 border-info/50 bg-info-soft text-[10px] text-info-soft-foreground hover:bg-info-soft">
             <Plus className="mr-1 h-2.5 w-2.5" />
-            New
+            {t("transactions.mm.new")}
           </Badge>
           <Input
             className="h-7 flex-1 text-sm"
@@ -815,7 +819,7 @@ function ReconcileRow({
       ) : (
         <div className="flex items-center gap-2">
           <Badge variant="secondary" className="shrink-0 text-[10px]">
-            Matched
+            {t("transactions.mm.matched")}
           </Badge>
           <span className="text-sm font-medium">{displayName}</span>
         </div>
