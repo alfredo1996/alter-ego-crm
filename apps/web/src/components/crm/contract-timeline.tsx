@@ -48,7 +48,7 @@ import type { Meeting } from "@/types"
 /** A bar's look, by state. The state is said in words beside it as well: colour is never the only cue. */
 const BAR: Record<BarState, { track: string; fill: string; word: "active" | "full" | "ended" | "opportunity" }> = {
   active: { track: "border border-border-strong bg-surface-subtle", fill: "bg-foreground", word: "active" },
-  full: { track: "border border-warning bg-warning-soft", fill: "bg-warning", word: "full" },
+  full: { track: "border border-info bg-info-soft", fill: "bg-info", word: "full" },
   ended: { track: "border border-border bg-muted", fill: "bg-muted-foreground/50", word: "ended" },
   open: { track: "border border-dashed border-border-strong bg-surface-subtle", fill: "bg-subtle-foreground", word: "active" },
   opportunity: { track: "border-2 border-dashed border-info bg-info-soft", fill: "bg-transparent", word: "opportunity" },
@@ -486,7 +486,7 @@ export function ContractTimeline() {
           <ul className="flex flex-wrap gap-x-[18px] gap-y-2 border-t px-4 py-3 text-xs text-subtle-foreground">
             <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-foreground" />{t("contracts.legend.logged")}</li>
             <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border border-border-strong bg-surface-subtle" />{t("contracts.legend.left")}</li>
-            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-warning" />{t("contracts.legend.full")}</li>
+            <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-info" />{t("contracts.legend.full")}</li>
             <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] bg-muted-foreground/50" />{t("contracts.legend.ended")}</li>
             {pipeline && <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-[18px] rounded-[3px] border-[1.5px] border-dashed border-info bg-info-soft" />{t("contracts.legend.deal")}</li>}
             <li className="inline-flex items-center gap-1.5"><span aria-hidden className="h-3 w-0.5 bg-danger" />{t("contracts.timeline.today")}</li>

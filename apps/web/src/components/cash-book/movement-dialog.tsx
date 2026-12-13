@@ -731,7 +731,7 @@ function MovementForm({
                         <Input type="date" max={today} {...field} />
                       </FormControl>
                       {early && (
-                        <FormDescription className="text-amber-700 dark:text-amber-400">
+                        <FormDescription className="text-info-soft-foreground">
                           {!transfer && isDeposit(type)
                             ? t("cashBook.movement.earlyDeposit", { name: early.name, date: dayLabel(isoDate(early.openingDate)) })
                             : t("cashBook.movement.early", { name: early.name, date: dayLabel(isoDate(early.openingDate)) })}
@@ -898,7 +898,7 @@ function MovementForm({
                   role="status"
                   className={cn(
                     "rounded-md bg-muted px-3 py-2 text-sm",
-                    direction === "out" && total > Math.max(0, owner) && "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+                    direction === "out" && total > Math.max(0, owner) && "bg-info/10 text-info-soft-foreground",
                   )}
                 >
                   {direction === "out" && total > Math.max(0, owner)
@@ -924,7 +924,7 @@ function MovementForm({
                           <option key={`${d.kind}${d.counterparty}`} value={d.counterparty} />
                         ))}
                       </datalist>
-                      <FormDescription className={cn(overReturn && "text-amber-700 dark:text-amber-400")}>{whoHelp()}</FormDescription>
+                      <FormDescription className={cn(overReturn && "text-info-soft-foreground")}>{whoHelp()}</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

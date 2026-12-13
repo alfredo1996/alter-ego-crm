@@ -12,14 +12,14 @@ import { eurCents } from "@/lib/invoices"
 import type { SummaryMonth } from "@/lib/cash-flow-summary"
 
 /**
- * Each account's line, in the balance hero's neutral order (#171717, then #d4d4d4, plan §1.5): the
+ * Each account's line, in the balance hero's order (--acc-1 to --acc-4): the
  * chart and the hero's swatches name an account alike. Full class strings: Tailwind only sees literals.
  */
 export const SERIES = [
-  { stroke: "stroke-foreground", bg: "bg-foreground", dash: undefined },
-  { stroke: "stroke-border-strong", bg: "bg-border-strong", dash: undefined },
-  { stroke: "stroke-muted-foreground", bg: "bg-muted-foreground", dash: undefined },
-  { stroke: "stroke-foreground", bg: "bg-foreground", dash: "4 3" },
+  { stroke: "stroke-acc-1", bg: "bg-acc-1", dash: undefined },
+  { stroke: "stroke-acc-2", bg: "bg-acc-2", dash: undefined },
+  { stroke: "stroke-acc-3", bg: "bg-acc-3", dash: undefined },
+  { stroke: "stroke-acc-4", bg: "bg-acc-4", dash: undefined },
 ] as const
 
 // ponytail: four lines; a fifth account reuses the first, the legend and the table still name it.
@@ -105,8 +105,8 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
     <figure className="space-y-3">
       <Legend
         items={[
-          { label: t("cashBook.summary.in"), swatch: "bg-success" },
-          { label: t("cashBook.summary.out"), swatch: "bg-foreground" },
+          { label: t("cashBook.summary.in"), swatch: "bg-money-in" },
+          { label: t("cashBook.summary.out"), swatch: "bg-money-out" },
           { label: t("cashBook.charts.net"), swatch: "border-foreground", line: true },
         ]}
       />
@@ -129,8 +129,8 @@ export function InOutChart({ months }: { months: Pick<SummaryMonth, "ym" | "in" 
               const x = i * COLUMN
               return (
                 <g key={m.ym}>
-                  <rect x={x + 1.2} width={3.4} y={s.y(m.in)} height={s.y(0) - s.y(m.in)} className="fill-success" />
-                  <rect x={x + 5.4} width={3.4} y={s.y(m.out)} height={s.y(0) - s.y(m.out)} className="fill-foreground" />
+                  <rect x={x + 1.2} width={3.4} y={s.y(m.in)} height={s.y(0) - s.y(m.in)} className="fill-money-in" />
+                  <rect x={x + 5.4} width={3.4} y={s.y(m.out)} height={s.y(0) - s.y(m.out)} className="fill-money-out" />
                   {/* Dashed, on a halo in the page colour: it reads across the dark Out bar too. */}
                   {[
                     { width: 5, className: "stroke-background", dash: undefined },
@@ -198,8 +198,8 @@ export function CostsChart({
     <figure className="space-y-3">
       <Legend
         items={[
-          { label: t("cashBook.charts.costs"), swatch: "bg-foreground" },
-          ...(runningYm ? [{ label: t("cashBook.charts.soFar"), swatch: "border border-foreground text-foreground bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
+          { label: t("cashBook.charts.costs"), swatch: "bg-money-out" },
+          ...(runningYm ? [{ label: t("cashBook.charts.soFar"), swatch: "border border-money-out text-money-out bg-[repeating-linear-gradient(90deg,currentColor_0_2px,transparent_2px_5px)]" }] : []),
           ...(average === null ? [] : [{ label: t("cashBook.charts.average", { n: averageMonths }), swatch: "border-foreground", line: true }]),
         ]}
       />
@@ -213,7 +213,7 @@ export function CostsChart({
             </desc>
             <defs>
               <pattern id={hatch} patternUnits="userSpaceOnUse" width={0.9} height={100}>
-                <rect width={0.4} height={100} className="fill-foreground" />
+                <rect width={0.4} height={100} className="fill-money-out" />
               </pattern>
             </defs>
             <line x1={0} x2={width} y1={s.y(0)} y2={s.y(0)} vectorEffect="non-scaling-stroke" className="stroke-muted-foreground/50" />
@@ -223,9 +223,9 @@ export function CostsChart({
               return (
                 <g key={m.ym}>
                   {m.ym === runningYm ? (
-                    <rect {...bar} fill={`url(#${hatch})`} vectorEffect="non-scaling-stroke" className="stroke-foreground" />
+                    <rect {...bar} fill={`url(#${hatch})`} vectorEffect="non-scaling-stroke" className="stroke-money-out" />
                   ) : (
-                    <rect {...bar} className="fill-foreground" />
+                    <rect {...bar} className="fill-money-out" />
                   )}
                   <rect x={i * COLUMN} width={COLUMN} y={0} height={100} fill="transparent">
                     <title>{titleOf(m)}</title>

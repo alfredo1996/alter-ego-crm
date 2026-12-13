@@ -39,7 +39,7 @@ import type { SavingsGoalWithProgress, Currency } from "../../types"
 type GoalFormValues = z.infer<typeof createSavingsGoalSchema>
 
 const CURRENCIES: Currency[] = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "MXN", "BRL", "ARS"]
-const COLOR_PRESETS = ["#6366f1", "#10b981", "#f59e0b", "#ef4444", "#3b82f6", "#8b5cf6"]
+const COLOR_PRESETS = ["#6366f1", "#10b981", "#0ea5e9", "#ef4444", "#3b82f6", "#8b5cf6"]
 
 interface SavingsGoalFormDialogProps {
   open: boolean

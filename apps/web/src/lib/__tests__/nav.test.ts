@@ -121,6 +121,19 @@ describe("nav with every plugin on", () => {
     const nav = await loadNav()
     expect(nav.groupOf(pathname)).toBe(expected)
   })
+
+  // The colour the page and the sidebar take (tokens.css [data-area]): the plugin id of the page's group.
+  it.each([
+    ["/pipeline", "consulting"],
+    ["/clients/abc", "consulting"],
+    ["/cash-book", "accounting"],
+    ["/rent", "rent"],
+    ["/settings", null],
+    ["/does-not-exist", null],
+  ])("areaOf(%s) === %s", async (pathname, expected) => {
+    const nav = await loadNav()
+    expect(nav.areaOf(pathname)).toBe(expected)
+  })
 })
 
 describe("nav with Finance on", () => {

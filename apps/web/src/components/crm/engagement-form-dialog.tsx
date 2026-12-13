@@ -511,7 +511,7 @@ export function EngagementFormDialog({
                       </p>
                     )}
                     {afterEnd.length > 0 && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-xs text-info-soft-foreground">
                         {t("contractForm.afterEnd", {
                           unit,
                           n: inContractUnit(afterEnd.reduce((sum, a) => sum + a.days, 0), unit),
@@ -520,7 +520,7 @@ export function EngagementFormDialog({
                       </p>
                     )}
                     {hoursAfterEnd.length > 0 && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-xs text-info-soft-foreground">
                         {t("contractForm.hoursAfterEnd", {
                           hours: Number(hoursAfterEnd.reduce((sum, c) => sum + c.hours, 0).toFixed(2)),
                           end: end ? "yes" : "no",
@@ -553,7 +553,7 @@ export function EngagementFormDialog({
             />
 
             {repriceWarnings.length > 0 && (
-              <ul className="space-y-1 text-xs text-amber-700 dark:text-amber-400">
+              <ul className="space-y-1 text-xs text-info-soft-foreground">
                 {repriceWarnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}

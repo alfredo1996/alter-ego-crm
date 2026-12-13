@@ -181,7 +181,7 @@ export function CollaboratorsShell() {
                 <span className="max-sm:hidden">{t("collaborators.strip.quarterOf", { q: thisQuarter.q, year: thisQuarter.year })}</span>
               </span>
               {notInvoiced > 0 && (
-                <span className="tabular-nums font-medium text-warning-soft-foreground">{t("collaborators.strip.notInvoiced", { amount: eur(notInvoiced) })}</span>
+                <span className="tabular-nums font-medium text-info-soft-foreground">{t("collaborators.strip.notInvoiced", { amount: eur(notInvoiced) })}</span>
               )}
             </MetaRow>
           </div>

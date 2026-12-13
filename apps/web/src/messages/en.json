@@ -2108,7 +2108,7 @@
     },
     "health": {
       "green": "Green",
-      "yellow": "Yellow",
+      "yellow": "At Risk",
       "red": "Red",
       "none": "None"
     },

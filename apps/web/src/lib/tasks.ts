@@ -128,7 +128,7 @@ export function labelSuggestions(used: string[], current: string[], typed: strin
 }
 
 /** Dot colours for labels: saturated enough to tell apart on the chip's muted fill, in both themes. */
-const LABEL_COLORS = ["#8b5cf6", "#e11d48", "#65a30d", "#059669", "#2563eb", "#ea580c", "#0891b2", "#ca8a04"] as const
+const LABEL_COLORS = ["#8b5cf6", "#e11d48", "#db2777", "#059669", "#2563eb", "#0284c7", "#0891b2", "#c026d3"] as const
 
 /**
  * A label's dot colour, derived from its text so there is nothing to store or

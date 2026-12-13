@@ -32,7 +32,7 @@ type SegmentedProgressProps = (
 /** A segment's colour by tone. Neutral (not needed) is hollow in the muted text colour, like StatusDot outline. */
 const TONE_BG: Record<Tone, string> = {
   success: "bg-success",
-  warning: "bg-warning",
+  warning: "bg-info",
   info: "bg-info",
   danger: "bg-danger",
   neutral: "border-[1.5px] border-muted-foreground",
@@ -90,7 +90,7 @@ function partial(fill: number) {
 
 const BAR_TONE = {
   default: "bg-primary",
-  warning: "bg-warning",
+  warning: "bg-info",
   danger: "bg-danger",
   success: "bg-success",
 }

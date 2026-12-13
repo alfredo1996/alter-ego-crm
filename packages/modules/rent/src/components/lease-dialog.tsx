@@ -137,7 +137,7 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
               {tenant && (
                 <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onEditTenant(tenant)}>
                   {t("lease.editTenant")}
-                  {tenantWords && <span className="font-normal text-warning-soft-foreground"> · {tenantWords}</span>}
+                  {tenantWords && <span className="font-normal text-info-soft-foreground"> · {tenantWords}</span>}
                 </Button>
               )}
               <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onNewTenant((tenantId) => set({ tenantId }))}>

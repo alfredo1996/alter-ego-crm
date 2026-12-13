@@ -579,8 +579,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                               className={cn(
                                 "rounded-sm px-1 py-0.5 text-[10px] font-medium",
                                 row.type === "income"
-                                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-                                  : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                                  ? "bg-success-soft text-success-soft-foreground"
+                                  : "bg-danger-soft text-danger-soft-foreground"
                               )}
                             >
                               {row.type}
@@ -604,7 +604,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
           <div className="space-y-4">
             {importDone ? (
               <div className="flex flex-col items-center gap-3 py-6">
-                <CheckCircle2 className="h-12 w-12 text-emerald-600" />
+                <CheckCircle2 className="h-12 w-12 text-success-soft-foreground" />
                 <p className="text-base font-semibold">Import complete!</p>
                 <p className="text-sm text-muted-foreground">
                   {validRows.length} transaction{validRows.length !== 1 ? "s" : ""} processed
@@ -630,7 +630,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                 {/* Summary cards */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-lg border p-3 text-center">
-                    <CheckCircle2 className="mx-auto mb-1 h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 className="mx-auto mb-1 h-4 w-4 text-success-soft-foreground" />
                     <p className="text-xl font-bold">{validRows.length}</p>
                     <p className="text-xs text-muted-foreground">Ready to import</p>
                   </div>
@@ -647,7 +647,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  <AlertTriangle className="mr-1 inline h-3 w-3 text-amber-500" />
+                  <AlertTriangle className="mr-1 inline h-3 w-3 text-info-soft-foreground" />
                   Rows already imported (matching a previous import) will be skipped automatically.
                 </p>
 

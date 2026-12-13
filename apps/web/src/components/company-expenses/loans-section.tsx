@@ -126,7 +126,7 @@ export function LoansSection({ loans, expenses, owner, accountName, today, onLen
             {t("costs.loans.today", { date: formatDate(today, "d MMM yyyy"), count: entries.length })}
           </span>
           {over && (
-            <span className="mt-1 flex max-w-sm gap-1.5 text-meta text-warning-soft-foreground">
+            <span className="mt-1 flex max-w-sm gap-1.5 text-meta text-info-soft-foreground">
               <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
               {t("costs.loans.over", { amount: eurCents(-owner.total) })}
             </span>

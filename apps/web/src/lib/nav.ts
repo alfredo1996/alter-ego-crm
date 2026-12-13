@@ -99,6 +99,11 @@ export function groupOf(pathname: string): string | null {
   return visibleNavGroups().find((g) => g.items.some((i) => isOnRoute(pathname, i.href)))?.label ?? null
 }
 
+/** The plugin (area) of the visible group that holds this page, or null: its colour is the page's and the group's. */
+export function areaOf(pathname: string): ModuleId | null {
+  return visibleNavGroups().find((g) => g.items.some((i) => isOnRoute(pathname, i.href)))?.module ?? null
+}
+
 /**
  * Whether a route may be opened. Routes the nav doesn't declare are allowed through
  * so Next's own 404 handles them — this gates the nav table, not the whole router.

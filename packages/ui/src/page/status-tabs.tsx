@@ -42,6 +42,7 @@ export function StatusTabs({ items, value, onValueChange, "aria-label": label, c
           value={item.value}
           // Only when set: undefined would wipe the aria-controls Radix points at the panel.
           {...(item.controls ? { "aria-controls": item.controls } : {})}
+          data-pill=""
           className="group shrink-0 gap-1.5 rounded-full border bg-background px-3.5 py-0 font-normal text-subtle-foreground data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:font-medium data-[state=active]:text-primary-foreground data-[state=active]:shadow-none"
         >
           {item.label}

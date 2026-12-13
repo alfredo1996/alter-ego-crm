@@ -15,12 +15,12 @@ describe("MonthlySummaryCard", () => {
     expect(screen.getByText("Savings rate").nextSibling).toHaveTextContent("59.0%")
   })
 
-  it("signs money in green and money out in the text colour", () => {
+  it("signs money in green and money out in red", () => {
     render(<MonthlySummaryCard {...base} />)
     expect(screen.getByText("This month in").nextSibling).toHaveTextContent("+€3200")
-    expect(screen.getByText("This month in").nextSibling!.firstChild).toHaveClass("text-green-700")
+    expect(screen.getByText("This month in").nextSibling!.firstChild).toHaveClass("text-money-in")
     expect(screen.getByText("This month out").nextSibling).toHaveTextContent("−€1312")
-    expect(screen.getByText("This month out").nextSibling!.firstChild).not.toHaveClass("text-green-700")
+    expect(screen.getByText("This month out").nextSibling!.firstChild).toHaveClass("text-money-out")
   })
 
   it("says how last month closed, from its own totals", () => {

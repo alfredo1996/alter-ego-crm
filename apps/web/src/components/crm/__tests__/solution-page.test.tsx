@@ -620,13 +620,13 @@ describe("the road", () => {
     })
   })
 
-  it("keeps the Now card neutral: only its label is amber, its title is the card's heading", async () => {
+  it("keeps the Now card neutral: only its label is sky, its title is the card's heading", async () => {
     await withSolution(ROAD, async () => {
       const card = nowCard()
-      expect(card).not.toHaveClass("border-warning")
-      expect(card).not.toHaveClass("bg-warning-soft/60")
-      expect(within(card).getByText("Now · Step 2")).toHaveClass("text-warning-soft-foreground")
-      expect(within(card).getByText("Runs every night on their server.")).not.toHaveClass("text-warning-soft-foreground")
+      expect(card).not.toHaveClass("border-info")
+      expect(card).not.toHaveClass("bg-info-soft/60")
+      expect(within(card).getByText("Now · Step 2")).toHaveClass("text-info-soft-foreground")
+      expect(within(card).getByText("Runs every night on their server.")).not.toHaveClass("text-info-soft-foreground")
       expect(within(card).getByRole("heading", { level: 2 })).toHaveTextContent("MVP on the client's server")
     })
   })
@@ -639,7 +639,7 @@ describe("the road", () => {
       expect(within(card).getByText("Runs every night on their server.")).toBeInTheDocument()
       // The date of the last call (a later one that stated no health), then the newest stated health in the app's words.
       expect(within(card).getByText("Contract · Guest MVP · active · last call 25 Oct 2026")).toBeInTheDocument()
-      expect(within(card).getByText("Yellow")).toBeInTheDocument()
+      expect(within(card).getByText("At Risk")).toBeInTheDocument()
       expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Back up and restore12 Nov", "Handover session20 Nov"])
       expect(within(card).getByRole("link", { name: "Open in Tasks" })).toHaveAttribute("href", "/tasks")
     })
@@ -833,7 +833,7 @@ describe("the journal", () => {
         "27 OctDecisionStep 2Spend goes to the booking holder.",
         "25 OctCall: Status callFrom Meetings",
         "22 OctDecisionStep 2Keep the old hotels.EditDelete",
-        "20 OctCall: Status callYellowFrom Meetings",
+        "20 OctCall: Status callAt RiskFrom Meetings",
         "12 SepStep 1 done: Proof of concept15 questions answered",
       ])
       const filter = (name: string) => {

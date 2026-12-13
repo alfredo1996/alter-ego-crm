@@ -430,8 +430,8 @@ export function PlanShell() {
                             </span>
                           </span>
                           {cliff && (
-                            <span className="inline-flex items-center gap-1.5 text-xs text-warning-soft-foreground">
-                              <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+                            <span className="inline-flex items-center gap-1.5 text-xs text-info-soft-foreground">
+                              <span aria-hidden className="size-1.5 rounded-full bg-info" />
                               {t("plan.projection.billingStops")}
                               <span className="text-muted-foreground max-sm:hidden">
                                 {cliff.sources
@@ -441,8 +441,8 @@ export function PlanShell() {
                             </span>
                           )}
                           {fees.map((f) => (
-                            <span key={`${f.kind}-${f.name}`} className="inline-flex items-center gap-1.5 text-xs text-warning-soft-foreground">
-                              <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+                            <span key={`${f.kind}-${f.name}`} className="inline-flex items-center gap-1.5 text-xs text-info-soft-foreground">
+                              <span aria-hidden className="size-1.5 rounded-full bg-info" />
                               {f.kind === "changes" ? t("plan.projection.feeChanges") : t("plan.projection.feeStops")}
                               <span className="text-muted-foreground max-sm:hidden">{f.name}</span>
                             </span>

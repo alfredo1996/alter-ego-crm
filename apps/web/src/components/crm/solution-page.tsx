@@ -837,7 +837,7 @@ function SolutionBody({
           {/* Saves both tables together. Pinned inside the page's scroll: a long data model keeps Save in reach. */}
           {(tab !== "graph" || modelChanged) && (
             <div className="sticky bottom-0 z-10 mx-[calc(var(--card-padding)*-1)] flex flex-wrap items-center justify-end gap-2 border-y border-hairline bg-card px-(--card-padding) py-3">
-              {modelChanged && <span className="mr-auto text-xs text-warning-soft-foreground">{t("solutionPage.page.unsaved")}</span>}
+              {modelChanged && <span className="mr-auto text-xs text-info-soft-foreground">{t("solutionPage.page.unsaved")}</span>}
               <Button disabled={savingModel} onClick={saveModel}>
                 {savingModel ? t("consulting.common.saving") : t("solutionPage.model.save")}
               </Button>
@@ -975,7 +975,7 @@ function SolutionBody({
       {now && (
         <ContentCard as="section" labelledBy="solution-now" className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <p className="text-xs font-semibold tracking-[0.08em] text-warning-soft-foreground uppercase">{t("solutionPage.now.eyebrow", { n: nowIndex + 1 })}</p>
+            <p className="text-xs font-semibold tracking-[0.08em] text-info-soft-foreground uppercase">{t("solutionPage.now.eyebrow", { n: nowIndex + 1 })}</p>
             <h2 id="solution-now" className="text-lg font-semibold [overflow-wrap:anywhere]">
               {now.title}
             </h2>

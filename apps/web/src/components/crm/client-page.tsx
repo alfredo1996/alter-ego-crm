@@ -1216,7 +1216,7 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
           o.nextActionDate || o.nextActionNote ? (
             <StatusDot tone="warning" outline={!overdue}>
               <span className="[overflow-wrap:anywhere]">
-                {overdue && <span className="font-medium text-warning-soft-foreground">{t("clientPage.oppOverdue")}</span>}
+                {overdue && <span className="font-medium text-info-soft-foreground">{t("clientPage.oppOverdue")}</span>}
                 {t("pipeline.card.next", { note: o.nextActionNote || t("pipeline.card.followUp") })}
                 {o.nextActionDate && (
                   <>

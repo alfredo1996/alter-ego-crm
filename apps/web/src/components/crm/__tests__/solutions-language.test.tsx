@@ -126,7 +126,7 @@ describe.each([
 
 describe.each([
   {
-    language: "it" as const, back: "Torna a Soluzioni", pills: ["In sviluppo", "Prodotto"], meta: ["giallo il 20 ott 2026", "Ultimo incontro 25 ott · "],
+    language: "it" as const, back: "Torna a Soluzioni", pills: ["In sviluppo", "Prodotto"], meta: ["a rischio il 20 ott 2026", "Ultimo incontro 25 ott · "],
     actions: ["Registra lavoro", "Modifica dettagli", "Presenta", "Altre azioni"], target: "Obiettivo",
     road: ["Percorso", "Passo 2 di 5", "Fatto", "Adesso", "Dopo", "Più avanti", "Contratto · chiuso", "Trattativa · Proposta", "15 questions answered"], addStep: "Aggiungi passo",
     now: ["Adesso · Passo 2", "6,5 di 11 giorni usati", "Contratto · Guest MVP · attivo · ultima chiamata 25 ott 2026", "Attività aperte", "Back up and restore12 nov", "Apri in Attività"],
@@ -143,7 +143,7 @@ describe.each([
     del: { menu: "Elimina soluzione", text: "\"Guest 360\" viene eliminata, con le sue nove sezioni, il suo modello dati e il suo diario. Non si può annullare." },
   },
   {
-    language: "en" as const, back: "Back to Solutions", pills: ["Building", "Product"], meta: ["yellow on 20 Oct 2026", "Last meeting 25 Oct · "],
+    language: "en" as const, back: "Back to Solutions", pills: ["Building", "Product"], meta: ["at risk on 20 Oct 2026", "Last meeting 25 Oct · "],
     actions: ["Log Work", "Edit Details", "Present", "More actions"], target: "Target",
     road: ["Roadmap", "Step 2 of 5", "Done", "Now", "Next", "Later", "Contract · closed", "Opportunity · Proposal", "15 questions answered"], addStep: "Add Step",
     now: ["Now · Step 2", "6.5 of 11 days used", "Contract · Guest MVP · active · last call 25 Oct 2026", "Open tasks", "Back up and restore12 Nov", "Open in Tasks"],

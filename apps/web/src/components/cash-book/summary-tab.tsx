@@ -19,7 +19,7 @@ import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { CostsByMonthCard } from "@/components/cash-book/costs-by-month-card"
-import { IN_TONE } from "@/components/cash-book/movements-tab"
+import { IN_TONE, OUT_TONE } from "@/components/cash-book/movements-tab"
 import { BalancesChart, InOutChart, seriesOf, shortMonths } from "@/components/cash-book/summary-charts"
 import { dayLabel, monthEnd, monthEnds, round2 } from "@/lib/cash-book"
 import { cashFlowSummary } from "@/lib/cash-flow-summary"
@@ -270,7 +270,7 @@ export function SummaryTab({
                       <TableRow key={m.ym}>
                         <TableCell className="sm:whitespace-nowrap">{monthName(m.ym)}</TableCell>
                         <TableCell className={cn(MONEY, m.in > 0 && IN_TONE)}>{eurCents(m.in)}</TableCell>
-                        <TableCell className={MONEY}>{eurCents(m.out)}</TableCell>
+                        <TableCell className={cn(MONEY, m.out > 0 && OUT_TONE)}>{eurCents(m.out)}</TableCell>
                         <TableCell className={MONEY}>
                           <SignedAmount amount={m.net} format={eurCents} className="font-normal" />
                         </TableCell>
@@ -279,7 +279,7 @@ export function SummaryTab({
                     <TableRow className="font-medium">
                       <TableCell>{t("cashBook.summary.total")}</TableCell>
                       <TableCell className={cn(MONEY, s.in > 0 && IN_TONE)}>{eurCents(s.in)}</TableCell>
-                      <TableCell className={MONEY}>{eurCents(s.out)}</TableCell>
+                      <TableCell className={cn(MONEY, s.out > 0 && OUT_TONE)}>{eurCents(s.out)}</TableCell>
                       <TableCell className={MONEY}>
                         <SignedAmount amount={s.net} format={eurCents} />
                       </TableCell>
@@ -326,7 +326,7 @@ export function SummaryTab({
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Section title={t("cashBook.summary.went")}>
-                <Groups groups={s.spending} empty={t("cashBook.summary.nothingOut")} bar="bg-foreground" />
+                <Groups groups={s.spending} empty={t("cashBook.summary.nothingOut")} bar="bg-money-out" />
                 {s.depositsOut.length > 0 && (
                   <Apart title={t("cashBook.summary.depositsApart")} help={t("cashBook.summary.depositsOutHelp")}>
                     <Groups groups={s.depositsOut} bar="bg-border-strong" />
@@ -336,7 +336,7 @@ export function SummaryTab({
               </Section>
 
               <Section title={t("cashBook.summary.came")}>
-                <Groups groups={s.income} empty={t("cashBook.summary.nothingIn")} bar="bg-success" />
+                <Groups groups={s.income} empty={t("cashBook.summary.nothingIn")} bar="bg-money-in" />
                 {s.depositsIn.length > 0 && (
                   <Apart title={t("cashBook.summary.depositsApart")} help={t("cashBook.summary.depositsInHelp")}>
                     <Groups groups={s.depositsIn} bar="bg-border-strong" />
@@ -408,7 +408,7 @@ export function SummaryTab({
                 ) : (
                   <Groups
                     groups={s.costCentres.map((c) => ({ label: centreText(t, c.name), amount: c.amount, share: c.share, count: null }))}
-                    bar="bg-foreground"
+                    bar="bg-money-out"
                   />
                 )}
               </Section>
@@ -662,7 +662,7 @@ function MonthsCard({
                     </button>
                   </TableCell>
                   <TableCell className={cn(MONEY, m.in > 0 && IN_TONE)}>{eurCents(m.in)}</TableCell>
-                  <TableCell className={MONEY}>{eurCents(m.out)}</TableCell>
+                  <TableCell className={cn(MONEY, m.out > 0 && OUT_TONE)}>{eurCents(m.out)}</TableCell>
                   <TableCell className={MONEY}>
                     <SignedAmount amount={m.net} format={eurCents} className="font-normal" />
                   </TableCell>

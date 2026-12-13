@@ -7,7 +7,10 @@ import { QuickAddFab } from "./components/quick-add-fab"
 export function FinanceOverlays() {
   return (
     <>
-      <QuickAddFab />
+      {/* It adds a Personal Finance transaction, so its button wears Finance's blue on every page. */}
+      <div data-area="finance" data-take-area className="contents">
+        <QuickAddFab />
+      </div>
       <ImportProgressIndicator />
     </>
   )

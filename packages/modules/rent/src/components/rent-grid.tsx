@@ -21,7 +21,7 @@ interface Common {
   year: number
   today: string
   nameOf: (row: GridRow) => string
-  /** What the row still lacks (room, tax ID, residence), for its amber line; empty when complete. */
+  /** What the row still lacks (room, tax ID, residence), for its sky line; empty when complete. */
   notSetOf: (row: GridRow) => NotSetItem[]
   /** Opens a month: record a payment or set an agreed amount. */
   onCell: (row: GridRow, month: string) => void
@@ -29,12 +29,12 @@ interface Common {
   onLease: (row: GridRow) => void
 }
 
-/** The amber line under a row that lacks something; it opens the lease, like the name. Words, not colour alone. */
+/** The sky line under a row that lacks something; it opens the lease, like the name. Words, not colour alone. */
 function NotSet({ name, items, onClick, className }: { name: string; items: NotSetItem[]; onClick: () => void; className?: string }) {
   const { notSetLine } = wordsOf(useTranslations("rent"))
   if (!items.length) return null
   return (
-    <button type="button" className={`block rounded-sm text-left text-meta text-warning-soft-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 ${className ?? ""}`} aria-label={`${name}: ${notSetLine(items)}`} onClick={onClick}>
+    <button type="button" className={`block rounded-sm text-left text-meta text-info-soft-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 ${className ?? ""}`} aria-label={`${name}: ${notSetLine(items)}`} onClick={onClick}>
       {notSetLine(items)}
     </button>
   )

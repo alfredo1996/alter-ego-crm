@@ -568,7 +568,7 @@ function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete
         {o.nextActionDate || o.nextActionNote ? (
           <StatusDot tone="warning" outline={!overdue}>
             <span className="[overflow-wrap:anywhere]">
-              {overdue && <span className="font-medium text-warning-soft-foreground">{t("pipeline.card.overdue")} · </span>}
+              {overdue && <span className="font-medium text-info-soft-foreground">{t("pipeline.card.overdue")} · </span>}
               {t("pipeline.card.next", { note: o.nextActionNote || t("pipeline.card.followUp") })}
               {o.nextActionDate && (
                 <>

@@ -229,7 +229,7 @@ export function SolutionRow({
             <>
               {road.now && (
                 <span>
-                  <span className="font-semibold text-warning-soft-foreground">{t("solutions.row.now")}</span> {road.now.title} {t("solutions.row.nowStep", { number: road.now.number, total: road.total })}
+                  <span className="font-semibold text-info-soft-foreground">{t("solutions.row.now")}</span> {road.now.title} {t("solutions.row.nowStep", { number: road.now.number, total: road.total })}
                 </span>
               )}
               {road.next && (

@@ -19,15 +19,24 @@ interface TagChipProps {
   dot?: string
   /** Geist Mono for identifiers and stack (the default); sans for words like a category. */
   mono?: boolean
+  /** A kind told by colour as well as by its word: cost danger, loan info, income success. Left out, muted. */
+  tone?: Exclude<Tone, "neutral" | "warning">
   className?: string
 }
 
+const CHIP_TONE = {
+  success: "bg-success-soft text-success-soft-foreground",
+  info: "bg-info-soft text-info-soft-foreground",
+  danger: "bg-danger-soft text-danger-soft-foreground",
+} as const
+
 /** A 12px chip on muted: a tag, a stack item, a document ref. */
-export function TagChip({ children, dot, mono = true, className }: TagChipProps) {
+export function TagChip({ children, dot, mono = true, tone, className }: TagChipProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-muted px-2 py-[3px] text-xs leading-4 text-subtle-foreground",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-[3px] text-xs leading-4",
+        tone ? CHIP_TONE[tone] : "bg-muted text-subtle-foreground",
         mono && "font-mono",
         className,
       )}

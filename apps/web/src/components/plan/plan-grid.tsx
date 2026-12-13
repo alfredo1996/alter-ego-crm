@@ -1042,7 +1042,7 @@ function HoursLineView({
       return (
         <span
           title={line.title}
-          className={cn(base, "text-emerald-600 dark:text-emerald-400")}
+          className={cn(base, "text-success-soft-foreground")}
         >
           ✓<span className="sr-only">{t("plan.grid.lineSame")}</span>
         </span>
@@ -1055,7 +1055,7 @@ function HoursLineView({
       )
     case "over":
       return (
-        <span title={line.title} className={cn(base, "text-amber-600 dark:text-amber-400")}>
+        <span title={line.title} className={cn(base, "text-info-soft-foreground")}>
           {t("plan.grid.lineOver", { days, mark: d, max: inContractUnit(31, unitOf(source)) })}
         </span>
       )
