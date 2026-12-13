@@ -14,7 +14,7 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { cn } from "@alter-ego/ui/utils"
-import { addDays, parseISO } from "date-fns"
+import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
@@ -73,6 +73,9 @@ const cellId = (row: number, day: number) => `hours-${row}-${day}`
 const noteId = (row: number, day: number) => `note-${row}-${day}`
 /** Below lg one day column shows at a time: seven of them and the sidebar do not fit. */
 const onlyWide = "hidden lg:table-cell"
+/** A day column's tint: today's wins over the weekend's; the muted token follows dark mode. */
+const dayTint = (date: string, today: string) =>
+  date === today ? "bg-primary/5" : isWeekend(parseISO(date)) && "bg-muted/60"
 /** The clients folded in the week of hours: a per-viewer convenience, in this browser only. */
 const COLLAPSED_KEY = "hours:collapsed-clients"
 
@@ -557,7 +560,9 @@ function WeekGrid({
               onClick={() => setShown(d)}
               className={cn(
                 "min-w-0 rounded-md border py-1 text-center text-xs",
-                d === shown ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent",
+                d === shown
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : cn("hover:bg-accent", isWeekend(parseISO(date)) && "bg-muted/60 text-muted-foreground"),
               )}
             >
               <span className="block font-medium">{dayText(date, "EEE")}</span>
@@ -591,7 +596,8 @@ function WeekGrid({
                   aria-current={date === today ? "date" : undefined}
                   className={cn(
                     "px-1 py-2 text-center font-medium",
-                    date === today && "bg-primary/5",
+                    dayTint(date, today),
+                    date !== today && isWeekend(parseISO(date)) && "text-muted-foreground",
                     d !== shown && onlyWide,
                   )}
                 >
@@ -644,7 +650,7 @@ function WeekGrid({
                       key={days[d]}
                       className={cn(
                         "px-1 py-2 text-center text-xs tabular-nums text-muted-foreground",
-                        days[d] === today && "bg-primary/5",
+                        dayTint(days[d], today),
                         d !== shown && onlyWide,
                       )}
                     >
@@ -687,7 +693,7 @@ function WeekGrid({
                             {days.map((date, d) => {
                               const h = lines.reduce((sum, x, i) => (x.e.id === e.id ? sum + grid[i][d].stored : sum), 0)
                               return (
-                                <td key={date} className={cn("px-1 py-1 text-center text-xs tabular-nums text-muted-foreground", date === today && "bg-primary/5", d !== shown && onlyWide)}>
+                                <td key={date} className={cn("px-1 py-1 text-center text-xs tabular-nums text-muted-foreground", dayTint(date, today), d !== shown && onlyWide)}>
                                   {h > 0 && `${decimal(h)} h`}
                                 </td>
                               )
@@ -741,7 +747,7 @@ function WeekGrid({
                           {grid[r].map((cell, d) => (
                             <td
                               key={cell.date}
-                              className={cn("px-1 py-1 text-center", cell.date === today && "bg-primary/5", d !== shown && onlyWide)}
+                              className={cn("px-1 py-1 text-center", dayTint(cell.date, today), d !== shown && onlyWide)}
                             >
                               <CellNote
                                 id={noteId(r, d)}
@@ -800,6 +806,7 @@ function WeekGrid({
                   key={days[d]}
                   className={cn(
                     "px-1 py-2 text-center tabular-nums",
+                    dayTint(days[d], today),
                     // Only a race between two saves gets here: each cell refuses to pass 24.
                     hours > 24 && "text-info-soft-foreground",
                     d !== shown && onlyWide,

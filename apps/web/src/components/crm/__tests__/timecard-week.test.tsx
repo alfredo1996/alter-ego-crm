@@ -432,3 +432,53 @@ describe("the month's plan", () => {
     expect(setTimecard).toHaveBeenCalledTimes(1)
   })
 })
+
+describe("the weekend's columns", () => {
+  const WEEKEND = "bg-muted/60"
+  const TODAY = "bg-primary/5"
+  afterEach(() => vi.setSystemTime(new Date(2026, 8, 15, 12)))
+  // Column d of every row that has the week's seven days: header, client, contract, input and footer rows.
+  const column = (d: number) => {
+    const table = screen.getByRole("table")
+    const header = within(table).getAllByRole("columnheader")[d + 1]
+    const cells = [...table.querySelectorAll("tr")]
+      .map((tr) => (tr.children.length === 9 ? tr.children[d + 1] : null))
+      .filter((c): c is Element => c !== null && c !== header)
+    return [header, ...cells]
+  }
+  const tints = (d: number) => column(d).map((c) => c.className.includes(WEEKEND) ? "weekend" : c.className.includes(TODAY) ? "today" : "none")
+  const only = (d: number, tint: string) => expect(new Set(tints(d))).toEqual(new Set([tint]))
+
+  it("tints Saturday and Sunday on every row, and no weekday; today keeps its own", async () => {
+    renderGrid()
+    await hours("Platform", "Saturday 19 Sep")
+    expect(column(5).length).toBeGreaterThanOrEqual(5)
+    for (const d of [5, 6]) only(d, "weekend")
+    for (const d of [0, 2, 3, 4]) only(d, "none")
+    only(1, "today")
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader")[6]).toHaveClass("text-muted-foreground")
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader")[2]).not.toHaveClass("text-muted-foreground")
+  })
+
+  it("lets today's tint win on a Sunday", async () => {
+    vi.setSystemTime(new Date(2026, 8, 20, 12))
+    renderGrid()
+    await hours("Platform", "Sunday 20 Sep")
+    only(6, "today")
+    only(5, "weekend")
+  })
+
+  it("tints the Sat and Sun day buttons of the phone picker unless pressed", async () => {
+    renderGrid()
+    await hours("Platform", "Saturday 19 Sep")
+    const picker = within(screen.getByRole("group", { name: "Day" }))
+    const sat = picker.getByRole("button", { name: /^Sat/ })
+    const sun = picker.getByRole("button", { name: /^Sun/ })
+    for (const b of [sat, sun]) expect(b).toHaveClass(WEEKEND, "text-muted-foreground")
+    expect(picker.getByRole("button", { name: /^Mon/ })).not.toHaveClass(WEEKEND)
+    fireEvent.click(sat)
+    expect(sat).not.toHaveClass(WEEKEND)
+    expect(sat).toHaveClass("bg-primary")
+    expect(sun).toHaveClass(WEEKEND)
+  })
+})
