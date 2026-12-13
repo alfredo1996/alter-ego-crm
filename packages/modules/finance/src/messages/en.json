@@ -122,7 +122,18 @@
       "category": "Category",
       "amount": "Amount",
       "newTransaction": "New Transaction",
-      "newAccount": "New Account"
+      "newAccount": "New Account",
+      "saveChanges": "Save Changes",
+      "saving": "Saving...",
+      "edit": "Edit",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "archived": "Archived",
+      "all": "All",
+      "name": "Name",
+      "type": "Type",
+      "currency": "Currency",
+      "moreActions": "More actions"
     },
     "chart": {
       "range": "Range",
@@ -229,6 +240,14 @@
         "investment": "Investment",
         "loan": "Loan",
         "other": "Other"
+      },
+      "accountGroup": {
+        "bank": "Bank",
+        "cards": "Cards",
+        "cash": "Cash",
+        "loans": "Loans",
+        "investments": "Investments",
+        "other": "Other"
       }
     },
     "categorySeeds": {
@@ -275,6 +294,86 @@
       "loanPayment": "Loan Payment",
       "uncategorized": "Uncategorized",
       "miscellaneous": "Miscellaneous"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "subtitle": "<n>{net}</n> across {count, plural, one {# account} other {# accounts}}",
+      "toolbar": "You own <n>{own}</n> · you owe <n>{owe}</n>",
+      "new": "New Account",
+      "empty": "No accounts yet. Create your first account to get started.",
+      "typeTabs": "Account type",
+      "archivedTab": "Archived",
+      "youOwe": "You owe",
+      "lastActivity": "Last activity {date}",
+      "noActivity": "No activity yet",
+      "liability": "Liability",
+      "asset": "Asset",
+      "owedToYou": "owed to you",
+      "actionsFor": "Actions for {name}",
+      "toast": {
+        "moveBalance": "Move the balance out before archiving",
+        "moveBalanceBody": "{name} is at {balance}. An archived account leaves the totals.",
+        "archiveFailed": "Failed to archive account",
+        "saveFailed": "Failed to save account",
+        "deleteFailed": "Failed to delete account"
+      },
+      "delete": {
+        "title": "Delete Account",
+        "description": "Are you sure you want to delete “{name}”? Only an account with no transactions can be deleted; to close one that has history, archive it instead. This action cannot be undone."
+      },
+      "form": {
+        "editTitle": "Edit Account",
+        "newTitle": "New Account",
+        "editDescription": "Update your account details.",
+        "newDescription": "Add a new financial account.",
+        "namePlaceholder": "e.g. Main Checking",
+        "typePlaceholder": "Pick or type a custom type",
+        "countsAs": "Counts as",
+        "countsAsHint": "How a balance above 0 reads: yours, or owed to you.",
+        "openingBalance": "Opening Balance",
+        "initialBalance": "Initial Balance",
+        "create": "Create Account"
+      },
+      "detail": {
+        "notFound": "Account not found.",
+        "back": "Back to Accounts",
+        "balance": "Balance",
+        "count": "{count, plural, one {# transaction} other {# transactions}}",
+        "since": "{count} since {date}",
+        "editDetails": "Edit Details",
+        "chartTitle": "Balance Over Time",
+        "inThisMonth": "In this month",
+        "outThisMonth": "Out this month",
+        "deposits": "{count, plural, one {# deposit} other {# deposits}}. {month}: {amount} in.",
+        "payments": "{count, plural, one {# payment} other {# payments}}. {month}: {amount} out.",
+        "transactions": "Transactions",
+        "viewAll": "View all in Transactions",
+        "noTransactions": "No transactions yet for this account."
+      },
+      "chart": {
+        "noData": "No data in selected range.",
+        "span": "{from} to {to}",
+        "label": "Balance from {span}: from {first} to {last}, lowest {lowest} in {month}."
+      },
+      "loans": {
+        "title": "By Person",
+        "owedToYou": "{amount} owed to you",
+        "youOwe": "{amount} you owe",
+        "borrowed": "{repaid} borrowed · {lent} given back",
+        "lent": "{lent} lent · {repaid} paid back",
+        "settled": "Settled ({count})"
+      },
+      "loadFailed": "Failed to load accounts"
+    },
+    "transactions": {
+      "delete": {
+        "title": "Delete Transaction",
+        "description": "Are you sure you want to delete “{description}”? This action cannot be undone and account balances will be updated."
+      }
+    },
+    "formErrors": {
+      "accountName": "Account name is required",
+      "accountType": "Account type is required"
     }
   }
 }

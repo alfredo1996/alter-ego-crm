@@ -1,6 +1,8 @@
 "use client"
 
-import { differenceInDays, format as fmtDate } from "date-fns"
+import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
+import { differenceInDays } from "date-fns"
+import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
 import { useElementWidth } from "../../hooks/use-element-width"
@@ -49,13 +51,14 @@ export function BalanceChart({
   dateRange,
   onBrushSelect,
 }: BalanceChartProps) {
+  const t = useTranslations("finance")
   // Reconstruct the running balance series (transfer-aware; see balance-series.ts).
   const fullPoints = reconstructBalanceSeries(transactions, currentBalance, accountId)
 
   if (fullPoints.length === 0) {
     return (
       <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-        No transactions yet for this account.
+        {t("accounts.detail.noTransactions")}
       </div>
     )
   }
@@ -86,7 +89,7 @@ export function BalanceChart({
   if (displayPoints.length === 0) {
     return (
       <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-        No data in selected range.
+        {t("accounts.chart.noData")}
       </div>
     )
   }
@@ -171,6 +174,7 @@ function BalanceChartInner({
   points: Point[]
   onBrushSelect?: (range: { from: Date; to: Date }) => void
 }) {
+  const t = useTranslations("finance")
   const svgRef = useRef<SVGSVGElement>(null)
   const [measure, width] = useElementWidth<HTMLDivElement>()
   const [brushStart, setBrushStart] = useState<number | null>(null)
@@ -226,11 +230,14 @@ function BalanceChartInner({
   const lastDate = points[points.length - 1].date
   const lowest = points.reduce((a, b) => (b.balance < a.balance ? b : a))
   const sameYear = firstDate.getFullYear() === lastDate.getFullYear()
-  const span =
-    sameYear
-      ? `${fmtDate(firstDate, "MMMM")} to ${fmtDate(lastDate, "MMMM yyyy")}`
-      : `${fmtDate(firstDate, "MMMM yyyy")} to ${fmtDate(lastDate, "MMMM yyyy")}`
-  const chartLabel = `Balance from ${span}: from ${abbreviate(points[0].balance)} to ${abbreviate(points[points.length - 1].balance)}, lowest ${abbreviate(lowest.balance)} in ${fmtDate(lowest.date, sameYear ? "MMMM" : "MMMM yyyy")}.`
+  const span = t("accounts.chart.span", { from: fmtDate(firstDate, sameYear ? "MMMM" : "MMMM yyyy"), to: fmtDate(lastDate, "MMMM yyyy") })
+  const chartLabel = t("accounts.chart.label", {
+    span,
+    first: abbreviate(points[0].balance),
+    last: abbreviate(points[points.length - 1].balance),
+    lowest: abbreviate(lowest.balance),
+    month: fmtDate(lowest.date, sameYear ? "MMMM" : "MMMM yyyy"),
+  })
 
   // Convert client x-coord to a date on the timeline
   function xToDate(clientX: number): Date {

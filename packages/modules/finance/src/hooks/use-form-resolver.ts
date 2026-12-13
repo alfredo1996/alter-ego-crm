@@ -1,0 +1,37 @@
+"use client"
+
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
+import { useCallback } from "react"
+
+import type { FieldErrors, FieldValues, Resolver } from "react-hook-form"
+import type { z } from "zod"
+
+/**
+ * The finance forms' resolver: the schemas (shared with the adapters and the MCP tools, so English) decide what is
+ * wrong, and the message a form shows is the catalog's, in the language in use.
+ */
+// ponytail: a closed table from the schemas' English sentence to the catalog's, one entry per message a form
+// schema can raise (a test submits each empty form and checks it). A message not in it stays as the schema
+// wrote it; the upgrade path is schema factories that take the words, as Consulting's do.
+export function useFormResolver<I extends FieldValues, O>(schema: z.ZodType<O, I>): Resolver<I, unknown, O> {
+  const t = useTranslations("finance.formErrors")
+  const words: Record<string, string> = {
+    "Account name is required": t("accountName"),
+    "Account type is required": t("accountType"),
+  }
+  const base = zodResolver(schema) as Resolver<I, unknown, O>
+  const translate = (errors: FieldErrors<I>): FieldErrors<I> =>
+    Object.fromEntries(
+      Object.entries(errors).map(([field, error]) => {
+        const e = error as { message?: string }
+        return [field, { ...e, ...(e.message && words[e.message] ? { message: words[e.message] } : {}) }]
+      }),
+    ) as FieldErrors<I>
+   
+  return useCallback<Resolver<I, unknown, O>>(async (values, context, options) => {
+    const result = await base(values, context, options)
+    return (Object.keys(result.errors).length > 0 ? { ...result, errors: translate(result.errors) } : result) as Awaited<ReturnType<Resolver<I, unknown, O>>>
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the words change only with the language, which remounts the page
+  }, [schema])
+}

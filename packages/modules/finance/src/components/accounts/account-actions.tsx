@@ -10,6 +10,7 @@ import {
 import { useToast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { Archive, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { AccountFormDialog } from "./account-form-dialog"
@@ -31,6 +32,7 @@ const BUILTIN_TYPE_VALUES = new Set(accountTypeOptions.map((o) => o.value))
  * carry them (the list and an account's own page). Render `dialogs` once.
  */
 export function useAccountActions({ onDeleted }: { onDeleted?: () => void } = {}) {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { data: accounts } = useAccounts(user?.id)
   const { format } = useCurrency()
@@ -57,20 +59,20 @@ export function useAccountActions({ onDeleted }: { onDeleted?: () => void } = {}
     // Archiving is closing: the balance leaves the totals, so it has to be zero first.
     if (!account.isArchived && !isAtZero(account.balance)) {
       toast({
-        title: "Move the balance out before archiving",
-        description: `${account.name} is at ${format(account.balance, account.currency)}. An archived account leaves the totals.`,
+        title: t("accounts.toast.moveBalance"),
+        description: t("accounts.toast.moveBalanceBody", { name: account.name, balance: format(account.balance, account.currency) }),
         variant: "destructive",
       })
       return
     }
     updateAccount.mutate(
       { id: account.id, input: { isArchived: !account.isArchived } },
-      { onError: (err) => toast({ title: "Failed to archive account", description: err.message, variant: "destructive" }) },
+      { onError: (err) => toast({ title: t("accounts.toast.archiveFailed"), description: err.message, variant: "destructive" }) },
     )
   }
 
   function handleSubmit(values: AccountFormValues) {
-    const onError = (err: Error) => toast({ title: "Failed to save account", description: err.message, variant: "destructive" })
+    const onError = (err: Error) => toast({ title: t("accounts.toast.saveFailed"), description: err.message, variant: "destructive" })
     if (editing) {
       updateAccount.mutate({ id: editing.id, input: values }, { onSuccess: () => setFormOpen(false), onError })
     } else {
@@ -85,7 +87,7 @@ export function useAccountActions({ onDeleted }: { onDeleted?: () => void } = {}
         setDeleting(null)
         onDeleted?.()
       },
-      onError: (err) => toast({ title: "Failed to delete account", description: err.message, variant: "destructive" }),
+      onError: (err) => toast({ title: t("accounts.toast.deleteFailed"), description: err.message, variant: "destructive" }),
     })
   }
 
@@ -102,8 +104,8 @@ export function useAccountActions({ onDeleted }: { onDeleted?: () => void } = {}
       <ConfirmDeleteDialog
         open={!!deleting}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title="Delete Account"
-        description={`Are you sure you want to delete “${deleting?.name}”? Only an account with no transactions can be deleted; to close one that has history, archive it instead. This action cannot be undone.`}
+        title={t("accounts.delete.title")}
+        description={t("accounts.delete.description", { name: deleting?.name ?? "" })}
         onConfirm={handleDeleteConfirm}
         isPending={deleteAccount.isPending}
       />
@@ -126,6 +128,7 @@ interface AccountMenuProps {
 
 /** The Actions menu of an account: Edit, Archive (or Unarchive) and Delete. */
 export function AccountMenu({ account, onEdit, onArchive, onDelete, variant = "card", className }: AccountMenuProps) {
+  const t = useTranslations("finance")
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -133,7 +136,7 @@ export function AccountMenu({ account, onEdit, onArchive, onDelete, variant = "c
           variant={variant === "header" ? "outline" : "ghost"}
           size={variant === "header" ? "icon-lg" : "icon"}
           // The name is an attribute, not text: a page's `getByText(account name)` must find the title alone.
-          aria-label={variant === "header" ? "More actions" : `Actions for ${account.name}`}
+          aria-label={variant === "header" ? t("common.moreActions") : t("accounts.actionsFor", { name: account.name })}
           className={cn(variant === "card" && "-my-1.5 -mr-2", className)}
         >
           <MoreHorizontal aria-hidden className="size-4" />
@@ -143,16 +146,16 @@ export function AccountMenu({ account, onEdit, onArchive, onDelete, variant = "c
         {onEdit && (
           <DropdownMenuItem onClick={() => onEdit(account)}>
             <Pencil className="mr-2 h-4 w-4" />
-            Edit
+            {t("common.edit")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => onArchive(account)}>
           <Archive className="mr-2 h-4 w-4" />
-          {account.isArchived ? "Unarchive" : "Archive"}
+          {account.isArchived ? t("common.unarchive") : t("common.archive")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onDelete(account)} variant="destructive">
           <Trash2 className="mr-2 h-4 w-4" />
-          Delete
+          {t("common.delete")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

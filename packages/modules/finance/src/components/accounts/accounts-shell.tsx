@@ -5,6 +5,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Card, CardContent } from "@alter-ego/ui/ui/card"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { Plus, AlertCircle } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { useAccountActions } from "./account-actions"
@@ -16,6 +17,7 @@ import { netWorthTotals } from "../../lib/net-worth"
 import { NewTransactionDialog } from "../transactions/new-transaction-dialog"
 
 export function AccountsShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { data: accounts, isPending, isError, error, refetch } = useAccounts(user?.id)
   const lastActivity = useLastActivity(user?.id, (accounts ?? []).map((a) => a.id))
@@ -42,15 +44,15 @@ export function AccountsShell() {
   if (isError && !accounts) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Accounts" />
+        <PageHeader className="mb-6" title={t("accounts.title")} />
         <Card>
           <CardContent className="flex flex-col items-center gap-4 p-8">
             <AlertCircle className="h-10 w-10 text-destructive" />
             <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "Failed to load accounts"}
+              {error instanceof Error ? error.message : t("accounts.loadFailed")}
             </p>
             <Button variant="outline" onClick={() => refetch()}>
-              Try Again
+              {t("common.tryAgain")}
             </Button>
           </CardContent>
         </Card>
@@ -66,11 +68,11 @@ export function AccountsShell() {
     <div>
       <PageHeader
         className="mb-6"
-        title="Accounts"
+        title={t("accounts.title")}
         subtitle={
           live.length > 0 && (
             <>
-              <span className="tabular-nums">{format(net)}</span> across {live.length} {live.length === 1 ? "account" : "accounts"}
+              {t.rich("accounts.subtitle", { net: format(net), count: live.length, n: (chunks) => <span className="tabular-nums">{chunks}</span> })}
             </>
           )
         }
@@ -78,12 +80,12 @@ export function AccountsShell() {
           <>
             <Button size="lg" variant="outline" onClick={actions.openNew}>
               <Plus className="h-4 w-4" />
-              New Account
+              {t("accounts.new")}
             </Button>
             {/* From md up the header carries it; a phone has the + in the top bar. */}
             <Button size="lg" className="max-md:hidden" onClick={() => setNewTransactionOpen(true)}>
               <Plus className="h-4 w-4" />
-              New Transaction
+              {t("common.newTransaction")}
             </Button>
           </>
         }
@@ -100,8 +102,7 @@ export function AccountsShell() {
         toolbar={
           live.length > 0 && (
             <p className="text-[13px] text-muted-foreground">
-              You own <span className="font-medium text-foreground tabular-nums">{format(own)}</span> · you owe{" "}
-              <span className="font-medium text-foreground tabular-nums">{format(owe)}</span>
+              {t.rich("accounts.toolbar", { own: format(own), owe: format(owe), n: (chunks) => <span className="font-medium text-foreground tabular-nums">{chunks}</span> })}
             </p>
           )
         }

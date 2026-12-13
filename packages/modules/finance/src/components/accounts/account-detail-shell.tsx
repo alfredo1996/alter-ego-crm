@@ -1,6 +1,6 @@
 "use client"
 
-import { formatShortDate } from "@alter-ego/kernel/dates"
+import { formatDate, formatShortDate } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { MetaRow } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -11,10 +11,11 @@ import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
-import { format as formatDay, subMonths, subYears } from "date-fns"
+import { subMonths, subYears } from "date-fns"
 import { ArrowLeft, ChevronRight, Pencil, Plus } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 
 import { AccountMenu, useAccountActions } from "./account-actions"
@@ -23,6 +24,7 @@ import { LoanBucketsCard } from "./loan-buckets-card"
 import { useAccount, useAccounts } from "../../hooks/use-accounts"
 import { useCategories } from "../../hooks/use-categories"
 import { useCurrency } from "../../hooks/use-currency"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { useRowSelection } from "../../hooks/use-row-selection"
 import { useTags } from "../../hooks/use-tags"
 import {
@@ -33,7 +35,6 @@ import {
 import { useAuth } from "../../host"
 import { monthFlow } from "../../lib/account-ledger"
 import { accountKind, balanceOwing } from "../../lib/net-worth"
-import { accountTypeLabel } from "../../lib/options"
 import { BalanceChart } from "../charts/balance-chart"
 import {
   ChartTimeRangeSelector,
@@ -50,6 +51,7 @@ import { TransactionList } from "../transactions/transaction-list"
 import type { TransactionFormValues } from "../../schemas"
 import type { Transaction } from "../../types"
 
+
 // ponytail: an account without a colour of its own gets slate; the account form always sets one.
 const NO_COLOUR = "#64748b"
 
@@ -60,6 +62,8 @@ export interface AccountDetailShellProps {
 const PAGE_SIZE = 25
 
 export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const { user } = useAuth()
   const {
     data: account,
@@ -181,13 +185,13 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
   if (!account) {
     return (
       <div className="py-16 text-center">
-        <p className="text-muted-foreground">Account not found.</p>
+        <p className="text-muted-foreground">{t("accounts.detail.notFound")}</p>
         <Link
           href="/accounts"
           className="mt-4 inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4 pointer-coarse:mt-1 pointer-coarse:py-3"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Accounts
+          {t("accounts.detail.back")}
         </Link>
       </div>
     )
@@ -207,15 +211,15 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
     <div className="space-y-6">
       <PageHeader
         size="detail"
-        back={{ href: "/accounts", label: "Accounts", current: account.name }}
+        back={{ href: "/accounts", label: t("accounts.title"), current: account.name }}
         pills={
           <>
-            <StatusPill>{accountTypeLabel(account.type)}</StatusPill>
-            {account.isArchived && <StatusPill>Archived</StatusPill>}
-            {owing === "owe" && <StatusPill tone="warning">You owe</StatusPill>}
+            <StatusPill>{labels.accountType(account.type)}</StatusPill>
+            {account.isArchived && <StatusPill>{t("common.archived")}</StatusPill>}
+            {owing === "owe" && <StatusPill tone="warning">{t("accounts.youOwe")}</StatusPill>}
             <span className="text-[13px] text-muted-foreground">
-              {accountKind(account) === "liability" ? "Liability" : "Asset"}
-              {owing === "owed" && " · owed to you"}
+              {accountKind(account) === "liability" ? t("accounts.liability") : t("accounts.asset")}
+              {owing === "owed" && ` · ${t("accounts.owedToYou")}`}
             </span>
           </>
         }
@@ -228,7 +232,7 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
         meta={
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">Balance</span>
+              <span className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t("accounts.detail.balance")}</span>
               <span className="text-[28px] leading-[1.15] font-semibold tracking-tight tabular-nums sm:text-4xl">
                 {balanceText(account.balance, account.currency, format)}
                 {account.currency !== defaultCurrency && (
@@ -238,10 +242,9 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
             </div>
             <MetaRow>
               <span>
-                {total} {total === 1 ? "transaction" : "transactions"}
-                {oldest && ` since ${formatDay(oldest, "d MMM yyyy")}`}
+                {oldest ? t("accounts.detail.since", { count: t("accounts.detail.count", { count: total }), date: formatDate(oldest, "d MMM yyyy") }) : t("accounts.detail.count", { count: total })}
               </span>
-              {newest && <span>Last activity {day(newest)}</span>}
+              {newest && <span>{t("accounts.lastActivity", { date: day(newest) })}</span>}
             </MetaRow>
           </div>
         }
@@ -249,14 +252,14 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
           <>
             <Button size="lg" variant="outline" onClick={() => actions.edit(account)}>
               <Pencil className="h-4 w-4" />
-              Edit Details
+              {t("accounts.detail.editDetails")}
             </Button>
             {/* An archived account is closed: no transaction can go on it. From md up the header carries
                 New Transaction; a phone has the + in the top bar. */}
             {!account.isArchived && (
               <Button size="lg" className="max-md:hidden" onClick={() => setNewTransactionOpen(true)}>
                 <Plus className="h-4 w-4" />
-                New Transaction
+                {t("common.newTransaction")}
               </Button>
             )}
           </>
@@ -272,7 +275,7 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
           <SectionHeader
             variant="card"
             id="chart-title"
-            title="Balance Over Time"
+            title={t("accounts.detail.chartTitle")}
             description={rangeFrom && `${day(rangeFrom)} – ${day(rangeTo)}`}
             actions={
               <ChartTimeRangeSelector
@@ -298,15 +301,15 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
         <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-5 max-sm:hidden">
           <StatCard
             className="sm:flex-1"
-            label="In this month"
+            label={t("accounts.detail.inThisMonth")}
             value={<SignedAmount amount={thisMonth.in} kind="in" format={money} />}
-            detail={`${thisMonth.countIn} ${thisMonth.countIn === 1 ? "deposit" : "deposits"}. ${formatDay(subMonths(now, 1), "LLLL")}: ${money(lastMonth.in)} in.`}
+            detail={t("accounts.detail.deposits", { count: thisMonth.countIn, month: formatDate(subMonths(now, 1), "LLLL"), amount: money(lastMonth.in) })}
           />
           <StatCard
             className="sm:flex-1"
-            label="Out this month"
+            label={t("accounts.detail.outThisMonth")}
             value={<SignedAmount amount={thisMonth.out} kind="out" format={money} />}
-            detail={`${thisMonth.countOut} ${thisMonth.countOut === 1 ? "payment" : "payments"}. ${formatDay(subMonths(now, 1), "LLLL")}: ${money(lastMonth.out)} out.`}
+            detail={t("accounts.detail.payments", { count: thisMonth.countOut, month: formatDate(subMonths(now, 1), "LLLL"), amount: money(lastMonth.out) })}
           />
         </div>
       </div>
@@ -316,21 +319,21 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
         <SectionHeader
           variant="card"
           id="tx-title"
-          title="Transactions"
+          title={t("accounts.detail.transactions")}
           description={total > 0 && total}
           actions={
             <Link
               href={`/transactions?accountId=${accountId}`}
               className="-my-2.5 -mr-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-foreground/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              View all in Transactions
+              {t("accounts.detail.viewAll")}
               <ChevronRight aria-hidden className="size-3.5" />
             </Link>
           }
         />
         {(transactions?.length ?? 0) === 0 ? (
           <ContentCard as="div" className="py-8 text-center">
-            <p className="text-sm text-muted-foreground">No transactions yet for this account.</p>
+            <p className="text-sm text-muted-foreground">{t("accounts.detail.noTransactions")}</p>
           </ContentCard>
         ) : (
           <>
@@ -390,8 +393,8 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
       <ConfirmDeleteDialog
         open={!!deletingTransaction}
         onOpenChange={(open) => !open && setDeletingTransaction(null)}
-        title="Delete Transaction"
-        description={`Are you sure you want to delete \u201c${deletingTransaction?.description}\u201d? This action cannot be undone and account balances will be updated.`}
+        title={t("transactions.delete.title")}
+        description={t("transactions.delete.description", { description: deletingTransaction?.description ?? "" })}
         onConfirm={handleDeleteConfirm}
         isPending={deleteTransaction.isPending}
       />

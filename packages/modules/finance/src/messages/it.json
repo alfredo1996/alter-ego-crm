@@ -122,7 +122,18 @@
       "category": "Categoria",
       "amount": "Importo",
       "newTransaction": "Nuova transazione",
-      "newAccount": "Nuovo conto"
+      "newAccount": "Nuovo conto",
+      "saveChanges": "Salva le modifiche",
+      "saving": "Salvataggio...",
+      "edit": "Modifica",
+      "archive": "Archivia",
+      "unarchive": "Ripristina",
+      "archived": "Archiviato",
+      "all": "Tutti",
+      "name": "Nome",
+      "type": "Tipo",
+      "currency": "Valuta",
+      "moreActions": "Altre azioni"
     },
     "chart": {
       "range": "Periodo",
@@ -229,6 +240,14 @@
         "investment": "Investimenti",
         "loan": "Prestito",
         "other": "Altro"
+      },
+      "accountGroup": {
+        "bank": "Banca",
+        "cards": "Carte",
+        "cash": "Contanti",
+        "loans": "Prestiti",
+        "investments": "Investimenti",
+        "other": "Altro"
       }
     },
     "categorySeeds": {
@@ -275,6 +294,86 @@
       "loanPayment": "Rata del prestito",
       "uncategorized": "Senza categoria",
       "miscellaneous": "Varie"
+    },
+    "accounts": {
+      "title": "Conti",
+      "subtitle": "<n>{net}</n> su {count, plural, one {# conto} other {# conti}}",
+      "toolbar": "Possiedi <n>{own}</n> · devi <n>{owe}</n>",
+      "new": "Nuovo conto",
+      "empty": "Ancora nessun conto. Crea il tuo primo conto per iniziare.",
+      "typeTabs": "Tipo di conto",
+      "archivedTab": "Archiviati",
+      "youOwe": "Lo devi tu",
+      "lastActivity": "Ultima attività {date}",
+      "noActivity": "Ancora nessuna attività",
+      "liability": "Passività",
+      "asset": "Attività",
+      "owedToYou": "ti è dovuto",
+      "actionsFor": "Azioni per {name}",
+      "toast": {
+        "moveBalance": "Sposta il saldo prima di archiviare",
+        "moveBalanceBody": "{name} è a {balance}. Un conto archiviato esce dai totali.",
+        "archiveFailed": "Impossibile archiviare il conto",
+        "saveFailed": "Impossibile salvare il conto",
+        "deleteFailed": "Impossibile eliminare il conto"
+      },
+      "delete": {
+        "title": "Elimina conto",
+        "description": "Eliminare il conto “{name}”? Si può eliminare solo un conto senza transazioni; per chiudere uno con storico, archivialo. L'operazione non si può annullare."
+      },
+      "form": {
+        "editTitle": "Modifica conto",
+        "newTitle": "Nuovo conto",
+        "editDescription": "Aggiorna i dettagli del conto.",
+        "newDescription": "Aggiungi un nuovo conto finanziario.",
+        "namePlaceholder": "es. Conto corrente principale",
+        "typePlaceholder": "Scegli o scrivi un tipo personalizzato",
+        "countsAs": "Conta come",
+        "countsAsHint": "Come si legge un saldo sopra 0: tuo, o dovuto a te.",
+        "openingBalance": "Saldo di apertura",
+        "initialBalance": "Saldo iniziale",
+        "create": "Crea conto"
+      },
+      "detail": {
+        "notFound": "Conto non trovato.",
+        "back": "Torna ai conti",
+        "balance": "Saldo",
+        "count": "{count, plural, one {# transazione} other {# transazioni}}",
+        "since": "{count} dal {date}",
+        "editDetails": "Modifica dettagli",
+        "chartTitle": "Andamento del saldo",
+        "inThisMonth": "Entrate del mese",
+        "outThisMonth": "Uscite del mese",
+        "deposits": "{count, plural, one {# versamento} other {# versamenti}}. {month}: {amount} in entrata.",
+        "payments": "{count, plural, one {# pagamento} other {# pagamenti}}. {month}: {amount} in uscita.",
+        "transactions": "Transazioni",
+        "viewAll": "Vedi tutte in Transazioni",
+        "noTransactions": "Ancora nessuna transazione per questo conto."
+      },
+      "chart": {
+        "noData": "Nessun dato nell'intervallo selezionato.",
+        "span": "da {from} a {to}",
+        "label": "Saldo {span}: da {first} a {last}, minimo {lowest} a {month}."
+      },
+      "loans": {
+        "title": "Per persona",
+        "owedToYou": "{amount} ti sono dovuti",
+        "youOwe": "{amount} li devi tu",
+        "borrowed": "{repaid} presi in prestito · {lent} restituiti",
+        "lent": "{lent} prestati · {repaid} restituiti",
+        "settled": "Saldati ({count})"
+      },
+      "loadFailed": "Impossibile caricare i conti"
+    },
+    "transactions": {
+      "delete": {
+        "title": "Elimina transazione",
+        "description": "Eliminare la transazione “{description}”? L'operazione non si può annullare e i saldi dei conti vengono aggiornati."
+      }
+    },
+    "formErrors": {
+      "accountName": "Il nome del conto è obbligatorio",
+      "accountType": "Il tipo di conto è obbligatorio"
     }
   }
 }

@@ -3,10 +3,12 @@
  * English tests; this checks the words: the heading and the main action, a dialog, a toast and an empty state,
  * with the Italian present and the English gone, and the money's and the dates' language.
  */
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearMockFinance, mockFinance } from "../adapter-mock"
+import { AccountDetailShell } from "../components/accounts/account-detail-shell"
+import { AccountsShell } from "../components/accounts/accounts-shell"
 import { ChartTimeRangeSelector } from "../components/charts/chart-time-range-selector"
 import { ConfirmDeleteDialog } from "../components/confirm-delete-dialog"
 import { DashboardShell } from "../components/dashboard/dashboard-shell"
@@ -131,5 +133,97 @@ describe("Dashboard", () => {
     showIn("it", <DashboardShell />)
     fireEvent.click(await screen.findByRole("button", { name: "Aggiungi il tuo primo conto" }))
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
+  })
+})
+
+describe("Accounts", () => {
+  async function seed() {
+    const db = mockFinance
+    const everyday = await db.createAccount("u1", { name: "Everyday", type: "checking", currency: "USD", balance: 100 })
+    await db.createAccount("u1", { name: "Visa", type: "credit_card", currency: "USD", balance: 0 })
+    const old = await db.createAccount("u1", { name: "Old", type: "savings", currency: "USD", balance: 0 })
+    await db.updateAccount("u1", old.id, { isArchived: true })
+    await db.createTransaction("u1", { accountId: everyday.id, type: "expense", amount: 20, currency: "USD", description: "Beans", date: new Date() })
+    return everyday
+  }
+
+  it.each([
+    {
+      lang: "it" as const, title: "Conti", newAccount: "Nuovo conto", newTx: "Nuova transazione", sub: "su 2 conti", toolbar: /Possiedi .* · devi /,
+      tabs: ["Tutti", "Banca", "Carte", "Archiviati"], tabsLabel: "Tipo di conto", card: ["Conto corrente", "Carta di credito", "Attività", "Ultima attività", "Ancora nessuna attività"],
+      gone: ["Checking", "Credit Card", "Asset", "Last activity", "No activity yet", "You own", "across"],
+    },
+    {
+      lang: "en" as const, title: "Accounts", newAccount: "New Account", newTx: "New Transaction", sub: "across 2 accounts", toolbar: /You own .* · you owe /,
+      tabs: ["All", "Bank", "Cards", "Archived"], tabsLabel: "Account type", card: ["Checking", "Credit Card", "Asset", "Last activity", "No activity yet"],
+      gone: ["Conto corrente", "Possiedi", "Archiviato"],
+    },
+  ])("$lang: the list, its tabs, cards and totals", async ({ lang, title, newAccount, newTx, sub, toolbar, tabs, tabsLabel, card, gone }) => {
+    await seed()
+    showIn(lang, <AccountsShell />)
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: newAccount })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: newTx })).toBeInTheDocument()
+    expect(screen.getByText((_, el) => Array.from(el?.childNodes ?? []).some((n) => n.nodeType === 3 && plain(n.textContent).includes(` ${sub}`)))).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.tagName === "P" && toolbar.test(plain(el.textContent)))).toBeInTheDocument()
+    const list = screen.getByRole("tablist", { name: tabsLabel })
+    for (const tab of tabs) expect(within(list).getByRole("tab", { name: new RegExp(`^${tab}`) })).toBeInTheDocument()
+    for (const c of card) await waitFor(() => expect(screen.getAllByText((_, el) => el?.children.length === 0 && plain(el.textContent).includes(c)).length).toBeGreaterThan(0))
+    for (const g of gone) expect(screen.queryByText((_, el) => el?.children.length === 0 && plain(el.textContent).includes(g))).toBeNull()
+    fireEvent.mouseDown(within(list).getByRole("tab", { name: /^(Archiviati|Archived)/ }))
+    fireEvent.click(within(list).getByRole("tab", { name: /^(Archiviati|Archived)/ }))
+    expect(await screen.findByText(lang === "it" ? "Archiviato" : "Archived", { selector: "span" })).toBeInTheDocument()
+  })
+
+  it("Italian: the empty list, the form with its error, the delete dialog and the archive toast", async () => {
+    showIn("it", <AccountsShell />)
+    expect(await screen.findByText("Ancora nessun conto. Crea il tuo primo conto per iniziare.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Nuovo conto" }))
+    const form = await screen.findByRole("dialog", { name: "Nuovo conto" })
+    expect(within(form).getByText("Aggiungi un nuovo conto finanziario.")).toBeInTheDocument()
+    for (const label of ["Nome", "Tipo", "Conta come", "Valuta", "Saldo iniziale"]) expect(within(form).getByText(label)).toBeInTheDocument()
+    expect(within(form).getByPlaceholderText("es. Conto corrente principale")).toBeInTheDocument()
+    fireEvent.click(within(form).getByRole("button", { name: "Crea conto" }))
+    expect(await within(form).findByText("Il nome del conto è obbligatorio")).toBeInTheDocument()
+    expect(within(form).queryByText("Account name is required")).toBeNull()
+    cleanup()
+    clearMockFinance()
+
+    await seed()
+    showIn("it", <AccountsShell />)
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Azioni per Everyday" }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archivia" }))
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Sposta il saldo prima di archiviare" })))
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Azioni per Visa" }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Elimina" }))
+    const del = await screen.findByRole("alertdialog", { name: "Elimina conto" })
+    expect(del).toHaveTextContent("Eliminare il conto “Visa”? Si può eliminare solo un conto senza transazioni; per chiudere uno con storico, archivialo. L'operazione non si può annullare.")
+    expect(within(del).getByRole("button", { name: "Annulla" })).toBeInTheDocument()
+  })
+
+  it.each([
+    { lang: "it" as const, back: "Conti", edit: "Modifica dettagli", chart: "Andamento del saldo", cards: ["Entrate del mese", "Uscite del mese", "1 pagamento. novembre: "], list: "Transazioni", all: "Vedi tutte in Transazioni", bal: "Saldo" },
+    { lang: "en" as const, back: "Accounts", edit: "Edit Details", chart: "Balance Over Time", cards: ["In this month", "Out this month", "1 payment. November: "], list: "Transactions", all: "View all in Transactions", bal: "Balance" },
+  ])("$lang: an account's page", async ({ lang, back, edit, chart, cards, list, all, bal }) => {
+    vi.setSystemTime(new Date(2026, 11, 14))
+    const acc = await seed()
+    showIn(lang, <AccountDetailShell accountId={acc.id} />)
+    expect(await screen.findByRole("heading", { name: "Everyday" })).toBeInTheDocument()
+    // The kit words the breadcrumb ("Back to"); the finance part is the label.
+    expect(screen.getByRole("link", { name: new RegExp(`${back}$`) })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: edit })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: chart })).toBeInTheDocument()
+    for (const c of cards) expect(screen.getByText((_, el) => plain(el?.textContent ?? "").includes(c) && el?.children.length === 0)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: list })).toBeInTheDocument()
+    expect(screen.getByText(bal)).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: all })).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: lang === "it" ? /^Saldo da .* a .*, minimo .* a / : /^Balance from .* to .*, lowest .* in / })).toBeInTheDocument()
+    vi.useRealTimers()
+  })
+
+  it("Italian: a missing account says so", async () => {
+    showIn("it", <AccountDetailShell accountId="nope" />)
+    expect(await screen.findByText("Conto non trovato.")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Torna ai conti" })).toBeInTheDocument()
   })
 })

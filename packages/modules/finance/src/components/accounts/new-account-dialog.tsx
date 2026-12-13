@@ -1,6 +1,7 @@
 "use client"
 
 import { useToast } from "@alter-ego/ui/use-toast"
+import { useTranslations } from "next-intl"
 
 import { AccountFormDialog } from "./account-form-dialog"
 import { useAccounts, useCreateAccount } from "../../hooks/use-accounts"
@@ -18,6 +19,7 @@ interface NewAccountDialogProps {
 
 /** The New Account form with its own save, for a page that opens it in place (the Dashboard). */
 export function NewAccountDialog({ open, onOpenChange }: NewAccountDialogProps) {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { data: accounts } = useAccounts(user?.id)
   const createAccount = useCreateAccount(user?.id)
@@ -26,7 +28,7 @@ export function NewAccountDialog({ open, onOpenChange }: NewAccountDialogProps) 
   function handleSubmit(values: AccountFormValues) {
     createAccount.mutate(values, {
       onSuccess: () => onOpenChange(false),
-      onError: (err) => toast({ title: "Failed to save account", description: err.message, variant: "destructive" }),
+      onError: (err) => toast({ title: t("accounts.toast.saveFailed"), description: err.message, variant: "destructive" }),
     })
   }
 

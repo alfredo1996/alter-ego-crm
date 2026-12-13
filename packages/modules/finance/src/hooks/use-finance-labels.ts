@@ -19,6 +19,17 @@ export function useFinanceLabels() {
       loan: t("accountType.loan"),
       other: t("accountType.other"),
     }
-    return { accountType: (type: string) => accountTypes[type] ?? type }
+    const accountGroups: Record<string, string> = {
+      bank: t("accountGroup.bank"),
+      cards: t("accountGroup.cards"),
+      cash: t("accountGroup.cash"),
+      loans: t("accountGroup.loans"),
+      investments: t("accountGroup.investments"),
+      other: t("accountGroup.other"),
+    }
+    return {
+      accountType: (type: string) => accountTypes[type] ?? type,
+      accountGroup: (group: string) => accountGroups[group] ?? group,
+    }
   }, [t])
 }
