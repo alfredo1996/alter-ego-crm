@@ -11,6 +11,8 @@
 import { FINANCE_NAV } from "@alter-ego/finance/nav"
 import {
   BookOpen,
+  Briefcase,
+  Calculator,
   CalendarCheck,
   CalendarClock,
   CalendarRange,
@@ -38,6 +40,8 @@ export interface NavItem {
 
 export interface NavGroup {
   label: string
+  /** The area's one icon, in the collapsed sidebar. */
+  icon: LucideIcon
   /** The plugin this group is: switched off, its links and routes are gone. */
   module?: ModuleId
   items: NavItem[]
@@ -48,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
   { ...FINANCE_NAV, module: "finance" },
   {
     label: "Consulting",
+    icon: Briefcase,
     module: "consulting",
     items: [
       { label: "Pipeline", href: "/pipeline", icon: Target },
@@ -62,6 +67,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "Accounting",
+    icon: Calculator,
     module: "accounting",
     items: [
       { label: "Invoices", href: "/invoices", icon: FileText },
@@ -70,7 +76,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: "Month End", href: "/month-end", icon: CalendarCheck },
     ],
   },
-  { label: "Rent", module: "rent", items: [{ label: "Rent", href: "/rent", icon: House }] },
+  { label: "Rent", icon: House, module: "rent", items: [{ label: "Rent", href: "/rent", icon: House }] },
 ]
 
 /** The item's own page or one under it (a client's page lights Clients). */

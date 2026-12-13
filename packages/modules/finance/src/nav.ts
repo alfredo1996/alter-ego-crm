@@ -7,6 +7,7 @@ import {
   PiggyBank,
   CalendarClock,
   Target,
+  Coins,
 } from "lucide-react"
 
 import type { LucideIcon } from "lucide-react"
@@ -19,12 +20,15 @@ export interface FinanceNavItem {
 
 export interface FinanceNavGroup {
   label: string
+  /** The area's one icon, in the collapsed sidebar. */
+  icon: LucideIcon
   items: FinanceNavItem[]
 }
 
 /** Finance's sidebar group. The host decides which groups show and gates routes by the same table. */
 export const FINANCE_NAV: FinanceNavGroup = {
   label: "Personal Finance",
+  icon: Coins,
   items: [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Accounts", href: "/accounts", icon: Wallet },

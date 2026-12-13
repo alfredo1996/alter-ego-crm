@@ -32,7 +32,7 @@ import { useTranslations } from "next-intl"
 import { forwardRef, useId, useState } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
-import { visibleNavGroups, BOTTOM_ITEMS, groupOf, isOnRoute, type NavGroup, type NavItem } from "@/lib/nav"
+import { visibleNavGroups, BOTTOM_ITEMS, areaOf, groupOf, isOnRoute, type NavGroup, type NavItem } from "@/lib/nav"
 
 import type { catalogs } from "@/messages"
 import type { ComponentPropsWithoutRef, ReactNode } from "react"
@@ -143,11 +143,13 @@ interface NavLinkProps extends Omit<ComponentPropsWithoutRef<typeof Link>, "href
   item: NavItem
   active: boolean
   collapsed?: boolean
+  /** A one-page area standing as the area's control: its icon wears the area's colour. */
+  areaControl?: boolean
 }
 
 /** A nav link: 36px (44 on touch), the current page in medium weight on the accent. */
 export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
-  ({ item, active, collapsed = false, className, ...props }, ref) => {
+  ({ item, active, collapsed = false, areaControl = false, className, ...props }, ref) => {
     const Icon = item.icon
     const label = useNavLabels().item(item)
     return (
@@ -160,6 +162,7 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           active && "bg-area-soft font-medium text-area-ink hover:bg-area-soft hover:text-area-ink",
           collapsed && "justify-center px-0",
+          areaControl && !active && "text-area",
           className,
         )}
         {...props}
@@ -173,6 +176,43 @@ export const NavLink = forwardRef<HTMLAnchorElement, NavLinkProps>(
 )
 NavLink.displayName = "NavLink"
 
+/** A collapsed area: one icon in its colour that opens, on a click, a menu of its pages. */
+function AreaMenu({ group, current, pathname }: { group: NavGroup; current: boolean; pathname: string }) {
+  const labels = useNavLabels()
+  const name = labels.group(group)
+  const Icon = group.icon
+  return (
+    <DropdownMenu>
+      {/* No tooltip: the menu's eyebrow names the area, and a tooltip opened when the menu
+          handed focus back to the button, over the page. */}
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={name}
+          className={cn(
+            "flex h-9 items-center justify-center rounded-lg text-area transition-colors motion-reduce:transition-none pointer-coarse:min-h-11",
+            "hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-sidebar-accent",
+            current && "bg-area-soft text-area-ink hover:bg-area-soft",
+          )}
+        >
+          <Icon aria-hidden className="size-4 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      {/* Portalled out of the rail, so the area is set again for the colours. */}
+      <DropdownMenuContent side="right" align="start" data-area={group.module} className="w-52">
+        <DropdownMenuLabel className={cn(NAV_GROUP_LABEL, "font-semibold")}>
+          <AreaLabel>{name}</AreaLabel>
+        </DropdownMenuLabel>
+        {group.items.map((item) => (
+          <DropdownMenuItem key={item.href} asChild className="cursor-pointer [&>svg]:text-current">
+            <NavLink item={item} active={isOnRoute(pathname, item.href)} />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function AppSidebar() {
   const [collapsed, setCollapsed] = useState(false)
   const pathname = usePathname()
@@ -182,11 +222,11 @@ export function AppSidebar() {
   const t = useTranslations()
   const labels = useNavLabels()
 
-  const link = (item: NavItem, active: boolean) =>
+  const link = (item: NavItem, active: boolean, areaControl = false) =>
     collapsed ? (
       <Tooltip key={item.href}>
         <TooltipTrigger asChild>
-          <NavLink item={item} active={active} collapsed />
+          <NavLink item={item} active={active} collapsed areaControl={areaControl} />
         </TooltipTrigger>
         <TooltipContent side="right">{labels.item(item)}</TooltipContent>
       </Tooltip>
@@ -213,9 +253,13 @@ export function AppSidebar() {
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-y-none px-3 pt-0.5 pb-3">
             {navGroups.map((group) =>
               collapsed ? (
-                // The icon rail shows every icon, the groups set apart by the gap.
+                // The icon rail: one control per area, or the page icons when there is no area to choose between.
                 <div key={group.label} data-area={group.module} className="flex flex-col gap-1">
-                  {group.items.map((item) => link(item, isOnRoute(pathname, item.href)))}
+                  {navGroups.length === 1 || group.items.length === 1 ? (
+                    group.items.map((item) => link(item, isOnRoute(pathname, item.href), navGroups.length > 1))
+                  ) : (
+                    <AreaMenu group={group} current={areaOf(pathname) === group.module} pathname={pathname} />
+                  )}
                 </div>
               ) : (
                 <NavGroupSection

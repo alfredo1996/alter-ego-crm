@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { visibleNavGroups } from "@/lib/nav"
@@ -77,10 +77,9 @@ describe("the sidebar", () => {
     expect(screen.getByRole("link", { name: first.label })).toHaveAttribute("aria-current", "page")
   })
 
-  it("keeps every link named when collapsed to icons", () => {
+  it("keeps Settings, the user and the toggle named when collapsed to icons", () => {
     render(<AppSidebar />)
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
-    expect(screen.getByRole("link", { name: first.label })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument()
     expect(screen.getByText("Alter Ego")).toHaveClass("sr-only")
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument()
@@ -91,7 +90,8 @@ describe("the sidebar", () => {
   it("leaves room above the first link for its focus ring, which the scroller would clip", () => {
     render(<AppSidebar />)
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
-    expect(scroller(screen.getByRole("link", { name: first.label }))).toHaveClass("pt-0.5")
+    const rail = screen.getByRole("navigation", { name: "Main" })
+    expect(scroller(rail.querySelector<HTMLElement>("a, button")!)).toHaveClass("pt-0.5")
   })
 })
 
@@ -176,13 +176,93 @@ describe.each([
   })
 })
 
-describe("the group headings by device", () => {
-  itTwo("show every link, with no heading, when the sidebar is collapsed to icons", () => {
+const collapse = () => fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
+const openMenu = (name: string) => fireEvent.pointerDown(screen.getByRole("button", { name }), { button: 0, ctrlKey: false })
+const many = visibleNavGroups().filter((g) => g.items.length > 1)
+const single = visibleNavGroups().filter((g) => g.items.length === 1)
+
+describe("the collapsed sidebar", () => {
+  itTwo("holds one control per area and no page links, Settings apart", () => {
     route.path = a1.href
     render(<AppSidebar />)
-    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }))
-    expect([has(a1.label), has(b1.label)]).toEqual([true, true])
-    expect(screen.queryByRole("button", { name: g2.label })).toBeNull()
+    collapse()
+    const nav = screen.getByRole("navigation", { name: "Main" })
+    const names = within(nav).getAllByRole("link").map((l) => l.textContent)
+    expect(within(nav).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(many.map((g) => g.label))
+    expect(names).toEqual([...single.map((g) => g.label), "Settings"])
+  })
+
+  itTwo("marks the current page's area with its soft tone, the others not", () => {
+    route.path = a1.href
+    render(<AppSidebar />)
+    collapse()
+    expect(screen.getByRole("button", { name: g1.label })).toHaveClass("bg-area-soft", "text-area-ink")
+    expect(screen.getByRole("button", { name: g2.label })).not.toHaveClass("bg-area-soft")
+  })
+
+  it.skipIf(!g2 || many.length === 0)("opens an area's menu on a click: the eyebrow, then its pages in order, the current one marked; Esc closes it", () => {
+    const g = many[0]
+    route.path = g.items[1].href
+    render(<AppSidebar />)
+    collapse()
+    openMenu(g.label)
+    const menu = screen.getByRole("menu")
+    expect(within(menu).getByText(g.label)).toBeInTheDocument()
+    const links = within(menu).getAllByRole("menuitem")
+    expect(links.map((l) => l.textContent)).toEqual(g.items.map((i) => i.label))
+    expect(links.map((l) => l.getAttribute("aria-current"))).toEqual(g.items.map((_, i) => (i === 1 ? "page" : null)))
+    // The current page's icon takes the link's tone and links show a hand, whatever the menu kit sets.
+    expect(links[1]).toHaveClass("[&>svg]:text-current", "cursor-pointer")
+    fireEvent.keyDown(menu, { key: "Escape" })
+    expect(screen.queryByRole("menu")).toBeNull()
+    // Focus returns to the button: no tooltip may open beside the rail over the page.
+    expect(screen.queryByRole("tooltip")).toBeNull()
+  })
+
+  it.skipIf(!g2 || many.length === 0)("opens no tooltip when a page is picked from an area's menu", () => {
+    const g = many[0]
+    route.path = "/settings"
+    render(<AppSidebar />)
+    collapse()
+    openMenu(g.label)
+    fireEvent.click(within(screen.getByRole("menu")).getAllByRole("menuitem")[0])
+    expect(screen.queryByRole("tooltip")).toBeNull()
+    // The menu hands focus back to the button, which is what used to open the tooltip.
+    fireEvent.pointerUp(document)
+    const button = screen.getByRole("button", { name: g.label })
+    act(() => {
+      button.blur()
+      button.focus()
+    })
+    expect(screen.queryByRole("tooltip")).toBeNull()
+  })
+
+  it.skipIf(single.length === 0)("links a one-page area straight to its page, with no menu", () => {
+    render(<AppSidebar />)
+    collapse()
+    const g = single[0]
+    expect(screen.getByRole("link", { name: g.items[0].label })).toHaveAttribute("href", g.items[0].href)
+    expect(screen.queryByRole("button", { name: g.label })).toBeNull()
+  })
+
+  it.skipIf(!g2 || single.length === 0)("gives a one-page area's icon its area colour, the soft tone on its page", () => {
+    const g = single[0]
+    const { unmount } = render(<AppSidebar />)
+    collapse()
+    expect(screen.getByRole("link", { name: g.items[0].label })).toHaveClass("text-area")
+    unmount()
+    route.path = g.items[0].href
+    render(<AppSidebar />)
+    collapse()
+    expect(screen.getByRole("link", { name: g.items[0].label })).toHaveClass("bg-area-soft", "text-area-ink")
+  })
+
+  it("keeps its page icons when one area is left", () => {
+    route.oneGroup = true
+    render(<AppSidebar />)
+    collapse()
+    expect(screen.queryByRole("button", { name: g1.label })).toBeNull()
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([...g1.items.map((i) => i.label), "Settings"])
   })
 })
 
