@@ -74,8 +74,10 @@ const noteId = (row: number, day: number) => `note-${row}-${day}`
 /** Below lg one day column shows at a time: seven of them and the sidebar do not fit. */
 const onlyWide = "hidden lg:table-cell"
 /** A day column's tint: today's wins over the weekend's; the muted token follows dark mode. */
+const isWeekendDay = (date: string) => isWeekend(parseISO(date))
+const WEEKEND_TINT = "bg-muted"
 const dayTint = (date: string, today: string) =>
-  date === today ? "bg-primary/5" : isWeekend(parseISO(date)) && "bg-muted/60"
+  date === today ? "bg-primary/5" : isWeekendDay(date) && WEEKEND_TINT
 /** The clients folded in the week of hours: a per-viewer convenience, in this browser only. */
 const COLLAPSED_KEY = "hours:collapsed-clients"
 
@@ -562,7 +564,7 @@ function WeekGrid({
                 "min-w-0 rounded-md border py-1 text-center text-xs",
                 d === shown
                   ? "border-primary bg-primary text-primary-foreground"
-                  : cn("hover:bg-accent", isWeekend(parseISO(date)) && "bg-muted/60 text-muted-foreground"),
+                  : cn("hover:bg-accent", isWeekendDay(date) && cn(WEEKEND_TINT, "text-muted-foreground")),
               )}
             >
               <span className="block font-medium">{dayText(date, "EEE")}</span>
@@ -597,7 +599,7 @@ function WeekGrid({
                   className={cn(
                     "px-1 py-2 text-center font-medium",
                     dayTint(date, today),
-                    date !== today && isWeekend(parseISO(date)) && "text-muted-foreground",
+                    date !== today && isWeekendDay(date) && "text-muted-foreground",
                     d !== shown && onlyWide,
                   )}
                 >

@@ -434,7 +434,7 @@ describe("the month's plan", () => {
 })
 
 describe("the weekend's columns", () => {
-  const WEEKEND = "bg-muted/60"
+  const WEEKEND = "bg-muted"
   const TODAY = "bg-primary/5"
   afterEach(() => vi.setSystemTime(new Date(2026, 8, 15, 12)))
   // Column d of every row that has the week's seven days: header, client, contract, input and footer rows.
@@ -466,6 +466,9 @@ describe("the weekend's columns", () => {
     await hours("Platform", "Sunday 20 Sep")
     only(6, "today")
     only(5, "weekend")
+    const headers = within(screen.getByRole("table")).getAllByRole("columnheader")
+    expect(headers[7]).not.toHaveClass("text-muted-foreground")
+    expect(headers[6]).toHaveClass("text-muted-foreground")
   })
 
   it("tints the Sat and Sun day buttons of the phone picker unless pressed", async () => {
