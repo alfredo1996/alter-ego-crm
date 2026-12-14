@@ -153,4 +153,20 @@ describe("Categories", () => {
     expect(await screen.findByText("Paga")).toBeInTheDocument()
     expect(leaf("Stipendio")).toHaveLength(0)
   })
+
+  it.each(["SALARY", "salary ", "Salary "])("a built-in renamed %j is data: shown as typed", async (name) => {
+    const salary = (await mockFinance.getCategories("u1")).find((c) => c.name === "Salary")!
+    await mockFinance.updateCategory("u1", salary.id, { name })
+    showIn("it", <CategoriesShell />)
+    expect(await screen.findByRole("heading", { name: "Categorie" })).toBeInTheDocument()
+    expect(leaf(name)).toHaveLength(1)
+    expect(leaf("Stipendio")).toHaveLength(0)
+  })
+
+  it.each(["Groceries ", "   "])("a category of the user's named %j does not take the page down", async (name) => {
+    await mockFinance.createCategory("u1", { name, group: "food", icon: "HelpCircle", color: "#111111" })
+    showIn("it", <CategoriesShell />)
+    expect(await screen.findByRole("heading", { name: "Categorie" })).toBeInTheDocument()
+    expect(leaf("Stipendio").length).toBeGreaterThan(0)
+  })
 })

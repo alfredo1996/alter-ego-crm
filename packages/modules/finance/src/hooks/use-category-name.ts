@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl"
 import { useCallback } from "react"
 
-import { SEED_KEYS, seedKey } from "../lib/categories"
+import { SEED_KEY_BY_NAME } from "../lib/categories"
 
 /**
  * A category's name in the language in use. A built-in that still has its seed name is translated by that
@@ -13,8 +13,8 @@ export function useCategoryName() {
   const t = useTranslations("finance.categorySeeds")
   return useCallback(
     (category: { name: string; isDefault?: boolean }) => {
-      const key = seedKey(category.name)
-      return category.isDefault && SEED_KEYS.has(key) ? t(`${key}` as never) : category.name
+      const key = category.isDefault ? SEED_KEY_BY_NAME.get(category.name) : undefined
+      return key ? t(`${key}` as never) : category.name
     },
     [t],
   )

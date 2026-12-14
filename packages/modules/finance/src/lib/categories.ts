@@ -104,5 +104,10 @@ export function seedKey(name: string): string {
   return name.split(/\s+/).map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join("")
 }
 
-/** Every built-in's seed key: the parents and their children. */
-export const SEED_KEYS: ReadonlySet<string> = new Set(defaultCategories.flatMap((c) => [c.name, ...(c.children ?? []).map((k) => k.name)]).map(seedKey))
+/**
+ * Every built-in's seed key by its exact seed name: the parents and their children. A name is looked up, never
+ * parsed, so a user's text ("Groceries ", "GROCERIES", "") can neither throw nor pass for a seed.
+ */
+export const SEED_KEY_BY_NAME: ReadonlyMap<string, string> = new Map(
+  defaultCategories.flatMap((c) => [c.name, ...(c.children ?? []).map((k) => k.name)]).map((n) => [n, seedKey(n)]),
+)
