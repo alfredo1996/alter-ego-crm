@@ -176,7 +176,7 @@ export function TransactionList({
     tx.type === "transfer" ? (
       <TransferChip />
     ) : tx.splits.length > 0 ? (
-      <span className="text-[12.5px] text-muted-foreground">{tx.splits.length} categories</span>
+      <span className="text-[12.5px] text-muted-foreground">{t("transactions.splitCount", { count: tx.splits.length })}</span>
     ) : (
       <CategoryChip category={categoryOf(tx)} />
     )

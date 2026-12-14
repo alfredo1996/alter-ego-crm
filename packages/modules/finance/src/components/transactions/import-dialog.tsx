@@ -316,6 +316,8 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
     setImportProgress(null)
   }
 
+  const stepNames: Record<Step, string> = { upload: t("transactions.csv.stepName.upload"), map: t("transactions.csv.stepName.map"), review: t("transactions.csv.stepName.review") }
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl">
@@ -338,7 +340,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
             <span key={s} className="flex items-center gap-1.5">
               {i > 0 && <ChevronRight className="h-3 w-3" />}
               <span className={cn("transition-colors", step === s && "font-semibold text-foreground")}>
-                {i + 1}. {s.charAt(0).toUpperCase() + s.slice(1)}
+                {i + 1}. {stepNames[s]}
               </span>
             </span>
           ))}
@@ -507,10 +509,10 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   onValueChange={(v) => setDecimalSeparator(v as "auto" | DecimalSeparator)}
                 >
                   <SelectTrigger id="csv-decimal-separator">
-                    <SelectValue placeholder="Auto" />
+                    <SelectValue placeholder={t("transactions.csv.auto")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="auto">Auto</SelectItem>
+                    <SelectItem value="auto">{t("transactions.csv.auto")}</SelectItem>
                     <SelectItem value=".">{t("transactions.csv.period")}</SelectItem>
                     <SelectItem value=",">{t("transactions.csv.comma")}</SelectItem>
                   </SelectContent>
@@ -526,7 +528,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                   onCheckedChange={(v) => setFlipSigns(!!v)}
                 />
                 <Label htmlFor="flip-signs" className="text-sm font-normal">
-                  Treat positive amounts as expenses (flip sign convention)
+                  {t("transactions.csv.flipSigns")}
                 </Label>
               </div>
             )}
@@ -535,7 +537,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
             {canProceedMap && rows.length > 0 && (
               <div className="overflow-hidden rounded-md border">
                 <div className="bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  Preview — first {Math.min(PREVIEW_ROWS, rows.length)} rows
+                  {t("transactions.csv.previewRows", { count: Math.min(PREVIEW_ROWS, rows.length) })}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
@@ -575,7 +577,7 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
                             {row.amount !== null ? (
                               row.amount.toFixed(2)
                             ) : (
-                              <span className="text-destructive">Invalid</span>
+                              <span className="text-destructive">{t("transactions.csv.invalid")}</span>
                             )}
                           </td>
                           <td className="px-3 py-1.5">

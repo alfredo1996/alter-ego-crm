@@ -262,13 +262,13 @@ export function TransactionFormDialog({
                     </datalist>
                     {willNormalize && (
                       <p className="text-xs text-muted-foreground">
-                        Will be saved as: <span className="font-medium">{normalized}</span>
+                        {t("transactions.form.willSaveAs")} <span className="font-medium">{normalized}</span>
                       </p>
                     )}
                     {/* What the bank or import said, which the read-only detail dialog used to show. */}
                     {transaction?.rawDescription && transaction.rawDescription !== transaction.description && (
                       <p className="text-xs text-muted-foreground">
-                        Original: <span className="font-medium">{transaction.rawDescription}</span>
+                        {t("transactions.form.original")} <span className="font-medium">{transaction.rawDescription}</span>
                       </p>
                     )}
                     <FormMessage />

@@ -53,7 +53,7 @@ import {
 } from "../../lib/money-manager-import"
 import { useImportStore } from "../../stores/import-store"
 
-import type { ParseResult, ResolvedAccount, ResolvedCategory } from "../../lib/money-manager-import"
+import type { ParseError, ParseResult, ResolvedAccount, ResolvedCategory } from "../../lib/money-manager-import"
 import type { AccountType, CategoryGroup } from "../../types"
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -97,7 +97,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
   const [step, setStep] = useState<Step>("upload")
   const [fileName, setFileName] = useState("")
   const [parseResult, setParseResult] = useState<ParseResult | null>(null)
-  const [parseError, setParseError] = useState<string | null>(null)
+  const [parseError, setParseError] = useState<ParseError | null>(null)
   const [accountMappings, setAccountMappings] = useState<ResolvedAccount[]>([])
   const [categoryMappings, setCategoryMappings] = useState<ResolvedCategory[]>([])
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -134,6 +134,23 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
     onOpenChange(v)
   }
 
+  /** The parser's error in the language in use (its own `message` is English, for logs). */
+  function parseErrorText(e: ParseError): string {
+    const value = e.value ?? ""
+    switch (e.code) {
+      case "headers":
+        return t("transactions.mm.errors.headers")
+      case "date":
+        return t("transactions.mm.errors.date", { value })
+      case "account":
+        return t("transactions.mm.errors.account")
+      case "type":
+        return t("transactions.mm.errors.type", { value })
+      case "amount":
+        return t("transactions.mm.errors.amount", { value })
+    }
+  }
+
   // ── Step 1: Upload ────────────────────────────────────────────────────────
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -149,7 +166,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
       const result = parseMoneyManagerCSV(text)
 
       if (result.rows.length === 0 && result.errors.length > 0) {
-        setParseError(result.errors[0].message)
+        setParseError(result.errors[0])
         return
       }
       setParseResult(result)
@@ -423,7 +440,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                   <XCircle className="h-8 w-8 text-destructive" />
                   <div className="text-center">
                     <p className="text-sm font-medium text-destructive">{t("transactions.mm.notMm")}</p>
-                    <p className="text-xs text-muted-foreground">{parseError}</p>
+                    <p className="text-xs text-muted-foreground">{parseErrorText(parseError)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {t("transactions.mm.otherFormats")}
                     </p>
@@ -613,7 +630,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
                 </p>
                 {parseResult.errors.map((e, i) => (
                   <p key={i} className="text-xs text-muted-foreground">
-                    {t("transactions.mm.row", { line: e.line, message: e.message })}
+                    {t("transactions.mm.row", { line: e.line, message: parseErrorText(e) })}
                   </p>
                 ))}
               </div>
@@ -727,7 +744,7 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
             <>
               <Button variant="outline" onClick={() => setStep("reconcile")}>
                 <ChevronLeft className="h-4 w-4" />
-                Back
+                {t("transactions.csv.back")}
               </Button>
               <Button
                 disabled={!parseResult || filteredRows.length === 0}

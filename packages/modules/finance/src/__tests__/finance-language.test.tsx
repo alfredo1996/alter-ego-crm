@@ -7,18 +7,20 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearMockFinance, mockFinance } from "../adapter-mock"
+import { plain, showIn } from "./helpers/language"
 import { AccountDetailShell } from "../components/accounts/account-detail-shell"
 import { AccountsShell } from "../components/accounts/accounts-shell"
 import { ChartTimeRangeSelector } from "../components/charts/chart-time-range-selector"
 import { ConfirmDeleteDialog } from "../components/confirm-delete-dialog"
 import { DashboardShell } from "../components/dashboard/dashboard-shell"
 import { QuickAddFab } from "../components/quick-add-fab"
+import { ImportDialog } from "../components/transactions/import-dialog"
 import { MMImportDialog } from "../components/transactions/mm-import-dialog"
 import { NewTransactionDialog } from "../components/transactions/new-transaction-dialog"
 import { TransactionExportDialog } from "../components/transactions/transaction-export-dialog"
+import { TransactionFormDialog } from "../components/transactions/transaction-form-dialog"
 import { TransactionsShell } from "../components/transactions/transactions-shell"
 import { FinancePreferenceRows } from "../settings"
-import { plain, showIn } from "./helpers/language"
 
 const toast = vi.fn()
 vi.mock("@alter-ego/ui/use-toast", () => ({ useToast: () => ({ toast }) }))
@@ -275,6 +277,65 @@ describe("Transactions", () => {
     fireEvent.click(await screen.findByRole("combobox", { name: "Stato" }))
     for (const w of ["In attesa", "Contabilizzata", "Riconciliata"]) expect(await screen.findByRole("option", { name: w })).toBeInTheDocument()
     expect(screen.queryByRole("option", { name: "Registrata" })).toBeNull()
+  })
+
+  it.each([
+    { lang: "it" as const, split: "2 categorie", gone: "categories" },
+    { lang: "en" as const, split: "2 categories", gone: "categorie" },
+  ])("$lang: a split transaction counts its categories", async ({ lang, split, gone }) => {
+    const acc = await seed()
+    const [food, fun] = (await mockFinance.getCategories("u1")).slice(0, 2)
+    await mockFinance.createTransaction("u1", {
+      accountId: acc.id, type: "expense", amount: 30, currency: "USD", description: "Mixed basket", date: new Date(),
+      splits: [{ id: "s1", categoryId: food.id, amount: 10 }, { id: "s2", categoryId: fun.id, amount: 20 }],
+    } as never)
+    showIn(lang, <TransactionsShell />)
+    expect((await screen.findAllByText(split)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(new RegExp(`\\b${gone}\\b`))).toBeNull()
+  })
+
+  it.each([
+    { lang: "it" as const, saved: "Verrà salvata come:", original: "Originale:" },
+    { lang: "en" as const, saved: "Will be saved as:", original: "Original:" },
+  ])("$lang: the edit form words the normalised and the original description", async ({ lang, saved, original }) => {
+    const acc = await seed()
+    const tx = { id: "t1", accountId: acc.id, type: "expense", amount: 9, currency: "USD", description: "AMZN MKTP US", rawDescription: "AMZN MKTP US*2K3", date: new Date(), splits: [], status: "cleared" }
+    showIn(lang, <TransactionFormDialog open onOpenChange={() => {}} transaction={tx as never} accounts={[acc]} categories={[]} onSubmit={() => {}} isPending={false} />)
+    expect(await screen.findByText(new RegExp(`^${saved}`))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(`^${original}`))).toBeInTheDocument()
+  })
+
+  it.each([
+    { lang: "it" as const, auto: "Automatico", flip: "Considera gli importi positivi come spese (inverti la convenzione dei segni)", preview: "Anteprima — prime 2 righe", invalid: "Non valida", gone: ["Auto", "Treat positive", "Preview", "Invalid", "2. Map"] },
+    { lang: "en" as const, auto: "Auto", flip: "Treat positive amounts as expenses (flip sign convention)", preview: "Preview — first 2 rows", invalid: "Invalid", gone: ["Automatico", "Anteprima", "Non valida"] },
+  ])("$lang: the CSV import's mapping step", async ({ lang, auto, flip, preview, invalid, gone }) => {
+    const acc = await seed()
+    showIn(lang, <ImportDialog open onOpenChange={() => {}} accounts={[acc]} />)
+    // Radix Select needs these in jsdom.
+    Element.prototype.hasPointerCapture = () => false
+    Element.prototype.scrollIntoView = () => {}
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: "Everyday" }))
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const csv = "Date,Description,Amount\n2024-01-15,Coffee,-3.5\n2024-01-16,Tea,oops\n"
+    fireEvent.change(input, { target: { files: [new File([csv], "bank.csv", { type: "text/csv" })] } })
+    await screen.findByText(lang === "it" ? "2 righe · 3 colonne" : "2 rows · 3 columns")
+    fireEvent.click(await screen.findByRole("button", { name: lang === "it" ? "Avanti" : "Next" }))
+    await screen.findByText(lang === "it" ? "Associa le colonne del CSV" : "Map CSV Columns")
+    expect(screen.getByText(lang === "it" ? "2. Associa" : "2. Map")).toBeInTheDocument()
+    expect(await screen.findByText(preview)).toBeInTheDocument()
+    expect(screen.getByText(flip)).toBeInTheDocument()
+    expect(screen.getAllByText(auto).length).toBeGreaterThan(0)
+    expect(screen.getByText(invalid)).toBeInTheDocument()
+    for (const g of gone) expect(screen.queryByText(new RegExp(`^${g}$`))).toBeNull()
+  })
+
+  it("Italian: a Money Manager file with the wrong headers is refused in Italian", async () => {
+    showIn("it", <MMImportDialog open onOpenChange={() => {}} />)
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(["a,b,c\n1,2,3\n"], "mm.csv", { type: "text/csv" })] } })
+    expect(await screen.findByText("Le intestazioni non corrispondono al formato di Money Manager")).toBeInTheDocument()
+    expect(screen.queryByText(/Headers don't match/)).toBeNull()
   })
 
   it.each([

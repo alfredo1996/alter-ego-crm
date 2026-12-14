@@ -469,7 +469,9 @@
         "notes": "Notes (optional)",
         "notesPlaceholder": "Additional details...",
         "status": "Status",
-        "add": "Add Transaction"
+        "add": "Add Transaction",
+        "willSaveAs": "Will be saved as:",
+        "original": "Original:"
       },
       "status": {
         "pending": "Pending",
@@ -576,7 +578,14 @@
         "back": "Back",
         "next": "Next",
         "import": "Import {count, plural, one {# transaction} other {# transactions}}",
-        "done": "Done"
+        "done": "Done",
+        "flipSigns": "Treat positive amounts as expenses (flip sign convention)",
+        "previewRows": "Preview — first {count, plural, one {# row} other {# rows}}",
+        "stepName": {
+          "upload": "Upload",
+          "map": "Map",
+          "review": "Review"
+        }
       },
       "mm": {
         "title": "Import from Money Manager",
@@ -625,8 +634,16 @@
         "csv": "CSV:",
         "new": "New",
         "matched": "Matched",
-        "import": "Import {count, plural, one {# transaction} other {# transactions}}"
-      }
+        "import": "Import {count, plural, one {# transaction} other {# transactions}}",
+        "errors": {
+          "headers": "Headers don't match the Money Manager format",
+          "date": "Invalid date: \"{value}\"",
+          "account": "Missing account name",
+          "type": "Unknown type: \"{value}\"",
+          "amount": "Invalid amount: \"{value}\""
+        }
+      },
+      "splitCount": "{count, plural, one {# category} other {# categories}}"
     },
     "formErrors": {
       "accountName": "Account name is required",

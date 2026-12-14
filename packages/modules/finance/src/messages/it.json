@@ -469,7 +469,9 @@
         "notes": "Note (facoltative)",
         "notesPlaceholder": "Altri dettagli...",
         "status": "Stato",
-        "add": "Aggiungi transazione"
+        "add": "Aggiungi transazione",
+        "willSaveAs": "Verrà salvata come:",
+        "original": "Originale:"
       },
       "status": {
         "pending": "In attesa",
@@ -576,7 +578,14 @@
         "back": "Indietro",
         "next": "Avanti",
         "import": "Importa {count, plural, one {# transazione} other {# transazioni}}",
-        "done": "Fine"
+        "done": "Fine",
+        "flipSigns": "Considera gli importi positivi come spese (inverti la convenzione dei segni)",
+        "previewRows": "Anteprima — {count, plural, one {prima riga} other {prime # righe}}",
+        "stepName": {
+          "upload": "Carica",
+          "map": "Associa",
+          "review": "Controlla"
+        }
       },
       "mm": {
         "title": "Importa da Money Manager",
@@ -625,8 +634,16 @@
         "csv": "CSV:",
         "new": "Nuovo",
         "matched": "Associato",
-        "import": "Importa {count, plural, one {# transazione} other {# transazioni}}"
-      }
+        "import": "Importa {count, plural, one {# transazione} other {# transazioni}}",
+        "errors": {
+          "headers": "Le intestazioni non corrispondono al formato di Money Manager",
+          "date": "Data non valida: \"{value}\"",
+          "account": "Nome del conto mancante",
+          "type": "Tipo sconosciuto: \"{value}\"",
+          "amount": "Importo non valido: \"{value}\""
+        }
+      },
+      "splitCount": "{count, plural, one {# categoria} other {# categorie}}"
     },
     "formErrors": {
       "accountName": "Il nome del conto è obbligatorio",
