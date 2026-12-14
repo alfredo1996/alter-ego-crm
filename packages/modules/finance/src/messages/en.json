@@ -630,7 +630,116 @@
       "descriptionRequired": "Description is required",
       "destinationRequired": "Select the destination account",
       "destinationDiffers": "Source and destination must differ",
-      "splitPositive": "Split amount must be positive"
+      "splitPositive": "Split amount must be positive",
+      "budgetName": "Budget name is required",
+      "categoryName": "Category name is required"
+    },
+    "budgets": {
+      "title": "Budgets",
+      "new": "New Budget",
+      "loadFailed": "Failed to load budgets",
+      "daysLeft": "{month} · {days, plural, one {# day} other {# days}} left",
+      "empty": {
+        "title": "No budgets yet",
+        "description": "Create budgets to track your spending against monthly or yearly limits.",
+        "action": "Create your first budget"
+      },
+      "legend": {
+        "label": "What the labels mean",
+        "ok": "On track",
+        "okBody": "under 80% of the limit",
+        "near": "Near limit",
+        "nearBody": "from 80%",
+        "over": "Over",
+        "overBody": "at or past the limit, shown first"
+      },
+      "summary": {
+        "spentIn": "Spent in {month}",
+        "ofAcross": "of {limit} across {count, plural, one {# budget} other {# budgets}}",
+        "byState": "Budgets by state",
+        "stateCount": "{count} {state}",
+        "progress": "All budgets, {used}% of the total limit used",
+        "overTotal": "{amount} over in total",
+        "leftFor": "{amount} left for the rest of {month}",
+        "used": "{used}% used"
+      },
+      "card": {
+        "monthly": "Monthly",
+        "yearly": "Yearly",
+        "all": "All expenses",
+        "overBy": "Over by {amount}",
+        "overLimit": "Over limit",
+        "near": "Near limit",
+        "ok": "On track",
+        "actions": "Actions for {name}",
+        "of": "of {total}",
+        "labelNothing": "{name}, nothing spent yet",
+        "labelPct": "{name}, {used}% of the limit used",
+        "noneLeft": "No budget left",
+        "left": "{amount} left",
+        "rolledOver": "{amount} rolled over",
+        "nothingYet": "Nothing spent yet",
+        "usedPct": "{used}% used"
+      },
+      "form": {
+        "editTitle": "Edit Budget",
+        "newTitle": "New Budget",
+        "editDescription": "Update budget details.",
+        "newDescription": "Set a spending limit for a category or all expenses.",
+        "name": "Name",
+        "namePlaceholder": "e.g. Monthly groceries",
+        "category": "Category",
+        "allExpenses": "All expenses (overall budget)",
+        "limit": "Limit",
+        "period": "Period",
+        "rollover": "Rollover",
+        "reset": "Reset each period",
+        "surplus": "Carry surplus forward",
+        "deficit": "Carry deficit forward",
+        "full": "Full rollover",
+        "create": "Create Budget"
+      },
+      "delete": {
+        "title": "Delete budget?",
+        "description": "\"{name}\" will be permanently deleted. This cannot be undone.",
+        "generic": "This budget will be permanently deleted."
+      }
+    },
+    "categories": {
+      "title": "Categories",
+      "new": "New Category",
+      "loadFailed": "Failed to load categories",
+      "subtitle": "{count, plural, one {# category} other {# categories}} in {groups, plural, one {# group} other {# groups}}",
+      "empty": "No categories found.",
+      "search": "Search categories",
+      "searchPlaceholder": "Search {count} categories…",
+      "tabAll": "All",
+      "tabIncome": "Income",
+      "tabExpenses": "Expenses",
+      "kind": "Kind",
+      "toolbar": "{month} so far: <u>{count, plural, one {# category used} other {# categories used}}</u>, <m>{amount}</m> out",
+      "noMatch": "No categories match “{query}”.",
+      "yours": "Yours",
+      "count": "{count, plural, one {# category} other {# categories}}",
+      "unused": "Not used this month",
+      "actions": "Actions for {name}",
+      "reset": "Reset to Default",
+      "delete": {
+        "title": "Delete Category",
+        "description": "Are you sure you want to delete “{name}”? Transactions using this category will become uncategorized."
+      },
+      "form": {
+        "editTitle": "Edit Category",
+        "newTitle": "New Category",
+        "editDescription": "Update category details.",
+        "newDescription": "Create a custom category.",
+        "name": "Name",
+        "namePlaceholder": "e.g. Subscriptions",
+        "group": "Group",
+        "color": "Color",
+        "pickColor": "Select color {color}",
+        "create": "Create Category"
+      }
     }
   }
 }

@@ -630,7 +630,116 @@
       "descriptionRequired": "La descrizione è obbligatoria",
       "destinationRequired": "Scegli il conto di destinazione",
       "destinationDiffers": "Il conto di origine e quello di destinazione devono essere diversi",
-      "splitPositive": "L'importo di ogni parte deve essere positivo"
+      "splitPositive": "L'importo di ogni parte deve essere positivo",
+      "budgetName": "Il nome del budget è obbligatorio",
+      "categoryName": "Il nome della categoria è obbligatorio"
+    },
+    "budgets": {
+      "title": "Budget",
+      "new": "Nuovo budget",
+      "loadFailed": "Impossibile caricare i budget",
+      "daysLeft": "{month} · {days, plural, one {# giorno rimasto} other {# giorni rimasti}}",
+      "empty": {
+        "title": "Ancora nessun budget",
+        "description": "Crea dei budget per tenere d'occhio le spese rispetto a limiti mensili o annuali.",
+        "action": "Crea il tuo primo budget"
+      },
+      "legend": {
+        "label": "Cosa significano le etichette",
+        "ok": "In linea",
+        "okBody": "meno dell'80% del limite",
+        "near": "Vicino al limite",
+        "nearBody": "dall'80%",
+        "over": "Oltre",
+        "overBody": "al limite o oltre, mostrato per primo"
+      },
+      "summary": {
+        "spentIn": "Spesi a {month}",
+        "ofAcross": "su {limit} in {count, plural, one {# budget} other {# budget}}",
+        "byState": "Budget per stato",
+        "stateCount": "{count} {state}",
+        "progress": "Tutti i budget, {used}% del limite totale usato",
+        "overTotal": "{amount} oltre il limite in totale",
+        "leftFor": "{amount} rimasti per il resto di {month}",
+        "used": "{used}% usato"
+      },
+      "card": {
+        "monthly": "Mensile",
+        "yearly": "Annuale",
+        "all": "Tutte le spese",
+        "overBy": "Oltre di {amount}",
+        "overLimit": "Oltre il limite",
+        "near": "Vicino al limite",
+        "ok": "In linea",
+        "actions": "Azioni per {name}",
+        "of": "su {total}",
+        "labelNothing": "{name}, ancora nulla speso",
+        "labelPct": "{name}, {used}% del limite usato",
+        "noneLeft": "Budget esaurito",
+        "left": "{amount} rimasti",
+        "rolledOver": "{amount} riportati",
+        "nothingYet": "Ancora nulla speso",
+        "usedPct": "{used}% usato"
+      },
+      "form": {
+        "editTitle": "Modifica budget",
+        "newTitle": "Nuovo budget",
+        "editDescription": "Aggiorna i dettagli del budget.",
+        "newDescription": "Imposta un limite di spesa per una categoria o per tutte le spese.",
+        "name": "Nome",
+        "namePlaceholder": "es. Spesa alimentare mensile",
+        "category": "Categoria",
+        "allExpenses": "Tutte le spese (budget complessivo)",
+        "limit": "Limite",
+        "period": "Periodo",
+        "rollover": "Riporto",
+        "reset": "Azzera a ogni periodo",
+        "surplus": "Riporta l'avanzo",
+        "deficit": "Riporta il disavanzo",
+        "full": "Riporto completo",
+        "create": "Crea budget"
+      },
+      "delete": {
+        "title": "Eliminare il budget?",
+        "description": "“{name}” verrà eliminato definitivamente. L'operazione non si può annullare.",
+        "generic": "Questo budget verrà eliminato definitivamente."
+      }
+    },
+    "categories": {
+      "title": "Categorie",
+      "new": "Nuova categoria",
+      "loadFailed": "Impossibile caricare le categorie",
+      "subtitle": "{count, plural, one {# categoria} other {# categorie}} in {groups, plural, one {# gruppo} other {# gruppi}}",
+      "empty": "Nessuna categoria trovata.",
+      "search": "Cerca categorie",
+      "searchPlaceholder": "Cerca tra {count} categorie…",
+      "tabAll": "Tutte",
+      "tabIncome": "Entrate",
+      "tabExpenses": "Spese",
+      "kind": "Tipo",
+      "toolbar": "{month} finora: <u>{count, plural, one {# categoria usata} other {# categorie usate}}</u>, <m>{amount}</m> in uscita",
+      "noMatch": "Nessuna categoria corrisponde a “{query}”.",
+      "yours": "Tua",
+      "count": "{count, plural, one {# categoria} other {# categorie}}",
+      "unused": "Non usata questo mese",
+      "actions": "Azioni per {name}",
+      "reset": "Ripristina predefinita",
+      "delete": {
+        "title": "Elimina categoria",
+        "description": "Eliminare la categoria “{name}”? Le transazioni che la usano resteranno senza categoria."
+      },
+      "form": {
+        "editTitle": "Modifica categoria",
+        "newTitle": "Nuova categoria",
+        "editDescription": "Aggiorna i dettagli della categoria.",
+        "newDescription": "Crea una categoria personalizzata.",
+        "name": "Nome",
+        "namePlaceholder": "es. Abbonamenti",
+        "group": "Gruppo",
+        "color": "Colore",
+        "pickColor": "Scegli il colore {color}",
+        "create": "Crea categoria"
+      }
     }
   }
 }

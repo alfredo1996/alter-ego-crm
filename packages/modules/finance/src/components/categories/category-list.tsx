@@ -13,7 +13,11 @@ import {
 import { cn } from "@alter-ego/ui/utils"
 import { MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { Fragment, useRef } from "react"
+
+import { useCategoryName } from "../../hooks/use-category-name"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 
 import type { CategoryGroupView } from "../../lib/category-groups"
 import type { Category } from "../../types"
@@ -46,6 +50,8 @@ function CategoryRow({
   onDelete: (category: Category) => void
   onReset: (category: Category) => void
 }) {
+  const t = useTranslations("finance")
+  const nameOf = useCategoryName()
   const choseItem = useRef(false)
   return (
     <li
@@ -66,16 +72,16 @@ function CategoryRow({
           className={cn("shrink-0 rounded-full", child ? "size-[7px]" : "size-2")}
           style={{ backgroundColor: category.color }}
         />
-        <span className="truncate">{category.name}</span>
+        <span className="truncate">{nameOf(category)}</span>
       </Link>
       <span className="flex items-center gap-2.5">
-        {!category.isDefault && <StatusPill>Yours</StatusPill>}
+        {!category.isDefault && <StatusPill>{t("categories.yours")}</StatusPill>}
         {amount ? <span className="text-sm font-medium whitespace-nowrap tabular-nums">{formatOut(amount)}</span> : null}
       </span>
       {/* A built-in is edited as the user's own copy (same id); Reset to Default drops the copy. Only own categories are deleted. */}
       <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`Actions for ${category.name}`} className="size-8">
+            <Button variant="ghost" size="icon" aria-label={t("categories.actions", { name: nameOf(category) })} className="size-8">
               <MoreHorizontal aria-hidden className="size-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -94,14 +100,14 @@ function CategoryRow({
               }}
             >
               <Pencil className="mr-2 h-4 w-4" />
-              Edit
+              {t("common.edit")}
             </DropdownMenuItem>
             {category.isDefault ? (
               category.userId !== null && (
                 // Not through choseItem: Reset opens no dialog, focus returns to the trigger.
                 <DropdownMenuItem onClick={() => onReset(category)}>
                   <RotateCcw className="mr-2 h-4 w-4" />
-                  Reset to Default
+                  {t("categories.reset")}
                 </DropdownMenuItem>
               )
             ) : (
@@ -113,7 +119,7 @@ function CategoryRow({
                 variant="destructive"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {t("common.delete")}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -124,25 +130,27 @@ function CategoryRow({
 
 /** One card per group: its name, the month's spend, then its categories with their children indented. */
 export function CategoryList({ groups, spend, formatOut, onEdit, onDelete, onReset }: CategoryListProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 sm:gap-5">
-      {groups.map(({ group, label, roots, count, total }) => {
+      {groups.map(({ group, roots, count, total }) => {
         const id = `category-group-${group}`
         return (
           <ContentCard key={group} as="section" labelledBy={id} padding="none" className="flex flex-col overflow-hidden">
             <div className="flex flex-col gap-1 px-5 pt-[18px] pb-3.5">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 id={id} className="text-[17px] font-semibold tracking-tight">
-                  {label}
+                  {labels.categoryGroup(group)}
                 </h2>
                 {total > 0 && <span className="text-[15px] font-semibold whitespace-nowrap tabular-nums">{formatOut(total)}</span>}
               </div>
               <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-[13px] text-subtle-foreground">
                 <span>
-                  {count} {count === 1 ? "category" : "categories"}
+                  {t("categories.count", { count })}
                 </span>
                 {/* The spend counts expenses only: an income group has nothing to say here. */}
-                {spend && group !== "income" && total === 0 && <span>Not used this month</span>}
+                {spend && group !== "income" && total === 0 && <span>{t("categories.unused")}</span>}
               </div>
             </div>
             <ul className="pb-1.5">

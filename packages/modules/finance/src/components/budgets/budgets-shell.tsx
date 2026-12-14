@@ -8,6 +8,7 @@ import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 import { type z } from "zod"
 
@@ -26,6 +27,7 @@ import type { BudgetWithSpending } from "../../types"
 type BudgetFormValues = z.infer<typeof createBudgetSchema>
 
 export function BudgetsShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { format, defaultCurrency } = useCurrency()
 
@@ -94,8 +96,8 @@ export function BudgetsShell() {
   if (!budgets || !sorted) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Budgets" />
-        <PageError message="Failed to load budgets" onRetry={() => refetch()} />
+        <PageHeader className="mb-6" title={t("budgets.title")} />
+        <PageError message={t("budgets.loadFailed")} onRetry={() => refetch()} />
       </div>
     )
   }
@@ -110,24 +112,24 @@ export function BudgetsShell() {
     <div>
       <PageHeader
         className="mb-6"
-        title="Budgets"
-        subtitle={`${formatDate(now, "MMMM yyyy")} · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
+        title={t("budgets.title")}
+        subtitle={t("budgets.daysLeft", { month: formatDate(now, "MMMM yyyy"), days: daysLeft })}
         actions={
           <Button size="lg" onClick={handleCreate}>
             <Plus className="h-4 w-4" />
-            New Budget
+            {t("budgets.new")}
           </Button>
         }
       />
 
       {budgets.length === 0 ? (
         <EmptyPrompt
-          title="No budgets yet"
-          description="Create budgets to track your spending against monthly or yearly limits."
+          title={t("budgets.empty.title")}
+          description={t("budgets.empty.description")}
           action={
             <Button onClick={handleCreate}>
               <Plus className="h-4 w-4" />
-              Create your first budget
+              {t("budgets.empty.action")}
             </Button>
           }
         />
@@ -146,15 +148,15 @@ export function BudgetsShell() {
               />
             ))}
           </div>
-          <ul aria-label="What the labels mean" className="flex flex-col gap-2 text-[13px] text-subtle-foreground sm:flex-row sm:flex-wrap sm:gap-x-6">
+          <ul aria-label={t("budgets.legend.label")} className="flex flex-col gap-2 text-[13px] text-subtle-foreground sm:flex-row sm:flex-wrap sm:gap-x-6">
             <li className="flex items-center gap-2">
-              <StatusPill tone="success">On track</StatusPill> under 80% of the limit
+              <StatusPill tone="success">{t("budgets.legend.ok")}</StatusPill> {t("budgets.legend.okBody")}
             </li>
             <li className="flex items-center gap-2">
-              <StatusPill tone="warning">Near limit</StatusPill> from 80%
+              <StatusPill tone="warning">{t("budgets.legend.near")}</StatusPill> {t("budgets.legend.nearBody")}
             </li>
             <li className="flex items-center gap-2">
-              <StatusPill tone="danger">Over</StatusPill> at or past the limit, shown first
+              <StatusPill tone="danger">{t("budgets.legend.over")}</StatusPill> {t("budgets.legend.overBody")}
             </li>
           </ul>
         </div>
@@ -173,8 +175,8 @@ export function BudgetsShell() {
       <ConfirmDeleteDialog
         open={!!deletingBudget}
         onOpenChange={(open) => !open && setDeletingBudget(null)}
-        title="Delete budget?"
-        description={deletingBudget ? `"${deletingBudget.name}" will be permanently deleted. This cannot be undone.` : "This budget will be permanently deleted."}
+        title={t("budgets.delete.title")}
+        description={deletingBudget ? t("budgets.delete.description", { name: deletingBudget.name }) : t("budgets.delete.generic")}
         onConfirm={handleDeleteConfirm}
         isPending={deleteBudget.isPending}
       />

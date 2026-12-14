@@ -59,7 +59,7 @@ describe("BudgetCard", () => {
   it("shows the period and the category, but not a category that repeats the name", () => {
     renderCard(budget({ name: "Fuel" }))
     expect(screen.getByText("Gas")).toBeInTheDocument()
-    expect(screen.getByText("monthly")).toBeInTheDocument()
+    expect(screen.getByText("Monthly")).toBeInTheDocument()
   })
 
   it("hides a category equal to the name", () => {

@@ -5,6 +5,7 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { ChevronRight } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
 import { byUrgency } from "../../lib/budgets"
 import { budgetState, overLabel } from "../budgets/budget-card"
@@ -20,6 +21,7 @@ interface BudgetsCardProps {
 
 /** "Budgets This Period": every budget as a bar, the fullest first. The Budgets page has the detail. */
 export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
+  const t = useTranslations("finance")
   const sorted = [...budgets].sort(byUrgency)
   const count = (state: ReturnType<typeof budgetState>) => budgets.filter((b) => budgetState(b) === state).length
   const near = count("near")
@@ -51,7 +53,7 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-medium">{b.name}</span>
                   {state === "over" ? (
-                    <StatusPill tone="danger">{overLabel(b, format)}</StatusPill>
+                    <StatusPill tone="danger">{overLabel(b, format, t)}</StatusPill>
                   ) : state === "near" ? (
                     <StatusPill tone="warning">Near limit</StatusPill>
                   ) : null}

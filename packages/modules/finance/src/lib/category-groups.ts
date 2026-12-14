@@ -24,6 +24,8 @@ interface Options {
   kind?: CategoryKind
   /** categoryId to the month's spend. */
   spend?: Map<string, number>
+  /** The name a category is shown (and searched) by; the stored name when left out. */
+  nameOf?: (category: Category) => string
 }
 
 /** Income is its own group; every other group is an expense. */
@@ -37,9 +39,9 @@ export function kindCounts(categories: Category[]): Record<CategoryKind, number>
  * A search keeps the rows whose name matches, with a matching parent's children and a matching
  * child's parent (a child alone would have no context).
  */
-export function categoryGroups(categories: Category[], { query = "", kind = "all", spend }: Options): CategoryGroupView[] {
+export function categoryGroups(categories: Category[], { query = "", kind = "all", spend, nameOf = (c) => c.name }: Options): CategoryGroupView[] {
   const q = query.trim().toLowerCase()
-  const hit = (c: Category) => c.name.toLowerCase().includes(q)
+  const hit = (c: Category) => nameOf(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
 
   return CATEGORY_GROUPS.filter((g) => kind === "all" || (kind === "income") === (g.value === "income"))
     .map(({ value, label }) => {

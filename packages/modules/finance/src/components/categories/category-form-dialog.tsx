@@ -26,10 +26,12 @@ import {
   SelectContent,
   SelectItem,
 } from "@alter-ego/ui/ui/select"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
+import { useFormResolver } from "../../hooks/use-form-resolver"
 import { CATEGORY_GROUPS } from "../../lib/options"
 import { createCategorySchema, type CategoryFormValues } from "../../schemas"
 
@@ -56,9 +58,11 @@ export function CategoryFormDialog({
   onSubmit,
   isPending,
 }: CategoryFormDialogProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const isEditing = !!category
   const form = useForm<CategoryFormValues>({
-    resolver: zodResolver(createCategorySchema),
+    resolver: useFormResolver(createCategorySchema),
     defaultValues: {
       name: "",
       group: "other",
@@ -91,9 +95,9 @@ export function CategoryFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Category" : "New Category"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("categories.form.editTitle") : t("categories.form.newTitle")}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update category details." : "Create a custom category."}
+            {isEditing ? t("categories.form.editDescription") : t("categories.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -103,9 +107,9 @@ export function CategoryFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t("categories.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Subscriptions" {...field} />
+                    <Input placeholder={t("categories.form.namePlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -116,7 +120,7 @@ export function CategoryFormDialog({
               name="group"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Group</FormLabel>
+                  <FormLabel>{t("categories.form.group")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -126,7 +130,7 @@ export function CategoryFormDialog({
                     <SelectContent>
                       {CATEGORY_GROUPS.map((opt) => (
                         <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
+                          {labels.categoryGroup(opt.value)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -140,7 +144,7 @@ export function CategoryFormDialog({
               name="color"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Color</FormLabel>
+                  <FormLabel>{t("categories.form.color")}</FormLabel>
                   <div className="flex items-center gap-2">
                     <div className="flex flex-wrap gap-1.5">
                       {presetColors.map((color) => (
@@ -153,7 +157,7 @@ export function CategoryFormDialog({
                             backgroundColor: color,
                             borderColor: field.value === color ? "currentColor" : "transparent",
                           }}
-                          aria-label={`Select color ${color}`}
+                          aria-label={t("categories.form.pickColor", { color })}
                         />
                       ))}
                     </div>
@@ -167,10 +171,10 @@ export function CategoryFormDialog({
             />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Create Category"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("categories.form.create")}
               </Button>
             </DialogFooter>
           </form>
