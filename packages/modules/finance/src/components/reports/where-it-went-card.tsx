@@ -6,9 +6,10 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronDown } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
+import { oneDecimal } from "../../lib/one-decimal"
 import { Donut, HUES, REST, SHOWN } from "../dashboard/spending-by-category-card"
 
 import type { CategorySpending } from "../../types"
@@ -41,10 +42,11 @@ function Bar({ percentage, color }: { percentage: number; color: string }) {
 const LINE = "grid min-h-9 items-center gap-x-4 gap-y-1.5 py-1.5 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_96px_56px]"
 
 function Figures({ amount, percentage, format }: { amount: number; percentage: number; format: (n: number) => string }) {
+  const locale = useLocale()
   return (
     <>
       <span className="text-right font-medium tabular-nums">{format(amount)}</span>
-      <span className="w-12 text-right text-[13px] text-muted-foreground tabular-nums sm:w-auto">{percentage.toFixed(1)}%</span>
+      <span className="w-12 text-right text-[13px] text-muted-foreground tabular-nums sm:w-auto">{oneDecimal(percentage, locale)}%</span>
     </>
   )
 }
@@ -52,6 +54,7 @@ function Figures({ amount, percentage, format }: { amount: number; percentage: n
 /** "Where It Went": the donut and every category with its share, in one card. */
 export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) {
   const t = useTranslations("finance")
+  const locale = useLocale()
   const listId = useId()
   // A desktop shows the whole breakdown; a phone folds the small categories into "Everything else".
   const [open, setOpen] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 640px)").matches)
@@ -141,7 +144,7 @@ export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) 
                     <Bar percentage={everything.percentage} color={REST} />
                     <span className="text-right font-medium tabular-nums">{format(everything.amount)}</span>
                     <span className="flex items-center justify-end gap-1 text-[13px] text-muted-foreground tabular-nums">
-                      {everything.percentage.toFixed(1)}%
+                      {oneDecimal(everything.percentage, locale)}%
                       <ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
                     </span>
                   </button>

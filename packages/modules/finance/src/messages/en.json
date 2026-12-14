@@ -133,7 +133,8 @@
       "name": "Name",
       "type": "Type",
       "currency": "Currency",
-      "moreActions": "More actions"
+      "moreActions": "More actions",
+      "amountPlaceholder": "0.00"
     },
     "chart": {
       "range": "Range",

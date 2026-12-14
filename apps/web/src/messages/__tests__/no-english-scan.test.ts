@@ -8,7 +8,8 @@ describe("the no-English scan", () => {
   it.each([
     "Daily rate",
     "Days",
-    "Date",
+    // "Date" is also Italian (the plural of data), and the finance catalog has it: "Dates" is English only.
+    "Dates",
     "Usage",
     "April 2026",
     "Show more",

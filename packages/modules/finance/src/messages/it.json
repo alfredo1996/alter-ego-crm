@@ -133,7 +133,8 @@
       "name": "Nome",
       "type": "Tipo",
       "currency": "Valuta",
-      "moreActions": "Altre azioni"
+      "moreActions": "Altre azioni",
+      "amountPlaceholder": "0,00"
     },
     "chart": {
       "range": "Periodo",

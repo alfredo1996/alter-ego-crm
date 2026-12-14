@@ -73,13 +73,13 @@ describe("Reports", () => {
   it.each([
     {
       lang: "it" as const, title: "Report", sub: /^Dove sono andati i tuoi soldi: /,
-      words: ["Entrate e uscite", "Dove sono andati", "Spese principali", "Patrimonio netto", "Budget del periodo", "Entrate", "Uscite", "Netto", "Hai tenuto il 98,0% di quanto è entrato", "Apri in Transazioni", "Apri Budget", "Quota", "Speso", "Senza categoria", "Mostra"].filter((w) => w !== "Mostra"),
+      words: ["Entrate e uscite", "Dove sono andati", "Spese principali", "Patrimonio netto", "Budget del periodo", "Entrate", "Uscite", "Netto", "Hai tenuto il 98,0% di quanto è entrato", "100,0%", "Apri in Transazioni", "Apri Budget", "Quota", "Speso", "Senza categoria", "Mostra"].filter((w) => w !== "Mostra"),
       controls: ["Tipo di periodo", "Conti", "Categorie", "Confronta"], gone: ["In and Out", "Where It Went", "Top Expenses", "Net Worth", "Money in", "Money out", "You kept", "Open in Transactions", "Uncategorized"],
       note: /Gli addebiti ricorrenti che sembrano abbonamenti/, group: "Periodo e filtri del report",
     },
     {
       lang: "en" as const, title: "Reports", sub: /^Where your money went in /,
-      words: ["In and Out", "Where It Went", "Top Expenses", "Net Worth", "Budgets This Period", "Money in", "Money out", "Net", "You kept 98.0% of what came in", "Open in Transactions", "Open Budgets", "Share", "Spent", "Uncategorized"],
+      words: ["In and Out", "Where It Went", "Top Expenses", "Net Worth", "Budgets This Period", "Money in", "Money out", "Net", "You kept 98.0% of what came in", "100.0%", "Open in Transactions", "Open Budgets", "Share", "Spent", "Uncategorized"],
       controls: ["Period type", "Accounts", "Categories", "Compare"], gone: ["Entrate e uscite", "Dove sono andati", "Patrimonio netto"],
       note: /Repeating charges that look like subscriptions/, group: "Report period and filters",
     },

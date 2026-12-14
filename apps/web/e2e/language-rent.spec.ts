@@ -81,7 +81,7 @@ const MESSAGES = values({ ...(it as Catalog), ...(rentIt as Catalog) }).flatMap(
 // button, which #95 translates, and the toast announcer's label from the shared kit, which #96 does. Remove them
 // here when they do.
 // "Altre entrate" is the workbook's default word for money in, shown as the Add Movement description placeholder (#102's).
-const OTHERS = ["T", "test", "test@example.com", "New Transaction", "Altre entrate"]
+const OTHERS = ["T", "test", "test@example.com", "Nuova transazione", "Altre entrate"]
 const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", ...OTHERS))
 // A message that is mostly placeholders ("{name}", "{a} · {b}", "{head} e {last}") would match any text: only those with
 // six letters of their own, or a word of their own at the start or the end ("dal {day}", "es. {amount}"), count.

@@ -185,7 +185,7 @@ export function RecurringFormDialog({
                         type="number"
                         step="0.01"
                         min="0.01"
-                        placeholder="0.00"
+                        placeholder={t("common.amountPlaceholder")}
                         {...field}
                         onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
                       />

@@ -89,7 +89,7 @@ export function SplitEditor({
             min="0"
             className="w-28"
             value={split.amount || ""}
-            placeholder="0.00"
+            placeholder={t("common.amountPlaceholder")}
             onChange={(e) =>
               updateSplit(index, { amount: e.target.valueAsNumber || 0 })
             }
