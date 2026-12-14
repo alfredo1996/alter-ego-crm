@@ -54,6 +54,19 @@ test.describe("Navigation", () => {
     }
   })
 
+  test("collapsed, an area's icon opens its menu and a page in it opens", async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "The sidebar is hidden on mobile")
+
+    const nav = page.getByRole("navigation", { name: "Main" })
+    await page.getByRole("button", { name: "Collapse sidebar" }).click()
+    await expect(nav.getByRole("link", { name: "Clients", exact: true })).toHaveCount(0)
+    await expect(nav.getByRole("link", { name: "Rent", exact: true })).toHaveAttribute("href", "/rent")
+    await nav.getByRole("button", { name: "Consulting" }).click()
+    await page.getByRole("menuitem", { name: "Clients", exact: true }).click()
+    await expect(page).toHaveURL("/clients")
+    await expect(nav.getByRole("button", { name: "Consulting" })).toBeVisible()
+  })
+
   test("only the current page's group is open, and a heading opens the other in place", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "The sheet's headings are covered in mobile.spec.ts")
 
