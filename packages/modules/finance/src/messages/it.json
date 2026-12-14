@@ -155,7 +155,7 @@
         "description": "Aggiungi il tuo primo conto per iniziare a seguire le tue finanze: un conto bancario, una carta di credito, i contanti.",
         "action": "Aggiungi il tuo primo conto"
       },
-      "uncategorized": "{count, plural, one {# transazione senza categoria} other {# transazioni senza categoria}} nelle attività recenti",
+      "uncategorized": "{count, plural, one {# transazione senza categoria} other {# transazioni senza categoria}} nei movimenti recenti",
       "categorize": "Categorizza",
       "loading": "Caricamento: {what}",
       "slot": {
@@ -227,7 +227,7 @@
         "emptyTitle": "Ancora nessuna transazione",
         "emptyDescription": "Aggiungi la prima e comparirà qui.",
         "addFirst": "Aggiungi la prima transazione",
-        "title": "Attività recente",
+        "title": "Movimenti recenti",
         "last": "{count, plural, one {Ultima transazione} other {Ultime # transazioni}}",
         "viewAll": "Vedi tutte le transazioni"
       }
@@ -412,7 +412,7 @@
       "empty": "Nessuna transazione trovata.",
       "select": "Seleziona {description}, {date}",
       "selectPage": "Seleziona tutte in questa pagina",
-      "pending": "In sospeso",
+      "pending": "In attesa",
       "split": "Suddivisa",
       "account": "Conto",
       "pagination": {
@@ -472,8 +472,8 @@
         "add": "Aggiungi transazione"
       },
       "status": {
-        "pending": "In sospeso",
-        "cleared": "Registrata",
+        "pending": "In attesa",
+        "cleared": "Contabilizzata",
         "reconciled": "Riconciliata"
       },
       "splitEditor": {
@@ -957,13 +957,15 @@
         "previousMonth": "Mese precedente",
         "previousYear": "Anno precedente",
         "sameMonth": "Stesso mese dell'anno scorso",
-        "by": "entro il {date}"
+        "by": "al {date}",
+        "vsMonth": "a {period}",
+        "vsYear": "al {period}"
       },
       "delta": {
         "noPrior": "Nessun dato precedente",
-        "same": "Uguale a {since}",
-        "more": "{amount} in più rispetto a {since}",
-        "less": "{amount} in meno rispetto a {since}"
+        "same": "Uguale {since}",
+        "more": "{amount} in più rispetto {since}",
+        "less": "{amount} in meno rispetto {since}"
       },
       "net": {
         "nothing": "Niente registrato in questo periodo",

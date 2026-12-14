@@ -215,7 +215,8 @@ export function getComparisonPeriod(
     (period.mode === "monthly" && period.year === now.getFullYear() && period.month === now.getMonth() + 1) ||
     (period.mode === "yearly" && period.year === now.getFullYear())
   if (!running || (prev.mode !== "monthly" && prev.mode !== "yearly")) {
-    return { period: prev, label: periodLabel(prev, t) }
+    const period = periodLabel(prev, t)
+    return { period: prev, label: prev.mode === "yearly" ? t("reports.compare.vsYear", { period }) : t("reports.compare.vsMonth", { period }) }
   }
   const month = prev.mode === "monthly" ? prev.month - 1 : now.getMonth()
   const from = new Date(prev.year, prev.mode === "monthly" ? month : 0, 1)

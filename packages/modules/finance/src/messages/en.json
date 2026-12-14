@@ -957,7 +957,9 @@
         "previousMonth": "Previous Month",
         "previousYear": "Previous Year",
         "sameMonth": "Same Month Last Year",
-        "by": "by {date}"
+        "by": "by {date}",
+        "vsMonth": "{period}",
+        "vsYear": "{period}"
       },
       "delta": {
         "noPrior": "No prior data",

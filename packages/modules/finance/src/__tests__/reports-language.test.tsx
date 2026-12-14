@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearMockFinance, mockFinance } from "../adapter-mock"
 import { ReportsShell } from "../components/reports/reports-shell"
-import { deltaText, netDetail, periodEyebrow, periodLabel, periodSubtitle } from "../hooks/use-reports"
+import { deltaText, getComparisonPeriod, netDetail, periodEyebrow, periodLabel, periodSubtitle } from "../hooks/use-reports"
 import english from "../messages/en.json"
 import italian from "../messages/it.json"
 import { plain, showIn } from "./helpers/language"
@@ -45,7 +45,7 @@ describe("the sentences the report helpers write", () => {
   const custom: AnalysisPeriod = { mode: "custom", from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }
   const eur = (n: number) => `€${n.toFixed(2)}`
   it.each([
-    { lang: "it" as const, label: ["ottobre 2026", "2026", "gli ultimi 12 mesi", "gli ultimi 3 mesi", "dal 1 ott 2026 al 31 ott 2026"], sub: "Dove sono andati i tuoi soldi: ottobre 2026", eyebrow: ["ottobre finora", "settembre 2026", "2026 finora", "Gli ultimi 12 mesi"], delta: ["€94.10 in meno rispetto a entro il 15 settembre", "€500.00 in più rispetto a entro il 15 settembre", "Uguale a entro il 15 settembre", "Nessun dato precedente"], net: ["Niente registrato in questo periodo", "Hai speso €1488.93 più di quanto hai incassato", "Hai tenuto il 47,8% di quanto è entrato"] },
+    { lang: "it" as const, label: ["ottobre 2026", "2026", "gli ultimi 12 mesi", "gli ultimi 3 mesi", "dal 1 ott 2026 al 31 ott 2026"], sub: "Dove sono andati i tuoi soldi: ottobre 2026", eyebrow: ["ottobre finora", "settembre 2026", "2026 finora", "Gli ultimi 12 mesi"], delta: ["€94.10 in meno rispetto al 15 settembre", "€500.00 in più rispetto al 15 settembre", "Uguale al 15 settembre", "Nessun dato precedente"], net: ["Niente registrato in questo periodo", "Hai speso €1488.93 più di quanto hai incassato", "Hai tenuto il 47,8% di quanto è entrato"] },
     { lang: "en" as const, label: ["October 2026", "2026", "the last 12 months", "the last 3 months", "1 Oct 2026 to 31 Oct 2026"], sub: "Where your money went in October 2026", eyebrow: ["October so far", "September 2026", "2026 so far", "The last 12 months"], delta: ["€94.10 less than by 15 September", "€500.00 more than by 15 September", "Same as by 15 September", "No prior data"], net: ["Nothing recorded in this period", "Spent €1488.93 more than earned", "You kept 47.8% of what came in"] },
   ])("$lang", ({ lang, label, sub, eyebrow, delta, net }) => {
     showIn(lang, <p />)
@@ -54,7 +54,11 @@ describe("the sentences the report helpers write", () => {
     expect([month, { mode: "yearly", year: 2026 }, { mode: "last12months" }, { mode: "rolling", months: 3 }, custom].map((p) => periodLabel(p as AnalysisPeriod, t))).toEqual([label[0], label[1], label[2], label[3], label[4]])
     expect(periodSubtitle(month, t)).toBe(sub)
     expect([month, { mode: "monthly", year: 2026, month: 9 }, { mode: "yearly", year: 2026 }, { mode: "last12months" }].map((p) => periodEyebrow(p as AnalysisPeriod, t, oct15))).toEqual(eyebrow)
-    const since = lang === "it" ? "entro il 15 settembre" : "by 15 September"
+    const since = getComparisonPeriod(month, "previous", t, oct15)!.label
+    expect(since).toBe(lang === "it" ? "al 15 settembre" : "by 15 September")
+    expect([getComparisonPeriod({ mode: "monthly", year: 2026, month: 9 }, "previous", t, oct15)!.label, getComparisonPeriod({ mode: "yearly", year: 2025 }, "previous", t, oct15)!.label]).toEqual(
+      lang === "it" ? ["a agosto 2026", "al 2024"] : ["August 2026", "2024"],
+    )
     expect([deltaText(1488.93, 1583.03, since, eur, t), deltaText(2000, 1500, since, eur, t), deltaText(2850, 2850, since, eur, t), deltaText(100, 0, since, eur, t)]).toEqual(delta)
     expect([netDetail(0, 0, eur, t), netDetail(1000, 2488.93, eur, t), netDetail(2000, 1044, eur, t)]).toEqual(net)
   })

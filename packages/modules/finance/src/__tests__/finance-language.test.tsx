@@ -106,10 +106,10 @@ describe("Dashboard", () => {
   it.each([
     {
       lang: "it" as const,
-      headings: ["Conti", "Spesa per categoria", "Attività recente", "Budget", "Bollette in arrivo", "Obiettivi"],
+      headings: ["Conti", "Spesa per categoria", "Movimenti recenti", "Budget", "Bollette in arrivo", "Obiettivi"],
       stats: ["Patrimonio netto", "Entrate del mese", "Uscite del mese", "Tasso di risparmio"],
-      lines: ["1 transazione senza categoria nelle attività recenti", "Tra 3 giorni", "Categorizza", "Data", "Descrizione", "Categoria", "Importo", "Senza categoria"],
-      gone: ["Net worth", "Upcoming Bills", "Recent Activity", "Savings rate", "Uncategorized", "uncategorized", "View all"],
+      lines: ["1 transazione senza categoria nei movimenti recenti", "Tra 3 giorni", "Categorizza", "Data", "Descrizione", "Categoria", "Importo", "Senza categoria"],
+      gone: ["Net worth", "Upcoming Bills", "Recent Activity", "Attività recente", "Savings rate", "Uncategorized", "uncategorized", "View all"],
       money: "980,00",
       toast: { title: "Budget superato", description: "“Zero” ha superato il limite." },
     },
@@ -118,7 +118,7 @@ describe("Dashboard", () => {
       headings: ["Accounts", "Spending by Category", "Recent Activity", "Budgets", "Upcoming Bills", "Goals"],
       stats: ["Net worth", "This month in", "This month out", "Savings rate"],
       lines: ["1 uncategorized transaction in recent activity", "In 3 days", "Categorize", "Date", "Description", "Category", "Amount", "Uncategorized"],
-      gone: ["Patrimonio netto", "Bollette in arrivo", "Attività recente", "Tasso di risparmio", "Senza categoria"],
+      gone: ["Patrimonio netto", "Bollette in arrivo", "Movimenti recenti", "Tasso di risparmio", "Senza categoria"],
       money: "980.00",
       toast: { title: "Budget exceeded", description: '"Zero" has exceeded its limit.' },
     },
@@ -262,6 +262,19 @@ describe("Transactions", () => {
     expect(await screen.findByRole("heading", { name: head })).toBeInTheDocument()
     for (const l of labels) expect(screen.getByText(l)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: submit })).toBeInTheDocument()
+  })
+
+  it("Italian: the pending pill and the status choices use the banking words", async () => {
+    const acc = await seed()
+    await mockFinance.createTransaction("u1", { accountId: acc.id, type: "expense", amount: 5, currency: "USD", description: "Pending one", date: new Date(), status: "pending" } as never)
+    showIn("it", <TransactionsShell />)
+    expect((await screen.findAllByText("In attesa")).length).toBeGreaterThan(0)
+    for (const old of ["In sospeso", "Registrata", "Pending"]) expect(screen.queryByText(old)).toBeNull()
+    cleanup()
+    showIn("it", <NewTransactionDialog open onOpenChange={() => {}} />)
+    fireEvent.click(await screen.findByRole("combobox", { name: "Stato" }))
+    for (const w of ["In attesa", "Contabilizzata", "Riconciliata"]) expect(await screen.findByRole("option", { name: w })).toBeInTheDocument()
+    expect(screen.queryByRole("option", { name: "Registrata" })).toBeNull()
   })
 
   it.each([
