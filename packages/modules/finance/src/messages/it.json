@@ -376,7 +376,8 @@
         "youOwe": "{amount} li devi tu",
         "borrowed": "{repaid} presi in prestito · {lent} restituiti",
         "lent": "{lent} prestati · {repaid} restituiti",
-        "settled": "Saldati ({count})"
+        "settled": "Saldati ({count})",
+        "unnamed": "Senza nome"
       },
       "loadFailed": "Impossibile caricare i conti",
       "deleteAll": {
@@ -1072,7 +1073,7 @@
         "topOfAll": "{shown, plural, one {La prima} other {Le prime #}} tra {n, plural, one {# spesa} other {# spese}}",
         "largest": "{n, plural, one {La spesa più grande} other {Le # spese più grandi}}",
         "all": "{n, plural, one {L'unica spesa} other {Tutte le # spese}}",
-        "summary": "{lead} · −{sum}, {share}% della spesa per {period}",
+        "summary": "{lead} · −{sum}, {share} della spesa per {period}",
         "fewer": "Mostra meno",
         "showAll": "Mostra tutte e {n}"
       },

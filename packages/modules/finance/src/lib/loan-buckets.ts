@@ -35,10 +35,10 @@ type BucketTx = Pick<Transaction, "type" | "amount" | "accountId" | "transferToA
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-/** "Soldi Alice" → Alice; "Capodanno" → Capodanno; "" → Unnamed. */
+/** "Soldi Alice" → Alice; "Capodanno" → Capodanno; "" → "" (the UI words a blank one). */
 export function bucketName(description: string): string {
   const whole = description.trim()
-  return whole.replace(/^soldi\s+/i, "").trim() || whole || "Unnamed"
+  return whole.replace(/^soldi\s+/i, "").trim() || whole
 }
 
 export function loanBuckets(transactions: BucketTx[], accountId: string): LoanBucket[] {

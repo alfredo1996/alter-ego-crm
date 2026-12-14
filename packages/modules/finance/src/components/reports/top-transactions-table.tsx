@@ -7,10 +7,10 @@ import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { Button } from "@alter-ego/ui/ui/button"
 import { ChevronRight } from "lucide-react"
 import Link from "next/link"
-import { useLocale, useTranslations } from "next-intl"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
-import { oneDecimal } from "../../lib/one-decimal"
+import { percentOneDecimal } from "../../lib/language"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Account, Category, Currency, Transaction } from "../../types"
@@ -36,7 +36,6 @@ const CAP = 15
 /** "Top Expenses": the largest ten, a table that stays a table on a phone; the rest on request. */
 export function TopTransactionsTable({ transactions, categories, accounts, format, period, range, totalExpenses }: TopTransactionsTableProps) {
   const t = useTranslations("finance")
-  const locale = useLocale()
   const [all, setAll] = useState(false)
   if (transactions.length === 0) return null
 
@@ -45,7 +44,7 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
   const n = transactions.length
   const rows = all ? transactions : transactions.slice(0, FIRST)
   const sum = rows.reduce((s, t) => s + t.amount, 0)
-  const share = totalExpenses > 0 ? oneDecimal((sum / totalExpenses) * 100, locale) : oneDecimal(0, locale)
+  const share = totalExpenses > 0 ? percentOneDecimal((sum / totalExpenses) * 100) : percentOneDecimal(0)
   // The report stops at 15: at that length there may be more, so the list is "the 15 largest", not "all".
   const lead =
     rows.length < n

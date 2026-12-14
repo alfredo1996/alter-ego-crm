@@ -32,7 +32,7 @@ describe("bucketName", () => {
 
   it("falls back when nothing is left", () => {
     expect(bucketName("Soldi")).toBe("Soldi")
-    expect(bucketName("   ")).toBe("Unnamed")
+    expect(bucketName("   ")).toBe("")
   })
 })
 

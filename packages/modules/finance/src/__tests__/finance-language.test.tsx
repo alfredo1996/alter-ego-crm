@@ -10,6 +10,7 @@ import { clearMockFinance, mockFinance } from "../adapter-mock"
 import { plain, showIn } from "./helpers/language"
 import { AccountDetailShell } from "../components/accounts/account-detail-shell"
 import { AccountsShell } from "../components/accounts/accounts-shell"
+import { LoanBucketsCard } from "../components/accounts/loan-buckets-card"
 import { ChartTimeRangeSelector } from "../components/charts/chart-time-range-selector"
 import { ConfirmDeleteDialog } from "../components/confirm-delete-dialog"
 import { DashboardShell } from "../components/dashboard/dashboard-shell"
@@ -143,6 +144,16 @@ describe("Dashboard", () => {
 })
 
 describe("Accounts", () => {
+  it.each([
+    { lang: "it" as const, name: "Senza nome", gone: "Unnamed" },
+    { lang: "en" as const, name: "Unnamed", gone: "Senza nome" },
+  ])(": a loan bucket with no description is ", ({ lang, name, gone }) => {
+    const row = { id: "t1", userId: "u1", accountId: "bank", type: "transfer", amount: 50, currency: "EUR", description: " ", transferToAccountId: "loan", date: new Date(2026, 0, 1) }
+    showIn(lang, <LoanBucketsCard account={{ id: "loan", type: "loan", currency: "EUR" }} transactions={[row] as never} format={(n) => String(n)} />)
+    expect(screen.getByRole("link", { name })).toBeInTheDocument()
+    expect(screen.queryByText(gone)).toBeNull()
+  })
+
   async function seed() {
     const db = mockFinance
     const everyday = await db.createAccount("u1", { name: "Everyday", type: "checking", currency: "USD", balance: 100 })

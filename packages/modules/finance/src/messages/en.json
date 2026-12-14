@@ -376,7 +376,8 @@
         "youOwe": "{amount} you owe",
         "borrowed": "{repaid} borrowed · {lent} given back",
         "lent": "{lent} lent · {repaid} paid back",
-        "settled": "Settled ({count})"
+        "settled": "Settled ({count})",
+        "unnamed": "Unnamed"
       },
       "loadFailed": "Failed to load accounts",
       "deleteAll": {
@@ -1072,7 +1073,7 @@
         "topOfAll": "Top {shown} of {n, plural, one {# expense} other {# expenses}}",
         "largest": "The {n} largest",
         "all": "All {n, plural, one {# expense} other {# expenses}}",
-        "summary": "{lead} · −{sum}, {share}% of spending in {period}",
+        "summary": "{lead} · −{sum}, {share} of spending in {period}",
         "fewer": "Show Fewer",
         "showAll": "Show All {n}"
       },

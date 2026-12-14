@@ -44,7 +44,7 @@ export function LoanBucketsCard({
         href={`/transactions?accountId=${account.id}&search=${encodeURIComponent(b.name)}`}
         className="min-w-0 truncate font-medium hover:underline pointer-coarse:-my-2 pointer-coarse:py-2"
       >
-        {b.name}
+        {b.name || t("accounts.loans.unnamed")}
       </Link>
       <span className={cn("shrink-0 tabular-nums", b.balance < 0 && "text-muted-foreground")}>{money(b.balance)}</span>
       <span className="basis-full text-xs text-muted-foreground tabular-nums">
