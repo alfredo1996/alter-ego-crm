@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures"
-import { signIn } from "./helpers/test-utils"
+import { navigateTo, signIn } from "./helpers/test-utils"
 import financeIt from "../../../packages/modules/finance/src/messages/it.json" with { type: "json" }
 import it from "../src/messages/it.json" with { type: "json" }
 
@@ -109,6 +109,22 @@ test.describe("Language", () => {
     await page.getByRole("button", { name: "English" }).click()
     await expectEnglish(page)
     expect(await page.evaluate(() => document.documentElement.lang)).toBe("en")
+  })
+
+  test("the tab title follows the language, without a reload, and the route", async ({ page }) => {
+    await signIn(page)
+    await expect(page).toHaveTitle("Settings")
+
+    await page.getByRole("button", { name: "Italiano" }).click()
+    await expect(page).toHaveTitle("Impostazioni")
+
+    await navigateTo(page, "Fatture", "/invoices")
+    await expect(page).toHaveTitle("Fatture")
+
+    await navigateTo(page, "Impostazioni", "/settings")
+    await expect(page).toHaveTitle("Impostazioni")
+    await page.getByRole("button", { name: "English" }).click()
+    await expect(page).toHaveTitle("Settings")
   })
 
   test("every run of text in Settings and the sidebar is Italian under Italiano", async ({ page }) => {

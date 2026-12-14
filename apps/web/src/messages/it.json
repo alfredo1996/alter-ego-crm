@@ -143,6 +143,12 @@
       "summary": "Inquilini e contratti di locazione annuali."
     }
   },
+  "tab": {
+    "invoiceFile": "File della fattura",
+    "client": "Cliente",
+    "solution": "Soluzione",
+    "account": "Conto"
+  },
   "kit": {
     "close": "Chiudi",
     "notifications": "Notifiche ({hotkey})",

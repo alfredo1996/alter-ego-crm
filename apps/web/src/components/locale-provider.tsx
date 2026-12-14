@@ -25,6 +25,30 @@ function KitLabelsBridge({ children }: { children: ReactNode }) {
 }
 
 /**
+ * The tab's title, from the catalog and the route (the pages' static `metadata` is English: it stays for the first paint,
+ * crawlers and no-JS). A route with no title of its own (sign-in, not-found) reads the brand, as the server's does.
+ * Runs in the provider, so it is after every page's own effect.
+ */
+function TabTitle({ skip }: { skip: boolean }) {
+  const t = useTranslations()
+  const path = usePathname() ?? ""
+  const [, first = "", second] = path.split("/")
+  const slug = first as keyof (typeof catalogs)["en"]["nav"]["item"]
+  let title = "Alter Ego"
+  if (path === "/oauth/authorize") title = t("consent.title")
+  else if (first === "upload") title = t("upload.title")
+  else if (second && path.endsWith("/file")) title = t("tab.invoiceFile")
+  else if (second && first === "clients") title = t("tab.client")
+  else if (second && first === "solutions") title = t("tab.solution")
+  else if (second && first === "accounts") title = t("tab.account")
+  else if (t.has(`nav.item.${slug}`)) title = t(`nav.item.${slug}`)
+  useEffect(() => {
+    if (!skip) document.title = title
+  }, [title, skip])
+  return null
+}
+
+/**
  * The app's language. The server renders nothing outside the docs (so the routes stay static and never paint English
  * to an Italian user); the first client render matches it, and from the next one the stored setting is resolved
  * against the browser and the page appears. A switch remounts the page
@@ -48,6 +72,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   return (
     <NextIntlClientProvider locale={language} messages={catalogs[language]} timeZone="Europe/Rome">
+      <TabTitle skip={!hydrated || inDocs} />
       <KitLabelsBridge>
         {/* Blank until the language is known, so an Italian user never reads English first (sign-in, sign-up and the not-found pages share this gate). The docs paint at once: they carry their own language. */}
         <Fragment key={language}>{hydrated || inDocs ? children : null}</Fragment>

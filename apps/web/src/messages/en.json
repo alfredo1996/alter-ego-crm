@@ -143,6 +143,12 @@
       "summary": "Tenants and yearly leases."
     }
   },
+  "tab": {
+    "invoiceFile": "Invoice File",
+    "client": "Client",
+    "solution": "Solution",
+    "account": "Account"
+  },
   "kit": {
     "close": "Close",
     "notifications": "Notifications ({hotkey})",
