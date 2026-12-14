@@ -49,6 +49,22 @@ describe("tab title", () => {
     expect(document.title).toBe("Clienti")
   })
 
+  it("puts its title back when Next's streamed metadata title replaces it", async () => {
+    show("/invoices", "it")
+    document.title = "Invoices"
+    await vi.waitFor(() => expect(document.title).toBe("Fatture"))
+    const late = document.createElement("title")
+    late.textContent = "Clients"
+    document.head.prepend(late)
+    await vi.waitFor(() => expect(document.title).toBe("Fatture"))
+    late.remove()
+  })
+
+  it.each(["/invoices/xyz", "/settings/foo"])("%s, no route of the app, reads the brand", (path) => {
+    show(path, "it")
+    expect(document.title).toBe("Alter Ego")
+  })
+
   it("leaves the docs to their own title", () => {
     document.title = "Docs page"
     show("/en/docs/start", "it")

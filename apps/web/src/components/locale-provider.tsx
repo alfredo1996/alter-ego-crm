@@ -27,7 +27,8 @@ function KitLabelsBridge({ children }: { children: ReactNode }) {
 /**
  * The tab's title, from the catalog and the route (the pages' static `metadata` is English: it stays for the first paint,
  * crawlers and no-JS). A route with no title of its own (sign-in, not-found) reads the brand, as the server's does.
- * Runs in the provider, so it is after every page's own effect.
+ * Next streams a route's metadata `<title>` after it commits the route, in front of the one already there, so a
+ * single write on a route change can be overwritten with English: an observer on the head writes ours back.
  */
 function TabTitle({ skip }: { skip: boolean }) {
   const t = useTranslations()
@@ -41,9 +42,17 @@ function TabTitle({ skip }: { skip: boolean }) {
   else if (second && first === "clients") title = t("tab.client")
   else if (second && first === "solutions") title = t("tab.solution")
   else if (second && first === "accounts") title = t("tab.account")
-  else if (t.has(`nav.item.${slug}`)) title = t(`nav.item.${slug}`)
+  // Only a section's own page: /invoices/xyz and /settings/foo are not-found pages, and the nested routes are all named above.
+  else if (!second && t.has(`nav.item.${slug}`)) title = t(`nav.item.${slug}`)
   useEffect(() => {
-    if (!skip) document.title = title
+    if (skip) return
+    const write = () => {
+      if (document.title !== title) document.title = title
+    }
+    write()
+    const observer = new MutationObserver(write)
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => observer.disconnect()
   }, [title, skip])
   return null
 }

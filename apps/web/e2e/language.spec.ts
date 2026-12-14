@@ -113,18 +113,38 @@ test.describe("Language", () => {
 
   test("the tab title follows the language, without a reload, and the route", async ({ page }) => {
     await signIn(page)
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible()
     await expect(page).toHaveTitle("Settings")
 
     await page.getByRole("button", { name: "Italiano" }).click()
     await expect(page).toHaveTitle("Impostazioni")
 
     await navigateTo(page, "Fatture", "/invoices")
+    await expect(page.getByRole("heading", { level: 1, name: "Fatture" })).toBeVisible()
     await expect(page).toHaveTitle("Fatture")
 
     await navigateTo(page, "Impostazioni", "/settings")
+    await expect(page.getByRole("heading", { level: 1, name: "Impostazioni" })).toBeVisible()
     await expect(page).toHaveTitle("Impostazioni")
     await page.getByRole("button", { name: "English" }).click()
     await expect(page).toHaveTitle("Settings")
+  })
+
+  test("a route whose metadata arrives late does not put its English title back", async ({ page }) => {
+    await signIn(page)
+    await page.getByRole("button", { name: "Italiano" }).click()
+    await expect(page).toHaveTitle("Impostazioni")
+    // Next commits the route before its metadata title streams in: slow the route payloads down.
+    await page.route("**/*_rsc=*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      await route.continue()
+    })
+
+    await navigateTo(page, "Fatture", "/invoices")
+    await expect(page.getByRole("heading", { level: 1, name: "Fatture" })).toBeVisible()
+    // Wait out the late metadata, then require the Italian title to hold.
+    await page.waitForTimeout(2_000)
+    await expect(page).toHaveTitle("Fatture")
   })
 
   test("every run of text in Settings and the sidebar is Italian under Italiano", async ({ page }) => {
