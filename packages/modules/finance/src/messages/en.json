@@ -546,7 +546,7 @@
         "parsing": "Parsing CSV…",
         "couldNotParse": "Couldn't parse {file}",
         "tryAnother": "{error} — click to try another file",
-        "counts": "{rows} rows · {columns} columns",
+        "counts": "{rows, plural, one {# row} other {# rows}} · {columns, plural, one {# column} other {# columns}}",
         "upload": "Click to upload CSV",
         "format": "Comma-separated values (.csv)",
         "field": {
@@ -600,7 +600,7 @@
           "preview": "Preview",
           "import": "Import"
         },
-        "summary": "{rows} transactions · {accounts} accounts · {categories} categories",
+        "summary": "{rows, plural, one {# transaction} other {# transactions}} · {accounts, plural, one {# account} other {# accounts}} · {categories, plural, one {# category} other {# categories}}",
         "duplicateTransfers": "{count, plural, one {# duplicate transfer row removed} other {# duplicate transfer rows removed}}",
         "parseErrors": "{count, plural, one {# parse error} other {# parse errors}}",
         "detected": "Money Manager format detected",
@@ -737,7 +737,7 @@
       "subtitle": "{count, plural, one {# category} other {# categories}} in {groups, plural, one {# group} other {# groups}}",
       "empty": "No categories found.",
       "search": "Search categories",
-      "searchPlaceholder": "Search {count} categories…",
+      "searchPlaceholder": "{count, plural, one {Search # category…} other {Search # categories…}}",
       "tabAll": "All",
       "tabIncome": "Income",
       "tabExpenses": "Expenses",
@@ -948,7 +948,7 @@
       "subtitleCustom": "Where your money went from {label}",
       "period": {
         "last12": "the last 12 months",
-        "rolling": "the last {months} months",
+        "rolling": "{months, plural, one {the last month} other {the last # months}}",
         "custom": "{from} to {to}",
         "soFar": "{label} so far",
         "aria": "Period type",

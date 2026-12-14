@@ -103,6 +103,21 @@ const cases: { key: string; v1: Record<string, string | number>; v2: Record<stri
   { key: "collaborators.invoiced.missing", v1: { n: 1, months: "ott" }, v2: { n: 2, months: "ott, nov" }, it1: "ott non fatturato", it2: "ott, nov non fatturati", en1: "ott not invoiced", en2: "ott, nov not invoiced" },
   { key: "collaborators.assignments.daysLine", v1: { n: 1 }, v2: { n: 4 }, it1: "1 giorno al mese", it2: "4 giorni al mese", en1: "1 day a month", en2: "4 days a month" },
   { key: "invoices.chart.empty", v1: { count: 1 }, v2: { count: 2 }, it1: "Nessuna fattura nell'ultimo mese.", it2: "Nessuna fattura negli ultimi 2 mesi.", en1: "No invoices in the last month.", en2: "No invoices in the last 2 months." },
+  { key: "finance.transactions.bulk.selected", v1: { count: 1 }, v2: { count: 2 }, it1: "1 selezionata", it2: "2 selezionate", en1: "1 selected", en2: "2 selected" },
+  { key: "finance.recurring.subtitle", v1: { count: 1, description: "Gym", date: "5 gen" }, v2: { count: 2, description: "Gym", date: "5 gen" }, it1: "1 attiva · prossima: Gym il 5 gen", it2: "2 attive · prossima: Gym il 5 gen", en1: "1 running · next: Gym on 5 gen", en2: "2 running · next: Gym on 5 gen" },
+  { key: "finance.reports.where.hint3", v1: { first: "A", second: "B", more: 1 }, v2: { first: "A", second: "B", more: 3 }, it1: "A, B e un'altra", it2: "A, B e altre 3", en1: "A, B and 1 more", en2: "A, B and 3 more" },
+  { key: "finance.reports.budgets.near", v1: { count: 1 }, v2: { count: 2 }, it1: " · 1 vicino al limite", it2: " · 2 vicini al limite", en1: " · 1 near limit", en2: " · 2 near limit" },
+  { key: "finance.dashboard.budgets.count", v1: { count: 1, near: 1 }, v2: { count: 2, near: 2 }, it1: "1 budget · 1 vicino al limite", it2: "2 budget · 2 vicini al limite", en1: "1 budget · 1 near limit", en2: "2 budgets · 2 near limit" },
+  { key: "finance.transactions.mm.failed", v1: { count: 1 }, v2: { count: 2 }, it1: "1 non riuscita (saltata).", it2: "2 non riuscite (saltate).", en1: "1 failed (skipped).", en2: "2 failed (skipped)." },
+  { key: "finance.transactions.mm.skipped", v1: { count: 1 }, v2: { count: 2 }, it1: " · 1 saltato", it2: " · 2 saltati", en1: " · 1 skipped", en2: " · 2 skipped" },
+  { key: "finance.reports.filters.selected", v1: { count: 1 }, v2: { count: 2 }, it1: "1 selezionato", it2: "2 selezionati", en1: "1 selected", en2: "2 selected" },
+  { key: "finance.transactions.csv.counts", v1: { rows: 1, columns: 1 }, v2: { rows: 2, columns: 3 }, it1: "1 riga · 1 colonna", it2: "2 righe · 3 colonne", en1: "1 row · 1 column", en2: "2 rows · 3 columns" },
+  { key: "finance.transactions.mm.summary", v1: { rows: 1, accounts: 1, categories: 1 }, v2: { rows: 2, accounts: 2, categories: 2 }, it1: "1 transazione · 1 conto · 1 categoria", it2: "2 transazioni · 2 conti · 2 categorie", en1: "1 transaction · 1 account · 1 category", en2: "2 transactions · 2 accounts · 2 categories" },
+  { key: "finance.categories.searchPlaceholder", v1: { count: 1 }, v2: { count: 2 }, it1: "Cerca tra 1 categoria…", it2: "Cerca tra 2 categorie…", en1: "Search 1 category…", en2: "Search 2 categories…" },
+  { key: "finance.reports.period.rolling", v1: { months: 1 }, v2: { months: 3 }, it1: "l'ultimo mese", it2: "gli ultimi 3 mesi", en1: "the last month", en2: "the last 3 months" },
+  { key: "finance.reports.top.topOfLargest", v1: { shown: 1, n: 2 }, v2: { shown: 5, n: 20 }, it1: "La prima tra le 2 spese più grandi", it2: "Le prime 5 tra le 20 spese più grandi", en1: "Top 1 of the 2 largest", en2: "Top 5 of the 20 largest" },
+  { key: "finance.reports.top.topOfAll", v1: { shown: 1, n: 1 }, v2: { shown: 5, n: 5 }, it1: "La prima tra 1 spesa", it2: "Le prime 5 tra 5 spese", en1: "Top 1 of 1 expense", en2: "Top 5 of 5 expenses" },
+  { key: "finance.reports.top.largest", v1: { n: 1 }, v2: { n: 5 }, it1: "La spesa più grande", it2: "Le 5 spese più grandi", en1: "The 1 largest", en2: "The 5 largest" },
 ]
 
 describe.each(cases)("$key", ({ key, v1, v2, it1, it2, en1, en2 }) => {
@@ -123,9 +138,9 @@ it("says a recurring cost's state with the cost's gender", () => {
 
 describe("the Italian catalog", () => {
   // A count placeholder written straight before a word needs an ICU plural, so the word agrees at 1. Invariable words are listed.
-  const INVARIABLE = new Set(["di", "su", "da", "in", "e", "h", "file", "oltre"])
+  const INVARIABLE = new Set(["di", "su", "da", "in", "e", "h", "file", "oltre", "con", "tra"])
   // Messages where the placeholder is not a bare count: the kit's singular and plural keys, `n` as an invoice number, `rows` already worded.
-  const NOT_A_COUNT = /^(kit\.older|cashBook\.import\.plan\.(line|why)\.|cashBook\.export\.workbookSummary$)/
+  const NOT_A_COUNT = /^(kit\.older|finance\.accounts\.detail\.since$|cashBook\.import\.plan\.(line|why)\.|cashBook\.export\.workbookSummary$)/
   const bare = (msg: string) => {
     let out = ""
     let depth = 0 // inside a plural or select block: its branches are checked by their own render above
@@ -140,7 +155,7 @@ describe("the Italian catalog", () => {
 
   it("has no bare count before a word that must agree with it", () => {
     const flat = (o: object, p = ""): [string, string][] => Object.entries(o).flatMap(([k, v]) => (typeof v === "string" ? [[p + k, v] as [string, string]] : flat(v, `${p}${k}.`)))
-    const bad = flat(it_).filter(([k, v]) => !NOT_A_COUNT.test(k) && [...bare(v).matchAll(/\{(?:n|count|shown|rows|done|months)\}\s+([a-zà-ù]+)/g)].some((m) => !INVARIABLE.has(m[1])))
+    const bad = [...flat(it_), ...flat(packageCatalogs.finance.it)].filter(([k, v]) => !NOT_A_COUNT.test(k) && [...bare(v).matchAll(/\{(?:n|count|shown|rows|done|months)\}\s+([a-zà-ù]+)/g)].some((m) => !INVARIABLE.has(m[1])))
     expect(bad.map(([k]) => k)).toEqual([])
     expect(flatten(it_).length).toBeGreaterThan(0)
   })
