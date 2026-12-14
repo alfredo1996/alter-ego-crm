@@ -76,9 +76,9 @@ function flatten(message: string): string[] {
 // What may stay as it is under Italiano: the catalog's own messages, numbers and dates, and the brand.
 // A message with <b>tags</b> is several text nodes on the page: each piece between the tags is read on its own.
 const MESSAGES = values(it as Catalog).flatMap(flatten).flatMap((m) => m.split(/<\/?[a-z]+>/)).map((v) => v.replace(/\s+/g, " ").trim())
-// Not this issue's: the signed-in mock user's own name, email and initial (data); Personal Finance's quick-add
-// button, which #95 translates, and the toast announcer's label from the shared kit, which #96 does. Remove them
-// here when they do.
+// Not in the catalogs this spec reads: the signed-in mock user's own name, email and initial (data); Personal Finance's
+// quick-add button "Nuova transazione", which is Italian but lives in the finance catalog (this spec does not load it;
+// language-finance.spec.ts scans it); and the toast announcer's label from the shared kit, which #96 translates.
 const OTHERS = ["T", "test", "test@example.com", "Nuova transazione"]
 const EXACT = new Set(MESSAGES.concat("Alter Ego", "Excel", "XML", "PDF", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", ...OTHERS))
 // A message that is mostly placeholders ("{name}", "{a} · {b}", "{head} e {last}") would match any text: only those with
