@@ -27,11 +27,12 @@ import {
   SelectItem,
 } from "@alter-ego/ui/ui/select"
 import { cn } from "@alter-ego/ui/utils"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
+import { useFormResolver } from "../../hooks/use-form-resolver"
 import { createSavingsGoalSchema } from "../../schemas"
 
 import type { SavingsGoalWithProgress, Currency } from "../../types"
@@ -58,9 +59,10 @@ export function SavingsGoalFormDialog({
   onSubmit,
   isPending,
 }: SavingsGoalFormDialogProps) {
+  const t = useTranslations("finance")
   const isEditing = !!goal
   const form = useForm<GoalFormValues>({
-    resolver: zodResolver(createSavingsGoalSchema),
+    resolver: useFormResolver(createSavingsGoalSchema),
     defaultValues: {
       name: "",
       targetAmount: 0,
@@ -99,9 +101,9 @@ export function SavingsGoalFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Goal" : "New Savings Goal"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("goals.form.editTitle") : t("goals.form.newTitle")}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update goal details." : "Set a savings target to work toward."}
+            {isEditing ? t("goals.form.editDescription") : t("goals.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -111,9 +113,9 @@ export function SavingsGoalFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Goal name</FormLabel>
+                  <FormLabel>{t("goals.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Emergency fund" {...field} />
+                    <Input placeholder={t("goals.form.namePlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -125,7 +127,7 @@ export function SavingsGoalFormDialog({
                 name="targetAmount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Target amount</FormLabel>
+                    <FormLabel>{t("goals.form.target")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -145,7 +147,7 @@ export function SavingsGoalFormDialog({
                 name="currency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Currency</FormLabel>
+                    <FormLabel>{t("common.currency")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -168,7 +170,7 @@ export function SavingsGoalFormDialog({
               name="targetDate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Target date (optional)</FormLabel>
+                  <FormLabel>{t("goals.form.date")}</FormLabel>
                   <FormControl>
                     <Input
                       type="date"
@@ -188,7 +190,7 @@ export function SavingsGoalFormDialog({
                 name="icon"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Icon</FormLabel>
+                    <FormLabel>{t("goals.form.icon")}</FormLabel>
                     <FormControl>
                       <Input placeholder="🎯" {...field} />
                     </FormControl>
@@ -201,14 +203,14 @@ export function SavingsGoalFormDialog({
                 name="color"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Color</FormLabel>
+                    <FormLabel>{t("goals.form.color")}</FormLabel>
                     <FormControl>
                       <div className="flex flex-wrap gap-2">
                         {COLOR_PRESETS.map((color) => (
                           <button
                             key={color}
                             type="button"
-                            aria-label={`Select color ${color}`}
+                            aria-label={t("goals.form.pickColor", { color })}
                             onClick={() => field.onChange(color)}
                             className={cn(
                               "h-7 w-7 rounded-full border-2 transition-transform pointer-coarse:size-11",
@@ -226,10 +228,10 @@ export function SavingsGoalFormDialog({
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Create Goal"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("goals.form.create")}
               </Button>
             </DialogFooter>
           </form>

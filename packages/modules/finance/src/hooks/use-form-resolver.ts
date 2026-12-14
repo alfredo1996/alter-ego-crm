@@ -27,6 +27,8 @@ export function useFormResolver<I extends FieldValues, O>(schema: z.ZodType<O, I
     "Split amount must be positive": t("splitPositive"),
     "Budget name is required": t("budgetName"),
     "Category name is required": t("categoryName"),
+    "Goal name is required": t("goalName"),
+    "Target must be positive": t("goalTarget"),
   }
   const base = zodResolver(schema) as Resolver<I, unknown, O>
   const translate = (errors: FieldErrors<I>): FieldErrors<I> =>

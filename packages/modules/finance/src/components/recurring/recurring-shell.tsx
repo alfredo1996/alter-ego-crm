@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -11,9 +11,9 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Card, CardContent } from "@alter-ego/ui/ui/card"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { cn } from "@alter-ego/ui/utils"
-import { format as formatDate } from "date-fns"
 import { Plus, AlertCircle } from "lucide-react"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useState, useEffect } from "react"
 import { type z } from "zod"
 
@@ -42,6 +42,7 @@ type TabId = "active" | "loans" | "paused" | "suggested"
 type FormValues = z.infer<typeof createRecurringTransactionSchema>
 
 export function RecurringShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { format, defaultCurrency } = useCurrency()
 
@@ -125,13 +126,13 @@ export function RecurringShell() {
   if (isError && !rules) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Recurring Transactions" />
+        <PageHeader className="mb-6" title={t("recurring.title")} />
         <Card>
           <CardContent className="flex flex-col items-center gap-4 p-8">
             <AlertCircle className="h-10 w-10 text-destructive" />
-            <p className="text-sm text-muted-foreground">Failed to load recurring transactions</p>
+            <p className="text-sm text-muted-foreground">{t("recurring.loadFailed")}</p>
             <Button variant="outline" onClick={() => refetch()}>
-              Try Again
+              {t("common.tryAgain")}
             </Button>
           </CardContent>
         </Card>
@@ -151,58 +152,58 @@ export function RecurringShell() {
   const summary = summarizeRecurring(all)
   const left = summary.monthlyIn.total - summary.monthlyOut.total
   const tabs = [
-    { value: "active", label: "Active", count: byTab.active.length },
+    { value: "active", label: t("recurring.tabs.active"), count: byTab.active.length },
     // Only when there is a loan: a tab nobody can use is noise.
-    ...(byTab.loans.length > 0 ? [{ value: "loans", label: "Loans", count: byTab.loans.length }] : []),
-    { value: "paused", label: "Paused", count: byTab.paused.length },
+    ...(byTab.loans.length > 0 ? [{ value: "loans", label: t("recurring.tabs.loans"), count: byTab.loans.length }] : []),
+    { value: "paused", label: t("recurring.tabs.paused"), count: byTab.paused.length },
     {
       value: "suggested",
-      label: "Suggested",
+      label: t("recurring.tabs.suggested"),
       count: suggestedOpened && !suggestions.isLoading ? suggestions.data.length : undefined,
     },
   ]
   // The tab that emptied (the last loan deleted) falls back to Active.
-  const shown: TabId = tabs.some((t) => t.value === tab) ? tab : "active"
+  const shown: TabId = tabs.some((x) => x.value === tab) ? tab : "active"
   const visible = shown === "suggested" ? [] : byTab[shown]
   const accountName = (id: string) => accounts?.find((a) => a.id === id)?.name
 
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       <PageHeader
-        title="Recurring Transactions"
+        title={t("recurring.title")}
         subtitle={
           soonest
-            ? `${running.length} running · next: ${soonest.description} on ${formatDate(soonest.nextDueDate, "d MMM")}`
-            : "Nothing running"
+            ? t("recurring.subtitle", { count: running.length, description: soonest.description, date: formatDate(soonest.nextDueDate, "d MMM") })
+            : t("recurring.nothing")
         }
         actions={
           <Button size="lg" onClick={handleCreate}>
             <Plus />
-            New Rule
+            {t("recurring.new")}
           </Button>
         }
       />
 
       {running.length > 0 && (
-        <StatStrip aria-label="Every month">
+        <StatStrip aria-label={t("recurring.strip.label")}>
           <StatCard
-            label="In every month"
+            label={t("recurring.strip.in")}
             value={<SignedAmount amount={summary.monthlyIn.total} kind="in" format={format} className="font-semibold" />}
-            detail={summary.monthlyIn.names.length > 2 ? `${summary.monthlyIn.names.length} rules` : summary.monthlyIn.names.join(", ")}
+            detail={summary.monthlyIn.names.length > 2 ? t("recurring.strip.rules", { count: summary.monthlyIn.names.length }) : summary.monthlyIn.names.join(", ")}
           />
           <StatCard
-            label="Out every month"
+            label={t("recurring.strip.out")}
             value={<SignedAmount amount={summary.monthlyOut.total} kind="out" format={format} className="font-semibold" />}
-            detail={otherLine(summary, format)}
+            detail={otherLine(summary, format, t)}
           />
-          <StatCard label="Left every month" value={format(left)} detail="Before day-to-day spending" />
+          <StatCard label={t("recurring.strip.left")} value={format(left)} detail={t("recurring.strip.leftDetail")} />
         </StatStrip>
       )}
 
       <StatusTabs items={tabs} value={shown} onValueChange={(v) => {
           setTab(v as TabId)
           if (v === "suggested") setSuggestedOpened(true)
-        }} aria-label="Rule status">
+        }} aria-label={t("recurring.tabs.status")}>
         {shown === "suggested" ? (
           suggestions.isLoading ? (
             <Skeleton className="h-60 w-full rounded-xl" />
@@ -212,25 +213,25 @@ export function RecurringShell() {
         ) : visible.length === 0 ? (
           shown === "active" && all.length === 0 ? (
             <EmptyPrompt
-              title="No recurring rules yet"
-              description="Set up a rule for regular income or an expense and the app creates it for you each period."
+              title={t("recurring.empty.title")}
+              description={t("recurring.empty.description")}
               action={
                 <Button onClick={handleCreate}>
                   <Plus />
-                  Create your first rule
+                  {t("recurring.empty.action")}
                 </Button>
               }
             />
           ) : (
-            <EmptyPrompt title={`No ${shown} rules`} />
+            <EmptyPrompt title={shown === "active" ? t("recurring.empty.active") : shown === "loans" ? t("recurring.empty.loans") : t("recurring.empty.paused")} />
           )
         ) : (
           <DataTableCard>
             <div aria-hidden className={cn(RULE_GRID, "bg-surface-subtle py-2.5 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase max-sm:hidden sm:pl-[22px] sm:pr-[22px]")}>
-              <span>Rule</span>
-              <span>Repeats</span>
-              <span>Next</span>
-              <span className="text-right">Amount</span>
+              <span>{t("recurring.columns.rule")}</span>
+              <span>{t("recurring.columns.repeats")}</span>
+              <span>{t("recurring.columns.next")}</span>
+              <span className="text-right">{t("recurring.columns.amount")}</span>
               <span className="w-[182px]" />
             </div>
             <ul>
@@ -267,20 +268,24 @@ export function RecurringShell() {
       <ConfirmDeleteDialog
         open={!!deletingRule}
         onOpenChange={(open) => !open && setDeletingRule(null)}
-        title="Delete Recurring Rule"
-        description={`Are you sure you want to delete \u201c${deletingRule?.description}\u201d? This will stop future auto-generation but will not remove transactions already created.`}
+        title={t("recurring.delete.title")}
+        description={t("recurring.delete.description", { name: deletingRule?.description ?? "" })}
         onConfirm={handleDeleteConfirm}
         isPending={deleteRule.isPending}
-        confirmLabel="Delete Rule"
+        confirmLabel={t("recurring.delete.confirm")}
       />
     </div>
   )
 }
 
 /** "5 rules, plus −€480.00 a year for Car insurance": what the monthly figure leaves out. */
-function otherLine(s: ReturnType<typeof summarizeRecurring>, format: (n: number) => string) {
-  const rules = `${s.monthlyOut.count} ${s.monthlyOut.count === 1 ? "rule" : "rules"}`
+function otherLine(
+  s: ReturnType<typeof summarizeRecurring>,
+  format: (n: number) => string,
+  t: (key: "recurring.strip.rules" | "recurring.strip.yearly" | "recurring.strip.other", values: Record<string, string | number>) => string,
+) {
+  const rules = t("recurring.strip.rules", { count: s.monthlyOut.count })
   if (!s.other || s.other.out === 0) return rules
-  if (s.other.yearlyOnly) return `${rules}, plus −${format(s.other.out)} a year for ${s.other.names.join(", ")}`
-  return `${rules}, plus ${s.other.names.length} on another cycle`
+  if (s.other.yearlyOnly) return t("recurring.strip.yearly", { rules, amount: format(s.other.out), names: s.other.names.join(", ") })
+  return t("recurring.strip.other", { rules, count: s.other.names.length })
 }

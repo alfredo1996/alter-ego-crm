@@ -26,10 +26,12 @@ import {
   SelectContent,
   SelectItem,
 } from "@alter-ego/ui/ui/select"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
+import { useCadence } from "../../hooks/use-cadence"
+import { useFormResolver } from "../../hooks/use-form-resolver"
 import { createRecurringTransactionSchema } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
@@ -59,12 +61,14 @@ export function RecurringFormDialog({
   onSubmit,
   isPending,
 }: RecurringFormDialogProps) {
+  const t = useTranslations("finance")
+  const cadence = useCadence()
   const isEditing = !!rule
   const today = new Date()
   today.setHours(0, 0, 0, 0)
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(createRecurringTransactionSchema),
+    resolver: useFormResolver(createRecurringTransactionSchema),
     defaultValues: {
       accountId: "",
       type: "expense",
@@ -125,11 +129,11 @@ export function RecurringFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Recurring Rule" : "New Recurring Transaction"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("recurring.form.editTitle") : t("recurring.form.newTitle")}</DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Update the recurring transaction rule."
-              : "Set up a transaction that repeats automatically."}
+              ? t("recurring.form.editDescription")
+              : t("recurring.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -139,9 +143,9 @@ export function RecurringFormDialog({
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description</FormLabel>
+                  <FormLabel>{t("common.description")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Monthly Rent" {...field} />
+                    <Input placeholder={t("recurring.form.descriptionPlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -154,7 +158,7 @@ export function RecurringFormDialog({
                 name="type"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Type</FormLabel>
+                    <FormLabel>{t("common.type")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -162,8 +166,8 @@ export function RecurringFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="income">Income</SelectItem>
-                        <SelectItem value="expense">Expense</SelectItem>
+                        <SelectItem value="income">{t("transactions.form.income")}</SelectItem>
+                        <SelectItem value="expense">{t("transactions.form.expense")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -175,7 +179,7 @@ export function RecurringFormDialog({
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Amount</FormLabel>
+                    <FormLabel>{t("common.amount")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -197,11 +201,11 @@ export function RecurringFormDialog({
               name="accountId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Account</FormLabel>
+                  <FormLabel>{t("recurring.form.account")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select account" />
+                        <SelectValue placeholder={t("recurring.form.selectAccount")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -222,18 +226,18 @@ export function RecurringFormDialog({
               name="categoryId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Category</FormLabel>
+                  <FormLabel>{t("common.category")}</FormLabel>
                   <Select
                     onValueChange={(v) => field.onChange(v === "__none__" ? null : v)}
                     value={field.value ?? "__none__"}
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select category" />
+                        <SelectValue placeholder={t("recurring.form.selectCategory")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="__none__">No category</SelectItem>
+                      <SelectItem value="__none__">{t("recurring.form.noCategory")}</SelectItem>
                       {filteredCategories.map((cat) => (
                         <SelectItem key={cat.id} value={cat.id}>
                           <CategoryChip category={cat} plain />
@@ -252,7 +256,7 @@ export function RecurringFormDialog({
                 name="frequency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Frequency</FormLabel>
+                    <FormLabel>{t("recurring.form.frequency")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -260,10 +264,10 @@ export function RecurringFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="daily">Daily</SelectItem>
-                        <SelectItem value="weekly">Weekly</SelectItem>
-                        <SelectItem value="monthly">Monthly</SelectItem>
-                        <SelectItem value="yearly">Yearly</SelectItem>
+                        <SelectItem value="daily">{cadence.name("daily")}</SelectItem>
+                        <SelectItem value="weekly">{cadence.name("weekly")}</SelectItem>
+                        <SelectItem value="monthly">{cadence.name("monthly")}</SelectItem>
+                        <SelectItem value="yearly">{cadence.name("yearly")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -275,7 +279,7 @@ export function RecurringFormDialog({
                 name="interval"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Every (interval)</FormLabel>
+                    <FormLabel>{t("recurring.form.interval")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -297,7 +301,7 @@ export function RecurringFormDialog({
                 name="startDate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Start Date</FormLabel>
+                    <FormLabel>{t("recurring.form.start")}</FormLabel>
                     <FormControl>
                       <Input
                         type="date"
@@ -317,7 +321,7 @@ export function RecurringFormDialog({
                 name="endDate"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>End Date <span className="text-xs text-muted-foreground">(optional)</span></FormLabel>
+                    <FormLabel>{t("recurring.form.end")} <span className="text-xs text-muted-foreground">{t("recurring.form.optional")}</span></FormLabel>
                     <FormControl>
                       <Input
                         type="date"
@@ -335,10 +339,10 @@ export function RecurringFormDialog({
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Create Rule"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("recurring.form.create")}
               </Button>
             </DialogFooter>
           </form>

@@ -632,7 +632,9 @@
       "destinationDiffers": "Source and destination must differ",
       "splitPositive": "Split amount must be positive",
       "budgetName": "Budget name is required",
-      "categoryName": "Category name is required"
+      "categoryName": "Category name is required",
+      "goalName": "Goal name is required",
+      "goalTarget": "Target must be positive"
     },
     "budgets": {
       "title": "Budgets",
@@ -739,6 +741,181 @@
         "color": "Color",
         "pickColor": "Select color {color}",
         "create": "Create Category"
+      }
+    },
+    "goals": {
+      "title": "Savings Goals",
+      "new": "New Goal",
+      "loadFailed": "Failed to load savings goals",
+      "subtitle": "{saved} of {target} saved",
+      "subtitleNext": "{saved} of {target} saved · next target {name} on {date}",
+      "tabAll": "All",
+      "tabProgress": "In Progress",
+      "tabReached": "Reached",
+      "status": "Goal status",
+      "empty": {
+        "title": "No savings goals yet",
+        "description": "Create a goal and track your progress toward it by adding funds over time.",
+        "action": "Create your first goal"
+      },
+      "delete": {
+        "title": "Delete goal?",
+        "description": "\"{name}\" will be permanently deleted. This cannot be undone.",
+        "generic": "This goal will be permanently deleted."
+      },
+      "card": {
+        "reached": "Reached",
+        "overdue": "Overdue",
+        "saving": "Saving",
+        "actions": "Actions for {name}",
+        "of": "of {total}",
+        "label": "{name}, {saved}% saved",
+        "done": "Goal reached!",
+        "progress": "{saved}% saved · {remaining} to go",
+        "perMonth": "{amount} a month gets you there",
+        "targetDate": "Target date",
+        "daysLeft": "{days, plural, one {# day} other {# days}} left",
+        "dueToday": "Due today",
+        "daysOverdue": "{days, plural, one {# day} other {# days}} overdue",
+        "noDate": "No target date",
+        "addFunds": "Add Funds",
+        "addFundsTo": "Add Funds to {name}"
+      },
+      "funds": {
+        "title": "Add Funds",
+        "description": "Add to \"{name}\". Current: {current} / {target}",
+        "generic": "Add funds to this goal.",
+        "submit": "Add Funds"
+      },
+      "form": {
+        "editTitle": "Edit Goal",
+        "newTitle": "New Savings Goal",
+        "editDescription": "Update goal details.",
+        "newDescription": "Set a savings target to work toward.",
+        "name": "Goal name",
+        "namePlaceholder": "e.g. Emergency fund",
+        "target": "Target amount",
+        "date": "Target date (optional)",
+        "icon": "Icon",
+        "color": "Color",
+        "pickColor": "Select color {color}",
+        "create": "Create Goal"
+      }
+    },
+    "recurring": {
+      "title": "Recurring Transactions",
+      "new": "New Rule",
+      "loadFailed": "Failed to load recurring transactions",
+      "subtitle": "{count} running · next: {description} on {date}",
+      "nothing": "Nothing running",
+      "strip": {
+        "label": "Every month",
+        "in": "In every month",
+        "out": "Out every month",
+        "left": "Left every month",
+        "leftDetail": "Before day-to-day spending",
+        "rules": "{count, plural, one {# rule} other {# rules}}",
+        "yearly": "{rules}, plus −{amount} a year for {names}",
+        "other": "{rules}, plus {count} on another cycle"
+      },
+      "tabs": {
+        "active": "Active",
+        "loans": "Loans",
+        "paused": "Paused",
+        "suggested": "Suggested",
+        "status": "Rule status"
+      },
+      "empty": {
+        "title": "No recurring rules yet",
+        "description": "Set up a rule for regular income or an expense and the app creates it for you each period.",
+        "action": "Create your first rule",
+        "active": "No active rules",
+        "loans": "No loan rules",
+        "paused": "No paused rules"
+      },
+      "columns": {
+        "rule": "Rule",
+        "repeats": "Repeats",
+        "next": "Next",
+        "amount": "Amount"
+      },
+      "delete": {
+        "title": "Delete Recurring Rule",
+        "description": "Are you sure you want to delete “{name}”? This will stop future auto-generation but will not remove transactions already created.",
+        "confirm": "Delete Rule"
+      },
+      "row": {
+        "paused": "Paused",
+        "loan": "Loan {rate}% · {years} yr",
+        "next": "next ",
+        "pause": "Pause",
+        "resume": "Resume",
+        "history": "History"
+      },
+      "cadence": {
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "every": {
+        "daily": "Every {interval} days",
+        "weekly": "Every {interval} weeks",
+        "monthly": "Every {interval} months",
+        "yearly": "Every {interval} years"
+      },
+      "history": {
+        "title": "History",
+        "received": "{count, plural, one {# receipt} other {# receipts}} · total received {total} · average {average}",
+        "paid": "{count, plural, one {# payment} other {# payments}} · total paid {total} · average {average}",
+        "empty": "No transactions generated yet from this rule.",
+        "receivedIn": "Received in {account}",
+        "paidFrom": "Paid from {account}",
+        "anAccount": "an account"
+      },
+      "suggested": {
+        "emptyTitle": "Nothing to suggest",
+        "emptyBody": "No repeating expense patterns found in the last 13 months.",
+        "intro": "These charges repeat on your accounts, but no rule covers them yet. Confirm one to turn it into a rule. A dismissed charge is not suggested again.",
+        "cancelled": "Cancelled?",
+        "lowConfidence": "Low confidence",
+        "seen": "Seen {count, plural, one {# time} other {# times}}",
+        "seenOn": "Seen {count, plural, one {# time} other {# times}}, always on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+        "datesSeen": "Dates seen",
+        "note": "Confirm opens a new rule already filled in: {cadence}, next on <d>{date}</d>.",
+        "noteFrom": "Confirm opens a new rule already filled in: {cadence} from {account}, next on <d>{date}</d>.",
+        "confirm": "Confirm",
+        "confirmAria": "Confirm {name} as recurring",
+        "dismiss": "Dismiss",
+        "dismissAria": "Dismiss {name}"
+      },
+      "mark": {
+        "title": "Mark as recurring",
+        "detected": "{name} · detected <b>{cadence}</b>",
+        "account": "Account",
+        "selectAccount": "Select account…",
+        "frequency": "Frequency",
+        "none": "No category",
+        "due": "Next due date",
+        "creating": "Creating…",
+        "create": "Create"
+      },
+      "form": {
+        "editTitle": "Edit Recurring Rule",
+        "newTitle": "New Recurring Transaction",
+        "editDescription": "Update the recurring transaction rule.",
+        "newDescription": "Set up a transaction that repeats automatically.",
+        "descriptionPlaceholder": "e.g. Monthly Rent",
+        "account": "Account",
+        "selectAccount": "Select account",
+        "selectCategory": "Select category",
+        "noCategory": "No category",
+        "frequency": "Frequency",
+        "interval": "Every (interval)",
+        "start": "Start Date",
+        "end": "End Date",
+        "optional": "(optional)",
+        "create": "Create Rule"
       }
     }
   }

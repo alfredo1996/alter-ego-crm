@@ -12,6 +12,7 @@ import {
 } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import type { SavingsGoalWithProgress, Currency } from "../../types"
@@ -33,6 +34,7 @@ export function AddFundsDialog({
   onConfirm,
   isPending,
 }: AddFundsDialogProps) {
+  const t = useTranslations("finance")
   const [amount, setAmount] = useState("")
 
   function handleSubmit(e: React.FormEvent) {
@@ -50,16 +52,16 @@ export function AddFundsDialog({
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) setAmount("") }}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>Add Funds</DialogTitle>
+          <DialogTitle>{t("goals.funds.title")}</DialogTitle>
           <DialogDescription>
             {goal
-              ? `Add to "${goal.name}". Current: ${format(goal.currentAmount, goal.currency)} / ${format(goal.targetAmount, goal.currency)}`
-              : "Add funds to this goal."}
+              ? t("goals.funds.description", { name: goal.name, current: format(goal.currentAmount, goal.currency), target: format(goal.targetAmount, goal.currency) })
+              : t("goals.funds.generic")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="add-funds-amount">Amount</Label>
+            <Label htmlFor="add-funds-amount">{t("common.amount")}</Label>
             <Input
               id="add-funds-amount"
               type="number"
@@ -73,10 +75,10 @@ export function AddFundsDialog({
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isPending || !amount || parseFloat(amount) <= 0}>
-              {isPending ? "Saving..." : "Add Funds"}
+              {isPending ? t("common.saving") : t("goals.funds.submit")}
             </Button>
           </DialogFooter>
         </form>

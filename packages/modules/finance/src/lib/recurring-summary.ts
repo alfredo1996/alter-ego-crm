@@ -1,12 +1,5 @@
 import type { RecurringTransaction } from "../types"
 
-/** "Monthly", or "Every 2 weeks". */
-export function cadenceLabel(r: Pick<RecurringTransaction, "frequency" | "interval">): string {
-  const labels = { daily: ["Daily", "days"], weekly: ["Weekly", "weeks"], monthly: ["Monthly", "months"], yearly: ["Yearly", "years"] } as const
-  const [one, many] = labels[r.frequency]
-  return r.interval === 1 ? one : `Every ${r.interval} ${many}`
-}
-
 const isMonthly = (r: RecurringTransaction) => r.frequency === "monthly" && r.interval === 1
 
 /**

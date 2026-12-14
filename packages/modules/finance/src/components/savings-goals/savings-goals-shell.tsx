@@ -8,6 +8,7 @@ import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { Plus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { type z } from "zod"
 
@@ -30,6 +31,7 @@ import type { SavingsGoalWithProgress } from "../../types"
 type GoalFormValues = z.infer<typeof createSavingsGoalSchema>
 
 export function SavingsGoalsShell() {
+  const t = useTranslations("finance")
   const { user } = useAuth()
   const { format, defaultCurrency } = useCurrency()
 
@@ -100,8 +102,8 @@ export function SavingsGoalsShell() {
   if (!goals) {
     return (
       <div>
-        <PageHeader className="mb-6" title="Savings Goals" />
-        <PageError message="Failed to load savings goals" onRetry={() => refetch()} />
+        <PageHeader className="mb-6" title={t("goals.title")} />
+        <PageError message={t("goals.loadFailed")} onRetry={() => refetch()} />
       </div>
     )
   }
@@ -117,7 +119,9 @@ export function SavingsGoalsShell() {
     .sort((a, b) => a.targetDate!.getTime() - b.targetDate!.getTime())[0]
   const subtitle =
     counted.length > 0 &&
-    `${format(saved)} of ${format(target)} saved${next ? ` · next target ${next.name} on ${formatDate(next.targetDate!, "d MMM yyyy")}` : ""}`
+    (next
+      ? t("goals.subtitleNext", { saved: format(saved), target: format(target), name: next.name, date: formatDate(next.targetDate!, "d MMM yyyy") })
+      : t("goals.subtitle", { saved: format(saved), target: format(target) }))
   // A tab for a bucket that is empty would show nothing; with one bucket there is nothing to switch.
   const tabbed = activeGoals.length > 0 && reachedGoals.length > 0
   const shown = !tabbed || status === "all" ? goals : status === "progress" ? activeGoals : reachedGoals
@@ -140,37 +144,37 @@ export function SavingsGoalsShell() {
     <div>
       <PageHeader
         className="mb-6"
-        title="Savings Goals"
+        title={t("goals.title")}
         subtitle={subtitle}
         actions={
           <Button size="lg" onClick={handleCreate}>
             <Plus className="h-4 w-4" />
-            New Goal
+            {t("goals.new")}
           </Button>
         }
       />
 
       {goals.length === 0 ? (
         <EmptyPrompt
-          title="No savings goals yet"
-          description="Create a goal and track your progress toward it by adding funds over time."
+          title={t("goals.empty.title")}
+          description={t("goals.empty.description")}
           action={
             <Button onClick={handleCreate}>
               <Plus className="h-4 w-4" />
-              Create your first goal
+              {t("goals.empty.action")}
             </Button>
           }
         />
       ) : tabbed ? (
         <StatusTabs
           items={[
-            { value: "all", label: "All", count: goals.length },
-            { value: "progress", label: "In Progress", count: activeGoals.length },
-            { value: "reached", label: "Reached", count: reachedGoals.length },
+            { value: "all", label: t("goals.tabAll"), count: goals.length },
+            { value: "progress", label: t("goals.tabProgress"), count: activeGoals.length },
+            { value: "reached", label: t("goals.tabReached"), count: reachedGoals.length },
           ]}
           value={status}
           onValueChange={(v) => setStatus(v as typeof status)}
-          aria-label="Goal status"
+          aria-label={t("goals.status")}
         >
           {cards}
         </StatusTabs>
@@ -199,8 +203,8 @@ export function SavingsGoalsShell() {
       <ConfirmDeleteDialog
         open={!!deletingGoal}
         onOpenChange={(open) => !open && setDeletingGoal(null)}
-        title="Delete goal?"
-        description={deletingGoal ? `"${deletingGoal.name}" will be permanently deleted. This cannot be undone.` : "This goal will be permanently deleted."}
+        title={t("goals.delete.title")}
+        description={deletingGoal ? t("goals.delete.description", { name: deletingGoal.name }) : t("goals.delete.generic")}
         onConfirm={handleDeleteConfirm}
         isPending={deleteGoal.isPending}
       />

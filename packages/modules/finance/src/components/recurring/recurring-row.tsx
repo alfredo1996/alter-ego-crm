@@ -1,15 +1,16 @@
 "use client"
 
+import { formatDate } from "@alter-ego/kernel/dates"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { StatusPill, TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
-import { format as formatDate } from "date-fns"
 import { Pencil, Trash2, Pause, Play, History } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useId } from "react"
 
 import { RecurringHistory } from "./recurring-history"
-import { cadenceLabel } from "../../lib/recurring-summary"
+import { useCadence } from "../../hooks/use-cadence"
 import { CategoryChip } from "../categories/category-chip"
 
 
@@ -45,13 +46,15 @@ export function RecurringRow({
   onToggle,
   onHistory,
 }: RecurringRowProps) {
+  const t = useTranslations("finance")
+  const cadence = useCadence()
   const category = rule.categoryId ? categories.find((c) => c.id === rule.categoryId) : null
   const nameId = useId()
   const panelId = `history-${rule.id}`
   const thisYear = rule.nextDueDate.getFullYear() === new Date().getFullYear()
   const next = formatDate(rule.nextDueDate, thisYear ? "d MMM" : "d MMM yyyy")
   const loan = rule.loanMeta
-    ? `Loan ${rule.loanMeta.annualRate}% · ${+(rule.loanMeta.termMonths / 12).toFixed(1)} yr`
+    ? t("recurring.row.loan", { rate: rule.loanMeta.annualRate, years: +(rule.loanMeta.termMonths / 12).toFixed(1) })
     : null
   const describe = { "aria-describedby": nameId }
 
@@ -63,7 +66,7 @@ export function RecurringRow({
             <span id={nameId} className="text-[15px] font-medium [overflow-wrap:anywhere]">
               {rule.description}
             </span>
-            {!rule.isActive && <StatusPill>Paused</StatusPill>}
+            {!rule.isActive && <StatusPill>{t("recurring.row.paused")}</StatusPill>}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-subtle-foreground">
             {category && <CategoryChip category={category} plain />}
@@ -85,9 +88,9 @@ export function RecurringRow({
         />
         {/* A phone: both in one line under the name; from sm up, a column each. */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 text-meta text-subtle-foreground max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-2 sm:contents">
-          <TagChip className="sm:col-start-2 sm:row-start-1 sm:justify-self-start">{cadenceLabel(rule)}</TagChip>
+          <TagChip className="sm:col-start-2 sm:row-start-1 sm:justify-self-start">{cadence.label(rule)}</TagChip>
           <span className="font-mono text-[13px] text-foreground/80 sm:col-start-3 sm:row-start-1">
-            {rule.isActive && <span className="sm:hidden">next </span>}
+            {rule.isActive && <span className="sm:hidden">{t("recurring.row.next")}</span>}
             {rule.isActive ? next : "—"}
           </span>
         </div>
@@ -97,7 +100,7 @@ export function RecurringRow({
             size="icon-lg"
             className={ACTION}
             onClick={() => onToggle(rule)}
-            aria-label={rule.isActive ? "Pause" : "Resume"}
+            aria-label={rule.isActive ? t("recurring.row.pause") : t("recurring.row.resume")}
             {...describe}
           >
             {rule.isActive ? <Pause /> : <Play />}
@@ -108,7 +111,7 @@ export function RecurringRow({
               size="icon-lg"
               className={cn(ACTION, historyOpen && "bg-accent text-foreground")}
               onClick={() => onHistory(rule)}
-              aria-label="History"
+              aria-label={t("recurring.row.history")}
               aria-expanded={historyOpen}
               aria-controls={historyOpen ? panelId : undefined}
               {...describe}
@@ -116,7 +119,7 @@ export function RecurringRow({
               <History />
             </Button>
           )}
-          <Button variant="ghost" size="icon-lg" className={ACTION} onClick={() => onEdit(rule)} aria-label="Edit" {...describe}>
+          <Button variant="ghost" size="icon-lg" className={ACTION} onClick={() => onEdit(rule)} aria-label={t("common.edit")} {...describe}>
             <Pencil />
           </Button>
           <Button
@@ -124,7 +127,7 @@ export function RecurringRow({
             size="icon-lg"
             className={cn(ACTION, "hover:text-destructive focus-visible:text-destructive")}
             onClick={() => onDelete(rule)}
-            aria-label="Delete"
+            aria-label={t("common.delete")}
             {...describe}
           >
             <Trash2 />

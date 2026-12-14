@@ -632,7 +632,9 @@
       "destinationDiffers": "Il conto di origine e quello di destinazione devono essere diversi",
       "splitPositive": "L'importo di ogni parte deve essere positivo",
       "budgetName": "Il nome del budget è obbligatorio",
-      "categoryName": "Il nome della categoria è obbligatorio"
+      "categoryName": "Il nome della categoria è obbligatorio",
+      "goalName": "Il nome dell'obiettivo è obbligatorio",
+      "goalTarget": "L'importo obiettivo deve essere positivo"
     },
     "budgets": {
       "title": "Budget",
@@ -739,6 +741,181 @@
         "color": "Colore",
         "pickColor": "Scegli il colore {color}",
         "create": "Crea categoria"
+      }
+    },
+    "goals": {
+      "title": "Obiettivi di risparmio",
+      "new": "Nuovo obiettivo",
+      "loadFailed": "Impossibile caricare gli obiettivi di risparmio",
+      "subtitle": "{saved} su {target} risparmiati",
+      "subtitleNext": "{saved} su {target} risparmiati · prossima scadenza {name} il {date}",
+      "tabAll": "Tutti",
+      "tabProgress": "In corso",
+      "tabReached": "Raggiunti",
+      "status": "Stato dell'obiettivo",
+      "empty": {
+        "title": "Ancora nessun obiettivo di risparmio",
+        "description": "Crea un obiettivo e segui i tuoi progressi aggiungendo fondi nel tempo.",
+        "action": "Crea il tuo primo obiettivo"
+      },
+      "delete": {
+        "title": "Eliminare l'obiettivo?",
+        "description": "“{name}” verrà eliminato definitivamente. L'operazione non si può annullare.",
+        "generic": "Questo obiettivo verrà eliminato definitivamente."
+      },
+      "card": {
+        "reached": "Raggiunto",
+        "overdue": "Scaduto",
+        "saving": "In corso",
+        "actions": "Azioni per {name}",
+        "of": "su {total}",
+        "label": "{name}, {saved}% risparmiato",
+        "done": "Obiettivo raggiunto!",
+        "progress": "{saved}% risparmiato · ne mancano {remaining}",
+        "perMonth": "{amount} al mese per arrivarci",
+        "targetDate": "Data obiettivo",
+        "daysLeft": "{days, plural, one {# giorno rimasto} other {# giorni rimasti}}",
+        "dueToday": "Scade oggi",
+        "daysOverdue": "{days, plural, one {# giorno} other {# giorni}} di ritardo",
+        "noDate": "Nessuna data obiettivo",
+        "addFunds": "Aggiungi fondi",
+        "addFundsTo": "Aggiungi fondi a {name}"
+      },
+      "funds": {
+        "title": "Aggiungi fondi",
+        "description": "Aggiungi a “{name}”. Attuale: {current} / {target}",
+        "generic": "Aggiungi fondi a questo obiettivo.",
+        "submit": "Aggiungi fondi"
+      },
+      "form": {
+        "editTitle": "Modifica obiettivo",
+        "newTitle": "Nuovo obiettivo di risparmio",
+        "editDescription": "Aggiorna i dettagli dell'obiettivo.",
+        "newDescription": "Fissa un traguardo di risparmio da raggiungere.",
+        "name": "Nome dell'obiettivo",
+        "namePlaceholder": "es. Fondo d'emergenza",
+        "target": "Importo obiettivo",
+        "date": "Data obiettivo (facoltativa)",
+        "icon": "Icona",
+        "color": "Colore",
+        "pickColor": "Scegli il colore {color}",
+        "create": "Crea obiettivo"
+      }
+    },
+    "recurring": {
+      "title": "Transazioni ricorrenti",
+      "new": "Nuova regola",
+      "loadFailed": "Impossibile caricare le transazioni ricorrenti",
+      "subtitle": "{count} attive · prossima: {description} il {date}",
+      "nothing": "Nessuna regola attiva",
+      "strip": {
+        "label": "Ogni mese",
+        "in": "Entrate ogni mese",
+        "out": "Uscite ogni mese",
+        "left": "Resta ogni mese",
+        "leftDetail": "Prima delle spese di ogni giorno",
+        "rules": "{count, plural, one {# regola} other {# regole}}",
+        "yearly": "{rules}, più −{amount} all'anno per {names}",
+        "other": "{rules}, più {count} con un altro ciclo"
+      },
+      "tabs": {
+        "active": "Attive",
+        "loans": "Prestiti",
+        "paused": "In pausa",
+        "suggested": "Suggerite",
+        "status": "Stato della regola"
+      },
+      "empty": {
+        "title": "Ancora nessuna regola ricorrente",
+        "description": "Imposta una regola per un'entrata o una spesa regolare e l'app la crea per te a ogni periodo.",
+        "action": "Crea la tua prima regola",
+        "active": "Nessuna regola attiva",
+        "loans": "Nessuna regola di prestito",
+        "paused": "Nessuna regola in pausa"
+      },
+      "columns": {
+        "rule": "Regola",
+        "repeats": "Ripete",
+        "next": "Prossima",
+        "amount": "Importo"
+      },
+      "delete": {
+        "title": "Elimina regola ricorrente",
+        "description": "Eliminare la regola “{name}”? Non verranno più generate transazioni, ma quelle già create restano.",
+        "confirm": "Elimina regola"
+      },
+      "row": {
+        "paused": "In pausa",
+        "loan": "Prestito {rate}% · {years} anni",
+        "next": "prossima ",
+        "pause": "Metti in pausa",
+        "resume": "Riprendi",
+        "history": "Cronologia"
+      },
+      "cadence": {
+        "daily": "Giornaliera",
+        "weekly": "Settimanale",
+        "monthly": "Mensile",
+        "yearly": "Annuale"
+      },
+      "every": {
+        "daily": "Ogni {interval} giorni",
+        "weekly": "Ogni {interval} settimane",
+        "monthly": "Ogni {interval} mesi",
+        "yearly": "Ogni {interval} anni"
+      },
+      "history": {
+        "title": "Cronologia",
+        "received": "{count, plural, one {# incasso} other {# incassi}} · totale incassato {total} · media {average}",
+        "paid": "{count, plural, one {# pagamento} other {# pagamenti}} · totale pagato {total} · media {average}",
+        "empty": "Ancora nessuna transazione generata da questa regola.",
+        "receivedIn": "Incassato su {account}",
+        "paidFrom": "Pagato da {account}",
+        "anAccount": "un conto"
+      },
+      "suggested": {
+        "emptyTitle": "Niente da suggerire",
+        "emptyBody": "Nessuna spesa ricorrente trovata negli ultimi 13 mesi.",
+        "intro": "Questi addebiti si ripetono sui tuoi conti, ma nessuna regola li copre ancora. Conferma un addebito per trasformarlo in una regola. Un addebito ignorato non viene più suggerito.",
+        "cancelled": "Annullata?",
+        "lowConfidence": "Bassa affidabilità",
+        "seen": "Vista {count, plural, one {# volta} other {# volte}}",
+        "seenOn": "Vista {count, plural, one {# volta} other {# volte}}, sempre il {day}",
+        "datesSeen": "Date viste",
+        "note": "La conferma apre una nuova regola già compilata: {cadence}, prossima il <d>{date}</d>.",
+        "noteFrom": "La conferma apre una nuova regola già compilata: {cadence} da {account}, prossima il <d>{date}</d>.",
+        "confirm": "Conferma",
+        "confirmAria": "Conferma {name} come ricorrente",
+        "dismiss": "Ignora",
+        "dismissAria": "Ignora {name}"
+      },
+      "mark": {
+        "title": "Segna come ricorrente",
+        "detected": "{name} · rilevata <b>{cadence}</b>",
+        "account": "Conto",
+        "selectAccount": "Scegli un conto…",
+        "frequency": "Frequenza",
+        "none": "Nessuna categoria",
+        "due": "Prossima scadenza",
+        "creating": "Creazione…",
+        "create": "Crea"
+      },
+      "form": {
+        "editTitle": "Modifica regola ricorrente",
+        "newTitle": "Nuova transazione ricorrente",
+        "editDescription": "Aggiorna la regola della transazione ricorrente.",
+        "newDescription": "Imposta una transazione che si ripete in automatico.",
+        "descriptionPlaceholder": "es. Affitto mensile",
+        "account": "Conto",
+        "selectAccount": "Scegli un conto",
+        "selectCategory": "Scegli una categoria",
+        "noCategory": "Nessuna categoria",
+        "frequency": "Frequenza",
+        "interval": "Ogni (intervallo)",
+        "start": "Data di inizio",
+        "end": "Data di fine",
+        "optional": "(facoltativa)",
+        "create": "Crea regola"
       }
     }
   }
