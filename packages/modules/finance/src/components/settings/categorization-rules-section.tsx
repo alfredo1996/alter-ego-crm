@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { useCategories } from "../../hooks/use-categories"
+import { useCategoryName } from "../../hooks/use-category-name"
 import { ConfirmDeleteDialog } from "../confirm-delete-dialog"
 import { SettingsRow } from "./settings-section"
 import {
@@ -40,6 +41,7 @@ interface CategorizationRulesSectionProps {
 
 export function CategorizationRulesSection({ userId, transactionCount }: CategorizationRulesSectionProps) {
   const t = useTranslations("finance.settings")
+  const nameOf = useCategoryName()
   const { data: rules, isLoading: rulesLoading } = useCategorizationRules(userId)
   const { data: categories, isLoading: categoriesLoading } = useCategories(userId)
   const createRule = useCreateCategorizationRule(userId)
@@ -169,7 +171,7 @@ export function CategorizationRulesSection({ userId, transactionCount }: Categor
             <SelectContent>
               {(categories ?? []).map((cat) => (
                 <SelectItem key={cat.id} value={cat.id}>
-                  {cat.name}
+                  {nameOf(cat)}
                 </SelectItem>
               ))}
             </SelectContent>

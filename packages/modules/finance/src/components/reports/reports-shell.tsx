@@ -1,12 +1,14 @@
 "use client"
 
+import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
-import { format as fmtDate, isThisMonth } from "date-fns"
+import { isThisMonth } from "date-fns"
 import { Repeat, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { useCallback, useState } from "react"
 
 
@@ -22,6 +24,7 @@ import { WhereItWentCard } from "./where-it-went-card"
 import { useAccounts } from "../../hooks/use-accounts"
 import { useBudgetsWithSpending } from "../../hooks/use-budgets"
 import { useCategories } from "../../hooks/use-categories"
+import { useCategoryName } from "../../hooks/use-category-name"
 import { useCurrency } from "../../hooks/use-currency"
 import { useNetWorthHistory } from "../../hooks/use-net-worth"
 import {
@@ -49,6 +52,8 @@ import type { AnalysisPeriod } from "../../types"
 
 
 export function ReportsShell() {
+  const t = useTranslations("finance")
+  const nameOf = useCategoryName()
   const { user } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -131,7 +136,7 @@ export function ReportsShell() {
   if (error && !data) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <p className="text-sm text-destructive">Failed to load reports. Please try again.</p>
+        <p className="text-sm text-destructive">{t("reports.loadFailed")}</p>
       </div>
     )
   }
@@ -140,16 +145,16 @@ export function ReportsShell() {
   // The tinted column of the chart: the month the page is about, only when it is a month.
   const focus = period.mode === "monthly" ? `${period.year}-${String(period.month).padStart(2, "0")}` : undefined
   const now = new Date()
-  const focusLabel = period.mode === "monthly" && isThisMonth(new Date(period.year, period.month - 1, 1)) ? `${fmtDate(now, "MMM")} · to ${fmtDate(now, "do")}` : undefined
+  const focusLabel = period.mode === "monthly" && isThisMonth(new Date(period.year, period.month - 1, 1)) ? t("reports.overview.focus", { month: fmtDate(now, "MMM"), day: now.getDate() }) : undefined
   const income = data?.totalIncome ?? 0
   const expenses = data?.totalExpenses ?? 0
   const net = data?.netSavings ?? 0
 
-  const comparison = getComparisonPeriod(period, comparisonMode)
+  const comparison = getComparisonPeriod(period, comparisonMode, t)
   const hasComparison = !!comparison && !!comparisonData && !comparisonStale
   const since = comparison?.label ?? ""
   const compareName = (mode: Exclude<ComparisonMode, "none">) =>
-    mode === "year-ago" ? "Same Month Last Year" : period.mode === "yearly" ? "Previous Year" : "Previous Month"
+    mode === "year-ago" ? t("reports.compare.sameMonth") : period.mode === "yearly" ? t("reports.compare.previousYear") : t("reports.compare.previousMonth")
   const compareOptions: { value: string; label: string }[] =
     period.mode === "yearly"
       ? [{ value: "previous", label: compareName("previous") }]
@@ -160,29 +165,29 @@ export function ReportsShell() {
   const activeFilters = (filters.accountIds?.length ? 1 : 0) + (filters.categoryIds?.length ? 1 : 0) + (comparisonMode !== "none" ? 1 : 0)
 
   const named = (ids: string[] | undefined, all: { id: string; name: string }[]) =>
-    ids!.length === 1 ? (all.find((x) => x.id === ids![0])?.name ?? "1 selected") : `${ids!.length} selected`
+    ids!.length === 1 ? (all.find((x) => x.id === ids![0])?.name ?? t("reports.filters.oneSelected")) : t("reports.filters.selected", { count: ids!.length })
   const chips: { key: string; text: string; clear: () => void }[] = []
   if (filters.accountIds?.length)
-    chips.push({ key: "accts", text: `Accounts: ${named(filters.accountIds, accounts ?? [])}`, clear: () => setFilters({ ...filters, accountIds: undefined }) })
+    chips.push({ key: "accts", text: t("reports.filters.chipAccounts", { value: named(filters.accountIds, accounts ?? []) }), clear: () => setFilters({ ...filters, accountIds: undefined }) })
   if (filters.categoryIds?.length)
-    chips.push({ key: "cats", text: `Categories: ${named(filters.categoryIds, categories ?? [])}`, clear: () => setFilters({ ...filters, categoryIds: undefined }) })
+    chips.push({ key: "cats", text: t("reports.filters.chipCategories", { value: named(filters.categoryIds, (categories ?? []).map((c) => ({ id: c.id, name: nameOf(c) }))) }), clear: () => setFilters({ ...filters, categoryIds: undefined }) })
   if (comparisonMode !== "none")
-    chips.push({ key: "compare", text: `Compare: ${compareName(comparisonMode)}`, clear: () => setComparisonMode("none") })
+    chips.push({ key: "compare", text: t("reports.filters.chipCompare", { value: compareName(comparisonMode) }), clear: () => setComparisonMode("none") })
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Reports" subtitle={periodSubtitle(period)} />
+      <PageHeader title={t("reports.title")} subtitle={periodSubtitle(period, t)} />
 
-      <div role="group" aria-label="Report period and filters" className="flex flex-wrap items-center gap-2.5">
+      <div role="group" aria-label={t("reports.filters.group")} className="flex flex-wrap items-center gap-2.5">
         <PeriodSelector value={period} onChange={setPeriod} />
         <span aria-hidden className="mx-1 hidden h-6 w-px bg-border sm:block" />
         <FilterBar className="contents" sheet={{ active: activeFilters }}>
           <ReportFiltersBar accounts={accounts ?? []} categories={categories ?? []} filters={filters} onChange={setFilters} />
           {comparable && (
             <FilterSelect
-              label="Compare"
-              allLabel="No comparison"
-              noneLabel="None"
+              label={t("reports.compare.label")}
+              allLabel={t("reports.compare.none")}
+              noneLabel={t("reports.compare.noneOption")}
               value={comparisonMode === "none" ? null : comparisonMode}
               options={compareOptions}
               onValueChange={(v) => setComparisonMode((v ?? "none") as ComparisonMode)}
@@ -197,7 +202,7 @@ export function ReportsShell() {
                 <button
                   type="button"
                   onClick={c.clear}
-                  aria-label={`Remove ${c.text}`}
+                  aria-label={t("reports.filters.remove", { text: c.text })}
                   className="inline-flex h-8 items-center gap-1.5 rounded-full border border-foreground px-3 text-sm"
                 >
                   {c.text}
@@ -211,22 +216,22 @@ export function ReportsShell() {
 
       <ReportSections
         items={[
-          { id: "overview", label: "In and Out" },
-          { id: "where", label: "Where It Went", count: data?.categorySpending.length },
-          ...(topExpenses.length > 0 ? [{ id: "top", label: "Top Expenses", count: topExpenses.length }] : []),
-          ...(budgets && budgets.length > 0 ? [{ id: "budgets", label: "Budgets", count: budgets.length }] : []),
-          { id: "worth", label: "Net Worth" },
+          { id: "overview", label: t("reports.sections.inOut") },
+          { id: "where", label: t("reports.sections.where"), count: data?.categorySpending.length },
+          ...(topExpenses.length > 0 ? [{ id: "top", label: t("reports.sections.top"), count: topExpenses.length }] : []),
+          ...(budgets && budgets.length > 0 ? [{ id: "budgets", label: t("reports.sections.budgets"), count: budgets.length }] : []),
+          { id: "worth", label: t("reports.sections.worth") },
         ]}
       />
 
       <OverviewCard
-        eyebrow={periodEyebrow(period)}
+        eyebrow={periodEyebrow(period, t)}
         income={income}
         expenses={expenses}
         net={net}
-        incomeDetail={hasComparison ? deltaText(income, comparisonData.totalIncome, since, format) : undefined}
-        expensesDetail={hasComparison ? deltaText(expenses, comparisonData.totalExpenses, since, format) : undefined}
-        netText={netDetail(income, expenses, format)}
+        incomeDetail={hasComparison ? deltaText(income, comparisonData.totalIncome, since, format, t) : undefined}
+        expensesDetail={hasComparison ? deltaText(expenses, comparisonData.totalExpenses, since, format, t) : undefined}
+        netText={netDetail(income, expenses, format, t)}
         months={fillMonths(trend?.monthlySummary ?? [], trendMonths(period))}
         mode={period.mode}
         monthsFailed={trendFailed}
@@ -242,22 +247,31 @@ export function ReportsShell() {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-hairline bg-surface-subtle px-[18px] py-3 text-sm text-subtle-foreground">
         <Repeat aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <span>
-          Repeating charges that look like subscriptions are listed on{" "}
-          <Link href="/recurring?tab=suggested" className="font-medium text-foreground underline underline-offset-4">
-            Recurring, under Suggested
-          </Link>
-          .
+          {t.rich("reports.subscriptions", {
+            l: (chunks) => (
+              <Link href="/recurring?tab=suggested" className="font-medium text-foreground underline underline-offset-4">
+                {chunks}
+              </Link>
+            ),
+          })}
         </span>
       </p>
 
-      <WhereItWentCard data={data?.categorySpending ?? []} period={periodLabel(period)} format={format} />
+      <WhereItWentCard
+        data={(data?.categorySpending ?? []).map((c) => {
+          const category = (categories ?? []).find((x) => x.id === c.categoryId)
+          return { ...c, categoryName: category ? nameOf(category) : c.categoryName === "Uncategorized" ? t("common.uncategorized") : c.categoryName }
+        })}
+        period={periodLabel(period, t)}
+        format={format}
+      />
 
       <TopTransactionsTable
         transactions={topExpenses}
         categories={categories ?? []}
         accounts={accounts ?? []}
         format={format}
-        period={periodLabel(period)}
+        period={periodLabel(period, t)}
         range={analysisPeriodToDateRange(period)}
         totalExpenses={expenses}
       />

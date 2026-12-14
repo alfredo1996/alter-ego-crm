@@ -377,7 +377,12 @@
         "lent": "{lent} prestati · {repaid} restituiti",
         "settled": "Saldati ({count})"
       },
-      "loadFailed": "Impossibile caricare i conti"
+      "loadFailed": "Impossibile caricare i conti",
+      "deleteAll": {
+        "progress": "Eliminazione di conti e transazioni…",
+        "done": "Tutti i conti e le transazioni sono stati eliminati",
+        "failed": "Eliminazione non riuscita"
+      }
     },
     "transactions": {
       "delete": {
@@ -916,6 +921,148 @@
         "end": "Data di fine",
         "optional": "(facoltativa)",
         "create": "Crea regola"
+      }
+    },
+    "reports": {
+      "title": "Report",
+      "loadFailed": "Impossibile caricare i report. Riprova.",
+      "subtitle": "Dove sono andati i tuoi soldi: {label}",
+      "subtitleCustom": "Dove sono andati i tuoi soldi: {label}",
+      "period": {
+        "last12": "gli ultimi 12 mesi",
+        "rolling": "gli ultimi {months} mesi",
+        "custom": "dal {from} al {to}",
+        "soFar": "{label} finora",
+        "aria": "Tipo di periodo",
+        "monthly": "Mensile",
+        "yearly": "Annuale",
+        "last12Option": "Ultimi 12 mesi",
+        "last3": "Ultimi 3 mesi",
+        "last6": "Ultimi 6 mesi",
+        "rolling12": "12 mesi mobili",
+        "customOption": "Intervallo personalizzato",
+        "dates": "Scegli le date",
+        "month": "Mese",
+        "year": "Anno",
+        "prevMonth": "Mese precedente, {label}",
+        "prevYear": "Anno precedente, {label}",
+        "nextMonth": "Mese successivo, {label}",
+        "nextYear": "Anno successivo, {label}"
+      },
+      "compare": {
+        "label": "Confronta",
+        "none": "Nessun confronto",
+        "noneOption": "Nessuno",
+        "previousMonth": "Mese precedente",
+        "previousYear": "Anno precedente",
+        "sameMonth": "Stesso mese dell'anno scorso",
+        "by": "entro il {date}"
+      },
+      "delta": {
+        "noPrior": "Nessun dato precedente",
+        "same": "Uguale a {since}",
+        "more": "{amount} in più rispetto a {since}",
+        "less": "{amount} in meno rispetto a {since}"
+      },
+      "net": {
+        "nothing": "Niente registrato in questo periodo",
+        "overspent": "Hai speso {amount} più di quanto hai incassato",
+        "kept": "Hai tenuto il {percent, number, ::.0}% di quanto è entrato"
+      },
+      "filters": {
+        "group": "Periodo e filtri del report",
+        "accounts": "Conti",
+        "categories": "Categorie",
+        "accountsAll": "Tutti",
+        "categoriesAll": "Tutte",
+        "selected": "{count} selezionati",
+        "oneSelected": "1 selezionato",
+        "of": "{count} su {total}",
+        "searchAccounts": "Cerca conti...",
+        "searchCategories": "Cerca categorie...",
+        "clearSelection": "Cancella la selezione",
+        "noResults": "Nessun risultato.",
+        "deselectAll": "Deseleziona tutto",
+        "selectAll": "Seleziona tutto",
+        "clearAll": "Cancella tutto",
+        "chipAccounts": "Conti: {value}",
+        "chipCategories": "Categorie: {value}",
+        "chipCompare": "Confronto: {value}",
+        "remove": "Rimuovi {text}"
+      },
+      "sections": {
+        "label": "Sezioni",
+        "inOut": "Entrate e uscite",
+        "where": "Dove sono andati",
+        "top": "Spese principali",
+        "budgets": "Budget",
+        "worth": "Patrimonio netto"
+      },
+      "subscriptions": "Gli addebiti ricorrenti che sembrano abbonamenti sono elencati in <l>Ricorrenti, sotto Suggerite</l>.",
+      "overview": {
+        "span": "Mese per mese, da {from} a {to}",
+        "in": "Entrate",
+        "out": "Uscite",
+        "view": "Vista entrate e uscite",
+        "chart": "Grafico",
+        "table": "Tabella",
+        "figures": "Entrate, uscite e netto",
+        "moneyIn": "Entrate",
+        "moneyOut": "Uscite",
+        "net": "Netto",
+        "failed": "Impossibile caricare i mesi.",
+        "nothing": "Ancora niente da mostrare nel grafico.",
+        "oneMonthYear": "Finora un solo mese in quest'anno: il grafico si riempie col passare dei mesi.",
+        "oneMonth": "Un solo mese in questo periodo: passa ad Annuale per vedere i mesi affiancati.",
+        "empty": "Nessuna entrata o uscita in questi mesi.",
+        "tableLabel": "Entrate e uscite per mese",
+        "month": "Mese",
+        "focus": "{month} · fino al {day}",
+        "chartLabel": "Entrate e uscite per mese. {story}.",
+        "story": "{month}: entrate {income}, uscite {expenses}, netto {net}",
+        "bar": "{month}: entrate {income}, uscite {expenses}"
+      },
+      "worth": {
+        "description": "A fine di ogni mese",
+        "empty": "Ancora nessuno storico del patrimonio netto.",
+        "one": "Finora una sola rilevazione: la linea compare con la seconda.",
+        "same": "Uguale al {since}",
+        "up": "In aumento di {amount} dal {since}",
+        "down": "In calo di {amount} dal {since}",
+        "assets": "Attività",
+        "debts": "Debiti",
+        "chartLabel": "Patrimonio netto: {points}.",
+        "today": "Oggi"
+      },
+      "where": {
+        "description": "{total} in {count, plural, one {# categoria} other {# categorie}}",
+        "empty": "Nessuna spesa registrata per {period}.",
+        "share": "Quota",
+        "spent": "Speso",
+        "restCount": "· {count, plural, one {# categoria} other {# categorie}}",
+        "hint1": "{first}",
+        "hint2": "{first}, {second}",
+        "hint3": "{first}, {second} e altre {more}"
+      },
+      "top": {
+        "description": "{period}, dalla più grande",
+        "open": "Apri in Transazioni",
+        "expense": "Spesa",
+        "topOfLargest": "Le prime {shown} tra le {n} spese più grandi",
+        "topOfAll": "Le prime {shown} tra {n, plural, one {# spesa} other {# spese}}",
+        "largest": "Le {n} spese più grandi",
+        "all": "{n, plural, one {L'unica spesa} other {Tutte le # spese}}",
+        "summary": "{lead} · −{sum}, {share}% della spesa per {period}",
+        "fewer": "Mostra meno",
+        "showAll": "Mostra tutte e {n}"
+      },
+      "budgets": {
+        "title": "Budget del periodo",
+        "open": "Apri Budget",
+        "count": "{count, plural, one {# budget} other {# budget}}",
+        "near": " · {count} vicini al limite",
+        "over": " · {count} oltre",
+        "total": "{spent} su {limit} spesi"
       }
     }
   }

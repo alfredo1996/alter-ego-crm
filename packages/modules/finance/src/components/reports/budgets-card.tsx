@@ -35,10 +35,10 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
       <SectionHeader
         variant="card"
         id="budgets-title"
-        title="Budgets This Period"
+        title={t("reports.budgets.title")}
         actions={
           <Link href="/budgets" className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-subtle-foreground hover:text-foreground">
-            Open Budgets
+            {t("reports.budgets.open")}
             <ChevronRight aria-hidden className="size-3.5" />
           </Link>
         }
@@ -55,17 +55,17 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
                   {state === "over" ? (
                     <StatusPill tone="danger">{overLabel(b, format, t)}</StatusPill>
                   ) : state === "near" ? (
-                    <StatusPill tone="warning">Near limit</StatusPill>
+                    <StatusPill tone="warning">{t("budgets.card.near")}</StatusPill>
                   ) : null}
                 </span>
                 <span className="shrink-0 text-subtle-foreground tabular-nums">
-                  {format(b.spent, b.currency)} of {format(b.effectiveAmount, b.currency)}
+                  {format(b.spent, b.currency)} {t("budgets.card.of", { total: format(b.effectiveAmount, b.currency) })}
                 </span>
               </div>
               <ProgressBar
                 value={b.percentage / 100}
                 tone={state === "over" ? "danger" : state === "near" ? "warning" : "default"}
-                label={b.spent === 0 ? `${b.name}, nothing spent yet` : `${b.name}, ${used}% of the limit used`}
+                label={b.spent === 0 ? t("budgets.card.labelNothing", { name: b.name }) : t("budgets.card.labelPct", { name: b.name, used })}
               />
             </li>
           )
@@ -73,12 +73,12 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
       </ul>
       <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-hairline pt-3.5 text-[13px] text-subtle-foreground tabular-nums">
         <span>
-          {budgets.length} {budgets.length === 1 ? "budget" : "budgets"}
-          {near > 0 && ` · ${near} near limit`}
-          {over > 0 && ` · ${over} over`}
+          {t("reports.budgets.count", { count: budgets.length })}
+          {near > 0 && t("reports.budgets.near", { count: near })}
+          {over > 0 && t("reports.budgets.over", { count: over })}
         </span>
         <span>
-          {format(spent, currency)} of {format(limit, currency)} spent
+          {t("reports.budgets.total", { spent: format(spent, currency), limit: format(limit, currency) })}
         </span>
       </div>
     </ContentCard>

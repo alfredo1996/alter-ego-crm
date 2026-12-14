@@ -377,7 +377,12 @@
         "lent": "{lent} lent · {repaid} paid back",
         "settled": "Settled ({count})"
       },
-      "loadFailed": "Failed to load accounts"
+      "loadFailed": "Failed to load accounts",
+      "deleteAll": {
+        "progress": "Deleting accounts and transactions…",
+        "done": "All accounts and transactions deleted",
+        "failed": "Delete failed"
+      }
     },
     "transactions": {
       "delete": {
@@ -916,6 +921,148 @@
         "end": "End Date",
         "optional": "(optional)",
         "create": "Create Rule"
+      }
+    },
+    "reports": {
+      "title": "Reports",
+      "loadFailed": "Failed to load reports. Please try again.",
+      "subtitle": "Where your money went in {label}",
+      "subtitleCustom": "Where your money went from {label}",
+      "period": {
+        "last12": "the last 12 months",
+        "rolling": "the last {months} months",
+        "custom": "{from} to {to}",
+        "soFar": "{label} so far",
+        "aria": "Period type",
+        "monthly": "Monthly",
+        "yearly": "Yearly",
+        "last12Option": "Last 12 months",
+        "last3": "Last 3 months",
+        "last6": "Last 6 months",
+        "rolling12": "Rolling 12 months",
+        "customOption": "Custom range",
+        "dates": "Select dates",
+        "month": "Month",
+        "year": "Year",
+        "prevMonth": "Previous month, {label}",
+        "prevYear": "Previous year, {label}",
+        "nextMonth": "Next month, {label}",
+        "nextYear": "Next year, {label}"
+      },
+      "compare": {
+        "label": "Compare",
+        "none": "No comparison",
+        "noneOption": "None",
+        "previousMonth": "Previous Month",
+        "previousYear": "Previous Year",
+        "sameMonth": "Same Month Last Year",
+        "by": "by {date}"
+      },
+      "delta": {
+        "noPrior": "No prior data",
+        "same": "Same as {since}",
+        "more": "{amount} more than {since}",
+        "less": "{amount} less than {since}"
+      },
+      "net": {
+        "nothing": "Nothing recorded in this period",
+        "overspent": "Spent {amount} more than earned",
+        "kept": "You kept {percent, number, ::.0}% of what came in"
+      },
+      "filters": {
+        "group": "Report period and filters",
+        "accounts": "Accounts",
+        "categories": "Categories",
+        "accountsAll": "All",
+        "categoriesAll": "All",
+        "selected": "{count} selected",
+        "oneSelected": "1 selected",
+        "of": "{count} of {total}",
+        "searchAccounts": "Search accounts...",
+        "searchCategories": "Search categories...",
+        "clearSelection": "Clear selection",
+        "noResults": "No results.",
+        "deselectAll": "Deselect all",
+        "selectAll": "Select all",
+        "clearAll": "Clear all",
+        "chipAccounts": "Accounts: {value}",
+        "chipCategories": "Categories: {value}",
+        "chipCompare": "Compare: {value}",
+        "remove": "Remove {text}"
+      },
+      "sections": {
+        "label": "Sections",
+        "inOut": "In and Out",
+        "where": "Where It Went",
+        "top": "Top Expenses",
+        "budgets": "Budgets",
+        "worth": "Net Worth"
+      },
+      "subscriptions": "Repeating charges that look like subscriptions are listed on <l>Recurring, under Suggested</l>.",
+      "overview": {
+        "span": "By month, {from} to {to}",
+        "in": "In",
+        "out": "Out",
+        "view": "In and out view",
+        "chart": "Chart",
+        "table": "Table",
+        "figures": "Money in, money out and net",
+        "moneyIn": "Money in",
+        "moneyOut": "Money out",
+        "net": "Net",
+        "failed": "The months could not be loaded.",
+        "nothing": "Nothing to chart yet.",
+        "oneMonthYear": "Only one month so far this year: the chart fills in as the months pass.",
+        "oneMonth": "Only one month in this period: switch to Yearly to see the months side by side.",
+        "empty": "No money in or out in these months.",
+        "tableLabel": "Money in and out by month",
+        "month": "Month",
+        "focus": "{month} · to {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+        "chartLabel": "Money in and out by month. {story}.",
+        "story": "{month}: in {income}, out {expenses}, net {net}",
+        "bar": "{month}: in {income}, out {expenses}"
+      },
+      "worth": {
+        "description": "At each month end",
+        "empty": "No net worth history yet.",
+        "one": "One snapshot so far: the line appears once there is a second.",
+        "same": "Same as on {since}",
+        "up": "Up {amount} since {since}",
+        "down": "Down {amount} since {since}",
+        "assets": "Assets",
+        "debts": "Debts",
+        "chartLabel": "Net worth: {points}.",
+        "today": "Today"
+      },
+      "where": {
+        "description": "{total} across {count, plural, one {# category} other {# categories}}",
+        "empty": "No spending recorded in {period}.",
+        "share": "Share",
+        "spent": "Spent",
+        "restCount": "· {count, plural, one {# category} other {# categories}}",
+        "hint1": "{first}",
+        "hint2": "{first}, {second}",
+        "hint3": "{first}, {second} and {more} more"
+      },
+      "top": {
+        "description": "{period}, largest first",
+        "open": "Open in Transactions",
+        "expense": "Expense",
+        "topOfLargest": "Top {shown} of the {n} largest",
+        "topOfAll": "Top {shown} of {n, plural, one {# expense} other {# expenses}}",
+        "largest": "The {n} largest",
+        "all": "All {n, plural, one {# expense} other {# expenses}}",
+        "summary": "{lead} · −{sum}, {share}% of spending in {period}",
+        "fewer": "Show Fewer",
+        "showAll": "Show All {n}"
+      },
+      "budgets": {
+        "title": "Budgets This Period",
+        "open": "Open Budgets",
+        "count": "{count, plural, one {# budget} other {# budgets}}",
+        "near": " · {count} near limit",
+        "over": " · {count} over",
+        "total": "{spent} of {limit} spent"
       }
     }
   }

@@ -2,6 +2,7 @@
 
 import { toast } from "@alter-ego/ui/use-toast"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 
 import { getBackend } from "../host"
 import {
@@ -66,14 +67,15 @@ export const useDeleteAccount = createDeleteHook(
  * the user navigates away from Settings mid-delete.
  */
 export function useDeleteAllAccountData(userId: string | undefined) {
+  const t = useTranslations("finance")
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => getBackend().db.deleteAllAccountData(userId!),
     onMutate: () =>
-      useImportStore.getState().setActive({ label: "Deleting accounts and transactions…", done: 0, total: 0 }),
-    onSuccess: () => toast({ title: "All accounts and transactions deleted" }),
+      useImportStore.getState().setActive({ label: t("accounts.deleteAll.progress"), done: 0, total: 0 }),
+    onSuccess: () => toast({ title: t("accounts.deleteAll.done") }),
     onError: (err) =>
-      toast({ title: "Delete failed", description: err.message, variant: "destructive" }),
+      toast({ title: t("accounts.deleteAll.failed"), description: err.message, variant: "destructive" }),
     onSettled: () => {
       useImportStore.getState().setActive(null)
       // Everything derives from accounts and transactions; a partial failure changed data too.

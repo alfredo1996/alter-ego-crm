@@ -3,6 +3,7 @@
  * These functions have no React or TanStack Query dependencies and can be
  * tested directly without a provider setup.
  */
+import { createTranslator } from "next-intl"
 import { describe, it, expect } from "vitest"
 
 import {
@@ -23,6 +24,13 @@ import {
   trendMonths,
   trendPeriod,
 } from "../../hooks/use-reports"
+import english from "../../messages/en.json"
+
+import type { FinanceT } from "../../hooks/use-reports"
+
+// The English words of the finance catalog: these helpers write sentences, and the sentences are checked in English here
+// (reports-language.test.tsx checks them in Italian).
+const t = createTranslator({ locale: "en", messages: english, namespace: "finance" }) as unknown as FinanceT
 
 // ─── analysisPeriodToDateRange ────────────────────────────────────────────────
 
@@ -379,8 +387,8 @@ describe("periodLabel and periodSubtitle", () => {
       "Where your money went from 1 Oct 2026 to 31 Oct 2026",
     ],
   ] as const)("%j", (period, label, subtitle) => {
-    expect(periodLabel(period)).toBe(label)
-    expect(periodSubtitle(period)).toBe(subtitle)
+    expect(periodLabel(period, t)).toBe(label)
+    expect(periodSubtitle(period, t)).toBe(subtitle)
   })
 })
 
@@ -392,32 +400,32 @@ describe("getComparisonPeriod", () => {
   }
 
   it("sets the running month against the same days of the one before", () => {
-    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "previous", now)
+    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "previous", t, now)
     expect(c!.label).toBe("by 15 September")
     expect(range(c)).toEqual(["9/1/2026", "9/15/2026"])
   })
 
   it("clamps the day to a shorter month and names the year of a year-ago comparison", () => {
-    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 3 }, "previous", new Date(2026, 2, 31))
+    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 3 }, "previous", t, new Date(2026, 2, 31))
     expect(c!.label).toBe("by 28 February")
-    const y = getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "year-ago", now)
+    const y = getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "year-ago", t, now)
     expect(y!.label).toBe("by 15 October 2025")
     expect(range(y)).toEqual(["10/1/2025", "10/15/2025"])
   })
 
   it("sets a running year against the same stretch of the year before", () => {
-    const c = getComparisonPeriod({ mode: "yearly", year: 2026 }, "previous", now)
+    const c = getComparisonPeriod({ mode: "yearly", year: 2026 }, "previous", t, now)
     expect(c!.label).toBe("by 15 October 2025")
     expect(range(c)).toEqual(["1/1/2025", "10/15/2025"])
   })
 
   it("compares a finished month with the whole of the one before", () => {
-    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 9 }, "previous", now)
+    const c = getComparisonPeriod({ mode: "monthly", year: 2026, month: 9 }, "previous", t, now)
     expect(c).toEqual({ period: { mode: "monthly", year: 2026, month: 8 }, label: "August 2026" })
   })
 
   it("has nothing to compare for no comparison", () => {
-    expect(getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "none", now)).toBeNull()
+    expect(getComparisonPeriod({ mode: "monthly", year: 2026, month: 10 }, "none", t, now)).toBeNull()
   })
 })
 
@@ -429,16 +437,16 @@ describe("deltaText", () => {
     [2850, 2850, "Same as by 15 September"],
     [100, 0, "No prior data"],
   ])("%d against %d", (current, previous, text) => {
-    expect(deltaText(current, previous, "by 15 September", eur)).toBe(text)
+    expect(deltaText(current, previous, "by 15 September", eur, t)).toBe(text)
   })
 })
 
 describe("netDetail", () => {
   const eur = (n: number) => `€${n.toFixed(2)}`
-  it("says nothing was recorded", () => expect(netDetail(0, 0, eur)).toBe("Nothing recorded in this period"))
+  it("says nothing was recorded", () => expect(netDetail(0, 0, eur, t)).toBe("Nothing recorded in this period"))
   it("names a negative net as spending beyond income, not a budget", () =>
-    expect(netDetail(1000, 2488.93, eur)).toBe("Spent €1488.93 more than earned"))
-  it("gives the share kept for a positive net", () => expect(netDetail(2000, 1044, eur)).toBe("You kept 47.8% of what came in"))
+    expect(netDetail(1000, 2488.93, eur, t)).toBe("Spent €1488.93 more than earned"))
+  it("gives the share kept for a positive net", () => expect(netDetail(2000, 1044, eur, t)).toBe("You kept 47.8% of what came in"))
 })
 
 describe("effectiveComparisonMode", () => {
@@ -486,5 +494,5 @@ describe("periodEyebrow", () => {
     [{ mode: "yearly", year: 2026 }, "2026 so far"],
     [{ mode: "yearly", year: 2025 }, "2025"],
     [{ mode: "last12months" }, "The last 12 months"],
-  ] as const)("%o reads %s", (period, text) => expect(periodEyebrow(period as never, oct15)).toBe(text))
+  ] as const)("%o reads %s", (period, text) => expect(periodEyebrow(period as never, t, oct15)).toBe(text))
 })

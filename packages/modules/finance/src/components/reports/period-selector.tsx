@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@alter-ego/ui/ui/select"
 import { endOfMonth } from "date-fns"
+import { useTranslations } from "next-intl"
 
 import { periodLabel } from "../../hooks/use-reports"
 
@@ -56,8 +57,8 @@ function isCurrent(period: AnalysisPeriod, now: Date): boolean {
 
 /** The period type, then a 44px "‹ October 2026 ›" for a month or a year. */
 export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
+  const t = useTranslations("finance")
   const navigable = value.mode === "monthly" || value.mode === "yearly"
-  const unit = value.mode === "yearly" ? "year" : "month"
 
   function handleModeChange(key: string) {
     const now = new Date()
@@ -84,17 +85,17 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
   return (
     <div className="flex items-center gap-2.5 max-sm:w-full">
       <Select value={getModeKey(value)} onValueChange={handleModeChange}>
-        <SelectTrigger aria-label="Period type" className="h-11 w-auto gap-2 px-3.5 text-sm">
+        <SelectTrigger aria-label={t("reports.period.aria")} className="h-11 w-auto gap-2 px-3.5 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="monthly">Monthly</SelectItem>
-          <SelectItem value="yearly">Yearly</SelectItem>
-          <SelectItem value="last12months">Last 12 months</SelectItem>
-          <SelectItem value="rolling-3">Last 3 months</SelectItem>
-          <SelectItem value="rolling-6">Last 6 months</SelectItem>
-          <SelectItem value="rolling-12">Rolling 12 months</SelectItem>
-          <SelectItem value="custom">Custom range</SelectItem>
+          <SelectItem value="monthly">{t("reports.period.monthly")}</SelectItem>
+          <SelectItem value="yearly">{t("reports.period.yearly")}</SelectItem>
+          <SelectItem value="last12months">{t("reports.period.last12Option")}</SelectItem>
+          <SelectItem value="rolling-3">{t("reports.period.last3")}</SelectItem>
+          <SelectItem value="rolling-6">{t("reports.period.last6")}</SelectItem>
+          <SelectItem value="rolling-12">{t("reports.period.rolling12")}</SelectItem>
+          <SelectItem value="custom">{t("reports.period.customOption")}</SelectItem>
         </SelectContent>
       </Select>
 
@@ -110,7 +111,7 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
               })
             }
           }}
-          placeholder="Select dates"
+          placeholder={t("reports.period.dates")}
           className="h-11 w-[220px] max-sm:flex-1"
         />
       )}
@@ -118,12 +119,12 @@ export function PeriodSelector({ value, onChange }: PeriodSelectorProps) {
       {navigable && (
         <MonthStepper
           className="max-sm:flex-1"
-          groupLabel={value.mode === "yearly" ? "Year" : "Month"}
-          label={periodLabel(value)}
+          groupLabel={value.mode === "yearly" ? t("reports.period.year") : t("reports.period.month")}
+          label={periodLabel(value, t)}
           prev={() => onChange(prevPeriod(value))}
           next={isCurrent(value, new Date()) ? undefined : () => onChange(nextPeriod(value))}
-          prevLabel={`Previous ${unit}, ${periodLabel(prevPeriod(value))}`}
-          nextLabel={`Next ${unit}, ${periodLabel(nextPeriod(value))}`}
+          prevLabel={value.mode === "yearly" ? t("reports.period.prevYear", { label: periodLabel(prevPeriod(value), t) }) : t("reports.period.prevMonth", { label: periodLabel(prevPeriod(value), t) })}
+          nextLabel={value.mode === "yearly" ? t("reports.period.nextYear", { label: periodLabel(nextPeriod(value), t) }) : t("reports.period.nextMonth", { label: periodLabel(nextPeriod(value), t) })}
         />
       )}
     </div>

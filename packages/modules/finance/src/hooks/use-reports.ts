@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  formatDate as formatLocalDate,
   getLastNMonthsRange,
   type DateRange,
 } from "@alter-ego/kernel/dates"
@@ -16,9 +17,11 @@ import {
   getDaysInMonth,
 } from "date-fns"
 
+
 import { getBackend } from "../host"
 
 import type { AnalysisPeriod, MonthlySummary } from "../types"
+import type { useTranslations } from "next-intl"
 
 export function analysisPeriodToDateRange(period: AnalysisPeriod): DateRange {
   const now = new Date()
@@ -124,35 +127,40 @@ export function getPreviousPeriod(period: AnalysisPeriod, mode: ComparisonMode):
   return null
 }
 
-const FULL_MONTHS = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-]
+/**
+ * The finance translator (`useTranslations("finance")`), which the helpers below take so they stay plain
+ * functions: a test passes next-intl's createTranslator for the language it checks.
+ */
+// The namespace is spelled out as code, not only in the type: the catalog scan resolves this file's keys by it.
+export const FINANCE_NAMESPACE = { namespace: "finance" } as const
+export type FinanceT = ReturnType<typeof useTranslations<"finance">>
+
+const monthName = (year: number, month: number) => formatLocalDate(new Date(year, month - 1, 1), "MMMM")
 
 /** "October 2026", "2026", "the last 12 months": what a period is called in a sentence. */
-export function periodLabel(period: AnalysisPeriod): string {
+export function periodLabel(period: AnalysisPeriod, t: FinanceT): string {
   switch (period.mode) {
     case "monthly":
-      return `${FULL_MONTHS[period.month - 1]} ${period.year}`
+      return `${monthName(period.year, period.month)} ${period.year}`
     case "yearly":
       return String(period.year)
     case "last12months":
-      return "the last 12 months"
+      return t("reports.period.last12")
     case "rolling":
-      return `the last ${period.months} months`
+      return t("reports.period.rolling", { months: period.months })
     case "custom":
-      return `${formatDate(period.from, "d MMM yyyy")} to ${formatDate(period.to, "d MMM yyyy")}`
+      return t("reports.period.custom", { from: formatLocalDate(period.from, "d MMM yyyy"), to: formatLocalDate(period.to, "d MMM yyyy") })
   }
 }
 
 /** "October so far" for a month still running, "September 2026" for one that is over: the In and Out eyebrow. */
-export function periodEyebrow(period: AnalysisPeriod, now: Date = new Date()): string {
+export function periodEyebrow(period: AnalysisPeriod, t: FinanceT, now: Date = new Date()): string {
   const running =
     (period.mode === "monthly" && period.year === now.getFullYear() && period.month === now.getMonth() + 1) ||
     (period.mode === "yearly" && period.year === now.getFullYear())
-  if (period.mode === "monthly") return running ? `${FULL_MONTHS[period.month - 1]} so far` : periodLabel(period)
-  if (period.mode === "yearly") return running ? `${period.year} so far` : String(period.year)
-  const label = periodLabel(period)
+  if (period.mode === "monthly") return running ? t("reports.period.soFar", { label: monthName(period.year, period.month) }) : periodLabel(period, t)
+  if (period.mode === "yearly") return running ? t("reports.period.soFar", { label: period.year }) : String(period.year)
+  const label = periodLabel(period, t)
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -185,9 +193,9 @@ export function fillMonths(summary: MonthlySummary[], months: string[]): Monthly
 }
 
 /** The line under the Reports title, following the period. */
-export function periodSubtitle(period: AnalysisPeriod): string {
-  const label = periodLabel(period)
-  return period.mode === "custom" ? `Where your money went from ${label}` : `Where your money went in ${label}`
+export function periodSubtitle(period: AnalysisPeriod, t: FinanceT): string {
+  const label = periodLabel(period, t)
+  return period.mode === "custom" ? t("reports.subtitleCustom", { label }) : t("reports.subtitle", { label })
 }
 
 /**
@@ -198,6 +206,7 @@ export function periodSubtitle(period: AnalysisPeriod): string {
 export function getComparisonPeriod(
   period: AnalysisPeriod,
   mode: ComparisonMode,
+  t: FinanceT,
   now: Date = new Date(),
 ): { period: AnalysisPeriod; label: string } | null {
   const prev = getPreviousPeriod(period, mode)
@@ -206,30 +215,30 @@ export function getComparisonPeriod(
     (period.mode === "monthly" && period.year === now.getFullYear() && period.month === now.getMonth() + 1) ||
     (period.mode === "yearly" && period.year === now.getFullYear())
   if (!running || (prev.mode !== "monthly" && prev.mode !== "yearly")) {
-    return { period: prev, label: periodLabel(prev) }
+    return { period: prev, label: periodLabel(prev, t) }
   }
   const month = prev.mode === "monthly" ? prev.month - 1 : now.getMonth()
   const from = new Date(prev.year, prev.mode === "monthly" ? month : 0, 1)
   const day = Math.min(now.getDate(), getDaysInMonth(new Date(prev.year, month, 1)))
   const to = new Date(prev.year, month, day, 23, 59, 59)
-  const label = `by ${formatDate(to, "d MMMM")}${prev.year === now.getFullYear() ? "" : ` ${prev.year}`}`
+  const label = t("reports.compare.by", { date: formatLocalDate(to, prev.year === now.getFullYear() ? "d MMMM" : "d MMMM yyyy") })
   return { period: { mode: "custom", from, to }, label }
 }
 
 /** "€94.10 less than September 2026": how a figure moved since the comparison period. */
-export function deltaText(current: number, previous: number, since: string, format: (n: number) => string): string {
-  if (previous === 0) return "No prior data"
+export function deltaText(current: number, previous: number, since: string, format: (n: number) => string, t: FinanceT): string {
+  if (previous === 0) return t("reports.delta.noPrior")
   const diff = current - previous
-  if (Math.abs(diff) < 0.005) return `Same as ${since}`
-  return `${format(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${since}`
+  if (Math.abs(diff) < 0.005) return t("reports.delta.same", { since })
+  return diff > 0 ? t("reports.delta.more", { amount: format(Math.abs(diff)), since }) : t("reports.delta.less", { amount: format(Math.abs(diff)), since })
 }
 
 /** The sentence under Net: what the period left, in words that fit a negative net too. */
-export function netDetail(income: number, expenses: number, format: (n: number) => string): string {
+export function netDetail(income: number, expenses: number, format: (n: number) => string, t: FinanceT): string {
   const net = income - expenses
-  if (income === 0 && expenses === 0) return "Nothing recorded in this period"
-  if (net < 0) return `Spent ${format(-net)} more than earned`
-  return `You kept ${income > 0 ? ((net / income) * 100).toFixed(1) : "0.0"}% of what came in`
+  if (income === 0 && expenses === 0) return t("reports.net.nothing")
+  if (net < 0) return t("reports.net.overspent", { amount: format(-net) })
+  return t("reports.net.kept", { percent: income > 0 ? (net / income) * 100 : 0 })
 }
 
 /** Only a month or a year has a period before it, and a year has no "same month last year". */
@@ -245,7 +254,8 @@ export function useReportComparison(
   comparisonMode: ComparisonMode,
   filters?: ReportFilters
 ) {
-  const comparisonPeriod = getComparisonPeriod(currentPeriod, comparisonMode)?.period ?? null
+  // Only the period is used here, not the label, so its words are not needed.
+  const comparisonPeriod = getComparisonPeriod(currentPeriod, comparisonMode, ((key: string) => key) as unknown as FinanceT)?.period ?? null
   const dateRange = comparisonPeriod ? analysisPeriodToDateRange(comparisonPeriod) : null
 
   return useQuery({
