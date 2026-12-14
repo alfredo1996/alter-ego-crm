@@ -1,3 +1,4 @@
+import { formatNumericDate } from "@alter-ego/kernel/dates"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
@@ -58,7 +59,7 @@ describe("ImportDialog, a day-first file with decimal-comma amounts", () => {
   it("previews the right date, amount and category on Auto, and ignores a rule whose category is gone", async () => {
     await toMapStep()
     const rows = screen.getAllByRole("row")
-    expect(rows[1]).toHaveTextContent(new Date(2024, 0, 15).toLocaleDateString())
+    expect(rows[1]).toHaveTextContent(formatNumericDate(new Date(2024, 0, 15)))
     expect(rows[1]).toHaveTextContent("3.50")
     expect(rows[1]).toHaveTextContent("Eating Out")
     expect(rows[2]).toHaveTextContent("10.00")
@@ -85,8 +86,8 @@ describe("ImportDialog, a day-first file with decimal-comma amounts", () => {
   it("reads a dash day-first column under Auto, previews 15 January and imports it", async () => {
     await toMapStep('Date,Description,Amount\n15-01-2024,COFFEE BAR,"-3,50"\n05-01-2024,GHOST SHOP,"-10,00"\n')
     const rows = screen.getAllByRole("row")
-    expect(rows[1]).toHaveTextContent(new Date(2024, 0, 15).toLocaleDateString())
-    expect(rows[2]).toHaveTextContent(new Date(2024, 0, 5).toLocaleDateString())
+    expect(rows[1]).toHaveTextContent(formatNumericDate(new Date(2024, 0, 15)))
+    expect(rows[2]).toHaveTextContent(formatNumericDate(new Date(2024, 0, 5)))
     fireEvent.click(screen.getByRole("button", { name: /Next/ }))
     fireEvent.click(await screen.findByRole("button", { name: /Import 2 transactions/ }))
     await waitFor(() => expect(createTransaction).toHaveBeenCalledTimes(2))

@@ -4,6 +4,7 @@
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { Button } from "@alter-ego/ui/ui/button"
 import { CalendarDays, CreditCard, Trash2, X } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 import { useCurrency } from "../../hooks/use-currency"
 
@@ -24,16 +25,17 @@ export function BulkActionBar({
   onChangeDate,
   onClear,
 }: BulkActionBarProps) {
+  const t = useTranslations("finance")
   const { format } = useCurrency()
   if (summary.count === 0) return null
 
   const { counted, transfers } = summary
   const figures: [string, number | null, "in" | "out" | undefined][] = [
-    ["In", summary.in, "in"],
-    ["Out", summary.out, "out"],
-    ["Average", summary.average, undefined],
-    ["Largest", summary.largest, undefined],
-    ["Smallest", summary.smallest, undefined],
+    [t("transactions.bulk.in"), summary.in, "in"],
+    [t("transactions.bulk.out"), summary.out, "out"],
+    [t("transactions.bulk.average"), summary.average, undefined],
+    [t("transactions.bulk.largest"), summary.largest, undefined],
+    [t("transactions.bulk.smallest"), summary.smallest, undefined],
   ]
   // Mixed currencies fall back to the default one, with the note below.
   const inCurrency = (n: number) => format(n, summary.currency ?? undefined)
@@ -44,8 +46,8 @@ export function BulkActionBar({
     </div>
   )
   const notes = [
-    transfers > 0 && `${transfers} ${transfers === 1 ? "transfer" : "transfers"} not counted`,
-    summary.mixedCurrencies && "Mixed currencies",
+    transfers > 0 && t("transactions.bulk.transfersNotCounted", { count: transfers }),
+    summary.mixedCurrencies && t("transactions.bulk.mixed"),
   ].filter(Boolean)
 
   // The bar is fixed and taller than main's bottom padding: the spacer lets the page
@@ -57,8 +59,8 @@ export function BulkActionBar({
       <div className="mx-auto flex max-w-4xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3 sm:justify-start">
-            <span className="text-sm font-medium">{summary.count} selected</span>
-            {counted > 0 && <dl className="m-0">{figure("Net", summary.net)}</dl>}
+            <span className="text-sm font-medium">{t("transactions.bulk.selected", { count: summary.count })}</span>
+            {counted > 0 && <dl className="m-0">{figure(t("transactions.net"), summary.net)}</dl>}
           </div>
           {counted > 0 && (
             <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-0.5 sm:flex sm:flex-wrap sm:gap-x-5">
@@ -68,21 +70,21 @@ export function BulkActionBar({
           {notes.length > 0 && <p className="text-xs text-muted-foreground">{notes.join(" · ")}</p>}
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" size="sm" className="pointer-coarse:min-w-11" aria-label="Change Account" onClick={onChangeAccount}>
+          <Button variant="outline" size="sm" className="pointer-coarse:min-w-11" aria-label={t("transactions.bulk.changeAccount")} onClick={onChangeAccount}>
             <CreditCard className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Change Account</span>
+            <span className="hidden sm:inline">{t("transactions.bulk.changeAccount")}</span>
           </Button>
-          <Button variant="outline" size="sm" className="pointer-coarse:min-w-11" aria-label="Change Date" onClick={onChangeDate}>
+          <Button variant="outline" size="sm" className="pointer-coarse:min-w-11" aria-label={t("transactions.bulk.changeDate")} onClick={onChangeDate}>
             <CalendarDays className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Change Date</span>
+            <span className="hidden sm:inline">{t("transactions.bulk.changeDate")}</span>
           </Button>
-          <Button variant="destructive" size="sm" className="pointer-coarse:min-w-11" aria-label="Delete Selected" onClick={onDelete}>
+          <Button variant="destructive" size="sm" className="pointer-coarse:min-w-11" aria-label={t("transactions.bulk.deleteSelected")} onClick={onDelete}>
             <Trash2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Delete Selected</span>
+            <span className="hidden sm:inline">{t("transactions.bulk.deleteSelected")}</span>
           </Button>
-          <Button variant="ghost" size="sm" className="pointer-coarse:min-w-11" aria-label="Clear" onClick={onClear}>
+          <Button variant="ghost" size="sm" className="pointer-coarse:min-w-11" aria-label={t("transactions.bulk.clear")} onClick={onClear}>
             <X className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Clear</span>
+            <span className="hidden sm:inline">{t("transactions.bulk.clear")}</span>
           </Button>
         </div>
       </div>

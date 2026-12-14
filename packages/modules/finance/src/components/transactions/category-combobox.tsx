@@ -17,8 +17,11 @@ import {
 import { cn } from "@alter-ego/ui/utils"
 import { defaultFilter } from "cmdk"
 import { Check, ChevronsUpDown } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
+import { useCategoryName } from "../../hooks/use-category-name"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Category } from "../../types"
@@ -39,6 +42,9 @@ export function CategoryCombobox({
   onChange,
   className,
 }: CategoryComboboxProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
+  const nameOf = useCategoryName()
   const [open, setOpen] = useState(false)
 
   const selected = categories.find((c) => c.id === value)
@@ -46,7 +52,7 @@ export function CategoryCombobox({
   // Group categories by group name
   const groups = new Map<string, Category[]>()
   for (const cat of categories) {
-    const group = cat.group ?? "Other"
+    const group = cat.group ?? "other"
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group)!.push(cat)
   }
@@ -65,7 +71,7 @@ export function CategoryCombobox({
           {selected ? (
             <CategoryChip category={selected} plain />
           ) : (
-            <span className="text-muted-foreground">Select category...</span>
+            <span className="text-muted-foreground">{t("transactions.combobox.select")}</span>
           )}
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -75,13 +81,13 @@ export function CategoryCombobox({
         style={{ width: "var(--radix-popover-trigger-width)" }}
       >
         <Command filter={byKeywords}>
-          <CommandInput placeholder="Search categories..." />
+          <CommandInput placeholder={t("transactions.combobox.search")} />
           <CommandList>
-            <CommandEmpty>No category found.</CommandEmpty>
+            <CommandEmpty>{t("transactions.combobox.empty")}</CommandEmpty>
             <CommandGroup>
               <CommandItem
                 value="__none__"
-                keywords={["None"]}
+                keywords={["None", t("transactions.combobox.none")]}
                 onSelect={() => {
                   onChange(undefined)
                   setOpen(false)
@@ -93,16 +99,16 @@ export function CategoryCombobox({
                     !value ? "opacity-100" : "opacity-0"
                   )}
                 />
-                None
+                {t("transactions.combobox.none")}
               </CommandItem>
             </CommandGroup>
             {Array.from(groups.entries()).map(([group, cats]) => (
-              <CommandGroup key={group} heading={group.charAt(0).toUpperCase() + group.slice(1)}>
+              <CommandGroup key={group} heading={labels.categoryGroup(group)}>
                 {cats.map((cat) => (
                   <CommandItem
                     key={cat.id}
                     value={cat.id}
-                    keywords={[cat.name]}
+                    keywords={[cat.name, nameOf(cat)]}
                     onSelect={() => {
                       onChange(cat.id === value ? undefined : cat.id)
                       setOpen(false)

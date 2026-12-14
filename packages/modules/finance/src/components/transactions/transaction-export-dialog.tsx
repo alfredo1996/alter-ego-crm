@@ -14,6 +14,7 @@ import {
 } from "@alter-ego/ui/ui/dialog"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Download } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
 import { useAccounts } from "../../hooks/use-accounts"
@@ -33,6 +34,7 @@ interface TransactionExportDialogProps {
 
 export function TransactionExportDialog({ open, onOpenChange }: TransactionExportDialogProps) {
   const { user } = useAuth()
+  const t = useTranslations("finance")
   const { format: formatCurrency, defaultCurrency } = useCurrency()
   const [range, setRange] = useState<DateRange | undefined>(undefined)
   const [expandSplits, setExpandSplits] = useState(false)
@@ -108,15 +110,15 @@ export function TransactionExportDialog({ open, onOpenChange }: TransactionExpor
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Export Transactions</DialogTitle>
+          <DialogTitle>{t("transactions.exportDialog.title")}</DialogTitle>
           <DialogDescription>
-            Download a CSV of your transactions for a custom date range.
+            {t("transactions.exportDialog.description")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Date range</Label>
+            <Label>{t("transactions.exportDialog.range")}</Label>
             <DateRangePicker value={range} onChange={setRange} />
           </div>
 
@@ -128,36 +130,36 @@ export function TransactionExportDialog({ open, onOpenChange }: TransactionExpor
             />
             <div className="space-y-0.5">
               <Label htmlFor="expand-splits" className="text-sm font-normal">
-                Expand splits into separate rows
+                {t("transactions.exportDialog.expand")}
               </Label>
               <p className="text-xs text-muted-foreground">
-                One row per split with its own category and amount. Useful for accountant exports.
+                {t("transactions.exportDialog.expandHint")}
               </p>
             </div>
           </div>
 
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
             {!rangeReady ? (
-              "Pick a date range to preview the export."
+              t("transactions.exportDialog.pick")
             ) : preview && preview.count === 0 ? (
-              "No transactions in this range."
+              t("transactions.exportDialog.none")
             ) : preview ? (
               <>
                 <span className="font-medium text-foreground">
-                  {preview.count} transaction{preview.count === 1 ? "" : "s"}
+                  {t("transactions.exportDialog.transactions", { count: preview.count })}
                 </span>
                 {" · "}
-                {preview.accountCount} account{preview.accountCount === 1 ? "" : "s"}
+                {t("transactions.exportDialog.accounts", { count: preview.accountCount })}
                 {" · "}
-                {formatCurrency(preview.income, preview.previewCurrency)} income
+                {t("transactions.exportDialog.income", { amount: formatCurrency(preview.income, preview.previewCurrency) })}
                 {" · "}
-                {formatCurrency(preview.expense, preview.previewCurrency)} expenses
+                {t("transactions.exportDialog.expenses", { amount: formatCurrency(preview.expense, preview.previewCurrency) })}
                 {preview.transferCount > 0 ? (
-                  <>{" · "}{preview.transferCount} transfer{preview.transferCount === 1 ? "" : "s"}</>
+                  <>{" · "}{t("transactions.exportDialog.transfers", { count: preview.transferCount })}</>
                 ) : null}
                 {preview.hasMixedCurrencies ? (
                   <p className="mt-1 text-[10px]">
-                    Multiple currencies in range — totals shown in {preview.previewCurrency}.
+                    {t("transactions.exportDialog.mixed", { currency: preview.previewCurrency })}
                   </p>
                 ) : null}
               </>
@@ -167,11 +169,11 @@ export function TransactionExportDialog({ open, onOpenChange }: TransactionExpor
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button onClick={handleDownload} disabled={!canDownload}>
             <Download className="h-4 w-4" />
-            Download CSV
+            {t("transactions.exportDialog.download")}
           </Button>
         </DialogFooter>
       </DialogContent>

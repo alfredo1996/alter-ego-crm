@@ -15,9 +15,17 @@ export interface MoneyManagerRow {
   excludeFromReports: boolean
 }
 
+/** A row the parser could not read: an English `message` for logs and tests, and the `code` and `value` the UI words in its own language. */
+export interface ParseError {
+  line: number
+  message: string
+  code: "headers" | "date" | "account" | "type" | "amount"
+  value?: string
+}
+
 export interface ParseResult {
   rows: MoneyManagerRow[]
-  errors: Array<{ line: number; message: string }>
+  errors: ParseError[]
   skippedIngresso: number        // count of "Trasferimento ingresso" rows dropped
   accountNames: string[]         // unique normalized, sorted
   categoryNames: string[]        // unique, sorted
@@ -205,7 +213,7 @@ export function parseMoneyManagerCSV(text: string): ParseResult {
   if (!isMoneyManagerFormat(headers)) {
     return {
       rows: [],
-      errors: [{ line: 1, message: "Headers don't match Money Manager format" }],
+      errors: [{ line: 1, message: "Headers don't match Money Manager format", code: "headers" }],
       skippedIngresso: 0,
       accountNames: [],
       categoryNames: [],
@@ -214,7 +222,7 @@ export function parseMoneyManagerCSV(text: string): ParseResult {
 
   const layout = detectLayout(headers)
   const rows: MoneyManagerRow[] = []
-  const errors: Array<{ line: number; message: string }> = []
+  const errors: ParseError[] = []
   const accountNameSet = new Set<string>()
   const categoryNameSet = new Set<string>()
   let skippedIngresso = 0
@@ -226,14 +234,14 @@ export function parseMoneyManagerCSV(text: string): ParseResult {
     // Date
     const date = parseDDMMYYYY(cols[layout.date] ?? "")
     if (!date) {
-      errors.push({ line: lineNum, message: `Invalid date: "${cols[layout.date]}"` })
+      errors.push({ line: lineNum, message: `Invalid date: "${cols[layout.date]}"`, code: "date", value: cols[layout.date] })
       continue
     }
 
     // Account
     const accountName = cols[layout.account] ?? ""
     if (!accountName) {
-      errors.push({ line: lineNum, message: "Missing account name" })
+      errors.push({ line: lineNum, message: "Missing account name", code: "account" })
       continue
     }
 
@@ -241,7 +249,7 @@ export function parseMoneyManagerCSV(text: string): ParseResult {
     const rawTypeStr = cols[layout.type] ?? ""
     const mappedResult = mapType(rawTypeStr)
     if (mappedResult === null) {
-      errors.push({ line: lineNum, message: `Unknown type: "${rawTypeStr}"` })
+      errors.push({ line: lineNum, message: `Unknown type: "${rawTypeStr}"`, code: "type", value: rawTypeStr })
       continue
     }
     if (mappedResult.type === "skip") {
@@ -272,7 +280,7 @@ export function parseMoneyManagerCSV(text: string): ParseResult {
     // Amount (comma decimal)
     const amount = parseAmount(cols[layout.amount] ?? "")
     if (amount === null || amount === 0) {
-      errors.push({ line: lineNum, message: `Invalid amount: "${cols[layout.amount]}"` })
+      errors.push({ line: lineNum, message: `Invalid amount: "${cols[layout.amount]}"`, code: "amount", value: cols[layout.amount] })
       continue
     }
 

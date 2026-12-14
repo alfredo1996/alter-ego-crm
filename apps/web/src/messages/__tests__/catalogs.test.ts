@@ -10,6 +10,7 @@ import { MODULES } from "@/modules"
 import { crmEnglish } from "@/types/schemas"
 
 import { catalogs, packageCatalogs } from ".."
+import { defaultCategories, seedKey } from "../../../../../packages/modules/finance/src/lib/categories"
 import en from "../en.json"
 import it_ from "../it.json"
 
@@ -113,6 +114,8 @@ const dynamic: DynamicKeys = {
   "solutionPage.notWritten.*": ["kpis", "results"].map((s) => `solutionPage.notWritten.${s}`),
   "clients.tabs.*": ["active", "prospect", "inactive"].map((s) => `clients.tabs.${s}`),
   "contracts.state.*": ["active", "full", "ended", "opportunity"].map((s) => `contracts.state.${s}`),
+  // The built-in categories, by their seed identity.
+  "finance.categorySeeds.*": defaultCategories.flatMap((c) => [c.name, ...(c.children ?? []).map((k) => k.name)]).map((n) => `finance.categorySeeds.${seedKey(n)}`),
   "consulting.schema.*": Object.keys(crmEnglish).map((k) => `consulting.schema.${k}`),
   // The invoice form words a period problem by its code (lib/invoices.ts invoicePeriodProblem, and "pick" for no months).
   "invoices.sheet.errors.period.*": ["pick", "order", "span"].map((c) => `invoices.sheet.errors.period.${c}`),

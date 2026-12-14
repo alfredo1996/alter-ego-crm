@@ -1,3 +1,4 @@
+import financeIt from "../../../../packages/modules/finance/src/messages/it.json" with { type: "json" }
 import it from "../../src/messages/it.json" with { type: "json" }
 
 import type { Page } from "@playwright/test"
@@ -76,10 +77,10 @@ function flatten(message: string): string[] {
 }
 
 // A message with <tags> is several text nodes on the page: each piece between the tags is read on its own.
-const MESSAGES = values(it as Catalog).flatMap(flatten).flatMap((m) => m.split(/<\/?[a-z]+>/)).map((v) => v.replace(/\s+/g, " ").trim())
+const MESSAGES = [...values(it as Catalog), ...values(financeIt as Catalog)].flatMap(flatten).flatMap((m) => m.split(/<\/?[a-z]+>/)).map((v) => v.replace(/\s+/g, " ").trim())
 // The signed-in mock user's own name, email and initial (data); the brand; the acronyms CLAUDE.md keeps; Personal
 // Finance's quick-add button, which #95 translates (remove it here then); the client form's example VAT number and email.
-const OTHERS = ["T", "test", "test@example.com", "New Transaction", "Alter Ego", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", "IT01234567890", "accounts@…"]
+const OTHERS = ["T", "test", "test@example.com", "Alter Ego", "F24", "IRPEF", "IRES", "IRAP", "INPS", "SRL", "IT01234567890", "accounts@…"]
 const EXACT = new Set(MESSAGES.concat(OTHERS))
 // A message that is mostly placeholders ("{name}", "{a} · {b}") would match any text: only those with six letters
 // of their own, or a word of their own at the start or the end, count.

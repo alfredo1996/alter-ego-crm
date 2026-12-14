@@ -94,3 +94,20 @@ export function mergeCategoryCopies(builtIns: Category[], mine: Category[]): Cat
     ...mine.filter((m) => !ids.has(m.id)),
   ]
 }
+
+/**
+ * The built-in categories' identity for the language: a built-in has no stable id (the seed writes random
+ * ones), so it is its English seed name, in camelCase ("Primary Job" → "primaryJob"), and only while it still
+ * carries that name. Display time maps it to the catalog's `categorySeeds`; the stored name is never rewritten.
+ */
+export function seedKey(name: string): string {
+  return name.split(/\s+/).map((w, i) => (i === 0 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join("")
+}
+
+/**
+ * Every built-in's seed key by its exact seed name: the parents and their children. A name is looked up, never
+ * parsed, so a user's text ("Groceries ", "GROCERIES", "") can neither throw nor pass for a seed.
+ */
+export const SEED_KEY_BY_NAME: ReadonlyMap<string, string> = new Map(
+  defaultCategories.flatMap((c) => [c.name, ...(c.children ?? []).map((k) => k.name)]).map((n) => [n, seedKey(n)]),
+)

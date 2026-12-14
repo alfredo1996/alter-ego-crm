@@ -212,8 +212,8 @@ export function registerFinanceReadTools(server: McpServer, { db }: FinanceMcpOp
             ...(buckets && {
               byPerson: buckets
                 .filter((b) => b.balance !== 0)
-                .map((b) => ({ name: b.name, balance: b.balance, lent: b.lent, repaid: b.repaid })),
-              settled: buckets.filter((b) => b.balance === 0).map((b) => b.name),
+                .map((b) => ({ name: b.name || "Unnamed", balance: b.balance, lent: b.lent, repaid: b.repaid })),
+              settled: buckets.filter((b) => b.balance === 0).map((b) => b.name || "Unnamed"),
             }),
           }
         })

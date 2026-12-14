@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { cadenceLabel, summarizeRecurring } from "../recurring-summary"
+import { summarizeRecurring } from "../recurring-summary"
 
 import type { RecurringTransaction } from "../../types"
 
@@ -36,13 +36,3 @@ describe("summarizeRecurring", () => {
   })
 })
 
-describe("cadenceLabel", () => {
-  it.each([
-    ["monthly", 1, "Monthly"],
-    ["yearly", 1, "Yearly"],
-    ["weekly", 2, "Every 2 weeks"],
-    ["daily", 3, "Every 3 days"],
-  ] as const)("%s x%i reads %s", (frequency, interval, label) => {
-    expect(cadenceLabel(rule({ frequency, interval }))).toBe(label)
-  })
-})

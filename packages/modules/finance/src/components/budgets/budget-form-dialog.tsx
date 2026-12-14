@@ -25,12 +25,13 @@ import {
   SelectContent,
   SelectItem,
 } from "@alter-ego/ui/ui/select"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
-import { createBudgetSchema } from "../../schemas"
+import { useFormResolver } from "../../hooks/use-form-resolver"
+import { createBudgetSchema, NAME_MAX } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Budget, Category, Currency } from "../../types"
@@ -56,9 +57,10 @@ export function BudgetFormDialog({
   onSubmit,
   isPending,
 }: BudgetFormDialogProps) {
+  const t = useTranslations("finance")
   const isEditing = !!budget
   const form = useForm<BudgetFormValues>({
-    resolver: zodResolver(createBudgetSchema),
+    resolver: useFormResolver(createBudgetSchema),
     defaultValues: {
       name: "",
       categoryId: null,
@@ -97,9 +99,9 @@ export function BudgetFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Budget" : "New Budget"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("budgets.form.editTitle") : t("budgets.form.newTitle")}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update budget details." : "Set a spending limit for a category or all expenses."}
+            {isEditing ? t("budgets.form.editDescription") : t("budgets.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -109,9 +111,9 @@ export function BudgetFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t("budgets.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Monthly groceries" {...field} />
+                    <Input placeholder={t("budgets.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -122,7 +124,7 @@ export function BudgetFormDialog({
               name="categoryId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Category</FormLabel>
+                  <FormLabel>{t("budgets.form.category")}</FormLabel>
                   <Select
                     onValueChange={(v) => field.onChange(v === "__all__" ? null : v)}
                     value={field.value ?? "__all__"}
@@ -133,7 +135,7 @@ export function BudgetFormDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="__all__">All expenses (overall budget)</SelectItem>
+                      <SelectItem value="__all__">{t("budgets.form.allExpenses")}</SelectItem>
                       {categories
                         .filter((c) => c.group !== "income")
                         .map((cat) => (
@@ -153,13 +155,13 @@ export function BudgetFormDialog({
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Limit</FormLabel>
+                    <FormLabel>{t("budgets.form.limit")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
                         step="0.01"
                         min="0"
-                        placeholder="0.00"
+                        placeholder={t("common.amountPlaceholder")}
                         {...field}
                         onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
                       />
@@ -173,7 +175,7 @@ export function BudgetFormDialog({
                 name="period"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Period</FormLabel>
+                    <FormLabel>{t("budgets.form.period")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -181,8 +183,8 @@ export function BudgetFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="monthly">Monthly</SelectItem>
-                        <SelectItem value="yearly">Yearly</SelectItem>
+                        <SelectItem value="monthly">{t("budgets.card.monthly")}</SelectItem>
+                        <SelectItem value="yearly">{t("budgets.card.yearly")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -195,7 +197,7 @@ export function BudgetFormDialog({
               name="rolloverMode"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Rollover</FormLabel>
+                  <FormLabel>{t("budgets.form.rollover")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? "reset"}>
                     <FormControl>
                       <SelectTrigger>
@@ -203,10 +205,10 @@ export function BudgetFormDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="reset">Reset each period</SelectItem>
-                      <SelectItem value="surplus">Carry surplus forward</SelectItem>
-                      <SelectItem value="deficit">Carry deficit forward</SelectItem>
-                      <SelectItem value="full">Full rollover</SelectItem>
+                      <SelectItem value="reset">{t("budgets.form.reset")}</SelectItem>
+                      <SelectItem value="surplus">{t("budgets.form.surplus")}</SelectItem>
+                      <SelectItem value="deficit">{t("budgets.form.deficit")}</SelectItem>
+                      <SelectItem value="full">{t("budgets.form.full")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -215,10 +217,10 @@ export function BudgetFormDialog({
             />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Create Budget"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("budgets.form.create")}
               </Button>
             </DialogFooter>
           </form>

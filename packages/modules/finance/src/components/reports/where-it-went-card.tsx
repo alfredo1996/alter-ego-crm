@@ -6,8 +6,10 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronDown } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
+import { percentOneDecimal } from "../../lib/language"
 import { Donut, HUES, REST, SHOWN } from "../dashboard/spending-by-category-card"
 
 import type { CategorySpending } from "../../types"
@@ -43,13 +45,14 @@ function Figures({ amount, percentage, format }: { amount: number; percentage: n
   return (
     <>
       <span className="text-right font-medium tabular-nums">{format(amount)}</span>
-      <span className="w-12 text-right text-[13px] text-muted-foreground tabular-nums sm:w-auto">{percentage.toFixed(1)}%</span>
+      <span className="w-12 text-right text-[13px] text-muted-foreground tabular-nums sm:w-auto">{percentOneDecimal(percentage)}</span>
     </>
   )
 }
 
 /** "Where It Went": the donut and every category with its share, in one card. */
 export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) {
+  const t = useTranslations("finance")
   const listId = useId()
   // A desktop shows the whole breakdown; a phone folds the small categories into "Everything else".
   const [open, setOpen] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 640px)").matches)
@@ -70,8 +73,13 @@ export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) 
     rest.length > 0
       ? {
           key: "rest",
-          name: "Everything else",
-          hint: `${rest[0]!.categoryName}${rest.length > 1 ? `, ${rest[1]!.categoryName}` : ""}${rest.length > 2 ? ` and ${rest.length - 2} more` : ""}`,
+          name: t("dashboard.spending.rest"),
+          hint:
+            rest.length > 2
+              ? t("reports.where.hint3", { first: rest[0]!.categoryName, second: rest[1]!.categoryName, more: rest.length - 2 })
+              : rest.length > 1
+                ? t("reports.where.hint2", { first: rest[0]!.categoryName, second: rest[1]!.categoryName })
+                : t("reports.where.hint1", { first: rest[0]!.categoryName }),
           amount: rest.reduce((s, c) => s + c.amount, 0),
           percentage: rest.reduce((s, c) => s + c.percentage, 0),
           color: REST,
@@ -85,21 +93,21 @@ export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) 
       <SectionHeader
         variant="card"
         id="where-title"
-        title="Where It Went"
-        description={data.length > 0 ? `${format(total)} across ${data.length} ${data.length === 1 ? "category" : "categories"}` : undefined}
+        title={t("reports.sections.where")}
+        description={data.length > 0 ? t("reports.where.description", { total: format(total), count: data.length }) : undefined}
       />
       {data.length === 0 ? (
-        <EmptyPrompt variant="inline" title={`No spending recorded in ${period}.`} />
+        <EmptyPrompt variant="inline" title={t("reports.where.empty", { period })} />
       ) : (
         <div className="flex flex-wrap items-start gap-x-10 gap-y-5">
           <div className="max-sm:flex max-sm:w-full max-sm:justify-center">
-            <Donut slices={slices} total={format(total)} label={`Spending by category in ${period}, ${format(total)} in all: ${summary}.`} />
+            <Donut slices={slices} total={format(total)} label={t("dashboard.spending.label", { period, total: format(total), summary })} />
           </div>
           <div className="min-w-0 flex-[1_1_360px]">
             <div aria-hidden className="hidden items-center gap-x-4 border-b border-hairline pb-2 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase sm:grid sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_96px_56px]">
-              <span>Category</span>
-              <span>Share</span>
-              <span className="text-right">Spent</span>
+              <span>{t("common.category")}</span>
+              <span>{t("reports.where.share")}</span>
+              <span className="text-right">{t("reports.where.spent")}</span>
               <span className="text-right">%</span>
             </div>
             <ul className="flex flex-col text-sm">
@@ -126,7 +134,7 @@ export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) 
                       <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: REST }} />
                       <span className="flex min-w-0 flex-col">
                         <span>
-                          Everything else <span className="text-muted-foreground">· {rest.length} {rest.length === 1 ? "category" : "categories"}</span>
+                          {t("dashboard.spending.rest")} <span className="text-muted-foreground">{t("reports.where.restCount", { count: rest.length })}</span>
                         </span>
                         <span className="truncate text-[13px] text-muted-foreground sm:hidden">{everything.hint}</span>
                       </span>
@@ -134,7 +142,7 @@ export function WhereItWentCard({ data, period, format }: WhereItWentCardProps) 
                     <Bar percentage={everything.percentage} color={REST} />
                     <span className="text-right font-medium tabular-nums">{format(everything.amount)}</span>
                     <span className="flex items-center justify-end gap-1 text-[13px] text-muted-foreground tabular-nums">
-                      {everything.percentage.toFixed(1)}%
+                      {percentOneDecimal(everything.percentage)}
                       <ChevronDown aria-hidden className={cn("size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
                     </span>
                   </button>

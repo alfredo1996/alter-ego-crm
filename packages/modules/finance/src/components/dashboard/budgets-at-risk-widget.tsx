@@ -1,9 +1,9 @@
 "use client"
 
-import { daysLeftInMonth } from "@alter-ego/kernel/dates"
+import { daysLeftInMonth, formatDate } from "@alter-ego/kernel/dates"
 import { ProgressBar } from "@alter-ego/ui/page/progress"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
-import { format as formatDate } from "date-fns"
+import { useTranslations } from "next-intl"
 
 
 import { DashboardCard } from "./dashboard-card"
@@ -21,6 +21,7 @@ const ROWS = 5
 
 /** The five budgets nearest their limit, one line and one bar each; the rest are on the Budgets page. */
 export function BudgetsAtRiskWidget({ budgets, format, className }: BudgetsAtRiskWidgetProps) {
+  const t = useTranslations("finance")
   if (budgets.length === 0) return null
 
   const now = new Date()
@@ -33,20 +34,22 @@ export function BudgetsAtRiskWidget({ budgets, format, className }: BudgetsAtRis
   return (
     <DashboardCard
       id="budgets-title"
-      title="Budgets"
-      description={`${daysLeft} ${daysLeft === 1 ? "day" : "days"} left in ${formatDate(now, "MMMM")}`}
+      title={t("dashboard.budgets.title")}
+      description={t("dashboard.budgets.daysLeft", { days: daysLeft, month: formatDate(now, "MMMM") })}
       href="/budgets"
-      what="budgets"
+      viewAll={t("dashboard.budgets.viewAll")}
       className={className}
       footer={
         <>
           <span>
-            {budgets.length} {budgets.length === 1 ? "budget" : "budgets"} · {near} near limit
+            {t("dashboard.budgets.count", { count: budgets.length, near })}
           </span>
           {oneCurrency && (
             <span>
-              {format(budgets.reduce((sum, b) => sum + b.spent, 0), currency)} of{" "}
-              {format(budgets.reduce((sum, b) => sum + b.effectiveAmount, 0), currency)} spent
+              {t("dashboard.budgets.spent", {
+                spent: format(budgets.reduce((sum, b) => sum + b.spent, 0), currency),
+                total: format(budgets.reduce((sum, b) => sum + b.effectiveAmount, 0), currency),
+              })}
             </span>
           )}
         </>
@@ -60,11 +63,11 @@ export function BudgetsAtRiskWidget({ budgets, format, className }: BudgetsAtRis
               <div className="flex items-center justify-between gap-2.5">
                 <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
                   <span className="truncate">{budget.name}</span>
-                  {status === "danger" && <StatusPill tone="danger">Over limit</StatusPill>}
-                  {status === "warning" && <StatusPill tone="warning">Near limit</StatusPill>}
+                  {status === "danger" && <StatusPill tone="danger">{t("dashboard.budgets.over")}</StatusPill>}
+                  {status === "warning" && <StatusPill tone="warning">{t("dashboard.budgets.near")}</StatusPill>}
                 </span>
                 <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">
-                  {format(budget.spent, budget.currency)} of {format(budget.effectiveAmount, budget.currency)}
+                  {t("common.of", { amount: format(budget.spent, budget.currency), total: format(budget.effectiveAmount, budget.currency) })}
                 </span>
               </div>
               <ProgressBar

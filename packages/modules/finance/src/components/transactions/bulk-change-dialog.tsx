@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@alter-ego/ui/ui/select"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import type { Account } from "../../types"
@@ -41,6 +42,7 @@ export function BulkChangeDialog({
   onConfirm,
   isPending,
 }: BulkChangeDialogProps) {
+  const t = useTranslations("finance")
   const [selectedAccountId, setSelectedAccountId] = useState("")
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined)
 
@@ -59,17 +61,17 @@ export function BulkChangeDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {mode === "account" ? "Change Account" : "Change Date"}
+            {mode === "account" ? t("transactions.bulk.changeAccount") : t("transactions.bulk.changeDate")}
           </DialogTitle>
           <DialogDescription>
-            Apply to {count} selected transaction{count > 1 ? "s" : ""}.
+            {t("transactions.bulk.applyTo", { count })}
           </DialogDescription>
         </DialogHeader>
 
         {mode === "account" ? (
           <Select value={selectedAccountId} onValueChange={setSelectedAccountId}>
             <SelectTrigger>
-              <SelectValue placeholder="Select account..." />
+              <SelectValue placeholder={t("transactions.bulk.selectAccount")} />
             </SelectTrigger>
             <SelectContent>
               {accounts.map((a) => (
@@ -91,10 +93,10 @@ export function BulkChangeDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button disabled={!isValid || isPending} onClick={handleConfirm}>
-            {isPending ? "Applying..." : "Apply"}
+            {isPending ? t("transactions.bulk.applying") : t("transactions.bulk.apply")}
           </Button>
         </DialogFooter>
       </DialogContent>

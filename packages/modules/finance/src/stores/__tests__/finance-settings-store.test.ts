@@ -12,24 +12,26 @@ async function freshStore() {
 beforeEach(() => localStorage.clear())
 
 describe("the finance settings store", () => {
-  it("starts at USD and en-US when nothing is stored", async () => {
-    const { defaultCurrency, locale } = (await freshStore()).getState()
-    expect({ defaultCurrency, locale }).toEqual({ defaultCurrency: "USD", locale: "en-US" })
+  it("starts at USD, and keeps no locale: the app-wide language sets the formats", async () => {
+    const state = (await freshStore()).getState()
+    expect(state.defaultCurrency).toBe("USD")
+    expect(Object.keys(state).sort()).toEqual(["defaultCurrency", "setDefaultCurrency"])
   })
 
-  it("reads currency and locale from an existing alter-ego-settings value", async () => {
+  it("reads the currency from an existing alter-ego-settings value and ignores its locale", async () => {
     localStorage.setItem(
       LEGACY,
       JSON.stringify({ state: { aiMode: "off", defaultCurrency: "EUR", locale: "it-IT", theme: "dark" }, version: 0 }),
     )
-    const { defaultCurrency, locale } = (await freshStore()).getState()
-    expect({ defaultCurrency, locale }).toEqual({ defaultCurrency: "EUR", locale: "it-IT" })
+    const state = (await freshStore()).getState()
+    expect(state.defaultCurrency).toBe("EUR")
+    expect(state).not.toHaveProperty("locale")
   })
 
   it("copies the legacy value to its own key on that first read, so it never reads the old one again", async () => {
     localStorage.setItem(LEGACY, JSON.stringify({ state: { defaultCurrency: "EUR", locale: "it-IT" }, version: 0 }))
     await freshStore()
-    expect(JSON.parse(localStorage.getItem(OWN) as string).state).toEqual({ defaultCurrency: "EUR", locale: "it-IT" })
+    expect(JSON.parse(localStorage.getItem(OWN) as string).state).toEqual({ defaultCurrency: "EUR" })
   })
 
   it("prefers its own key once it exists, and writes there, leaving the old value alone", async () => {
@@ -39,7 +41,8 @@ describe("the finance settings store", () => {
     const store = await freshStore()
     expect(store.getState().defaultCurrency).toBe("GBP")
     store.getState().setDefaultCurrency("USD")
-    expect(JSON.parse(localStorage.getItem(OWN) as string).state.defaultCurrency).toBe("USD")
+    expect(store.getState()).not.toHaveProperty("locale")
+    expect(JSON.parse(localStorage.getItem(OWN) as string).state).toEqual({ defaultCurrency: "USD" })
     expect(localStorage.getItem(LEGACY)).toBe(legacy)
   })
 })

@@ -17,8 +17,11 @@ import {
 } from "@alter-ego/ui/ui/popover"
 import { cn } from "@alter-ego/ui/utils"
 import { Check, ChevronDown, Minus } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
+import { useCategoryName } from "../../hooks/use-category-name"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { ReportFilters } from "../../hooks/use-reports"
@@ -39,10 +42,6 @@ const GROUP_COLORS: Record<CategoryGroup, string> = {
   savings: "bg-teal-500",
   debt: "bg-danger",
   other: "bg-gray-500",
-}
-
-function titleCase(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
 /**
@@ -68,27 +67,31 @@ function FilterTrigger({ label, value, active }: { label: string; value: string;
 
 interface MultiSelectProps {
   label: string
+  /** The words of the trigger and the popover, from the caller: the field is "Accounts" here, nothing else. */
+  all: string
+  search: string
   options: { value: string; label: string; prefix?: string }[]
   selected: string[]
   onToggle: (value: string) => void
   onClear: () => void
 }
 
-function MultiSelect({ label, options, selected, onToggle, onClear }: MultiSelectProps) {
+function MultiSelect({ label, all, search, options, selected, onToggle, onClear }: MultiSelectProps) {
+  const t = useTranslations("finance")
   const [open, setOpen] = useState(false)
   const hasSelection = selected.length > 0
   const value = !hasSelection
-    ? "All"
+    ? all
     : selected.length === 1
-      ? (options.find((o) => o.value === selected[0])?.label ?? "1 selected")
-      : `${selected.length} selected`
+      ? (options.find((o) => o.value === selected[0])?.label ?? t("reports.filters.oneSelected"))
+      : t("reports.filters.selected", { count: selected.length })
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <FilterTrigger label={label} value={value} active={hasSelection} />
       <PopoverContent className="w-56 p-0" align="start">
         <Command>
-          <CommandInput placeholder={`Search ${label.toLowerCase()}...`} />
+          <CommandInput placeholder={search} />
           {hasSelection && (
             <div className="flex items-center justify-between border-b px-3 py-1.5">
               <button
@@ -96,12 +99,12 @@ function MultiSelect({ label, options, selected, onToggle, onClear }: MultiSelec
                 className="text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11"
                 onClick={onClear}
               >
-                Clear selection
+                {t("reports.filters.clearSelection")}
               </button>
             </div>
           )}
           <CommandList>
-            <CommandEmpty>No results.</CommandEmpty>
+            <CommandEmpty>{t("reports.filters.noResults")}</CommandEmpty>
             <CommandGroup>
               {options.map((opt) => (
                 <CommandItem
@@ -144,6 +147,9 @@ function CategoryGroupSelect({
   onToggleGroup,
   onToggleAll,
 }: CategoryGroupSelectProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
+  const nameOf = useCategoryName()
   const [open, setOpen] = useState(false)
   const hasSelection = selected.length > 0
 
@@ -166,26 +172,26 @@ function CategoryGroupSelect({
     [categories]
   )
   const spendingCount = allNonIncomeIds.length
-  const categoriesValue = !hasSelection ? "All" : `${selected.length} of ${spendingCount}`
+  const categoriesValue = !hasSelection ? t("reports.filters.categoriesAll") : t("reports.filters.of", { count: selected.length, total: spendingCount })
   const allSelected = noFilter || (allNonIncomeIds.length > 0 && allNonIncomeIds.every((id) => selected.includes(id)))
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <FilterTrigger label="Categories" value={categoriesValue} active={hasSelection} />
+      <FilterTrigger label={t("reports.filters.categories")} value={categoriesValue} active={hasSelection} />
       <PopoverContent className="w-72 p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search categories..." />
+          <CommandInput placeholder={t("reports.filters.searchCategories")} />
           <div className="flex items-center justify-between border-b px-3 py-1.5">
             <button
               type="button"
               className="text-xs font-medium text-primary hover:underline pointer-coarse:min-h-11"
               onClick={onToggleAll}
             >
-              {allSelected ? "Deselect all" : "Select all"}
+              {allSelected ? t("reports.filters.deselectAll") : t("reports.filters.selectAll")}
             </button>
           </div>
           <CommandList className="max-h-[300px]">
-            <CommandEmpty>No results.</CommandEmpty>
+            <CommandEmpty>{t("reports.filters.noResults")}</CommandEmpty>
             {Array.from(grouped.entries()).map(([group, cats]) => {
               const groupIds = cats.map((c) => c.id)
               const groupAllSelected = noFilter || groupIds.every((id) => selected.includes(id))
@@ -201,7 +207,7 @@ function CategoryGroupSelect({
                       onClick={() => onToggleGroup(group)}
                     >
                       <span className={cn("h-2 w-2 rounded-full shrink-0", GROUP_COLORS[group])} />
-                      {titleCase(group)}
+                      {labels.categoryGroup(group)}
                       <span className="ml-auto">
                         {groupAllSelected ? (
                           <Check className="h-3 w-3 text-primary" />
@@ -215,7 +221,7 @@ function CategoryGroupSelect({
                   {cats.map((cat) => (
                     <CommandItem
                       key={cat.id}
-                      value={`${cat.name} ${group}`}
+                      value={`${nameOf(cat)} ${cat.name} ${group}`}
                       onSelect={() => onToggle(cat.id)}
                       className="pl-6"
                     >
@@ -316,6 +322,7 @@ export function ReportFiltersBar({
     }
   }
 
+  const t = useTranslations("finance")
   const hasAnyFilter = (filters.accountIds?.length ?? 0) + (filters.categoryIds?.length ?? 0) > 0
 
   const accountOptions = accounts.map((a) => ({ value: a.id, label: a.name }))
@@ -323,7 +330,9 @@ export function ReportFiltersBar({
   return (
     <>
       <MultiSelect
-        label="Accounts"
+        label={t("reports.filters.accounts")}
+        all={t("reports.filters.accountsAll")}
+        search={t("reports.filters.searchAccounts")}
         options={accountOptions}
         selected={filters.accountIds ?? []}
         onToggle={toggleAccount}
@@ -338,7 +347,7 @@ export function ReportFiltersBar({
       />
       {hasAnyFilter && (
         <Button type="button" variant="ghost" className="h-11 text-sm text-muted-foreground" onClick={() => onChange({})}>
-          Clear all
+          {t("reports.filters.clearAll")}
         </Button>
       )}
     </>

@@ -8,6 +8,7 @@ import { Checkbox } from "@alter-ego/ui/ui/checkbox"
 import { cn } from "@alter-ego/ui/utils"
 import { isToday, isYesterday } from "date-fns"
 import { ArrowLeftRight } from "lucide-react"
+import { useTranslations } from "next-intl"
 
 import { SwipeableRow } from "./swipeable-row"
 import { txDelta } from "../../lib/account-ledger"
@@ -65,7 +66,8 @@ function groupByDay(transactions: Transaction[]) {
 }
 
 function DayLabel({ date }: { date: Date }) {
-  const relative = isToday(date) ? "Today" : isYesterday(date) ? "Yesterday" : null
+  const t = useTranslations("finance")
+  const relative = isToday(date) ? t("transactions.today") : isYesterday(date) ? t("transactions.yesterday") : null
   return (
     <>
       {relative && (
@@ -84,21 +86,23 @@ function DayLabel({ date }: { date: Date }) {
 
 /** Money in and out of the day, when it has more than one line to add up (a transfer is neither). */
 function DayNet({ rows, format }: { rows: Transaction[]; format: TransactionListProps["format"] }) {
+  const t = useTranslations("finance")
   const currency = rows[0].currency
   if (rows.length < 2 || rows.every((t) => t.type === "transfer") || rows.some((t) => t.currency !== currency)) return null
   const net = rows.reduce((sum, t) => sum + (t.type === "income" ? t.amount : t.type === "expense" ? -t.amount : 0), 0)
   return (
     <span className="text-[13px] text-muted-foreground">
-      Net <SignedAmount amount={net} format={(n) => format(n, currency)} />
+      {t("transactions.net")} <SignedAmount amount={net} format={(n) => format(n, currency)} />
     </span>
   )
 }
 
 function TransferChip() {
+  const t = useTranslations("finance")
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-[3px] text-[12.5px] leading-4 text-subtle-foreground">
       <ArrowLeftRight aria-hidden className="size-3" />
-      Transfer
+      {t("common.transfer")}
     </span>
   )
 }
@@ -121,15 +125,16 @@ export function TransactionList({
   frame = true,
   footer,
 }: TransactionListProps) {
+  const t = useTranslations("finance")
   if (transactions.length === 0) {
     return (
       <div className="py-12 text-center">
-        <p className="text-muted-foreground">No transactions found.</p>
+        <p className="text-muted-foreground">{t("transactions.empty")}</p>
       </div>
     )
   }
 
-  const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Unknown"
+  const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? t("common.unknown")
   const hasSelection = !!selectedIds && !!onToggleSelect
   const anySelected = hasSelection && selectedIds.size > 0
   const allSelected = hasSelection && transactions.every((tx) => selectedIds.has(tx.id))
@@ -147,7 +152,7 @@ export function TransactionList({
       <>
         {nameOf(tx.accountId)}
         <span aria-hidden> → </span>
-        <span className="sr-only"> to </span>
+        <span className="sr-only"> {t("transactions.to")} </span>
         {nameOf(tx.transferToAccountId ?? "")}
       </>
     )
@@ -159,7 +164,7 @@ export function TransactionList({
   const selectBox = (tx: Transaction, className?: string | false) =>
     hasSelection && (
       <Checkbox
-        aria-label={`Select ${tx.description}, ${formatDate(tx.date, "EEE d MMM")}`}
+        aria-label={t("transactions.select", { description: tx.description, date: formatDate(tx.date, "EEE d MMM") })}
         checked={selectedIds.has(tx.id)}
         onCheckedChange={() => onToggleSelect(tx.id)}
         onClick={(e) => e.stopPropagation()}
@@ -171,15 +176,15 @@ export function TransactionList({
     tx.type === "transfer" ? (
       <TransferChip />
     ) : tx.splits.length > 0 ? (
-      <span className="text-[12.5px] text-muted-foreground">{tx.splits.length} categories</span>
+      <span className="text-[12.5px] text-muted-foreground">{t("transactions.splitCount", { count: tx.splits.length })}</span>
     ) : (
       <CategoryChip category={categoryOf(tx)} />
     )
 
   const pills = (tx: Transaction) => (
     <>
-      {tx.status === "pending" && <StatusPill className="shrink-0">Pending</StatusPill>}
-      {tx.splits.length > 0 && <StatusPill className="shrink-0">Split</StatusPill>}
+      {tx.status === "pending" && <StatusPill className="shrink-0">{t("transactions.pending")}</StatusPill>}
+      {tx.splits.length > 0 && <StatusPill className="shrink-0">{t("transactions.split")}</StatusPill>}
     </>
   )
 
@@ -246,7 +251,7 @@ export function TransactionList({
 
       {/* Desktop: one table, a heading row per day. */}
       <div className="hidden overflow-x-auto md:block">
-        <table aria-label="Transactions" className="w-full min-w-[720px] table-fixed text-sm">
+        <table aria-label={t("transactions.title")} className="w-full min-w-[720px] table-fixed text-sm">
           <colgroup>
             {hasSelection && <col className="w-14" />}
             <col />
@@ -259,16 +264,16 @@ export function TransactionList({
               {hasSelection && (
                 <th scope="col" className="font-normal">
                   <Checkbox
-                    aria-label="Select all on this page"
+                    aria-label={t("transactions.selectPage")}
                     checked={allSelected ? true : someSelected ? "indeterminate" : false}
                     onCheckedChange={() => onToggleSelectAll?.()}
                   />
                 </th>
               )}
-              <th scope="col" className={cn("px-2 font-semibold", !hasSelection && "pl-[22px]")}>Description</th>
-              <th scope="col" className="px-2 font-semibold">Category</th>
-              {!accountId && <th scope="col" className="px-2 font-semibold">Account</th>}
-              <th scope="col" className="px-2 text-right font-semibold">Amount</th>
+              <th scope="col" className={cn("px-2 font-semibold", !hasSelection && "pl-[22px]")}>{t("common.description")}</th>
+              <th scope="col" className="px-2 font-semibold">{t("common.category")}</th>
+              {!accountId && <th scope="col" className="px-2 font-semibold">{t("transactions.account")}</th>}
+              <th scope="col" className="px-2 text-right font-semibold">{t("common.amount")}</th>
             </tr>
           </thead>
           {days.map((day) => (

@@ -5,12 +5,14 @@ import { ContentCard, stretchedLink } from "@alter-ego/ui/page/content-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { AccountMenu } from "./account-actions"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { isAtZero } from "../../lib/account-ledger"
 import { accountKind, balanceOwing } from "../../lib/net-worth"
-import { ACCOUNT_GROUPS, accountGroup, accountTypeLabel } from "../../lib/options"
+import { ACCOUNT_GROUPS, accountGroup } from "../../lib/options"
 
 import type { Account, Currency } from "../../types"
 import type { ReactNode } from "react"
@@ -38,6 +40,8 @@ interface AccountListProps {
 }
 
 function AccountCard({ account, format, defaultCurrency, onEdit, onDelete, onArchive, lastActivity }: Omit<AccountListProps, "accounts" | "toolbar"> & { account: Account }) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const last = lastActivity?.[account.id]
   const owing = balanceOwing(account)
   const titleId = `account-${account.id}`
@@ -45,9 +49,9 @@ function AccountCard({ account, format, defaultCurrency, onEdit, onDelete, onArc
     <ContentCard labelledBy={titleId} className="flex flex-col gap-3.5">
       <div className="flex min-h-7 items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <StatusPill>{accountTypeLabel(account.type)}</StatusPill>
-          {account.isArchived && <StatusPill>Archived</StatusPill>}
-          {owing === "owe" && <StatusPill tone="warning">You owe</StatusPill>}
+          <StatusPill>{labels.accountType(account.type)}</StatusPill>
+          {account.isArchived && <StatusPill>{t("common.archived")}</StatusPill>}
+          {owing === "owe" && <StatusPill tone="warning">{t("accounts.youOwe")}</StatusPill>}
         </div>
         <AccountMenu account={account} onEdit={onEdit} onArchive={onArchive} onDelete={onDelete} className="relative z-10" />
       </div>
@@ -65,13 +69,13 @@ function AccountCard({ account, format, defaultCurrency, onEdit, onDelete, onArc
         </span>
         {/* Always rendered, so the date landing later moves nothing. */}
         <span className="min-h-5 text-[13px] text-subtle-foreground">
-          {last !== undefined && (last ? `Last activity ${formatShortDate(last)}` : "No activity yet")}
+          {last !== undefined && (last ? t("accounts.lastActivity", { date: formatShortDate(last) }) : t("accounts.noActivity"))}
         </span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-hairline pt-3.5 text-[13px] text-subtle-foreground">
         <span>
-          {accountKind(account) === "liability" ? "Liability" : "Asset"}
-          {owing === "owed" && " · owed to you"}
+          {accountKind(account) === "liability" ? t("accounts.liability") : t("accounts.asset")}
+          {owing === "owed" && ` · ${t("accounts.owedToYou")}`}
         </span>
         {defaultCurrency && account.currency !== defaultCurrency && <span>{account.currency}</span>}
       </div>
@@ -84,12 +88,14 @@ function AccountCard({ account, format, defaultCurrency, onEdit, onDelete, onArc
  * an archived account is out of every other tab, as it is out of the totals.
  */
 export function AccountList({ accounts, toolbar, ...card }: AccountListProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const [tab, setTab] = useState("all")
 
   if (accounts.length === 0) {
     return (
       <div className="py-12 text-center">
-        <p className="text-muted-foreground">No accounts yet. Create your first account to get started.</p>
+        <p className="text-muted-foreground">{t("accounts.empty")}</p>
       </div>
     )
   }
@@ -98,9 +104,9 @@ export function AccountList({ accounts, toolbar, ...card }: AccountListProps) {
   const archived = accounts.filter((a) => a.isArchived)
   const groups = ACCOUNT_GROUPS.map((g) => ({ ...g, items: live.filter((a) => accountGroup(a.type) === g.value) })).filter((g) => g.items.length > 0)
   const items = [
-    { value: "all", label: "All", count: live.length },
-    ...groups.map((g) => ({ value: g.value, label: g.label, count: g.items.length })),
-    ...(archived.length > 0 ? [{ value: "archived", label: "Archived", count: archived.length }] : []),
+    { value: "all", label: t("common.all"), count: live.length },
+    ...groups.map((g) => ({ value: g.value, label: labels.accountGroup(g.value), count: g.items.length })),
+    ...(archived.length > 0 ? [{ value: "archived", label: t("accounts.archivedTab"), count: archived.length }] : []),
   ]
   // The tab you were on can empty out (the last archived account came back): fall back to All.
   const active = items.some((i) => i.value === tab) ? tab : "all"
@@ -109,7 +115,7 @@ export function AccountList({ accounts, toolbar, ...card }: AccountListProps) {
   const ordered = [...shown].sort((a, b) => ACCOUNT_GROUPS.findIndex((g) => g.value === accountGroup(a.type)) - ACCOUNT_GROUPS.findIndex((g) => g.value === accountGroup(b.type)))
 
   return (
-    <StatusTabs items={items} value={active} onValueChange={setTab} aria-label="Account type" toolbar={toolbar}>
+    <StatusTabs items={items} value={active} onValueChange={setTab} aria-label={t("accounts.typeTabs")} toolbar={toolbar}>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3 sm:gap-5">
         {ordered.map((account) => (
           <AccountCard key={account.id} account={account} {...card} />

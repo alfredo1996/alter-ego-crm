@@ -238,7 +238,7 @@ describe("parseMoneyManagerCSV", () => {
   it("handles wrong format gracefully", () => {
     const result = parseMoneyManagerCSV("Date\tAmount\tDescription\n2026-01-01\t10\tCoffee")
     expect(result.rows).toHaveLength(0)
-    expect(result.errors).toHaveLength(1)
+    expect(result.errors).toEqual([{ line: 1, message: "Headers don't match Money Manager format", code: "headers" }])
   })
 
   it("returns errors for invalid date", () => {
@@ -249,6 +249,7 @@ describe("parseMoneyManagerCSV", () => {
     const result = parseMoneyManagerCSV(bad)
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0].message).toMatch(/invalid date/i)
+    expect(result.errors[0]).toMatchObject({ code: "date", value: "not-a-date" })
   })
 
   it("returns errors for unknown type", () => {

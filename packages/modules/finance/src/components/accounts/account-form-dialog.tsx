@@ -27,13 +27,15 @@ import {
   SelectContent,
   SelectItem,
 } from "@alter-ego/ui/ui/select"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { useForm } from "react-hook-form"
 
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
+import { useFormResolver } from "../../hooks/use-form-resolver"
 import { defaultKindForType } from "../../lib/net-worth"
 import { accountTypeOptions, currencyOptionsShort as currencyOptions } from "../../lib/options"
-import { createAccountSchema, type AccountFormValues } from "../../schemas"
+import { createAccountSchema, NAME_MAX, type AccountFormValues } from "../../schemas"
 import { useFinanceSettingsStore } from "../../stores/finance-settings-store"
 
 import type { Account } from "../../types"
@@ -58,10 +60,13 @@ export function AccountFormDialog({
   onSubmit,
   isPending,
 }: AccountFormDialogProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
+  const resolver = useFormResolver(createAccountSchema)
   const isEditing = !!account
   const defaultCurrency = useFinanceSettingsStore((s) => s.defaultCurrency)
   const form = useForm<AccountFormValues>({
-    resolver: zodResolver(createAccountSchema),
+    resolver,
     defaultValues: {
       name: "",
       type: "checking",
@@ -98,9 +103,9 @@ export function AccountFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Account" : "New Account"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("accounts.form.editTitle") : t("accounts.form.newTitle")}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update your account details." : "Add a new financial account."}
+            {isEditing ? t("accounts.form.editDescription") : t("accounts.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -110,9 +115,9 @@ export function AccountFormDialog({
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Name</FormLabel>
+                  <FormLabel>{t("common.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Main Checking" {...field} />
+                    <Input placeholder={t("accounts.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -124,11 +129,11 @@ export function AccountFormDialog({
                 name="type"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Type</FormLabel>
+                    <FormLabel>{t("common.type")}</FormLabel>
                     <FormControl>
                       <Input
                         list="account-type-list"
-                        placeholder="Pick or type a custom type"
+                        placeholder={t("accounts.form.typePlaceholder")}
                         {...field}
                         onChange={(e) => {
                           const value = e.target.value
@@ -143,7 +148,7 @@ export function AccountFormDialog({
                     <datalist id="account-type-list">
                       {accountTypeOptions.map((opt) => (
                         <option key={opt.value} value={opt.value}>
-                          {opt.label}
+                          {labels.accountType(opt.value)}
                         </option>
                       ))}
                       {existingCustomTypes.map((t) => (
@@ -159,7 +164,7 @@ export function AccountFormDialog({
                 name="kind"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Counts as</FormLabel>
+                    <FormLabel>{t("accounts.form.countsAs")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value ?? "asset"}>
                       <FormControl>
                         <SelectTrigger>
@@ -167,11 +172,11 @@ export function AccountFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="asset">Asset</SelectItem>
-                        <SelectItem value="liability">Liability</SelectItem>
+                        <SelectItem value="asset">{t("accounts.asset")}</SelectItem>
+                        <SelectItem value="liability">{t("accounts.liability")}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <FormDescription>How a balance above 0 reads: yours, or owed to you.</FormDescription>
+                    <FormDescription>{t("accounts.form.countsAsHint")}</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -182,7 +187,7 @@ export function AccountFormDialog({
               name="currency"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Currency</FormLabel>
+                  <FormLabel>{t("common.currency")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -206,12 +211,12 @@ export function AccountFormDialog({
               name="balance"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{isEditing ? "Opening Balance" : "Initial Balance"}</FormLabel>
+                  <FormLabel>{isEditing ? t("accounts.form.openingBalance") : t("accounts.form.initialBalance")}</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
                       step="0.01"
-                      placeholder="0.00"
+                      placeholder={t("common.amountPlaceholder")}
                       {...field}
                       onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
                     />
@@ -222,10 +227,10 @@ export function AccountFormDialog({
             />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Create Account"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("accounts.form.create")}
               </Button>
             </DialogFooter>
           </form>

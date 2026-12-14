@@ -1,6 +1,8 @@
 "use client"
 
-import { format as fmtDate, parse } from "date-fns"
+import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
+import { parse } from "date-fns"
+import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "../../hooks/use-element-width"
 import { niceScale } from "../../lib/chart-scale"
@@ -40,6 +42,7 @@ function bar(x: number, width: number, top: number, base: number): string {
 
 /** Money in against money out, month by month, with the net under each month. */
 export function InOutChart({ months, focusMonth, focusLabel, format: fmt, whole, compact }: InOutChartProps) {
+  const t = useTranslations("finance")
   const [measure, width] = useElementWidth<HTMLDivElement>()
   const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${whole(Math.abs(n))}`
   const name = (month: string) => fmtDate(parse(month, "yyyy-MM", new Date()), "MMM")
@@ -56,12 +59,12 @@ export function InOutChart({ months, focusMonth, focusLabel, format: fmt, whole,
   const y = (v: number) => base - (v / top) * CHART_H
 
   const story = months
-    .map((m) => `${name(m.month)}: in ${fmt(m.income)}, out ${fmt(m.expenses)}, net ${m.net < 0 ? "−" : "+"}${fmt(Math.abs(m.net))}`)
+    .map((m) => t("reports.overview.story", { month: name(m.month), income: fmt(m.income), expenses: fmt(m.expenses), net: `${m.net < 0 ? "−" : "+"}${fmt(Math.abs(m.net))}` }))
     .join(". ")
 
   return (
     <div ref={measure} className="w-full">
-      <svg viewBox={`0 0 ${totalW} ${base + PAD.bottom}`} role="img" aria-label={`Money in and out by month. ${story}.`} className="block w-full">
+      <svg viewBox={`0 0 ${totalW} ${base + PAD.bottom}`} role="img" aria-label={t("reports.overview.chartLabel", { story })} className="block w-full">
         {months.map((m, i) =>
           m.month === focusMonth ? (
             <rect key={m.month} x={PAD.left + i * colW + 4} y={4} width={colW - 8} height={base - 4} rx={8} className="fill-muted" />
@@ -83,7 +86,7 @@ export function InOutChart({ months, focusMonth, focusLabel, format: fmt, whole,
           const labelled = i % labelStep === 0 || focus
           return (
             <g key={m.month}>
-              <title>{`${name(m.month)}: in ${fmt(m.income)}, out ${fmt(m.expenses)}`}</title>
+              <title>{t("reports.overview.bar", { month: name(m.month), income: fmt(m.income), expenses: fmt(m.expenses) })}</title>
               {m.income > 0 && <path d={bar(left, barW, y(m.income), base)} className="fill-income" />}
               {m.expenses > 0 && <path d={bar(right, barW, y(m.expenses), base)} className="fill-foreground" />}
               {focus && m.income > 0 && (
@@ -111,7 +114,7 @@ export function InOutChart({ months, focusMonth, focusLabel, format: fmt, whole,
         })}
         {showNet && (
           <text x={PAD.left - 8} y={base + 40} textAnchor="end" className="fill-muted-foreground text-xs">
-            Net
+            {t("reports.overview.net")}
           </text>
         )}
       </svg>

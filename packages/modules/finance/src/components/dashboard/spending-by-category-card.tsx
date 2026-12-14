@@ -6,11 +6,16 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { cn } from "@alter-ego/ui/utils"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
-import type { CategorySpending, Currency } from "../../types"
+import { useCategoryName } from "../../hooks/use-category-name"
+
+import type { Category, CategorySpending, Currency } from "../../types"
 
 interface SpendingByCategoryCardProps {
   categorySpending: CategorySpending[]
+  /** The categories the rows name: a built-in's name in the language in use. A row whose category is not here has none: Uncategorized. */
+  categories?: Category[]
   /** "October": the period beside the title. */
   period: string
   format: (amount: number, currency?: Currency) => string
@@ -35,6 +40,7 @@ interface Slice {
 }
 
 export function Donut({ slices, total, label }: { slices: Slice[]; total: string; label: string }) {
+  const t = useTranslations("finance")
   const r = 58
   const circumference = 2 * Math.PI * r
   // Where each slice starts, worked out up front: render must not mutate.
@@ -59,7 +65,7 @@ export function Donut({ slices, total, label }: { slices: Slice[]; total: string
         })}
       </g>
       <text x="80" y="76" textAnchor="middle" className="fill-muted-foreground text-[11px]">
-        Total
+        {t("dashboard.spending.total")}
       </text>
       <text x="80" y="96" textAnchor="middle" className="fill-foreground text-[15px] font-semibold">
         {total}
@@ -68,14 +74,18 @@ export function Donut({ slices, total, label }: { slices: Slice[]; total: string
   )
 }
 
-export function SpendingByCategoryCard({ categorySpending, period, format, className }: SpendingByCategoryCardProps) {
+export function SpendingByCategoryCard({ categorySpending, categories = [], period, format, className }: SpendingByCategoryCardProps) {
+  const t = useTranslations("finance")
+  const nameOf = useCategoryName()
+  const categoryOf = (id: string) => categories.find((c) => c.id === id)
   const total = categorySpending.reduce((sum, cat) => sum + cat.amount, 0)
   const top = categorySpending.slice(0, SHOWN)
   const rest = categorySpending.slice(SHOWN)
 
   const slices: Slice[] = top.map((cat, i) => ({
     key: cat.categoryId,
-    name: cat.categoryName,
+    // A category found is named by its identity; one not found (none, or since deleted) arrives from the adapters as their "Uncategorized" placeholder.
+    name: categoryOf(cat.categoryId) ? nameOf(categoryOf(cat.categoryId)!) : cat.categoryName === "Uncategorized" ? t("common.uncategorized") : cat.categoryName,
     amount: cat.amount,
     percentage: cat.percentage,
     color: HUES[i],
@@ -84,7 +94,7 @@ export function SpendingByCategoryCard({ categorySpending, period, format, class
   if (rest.length > 0) {
     slices.push({
       key: "rest",
-      name: "Everything else",
+      name: t("dashboard.spending.rest"),
       amount: rest.reduce((sum, c) => sum + c.amount, 0),
       percentage: rest.reduce((sum, c) => sum + c.percentage, 0),
       color: REST,
@@ -94,12 +104,12 @@ export function SpendingByCategoryCard({ categorySpending, period, format, class
 
   return (
     <ContentCard as="section" labelledBy="spending-title" className={cn("flex min-w-0 flex-col gap-4", className)}>
-      <SectionHeader variant="card" id="spending-title" title="Spending by Category" description={period} />
+      <SectionHeader variant="card" id="spending-title" title={t("dashboard.spending.title")} description={period} />
       {slices.length === 0 ? (
-        <EmptyPrompt variant="inline" title={`No spending recorded in ${period} yet.`} />
+        <EmptyPrompt variant="inline" title={t("dashboard.spending.empty", { period })} />
       ) : (
         <div className="flex flex-1 flex-wrap items-center gap-x-6 gap-y-4">
-          <Donut slices={slices} total={format(total)} label={`Spending by category in ${period}, ${format(total)} in all: ${summary}.`} />
+          <Donut slices={slices} total={format(total)} label={t("dashboard.spending.label", { period, total: format(total), summary })} />
           <ul className="flex min-w-0 flex-[1_1_200px] flex-col gap-1 text-sm">
             {slices.map((s, i) => {
               const row = (

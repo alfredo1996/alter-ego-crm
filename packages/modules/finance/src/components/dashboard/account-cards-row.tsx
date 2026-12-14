@@ -3,11 +3,12 @@
 import { cn } from "@alter-ego/ui/utils"
 import { Plus } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 
 import { DashboardCard } from "./dashboard-card"
+import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { isAtZero } from "../../lib/account-ledger"
 import { balanceOwing } from "../../lib/net-worth"
-import { accountTypeLabel } from "../../lib/options"
 
 import type { Account, AccountBalance, Currency } from "../../types"
 
@@ -30,25 +31,26 @@ function largestFirst(a: AccountBalance, b: AccountBalance): number {
   return Math.abs(b.balance) - Math.abs(a.balance) || a.accountName.localeCompare(b.accountName)
 }
 
-function typeLine(balance: AccountBalance, account: Account | undefined): string {
-  const label = accountTypeLabel(balance.type)
+function typeLine(t: ReturnType<typeof useTranslations<"finance">>, label: string, balance: AccountBalance, account: Account | undefined): string {
   const owing = balanceOwing({ type: balance.type, kind: account?.kind, balance: balance.balance })
-  if (owing === "owe") return `${label} · you owe this`
-  if (owing === "owed") return `${label} · owed to you`
+  if (owing === "owe") return t("dashboard.accounts.youOwe", { type: label })
+  if (owing === "owed") return t("dashboard.accounts.owedToYou", { type: label })
   return label
 }
 
 /** The accounts as tiles that wrap, each a link to its page: the six largest by absolute balance, with New Account as the last tile when fewer than six are shown. */
 export function AccountCardsRow({ accountBalances, accounts = [], format, onNewAccount, className }: AccountCardsRowProps) {
+  const t = useTranslations("finance")
+  const labels = useFinanceLabels()
   const count = accountBalances.length
   const shown = [...accountBalances].sort(largestFirst).slice(0, ROWS)
   return (
     <DashboardCard
       id="accounts-title"
-      title="Accounts"
-      description={`${count} ${count === 1 ? "account" : "accounts"}`}
+      title={t("dashboard.accounts.title")}
+      description={t("dashboard.accounts.count", { count })}
       href="/accounts"
-      what="accounts"
+      viewAll={t("dashboard.accounts.viewAll")}
       bareOnPhone
       className={className}
     >
@@ -71,7 +73,7 @@ export function AccountCardsRow({ accountBalances, accounts = [], format, onNewA
                 {balance.balance < 0 && !isAtZero(balance.balance) ? "−" : ""}
                 {format(Math.abs(balance.balance), balance.currency)}
               </span>
-              <span className="text-[12.5px] text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-4 max-sm:text-[13px]">{typeLine(balance, account)}</span>
+              <span className="text-[12.5px] text-muted-foreground max-sm:col-start-1 max-sm:row-start-2 max-sm:pl-4 max-sm:text-[13px]">{typeLine(t, labels.accountType(balance.type), balance, account)}</span>
             </Link>
           )
         })}
@@ -82,7 +84,7 @@ export function AccountCardsRow({ accountBalances, accounts = [], format, onNewA
             className="flex min-h-24 flex-col items-center justify-center gap-1.5 rounded-xl max-sm:min-h-12 max-sm:flex-row max-sm:gap-2 border-[1.5px] border-dashed border-border-strong bg-surface-subtle p-3.5 text-sm font-medium text-foreground/80 transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Plus aria-hidden className="size-4" />
-            New Account
+            {t("common.newAccount")}
           </button>
         )}
       </div>

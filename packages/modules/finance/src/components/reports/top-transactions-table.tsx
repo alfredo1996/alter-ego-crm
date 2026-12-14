@@ -1,15 +1,16 @@
 "use client"
 
-import { isoDate, type DateRange } from "@alter-ego/kernel/dates"
+import { formatDate as fmtDate, isoDate, type DateRange } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { Button } from "@alter-ego/ui/ui/button"
-import { format as fmtDate } from "date-fns"
 import { ChevronRight } from "lucide-react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
+import { percentOneDecimal } from "../../lib/language"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Account, Category, Currency, Transaction } from "../../types"
@@ -34,6 +35,7 @@ const CAP = 15
 
 /** "Top Expenses": the largest ten, a table that stays a table on a phone; the rest on request. */
 export function TopTransactionsTable({ transactions, categories, accounts, format, period, range, totalExpenses }: TopTransactionsTableProps) {
+  const t = useTranslations("finance")
   const [all, setAll] = useState(false)
   if (transactions.length === 0) return null
 
@@ -42,10 +44,16 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
   const n = transactions.length
   const rows = all ? transactions : transactions.slice(0, FIRST)
   const sum = rows.reduce((s, t) => s + t.amount, 0)
-  const share = totalExpenses > 0 ? ((sum / totalExpenses) * 100).toFixed(1) : "0.0"
+  const share = totalExpenses > 0 ? percentOneDecimal((sum / totalExpenses) * 100) : percentOneDecimal(0)
   // The report stops at 15: at that length there may be more, so the list is "the 15 largest", not "all".
-  const set = n >= CAP ? `the ${n} largest` : `${n} expenses`
-  const lead = rows.length < n ? `Top ${rows.length} of ${set}` : n >= CAP ? `The ${n} largest` : `All ${set}`
+  const lead =
+    rows.length < n
+      ? n >= CAP
+        ? t("reports.top.topOfLargest", { shown: rows.length, n })
+        : t("reports.top.topOfAll", { shown: rows.length, n })
+      : n >= CAP
+        ? t("reports.top.largest", { n })
+        : t("reports.top.all", { n })
 
   return (
     <DataTableCard id="top" role="region" aria-labelledby="top-title" className="scroll-mt-20">
@@ -53,11 +61,11 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
         <SectionHeader
           variant="card"
           id="top-title"
-          title="Top Expenses"
-          description={`${period}, largest first`}
+          title={t("reports.sections.top")}
+          description={t("reports.top.description", { period })}
           actions={
             <Link href={`/transactions?dateFrom=${isoDate(range.from)}&dateTo=${isoDate(range.to)}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-subtle-foreground hover:text-foreground">
-              Open in Transactions
+              {t("reports.top.open")}
               <ChevronRight aria-hidden className="size-3.5" />
             </Link>
           }
@@ -67,13 +75,13 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
         <table className="w-full text-sm">
           <thead>
             <tr className="border-y border-hairline text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-              <th scope="col" className="hidden py-2 pr-4 pl-[22px] text-left font-semibold sm:table-cell">Date</th>
+              <th scope="col" className="hidden py-2 pr-4 pl-[22px] text-left font-semibold sm:table-cell">{t("common.date")}</th>
               <th scope="col" className="py-2 pr-4 pl-[18px] text-left font-semibold sm:pl-0">
-                <span className="sm:hidden">Expense</span>
-                <span className="max-sm:hidden">Description</span>
+                <span className="sm:hidden">{t("reports.top.expense")}</span>
+                <span className="max-sm:hidden">{t("common.description")}</span>
               </th>
-              <th scope="col" className="hidden py-2 pr-4 text-left font-semibold sm:table-cell">Category</th>
-              <th scope="col" className="py-2 pr-[18px] text-right font-semibold">Amount</th>
+              <th scope="col" className="hidden py-2 pr-4 text-left font-semibold sm:table-cell">{t("common.category")}</th>
+              <th scope="col" className="py-2 pr-[18px] text-right font-semibold">{t("common.amount")}</th>
             </tr>
           </thead>
           <tbody>
@@ -106,10 +114,10 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-hairline px-(--card-padding) py-2 text-[13px] text-subtle-foreground tabular-nums">
-        <span>{`${lead} · −${format(sum)}, ${share}% of spending in ${period}`}</span>
+        <span>{t("reports.top.summary", { lead, sum: format(sum), share, period })}</span>
         {n > FIRST && (
           <Button variant="ghost" size="sm" className="pointer-coarse:min-h-11" onClick={() => setAll((v) => !v)}>
-            {all ? "Show Fewer" : `Show All ${n}`}
+            {all ? t("reports.top.fewer") : t("reports.top.showAll", { n })}
           </Button>
         )}
       </div>

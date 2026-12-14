@@ -1,4 +1,5 @@
 "use client"
+import { useTranslations } from "next-intl"
 
 interface SelectAllBannerProps {
   /** Rows on the shown page, and whether they are all selected. */
@@ -17,21 +18,22 @@ interface SelectAllBannerProps {
  * month, or every row of an account), not just the visible page.
  */
 export function SelectAllBanner({ pageCount, pageSelected, total, selectedCount, selecting, onSelectAll, onClear }: SelectAllBannerProps) {
+  const t = useTranslations("finance")
   if (pageCount === 0 || !pageSelected || total <= pageCount) return null
   return (
     <div className="mb-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
       {selectedCount >= total ? (
         <span className="flex flex-wrap items-center gap-2">
-          All <strong>{total}</strong> transactions are selected.
+          {t.rich("transactions.banner.all", { total, b: (chunks) => <strong>{chunks}</strong> })}
           <button onClick={onClear} className="font-medium text-primary hover:underline">
-            Clear selection
+            {t("transactions.banner.clear")}
           </button>
         </span>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
-          All {pageCount} on this page are selected.
+          {t("transactions.banner.page", { count: pageCount })}
           <button onClick={onSelectAll} disabled={selecting} className="font-medium text-primary hover:underline disabled:opacity-50">
-            {selecting ? "Selecting…" : `Select all ${total} matching`}
+            {selecting ? t("transactions.banner.selecting") : t("transactions.banner.selectAll", { total })}
           </button>
         </span>
       )}

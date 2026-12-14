@@ -11,6 +11,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popove
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronDown, X } from "lucide-react"
+import { useTranslations } from "next-intl"
+
+import { useCategoryName } from "../../hooks/use-category-name"
 
 import type { Account, Category, Tag, TransactionFilters, TransactionStatus } from "../../types"
 
@@ -62,13 +65,17 @@ export function countsAreCheap(f: TransactionFilters): boolean {
 }
 
 /** "Uncategorized" first (no category); the default category of that name would read the same and mean another. */
-export function categoryOptions(categories: Category[]): { value: string; label: string }[] {
+export function categoryOptions(
+  categories: Category[],
+  nameOf: (category: Category) => string = (c) => c.name,
+  uncategorized = "Uncategorized",
+): { value: string; label: string }[] {
   return [
-    { value: UNCATEGORIZED, label: "Uncategorized" },
+    { value: UNCATEGORIZED, label: uncategorized },
     ...categories
       .filter((c) => c.name !== "Uncategorized")
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((c) => ({ value: c.id, label: c.name })),
+      .map((c) => ({ value: c.id, label: nameOf(c) }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   ]
 }
 
@@ -89,6 +96,8 @@ export function TransactionFiltersBar({
   categories,
   tags = [],
 }: TransactionFiltersBarProps) {
+  const t = useTranslations("finance")
+  const nameOf = useCategoryName()
   const set = (patch: Partial<TransactionFilters>) => onFiltersChange({ ...filters, ...patch })
   const hasDates = !!(filters.dateFrom || filters.dateTo)
   const moreCount = [filters.status, filters.hasNote, filters.minAmount !== undefined, filters.maxAmount !== undefined].filter(Boolean).length
@@ -105,14 +114,14 @@ export function TransactionFiltersBar({
             : undefined,
         })
       }
-      placeholder="Dates"
+      placeholder={t("transactions.filters.dates")}
       className={cn(triggerClass, "sm:w-auto", hasDates && "border-foreground")}
     />
   )
   const account = (
     <FilterSelect
-      label="Account"
-      allLabel="All accounts"
+      label={t("transactions.filters.account")}
+      allLabel={t("transactions.filters.allAccounts")}
       value={filters.accountId ?? null}
       options={accounts.map((a) => ({ value: a.id, label: a.name }))}
       onValueChange={(accountId) => set({ accountId: accountId ?? undefined })}
@@ -120,10 +129,10 @@ export function TransactionFiltersBar({
   )
   const category = (
     <FilterSelect
-      label="Category"
-      allLabel="All categories"
+      label={t("transactions.filters.category")}
+      allLabel={t("transactions.filters.allCategories")}
       value={categoryFilterValue(filters)}
-      options={categoryOptions([...categories])}
+      options={categoryOptions([...categories], nameOf, t("common.uncategorized"))}
       onValueChange={(value) => onFiltersChange(withCategoryFilter(filters, value))}
     />
   )
@@ -159,7 +168,7 @@ export function TransactionFiltersBar({
           className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
         >
           <X aria-hidden className="h-3 w-3" />
-          Clear
+          {t("transactions.filters.clear")}
         </button>
       )}
     </div>
@@ -167,7 +176,7 @@ export function TransactionFiltersBar({
   const moreFields = (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="tx-status" className="text-xs text-muted-foreground">Status</Label>
+        <Label htmlFor="tx-status" className="text-xs text-muted-foreground">{t("transactions.filters.status")}</Label>
         <Select
           value={filters.status ?? "all"}
           onValueChange={(value) => set({ status: value === "all" ? undefined : (value as TransactionStatus) })}
@@ -176,10 +185,10 @@ export function TransactionFiltersBar({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="cleared">Cleared</SelectItem>
-            <SelectItem value="reconciled">Reconciled</SelectItem>
+            <SelectItem value="all">{t("transactions.filters.allStatuses")}</SelectItem>
+            <SelectItem value="pending">{t("transactions.status.pending")}</SelectItem>
+            <SelectItem value="cleared">{t("transactions.status.cleared")}</SelectItem>
+            <SelectItem value="reconciled">{t("transactions.status.reconciled")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -187,14 +196,14 @@ export function TransactionFiltersBar({
         {(["minAmount", "maxAmount"] as const).map((key) => (
           <div key={key} className="flex flex-col gap-1.5">
             <Label htmlFor={`tx-${key}`} className="text-xs text-muted-foreground">
-              {key === "minAmount" ? "Min amount" : "Max amount"}
+              {key === "minAmount" ? t("transactions.filters.minAmount") : t("transactions.filters.maxAmount")}
             </Label>
             <Input
               id={`tx-${key}`}
               type="number"
               step="0.01"
               min="0"
-              placeholder={key === "minAmount" ? "0.00" : "Any"}
+              placeholder={key === "minAmount" ? "0.00" : t("transactions.filters.any")}
               value={filters[key] ?? ""}
               onChange={(e) => set({ [key]: e.target.value ? parseFloat(e.target.value) : undefined })}
             />
@@ -208,7 +217,7 @@ export function TransactionFiltersBar({
           onChange={(e) => set({ hasNote: e.target.checked || undefined })}
           className="h-4 w-4 rounded border"
         />
-        Has note
+        {t("transactions.filters.hasNote")}
       </label>
     </div>
   )
@@ -231,8 +240,8 @@ export function TransactionFiltersBar({
   return (
     <FilterBar
       search={{
-        label: "Search transactions",
-        placeholder: "Search transactions...",
+        label: t("transactions.filters.searchLabel"),
+        placeholder: t("transactions.filters.searchPlaceholder"),
         value: filters.search ?? "",
         onChange: (value) => set({ search: value || undefined }),
       }}
@@ -242,8 +251,8 @@ export function TransactionFiltersBar({
         {dates}
         {account}
         {category}
-        {tagPicker && popover("Tags", tagCount, tagPicker)}
-        {popover("More Filters", moreCount, moreFields, "w-72")}
+        {tagPicker && popover(t("transactions.filters.tags"), tagCount, tagPicker)}
+        {popover(t("transactions.filters.more"), moreCount, moreFields, "w-72")}
       </div>
       <FiltersSheet active={countFilters(filters)} className="h-11 sm:hidden">
         {account}
@@ -251,7 +260,7 @@ export function TransactionFiltersBar({
         {dates}
         {tagPicker && (
           <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Tags</Label>
+            <Label className="text-xs text-muted-foreground">{t("transactions.filters.tags")}</Label>
             {tagPicker}
           </div>
         )}

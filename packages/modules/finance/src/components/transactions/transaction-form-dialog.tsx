@@ -26,18 +26,19 @@ import {
   SelectContent,
   SelectItem,
 } from "@alter-ego/ui/ui/select"
-import { zodResolver } from "@hookform/resolvers/zod"
 import { Sparkles, Check, Split, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
 import { CategoryCombobox } from "./category-combobox"
 import { SplitEditor } from "./split-editor"
 import { useCategorySuggestion } from "../../hooks/use-category-suggestion"
+import { useFormResolver } from "../../hooks/use-form-resolver"
 import { useMerchantNormalization } from "../../hooks/use-merchant-normalization"
 import { useDescriptionSuggestions } from "../../hooks/use-transactions"
 import { useAuth } from "../../host"
-import { transactionFormSchema, type TransactionFormValues } from "../../schemas"
+import { DESCRIPTION_MAX, NOTES_MAX, transactionFormSchema, type TransactionFormValues } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Transaction, TransactionSplit, Account, Category } from "../../types"
@@ -75,6 +76,8 @@ export function TransactionFormDialog({
   onDelete,
   defaultAccountId,
 }: TransactionFormDialogProps) {
+  const t = useTranslations("finance")
+  const resolver = useFormResolver(transactionFormSchema)
   const isEditing = !!transaction
   const pickable = pickableAccounts(accounts, transaction)
   const { user } = useAuth()
@@ -84,7 +87,7 @@ export function TransactionFormDialog({
   const [splits, setSplits] = useState<TransactionSplit[]>([])
 
   const form = useForm<TransactionFormValues>({
-    resolver: zodResolver(transactionFormSchema),
+    resolver,
     defaultValues: {
       type: "expense",
       amount: 0,
@@ -163,9 +166,9 @@ export function TransactionFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm" className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Transaction" : "New Transaction"}</DialogTitle>
+          <DialogTitle>{isEditing ? t("transactions.form.editTitle") : t("transactions.form.newTitle")}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update transaction details." : "Record a new transaction."}
+            {isEditing ? t("transactions.form.editDescription") : t("transactions.form.newDescription")}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -181,7 +184,7 @@ export function TransactionFormDialog({
               name="type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Type</FormLabel>
+                  <FormLabel>{t("common.type")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
@@ -189,9 +192,9 @@ export function TransactionFormDialog({
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="expense">Expense</SelectItem>
-                      <SelectItem value="income">Income</SelectItem>
-                      <SelectItem value="transfer">Transfer</SelectItem>
+                      <SelectItem value="expense">{t("transactions.form.expense")}</SelectItem>
+                      <SelectItem value="income">{t("transactions.form.income")}</SelectItem>
+                      <SelectItem value="transfer">{t("transactions.form.transfer")}</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -204,13 +207,13 @@ export function TransactionFormDialog({
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Amount</FormLabel>
+                    <FormLabel>{t("common.amount")}</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
                         step="0.01"
                         min="0"
-                        placeholder="0.00"
+                        placeholder={t("common.amountPlaceholder")}
                         {...field}
                         onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
                       />
@@ -224,7 +227,7 @@ export function TransactionFormDialog({
                 name="date"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Date</FormLabel>
+                    <FormLabel>{t("common.date")}</FormLabel>
                     <FormControl>
                       <Input
                         type="date"
@@ -245,12 +248,12 @@ export function TransactionFormDialog({
                 const willNormalize = field.value && normalized !== field.value
                 return (
                   <FormItem>
-                    <FormLabel>Description</FormLabel>
+                    <FormLabel>{t("common.description")}</FormLabel>
                     {/* The Input has to be FormControl's only child: FormControl is a
                         Slot, and a fragment gives it nothing to put the generated id
                         on — which left the visible label tied to no control at all. */}
                     <FormControl>
-                      <Input placeholder="e.g. Grocery shopping" list="desc-suggestions" {...field} />
+                      <Input placeholder={t("transactions.form.descriptionPlaceholder")} list="desc-suggestions" maxLength={DESCRIPTION_MAX} {...field} />
                     </FormControl>
                     <datalist id="desc-suggestions">
                       {descriptionSuggestions?.map((d) => (
@@ -259,13 +262,13 @@ export function TransactionFormDialog({
                     </datalist>
                     {willNormalize && (
                       <p className="text-xs text-muted-foreground">
-                        Will be saved as: <span className="font-medium">{normalized}</span>
+                        {t("transactions.form.willSaveAs")} <span className="font-medium">{normalized}</span>
                       </p>
                     )}
                     {/* What the bank or import said, which the read-only detail dialog used to show. */}
                     {transaction?.rawDescription && transaction.rawDescription !== transaction.description && (
                       <p className="text-xs text-muted-foreground">
-                        Original: <span className="font-medium">{transaction.rawDescription}</span>
+                        {t("transactions.form.original")} <span className="font-medium">{transaction.rawDescription}</span>
                       </p>
                     )}
                     <FormMessage />
@@ -278,11 +281,11 @@ export function TransactionFormDialog({
               name="accountId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{transactionType === "transfer" ? "From Account" : "Account"}</FormLabel>
+                  <FormLabel>{transactionType === "transfer" ? t("transactions.form.fromAccount") : t("transactions.filters.account")}</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select account" />
+                        <SelectValue placeholder={t("transactions.form.selectAccount")} />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -303,11 +306,11 @@ export function TransactionFormDialog({
                 name="transferToAccountId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>To Account</FormLabel>
+                    <FormLabel>{t("transactions.form.toAccount")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value ?? ""}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select destination" />
+                          <SelectValue placeholder={t("transactions.form.selectDestination")} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -325,7 +328,7 @@ export function TransactionFormDialog({
             ) : splitMode ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Category (Split)</span>
+                  <span className="text-sm font-medium">{t("transactions.form.categorySplit")}</span>
                   <Button
                     type="button"
                     variant="ghost"
@@ -335,7 +338,7 @@ export function TransactionFormDialog({
                       setSplits([])
                     }}
                   >
-                    Single category
+                    {t("transactions.form.singleCategory")}
                   </Button>
                 </div>
                 <SplitEditor
@@ -360,7 +363,7 @@ export function TransactionFormDialog({
                   return (
                     <FormItem>
                       <div className="flex items-center justify-between">
-                        <FormLabel>Category</FormLabel>
+                        <FormLabel>{t("common.category")}</FormLabel>
                         <Button
                           type="button"
                           variant="ghost"
@@ -369,7 +372,7 @@ export function TransactionFormDialog({
                           onClick={() => setSplitMode(true)}
                         >
                           <Split className="mr-1 h-3 w-3" />
-                          Split
+                          {t("transactions.form.split")}
                         </Button>
                       </div>
                       <FormControl>
@@ -389,7 +392,7 @@ export function TransactionFormDialog({
                           className="flex items-center gap-1.5 rounded-full border border-dashed border-primary/50 bg-primary/5 px-2.5 py-0.5 text-xs text-primary transition-colors hover:bg-primary/10"
                         >
                           <Sparkles className="h-3 w-3" />
-                          <span>Suggested:</span>
+                          <span>{t("transactions.form.suggested")}</span>
                           <CategoryChip category={suggestedCategory} plain />
                           <Check className="h-3 w-3" />
                         </button>
@@ -406,9 +409,9 @@ export function TransactionFormDialog({
                 name="notes"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Notes (optional)</FormLabel>
+                    <FormLabel>{t("transactions.form.notes")}</FormLabel>
                     <FormControl>
-                      <Input placeholder="Additional details..." {...field} />
+                      <Input placeholder={t("transactions.form.notesPlaceholder")} maxLength={NOTES_MAX} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -419,7 +422,7 @@ export function TransactionFormDialog({
                 name="status"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Status</FormLabel>
+                    <FormLabel>{t("transactions.form.status")}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value ?? "cleared"}>
                       <FormControl>
                         <SelectTrigger>
@@ -427,9 +430,9 @@ export function TransactionFormDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="cleared">Cleared</SelectItem>
-                        <SelectItem value="reconciled">Reconciled</SelectItem>
+                        <SelectItem value="pending">{t("transactions.status.pending")}</SelectItem>
+                        <SelectItem value="cleared">{t("transactions.status.cleared")}</SelectItem>
+                        <SelectItem value="reconciled">{t("transactions.status.reconciled")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -443,14 +446,14 @@ export function TransactionFormDialog({
                 <Button type="button" variant="destructive" className="mr-auto max-sm:w-11 max-sm:px-0" onClick={() => onDelete(transaction)}>
                   <Trash2 aria-hidden />
                   {/* An icon on a phone: with the label, Save wrapped onto a second row. */}
-                  <span className="max-sm:sr-only">Delete</span>
+                  <span className="max-sm:sr-only">{t("common.delete")}</span>
                 </Button>
               )}
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isPending}>
-                {isPending ? "Saving..." : isEditing ? "Save Changes" : "Add Transaction"}
+                {isPending ? t("common.saving") : isEditing ? t("common.saveChanges") : t("transactions.form.add")}
               </Button>
             </DialogFooter>
           </form>

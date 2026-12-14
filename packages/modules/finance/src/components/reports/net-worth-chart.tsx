@@ -1,6 +1,8 @@
 "use client"
 
-import { format as fmtDate, isToday } from "date-fns"
+import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
+import { isToday } from "date-fns"
+import { useTranslations } from "next-intl"
 
 import { useElementWidth } from "../../hooks/use-element-width"
 import { niceScale } from "../../lib/chart-scale"
@@ -24,6 +26,7 @@ const LABEL_ROOM = 56
 
 /** The line of net worth through its snapshots: a dot each, the first valued, the last called Today. */
 export function NetWorthChart({ data, format: fmt, whole, compact }: NetWorthChartProps) {
+  const t = useTranslations("finance")
   const [measure, width] = useElementWidth<HTMLDivElement>()
   const totalW = Math.round(width) || DEFAULT_W
   const innerW = totalW - PAD.left - PAD.right
@@ -35,14 +38,14 @@ export function NetWorthChart({ data, format: fmt, whole, compact }: NetWorthCha
   const x = (i: number) => PAD.left + (data.length > 1 ? (i / (data.length - 1)) * innerW : innerW / 2)
   const labelStep = Math.ceil(data.length / Math.max(1, Math.floor(innerW / LABEL_ROOM)))
   const last = data.length - 1
-  const name = (d: NetWorthSnapshot, i: number) => (i === last && isToday(d.date) ? "Today" : fmtDate(d.date, "d MMM"))
+  const name = (d: NetWorthSnapshot, i: number) => (i === last && isToday(d.date) ? t("reports.worth.today") : fmtDate(d.date, "d MMM"))
 
   return (
     <div ref={measure} className="w-full">
       <svg
         viewBox={`0 0 ${totalW} ${PAD.top + CHART_H + PAD.bottom}`}
         role="img"
-        aria-label={`Net worth: ${data.map((d, i) => `${name(d, i)} ${fmt(d.netWorth)}`).join(", ")}.`}
+        aria-label={t("reports.worth.chartLabel", { points: data.map((d, i) => `${name(d, i)} ${fmt(d.netWorth)}`).join(", ") })}
         className="block w-full"
       >
         {ticks.map((t) => (

@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { useId } from "react"
 
 import type { SavingsGoalWithProgress, Currency } from "../../types"
@@ -32,10 +33,9 @@ function tint(color: string) {
   return m ? `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, 0.12)` : undefined
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-
 export function SavingsGoalCard({ goal, format, onEdit, onDelete, onAddFunds }: SavingsGoalCardProps) {
   const id = useId()
+  const t = useTranslations("finance")
   const days = goal.daysRemaining
   const overdue = !goal.isCompleted && days !== null && days < 0
   const saved = Math.round(goal.percentage)
@@ -60,27 +60,27 @@ export function SavingsGoalCard({ goal, format, onEdit, onDelete, onAddFunds }: 
         </div>
         <span className="flex shrink-0 items-center gap-0.5">
           {goal.isCompleted ? (
-            <StatusPill tone="success">Reached</StatusPill>
+            <StatusPill tone="success">{t("goals.card.reached")}</StatusPill>
           ) : overdue ? (
-            <StatusPill tone="danger">Overdue</StatusPill>
+            <StatusPill tone="danger">{t("goals.card.overdue")}</StatusPill>
           ) : (
-            <StatusPill tone="info">Saving</StatusPill>
+            <StatusPill tone="info">{t("goals.card.saving")}</StatusPill>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               {/* -my-2.5 -mr-3: a 44px target that adds no height and sits flush with the card's edge. */}
-              <Button variant="ghost" size="icon-lg" className="-my-2.5 -mr-3 text-subtle-foreground" aria-label={`Actions for ${goal.name}`}>
+              <Button variant="ghost" size="icon-lg" className="-my-2.5 -mr-3 text-subtle-foreground" aria-label={t("goals.card.actions", { name: goal.name })}>
                 <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => onEdit(goal)}>
                 <Pencil className="mr-2 h-4 w-4" />
-                Edit
+                {t("common.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onDelete(goal)} variant="destructive">
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {t("common.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -88,16 +88,16 @@ export function SavingsGoalCard({ goal, format, onEdit, onDelete, onAddFunds }: 
       </div>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
         <span className="text-2xl font-semibold leading-tight tracking-tight">{format(goal.currentAmount, goal.currency)}</span>
-        <span className="text-sm text-muted-foreground">of {format(goal.targetAmount, goal.currency)}</span>
+        <span className="text-sm text-muted-foreground">{t("goals.card.of", { total: format(goal.targetAmount, goal.currency) })}</span>
       </p>
-      <ProgressBar value={goal.percentage / 100} color={goal.color} label={`${goal.name}, ${saved}% saved`} />
+      <ProgressBar value={goal.percentage / 100} color={goal.color} label={t("goals.card.label", { name: goal.name, saved })} />
       <p className="text-[13px] leading-normal text-subtle-foreground tabular-nums">
         {goal.isCompleted ? (
-          "Goal reached!"
+          t("goals.card.done")
         ) : (
           <>
-            {saved}% saved · {format(goal.remaining, goal.currency)} to go
-            {perMonth !== null && ` · ${format(perMonth, goal.currency)} a month gets you there`}
+            {t("goals.card.progress", { saved, remaining: format(goal.remaining, goal.currency) })}
+            {perMonth !== null && ` · ${t("goals.card.perMonth", { amount: format(perMonth, goal.currency) })}`}
           </>
         )}
       </p>
@@ -108,23 +108,23 @@ export function SavingsGoalCard({ goal, format, onEdit, onDelete, onAddFunds }: 
               <span className="font-mono text-[12.5px] text-foreground">{formatDate(goal.targetDate, "d MMM yyyy")}</span>
               <span className="text-[13px] text-subtle-foreground">
                 {goal.isCompleted
-                  ? "Target date"
+                  ? t("goals.card.targetDate")
                   : days === null
                     ? null
                     : days > 0
-                      ? `${plural(days, "day")} left`
+                      ? t("goals.card.daysLeft", { days })
                       : days === 0
-                        ? "Due today"
-                        : `${plural(-days, "day")} overdue`}
+                        ? t("goals.card.dueToday")
+                        : t("goals.card.daysOverdue", { days: -days })}
               </span>
             </>
           ) : (
-            <span className="text-[13px] text-subtle-foreground">No target date</span>
+            <span className="text-[13px] text-subtle-foreground">{t("goals.card.noDate")}</span>
           )}
         </span>
         {!goal.isCompleted && (
-          <Button variant="outline" size="lg" aria-label={`Add Funds to ${goal.name}`} aria-haspopup="dialog" onClick={() => onAddFunds(goal)}>
-            Add Funds
+          <Button variant="outline" size="lg" aria-label={t("goals.card.addFundsTo", { name: goal.name })} aria-haspopup="dialog" onClick={() => onAddFunds(goal)}>
+            {t("goals.card.addFunds")}
           </Button>
         )}
       </div>

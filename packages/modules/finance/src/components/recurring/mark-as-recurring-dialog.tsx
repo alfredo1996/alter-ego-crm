@@ -20,9 +20,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@alter-ego/ui/ui/select"
+import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { useAccounts } from "../../hooks/use-accounts"
+import { useCadence } from "../../hooks/use-cadence"
 import { useCategories } from "../../hooks/use-categories"
 import { useCurrency } from "../../hooks/use-currency"
 import { useCreateRecurring } from "../../hooks/use-recurring"
@@ -37,6 +39,8 @@ interface MarkAsRecurringDialogProps {
 }
 
 export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurringDialogProps) {
+  const t = useTranslations("finance")
+  const cadence = useCadence()
   const { user } = useAuth()
   const { defaultCurrency } = useCurrency()
   const { data: accounts = [] } = useAccounts(user?.id)
@@ -87,19 +91,22 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
     <Dialog open={!!subscription} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-sm" key={key}>
         <DialogHeader>
-          <DialogTitle>Mark as recurring</DialogTitle>
+          <DialogTitle>{t("recurring.mark.title")}</DialogTitle>
           <DialogDescription>
-            {subscription?.merchantName} · detected{" "}
-            <Badge variant="secondary">{subscription?.cadence}</Badge>
+            {t.rich("recurring.mark.detected", {
+              name: subscription?.merchantName ?? "",
+              cadence: subscription ? cadence.name(subscription.cadence).toLowerCase() : "",
+              b: (chunks) => <Badge variant="secondary">{chunks}</Badge>,
+            })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label>Account</Label>
+            <Label>{t("recurring.mark.account")}</Label>
             <Select value={accountId} onValueChange={setAccountId}>
               <SelectTrigger>
-                <SelectValue placeholder="Select account…" />
+                <SelectValue placeholder={t("recurring.mark.selectAccount")} />
               </SelectTrigger>
               <SelectContent>
                 {accounts
@@ -115,7 +122,7 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Amount</Label>
+              <Label>{t("common.amount")}</Label>
               <Input
                 type="number"
                 step="0.01"
@@ -125,29 +132,29 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Frequency</Label>
+              <Label>{t("recurring.mark.frequency")}</Label>
               <Select value={frequency} onValueChange={(v) => setFrequency(v as RecurringFrequency)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="weekly">Weekly</SelectItem>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                  <SelectItem value="yearly">Yearly</SelectItem>
+                  <SelectItem value="weekly">{cadence.name("weekly")}</SelectItem>
+                  <SelectItem value="monthly">{cadence.name("monthly")}</SelectItem>
+                  <SelectItem value="yearly">{cadence.name("yearly")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label>Category</Label>
+            <Label>{t("common.category")}</Label>
             {/* "none", not "": Radix Select throws on an item with an empty value. */}
             <Select value={categoryId || "none"} onValueChange={(v) => setCategoryId(v === "none" ? "" : v)}>
               <SelectTrigger>
-                <SelectValue placeholder="No category" />
+                <SelectValue placeholder={t("recurring.mark.none")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">No category</SelectItem>
+                <SelectItem value="none">{t("recurring.mark.none")}</SelectItem>
                 {expenseCategories.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     <CategoryChip category={c} plain />
@@ -158,7 +165,7 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
           </div>
 
           <div className="space-y-1.5">
-            <Label>Next due date</Label>
+            <Label>{t("recurring.mark.due")}</Label>
             <Input
               type="date"
               value={startDate}
@@ -169,13 +176,13 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!accountId || createRecurring.isPending}
           >
-            {createRecurring.isPending ? "Creating…" : "Create"}
+            {createRecurring.isPending ? t("recurring.mark.creating") : t("recurring.mark.create")}
           </Button>
         </DialogFooter>
       </DialogContent>
