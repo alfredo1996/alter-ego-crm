@@ -33,7 +33,7 @@ import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
 import { useFormResolver } from "../../hooks/use-form-resolver"
-import { createSavingsGoalSchema } from "../../schemas"
+import { createSavingsGoalSchema, NAME_MAX } from "../../schemas"
 
 import type { SavingsGoalWithProgress, Currency } from "../../types"
 
@@ -115,7 +115,7 @@ export function SavingsGoalFormDialog({
                 <FormItem>
                   <FormLabel>{t("goals.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder={t("goals.form.namePlaceholder")} {...field} />
+                    <Input placeholder={t("goals.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

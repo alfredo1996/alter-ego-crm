@@ -291,6 +291,20 @@ describe("Transactions", () => {
   })
 
   it.each([
+    { name: "an empty new transaction", tx: undefined, errors: ["L'importo deve essere positivo", "La descrizione è obbligatoria"] },
+    { name: "a transfer with no destination", tx: { type: "transfer", transferToAccountId: null }, errors: ["Scegli il conto di destinazione"] },
+    { name: "a transfer to its own account", tx: { type: "transfer", transferToAccountId: "acc" }, errors: ["Il conto di origine e quello di destinazione devono essere diversi"] },
+  ])("Italian: the transaction form words $name", async ({ tx, errors }) => {
+    const acc = { ...(await seed()), id: "acc" }
+    const base = { id: "t1", accountId: "acc", amount: 5, currency: "USD", description: "Move", date: new Date(), splits: [], status: "cleared" }
+    showIn("it", <TransactionFormDialog open onOpenChange={() => {}} transaction={tx ? ({ ...base, ...tx } as never) : null} accounts={[acc]} categories={[]} onSubmit={() => {}} isPending={false} />)
+    await screen.findByRole("dialog")
+    fireEvent.submit(document.querySelector("form")!)
+    for (const e of errors) expect(await screen.findByText(e)).toBeInTheDocument()
+    for (const old of ["Select the destination account", "Description is required", "Amount must be positive", "Source and destination must differ"]) expect(screen.queryByText(old)).toBeNull()
+  })
+
+  it.each([
     { lang: "it" as const, split: "2 categorie", gone: "categories" },
     { lang: "en" as const, split: "2 categories", gone: "categorie" },
   ])("$lang: a split transaction counts its categories", async ({ lang, split, gone }) => {

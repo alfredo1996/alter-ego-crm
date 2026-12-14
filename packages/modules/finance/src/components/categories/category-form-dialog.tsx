@@ -33,7 +33,7 @@ import { useForm } from "react-hook-form"
 import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { useFormResolver } from "../../hooks/use-form-resolver"
 import { CATEGORY_GROUPS } from "../../lib/options"
-import { createCategorySchema, type CategoryFormValues } from "../../schemas"
+import { createCategorySchema, NAME_MAX, type CategoryFormValues } from "../../schemas"
 
 import type { Category } from "../../types"
 
@@ -109,7 +109,7 @@ export function CategoryFormDialog({
                 <FormItem>
                   <FormLabel>{t("categories.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder={t("categories.form.namePlaceholder")} {...field} />
+                    <Input placeholder={t("categories.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

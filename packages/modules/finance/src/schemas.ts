@@ -32,6 +32,11 @@ export const categoryGroupSchema = z.enum([
 // ─── Transaction Split Schema ────────────────────────────────────────────────
 
 // Request-array caps: unbounded arrays let one account holder exhaust the instance (#345).
+/** The longest a name, a description and a note may be: the schemas refuse more, and the form inputs stop there (zod's "too long" sentence is English). */
+export const NAME_MAX = 100
+export const DESCRIPTION_MAX = 500
+export const NOTES_MAX = 1000
+
 const MAX_SPLITS = 100
 const MAX_TAG_IDS = 100
 
@@ -45,7 +50,7 @@ export const transactionSplitSchema = z.object({
 // ─── Input Schemas ───────────────────────────────────────────────────────────
 
 export const createAccountSchema = z.object({
-  name: z.string().min(1, "Account name is required").max(100),
+  name: z.string().min(1, "Account name is required").max(NAME_MAX),
   type: accountTypeSchema,
   kind: accountKindSchema.nullish(),
   currency: currencySchema,
@@ -55,7 +60,7 @@ export const createAccountSchema = z.object({
 })
 
 export const updateAccountSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(NAME_MAX).optional(),
   type: accountTypeSchema.optional(),
   kind: accountKindSchema.nullish(),
   currency: currencySchema.optional(),
@@ -71,9 +76,9 @@ export const createTransactionSchema = z.object({
   amount: z.number().positive("Amount must be positive").finite(),
   currency: currencySchema,
   categoryId: idSchema().optional(),
-  description: z.string().min(1, "Description is required").max(500),
+  description: z.string().min(1, "Description is required").max(DESCRIPTION_MAX),
   date: z.date(),
-  notes: z.string().max(1000).optional(),
+  notes: z.string().max(NOTES_MAX).optional(),
   transferToAccountId: idSchema().optional(),
   rawDescription: z.string().nullable().optional(),
   linkedTransactionId: idSchema().nullable().optional(),
@@ -90,9 +95,9 @@ export const updateTransactionSchema = z.object({
   amount: z.number().positive().finite().optional(),
   currency: currencySchema.optional(),
   categoryId: idSchema().nullish(),
-  description: z.string().min(1).max(500).optional(),
+  description: z.string().min(1).max(DESCRIPTION_MAX).optional(),
   date: z.date().optional(),
-  notes: z.string().max(1000).nullish(),
+  notes: z.string().max(NOTES_MAX).nullish(),
   transferToAccountId: idSchema().nullish(),
   linkedTransactionId: idSchema().nullable().optional(),
   splits: z.array(transactionSplitSchema).max(MAX_SPLITS).optional(),
@@ -106,7 +111,7 @@ export const budgetPeriodSchema = z.enum(["monthly", "yearly"])
 export const rolloverModeSchema = z.enum(["reset", "surplus", "deficit", "full"])
 
 export const createBudgetSchema = z.object({
-  name: z.string().min(1, "Budget name is required").max(100),
+  name: z.string().min(1, "Budget name is required").max(NAME_MAX),
   categoryId: idSchema().nullish(),
   amount: z.number().positive("Amount must be positive").finite(),
   currency: currencySchema,
@@ -115,7 +120,7 @@ export const createBudgetSchema = z.object({
 })
 
 export const updateBudgetSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(NAME_MAX).optional(),
   categoryId: idSchema().nullish(),
   amount: z.number().positive().finite().optional(),
   currency: currencySchema.optional(),
@@ -124,7 +129,7 @@ export const updateBudgetSchema = z.object({
 })
 
 export const createCategorySchema = z.object({
-  name: z.string().min(1, "Category name is required").max(100),
+  name: z.string().min(1, "Category name is required").max(NAME_MAX),
   group: categoryGroupSchema,
   icon: z.string().min(1),
   color: z.string().min(1),
@@ -132,7 +137,7 @@ export const createCategorySchema = z.object({
 })
 
 export const updateCategorySchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(NAME_MAX).optional(),
   group: categoryGroupSchema.optional(),
   icon: z.string().min(1).optional(),
   color: z.string().min(1).optional(),
@@ -147,8 +152,8 @@ export const createRecurringTransactionSchema = z.object({
   amount: z.number().positive("Amount must be positive").finite(),
   currency: currencySchema,
   categoryId: idSchema().nullish(),
-  description: z.string().min(1, "Description is required").max(500),
-  notes: z.string().max(1000).nullish(),
+  description: z.string().min(1, "Description is required").max(DESCRIPTION_MAX),
+  notes: z.string().max(NOTES_MAX).nullish(),
   frequency: recurringFrequencySchema,
   interval: z.number().int().positive(),
   startDate: z.date(),
@@ -161,8 +166,8 @@ export const updateRecurringTransactionSchema = z.object({
   amount: z.number().positive().finite().optional(),
   currency: currencySchema.optional(),
   categoryId: idSchema().nullish(),
-  description: z.string().min(1).max(500).optional(),
-  notes: z.string().max(1000).nullish(),
+  description: z.string().min(1).max(DESCRIPTION_MAX).optional(),
+  notes: z.string().max(NOTES_MAX).nullish(),
   frequency: recurringFrequencySchema.optional(),
   interval: z.number().int().positive().optional(),
   startDate: z.date().optional(),
@@ -262,7 +267,7 @@ export const createCategorizationRuleSchema = z.object({
 })
 
 export const updateSavingsGoalSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().min(1).max(NAME_MAX).optional(),
   targetAmount: z.number().positive().finite().optional(),
   currentAmount: z.number().min(0).finite().optional(),
   currency: currencySchema.optional(),
@@ -285,7 +290,7 @@ export const transactionFormSchema = createTransactionSchema
   .superRefine(refineTransfer)
 
 export const createSavingsGoalSchema = z.object({
-  name: z.string().min(1, "Goal name is required").max(100),
+  name: z.string().min(1, "Goal name is required").max(NAME_MAX),
   targetAmount: z.number().positive("Target must be positive").finite(),
   currency: currencySchema,
   targetDate: z.date().nullable().optional(),

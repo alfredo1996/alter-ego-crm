@@ -654,7 +654,6 @@
       "descriptionRequired": "Description is required",
       "destinationRequired": "Select the destination account",
       "destinationDiffers": "Source and destination must differ",
-      "splitPositive": "Split amount must be positive",
       "budgetName": "Budget name is required",
       "categoryName": "Category name is required",
       "goalName": "Goal name is required",

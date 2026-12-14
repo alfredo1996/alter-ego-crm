@@ -654,7 +654,6 @@
       "descriptionRequired": "La descrizione è obbligatoria",
       "destinationRequired": "Scegli il conto di destinazione",
       "destinationDiffers": "Il conto di origine e quello di destinazione devono essere diversi",
-      "splitPositive": "L'importo di ogni parte deve essere positivo",
       "budgetName": "Il nome del budget è obbligatorio",
       "categoryName": "Il nome della categoria è obbligatorio",
       "goalName": "Il nome dell'obiettivo è obbligatorio",

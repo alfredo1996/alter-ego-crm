@@ -12,7 +12,8 @@ import type { z } from "zod"
  * wrong, and the message a form shows is the catalog's, in the language in use.
  */
 // ponytail: a closed table from the schemas' English sentence to the catalog's, one entry per message a form
-// schema can raise (a test submits each empty form and checks it). A message not in it stays as the schema
+// schema can raise (the language tests submit each form and check the ones a person can reach: the splits live outside
+// react-hook-form, and a text box stops at its schema's length, so neither raises a message here). A message not in it stays as the schema
 // wrote it; the upgrade path is schema factories that take the words, as Consulting's do.
 export function useFormResolver<I extends FieldValues, O>(schema: z.ZodType<O, I>): Resolver<I, unknown, O> {
   const t = useTranslations("finance.formErrors")
@@ -24,7 +25,6 @@ export function useFormResolver<I extends FieldValues, O>(schema: z.ZodType<O, I
     "Description is required": t("descriptionRequired"),
     "Select the destination account": t("destinationRequired"),
     "Source and destination must differ": t("destinationDiffers"),
-    "Split amount must be positive": t("splitPositive"),
     "Budget name is required": t("budgetName"),
     "Category name is required": t("categoryName"),
     "Goal name is required": t("goalName"),

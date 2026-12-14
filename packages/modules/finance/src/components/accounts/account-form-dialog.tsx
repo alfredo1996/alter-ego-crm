@@ -35,7 +35,7 @@ import { useFinanceLabels } from "../../hooks/use-finance-labels"
 import { useFormResolver } from "../../hooks/use-form-resolver"
 import { defaultKindForType } from "../../lib/net-worth"
 import { accountTypeOptions, currencyOptionsShort as currencyOptions } from "../../lib/options"
-import { createAccountSchema, type AccountFormValues } from "../../schemas"
+import { createAccountSchema, NAME_MAX, type AccountFormValues } from "../../schemas"
 import { useFinanceSettingsStore } from "../../stores/finance-settings-store"
 
 import type { Account } from "../../types"
@@ -117,7 +117,7 @@ export function AccountFormDialog({
                 <FormItem>
                   <FormLabel>{t("common.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder={t("accounts.form.namePlaceholder")} {...field} />
+                    <Input placeholder={t("accounts.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

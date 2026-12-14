@@ -32,7 +32,7 @@ import { useForm, useWatch } from "react-hook-form"
 
 import { useCadence } from "../../hooks/use-cadence"
 import { useFormResolver } from "../../hooks/use-form-resolver"
-import { createRecurringTransactionSchema } from "../../schemas"
+import { createRecurringTransactionSchema, DESCRIPTION_MAX } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Account, Category, Currency, RecurringTransaction } from "../../types"
@@ -145,7 +145,7 @@ export function RecurringFormDialog({
                 <FormItem>
                   <FormLabel>{t("common.description")}</FormLabel>
                   <FormControl>
-                    <Input placeholder={t("recurring.form.descriptionPlaceholder")} {...field} />
+                    <Input placeholder={t("recurring.form.descriptionPlaceholder")} maxLength={DESCRIPTION_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

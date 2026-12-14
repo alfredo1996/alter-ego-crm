@@ -38,7 +38,7 @@ import { useFormResolver } from "../../hooks/use-form-resolver"
 import { useMerchantNormalization } from "../../hooks/use-merchant-normalization"
 import { useDescriptionSuggestions } from "../../hooks/use-transactions"
 import { useAuth } from "../../host"
-import { transactionFormSchema, type TransactionFormValues } from "../../schemas"
+import { DESCRIPTION_MAX, NOTES_MAX, transactionFormSchema, type TransactionFormValues } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Transaction, TransactionSplit, Account, Category } from "../../types"
@@ -253,7 +253,7 @@ export function TransactionFormDialog({
                         Slot, and a fragment gives it nothing to put the generated id
                         on — which left the visible label tied to no control at all. */}
                     <FormControl>
-                      <Input placeholder={t("transactions.form.descriptionPlaceholder")} list="desc-suggestions" {...field} />
+                      <Input placeholder={t("transactions.form.descriptionPlaceholder")} list="desc-suggestions" maxLength={DESCRIPTION_MAX} {...field} />
                     </FormControl>
                     <datalist id="desc-suggestions">
                       {descriptionSuggestions?.map((d) => (
@@ -411,7 +411,7 @@ export function TransactionFormDialog({
                   <FormItem>
                     <FormLabel>{t("transactions.form.notes")}</FormLabel>
                     <FormControl>
-                      <Input placeholder={t("transactions.form.notesPlaceholder")} {...field} />
+                      <Input placeholder={t("transactions.form.notesPlaceholder")} maxLength={NOTES_MAX} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

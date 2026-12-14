@@ -31,7 +31,7 @@ import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
 import { useFormResolver } from "../../hooks/use-form-resolver"
-import { createBudgetSchema } from "../../schemas"
+import { createBudgetSchema, NAME_MAX } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { Budget, Category, Currency } from "../../types"
@@ -113,7 +113,7 @@ export function BudgetFormDialog({
                 <FormItem>
                   <FormLabel>{t("budgets.form.name")}</FormLabel>
                   <FormControl>
-                    <Input placeholder={t("budgets.form.namePlaceholder")} {...field} />
+                    <Input placeholder={t("budgets.form.namePlaceholder")} maxLength={NAME_MAX} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
