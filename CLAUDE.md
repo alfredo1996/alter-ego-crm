@@ -177,9 +177,9 @@ This rule is enforced, not just stated: the MCP tools once imported
   package owns its own catalogs, `packages/modules/<id>/src/messages/{en,it}.json`, under one
   top-level namespace named for it (`finance.*`, read with `useTranslations("finance.settings")`);
   it declares `next-intl` as a peer dependency, and `apps/web/src/messages/index.ts` is the one
-  place that merges the packages' catalogs into what the app hands next-intl. Pages not yet
-  translated (#92 to #96) keep their literals until their sub-issue: a change on such a page is
-  not asked to move them.
+  place that merges the packages' catalogs into what the app hands next-intl. The browser tab
+  title is set in one place, `TabTitle` in `apps/web/src/components/locale-provider.tsx`: a
+  page under a sidebar slug reads its `nav.item` key, and any other new route needs a row there.
   Never a literal, and never a key in one catalog only: `messages/__tests__/catalogs.test.ts`
   fails on a key missing from either language and on a key no source uses. Title Case for
   buttons, dialog titles and headings ("New Task", "Delete Client"; "Nuova attività" in
@@ -190,8 +190,7 @@ This rule is enforced, not just stated: the MCP tools once imported
   the catalog's `kit` section, so they read in the app's language on every page, translated
   or not. A prop on a component still wins over its label. A word a page passes in (a title, a
   confirm label) belongs to that page, not the kit. Money and dates go through `@alter-ego/kernel/currency` and `dates`, which read the
-  language the app sets (`@alter-ego/kernel/locale`): `eur` is en-IE or it-IT. A bare date-fns
-  `format()` stays English until its page is translated. Italian only, in both languages:
+  language the app sets (`@alter-ego/kernel/locale`): `eur` is en-IE or it-IT. Italian only, in both languages:
   tax acronyms (IRPEF, IRES, IRAP, INPS, F24, SRL; IVA is written VAT in English),
   user data, the prima nota import parser (`lib/prima-nota.ts`: the workbook's sheet names,
   headers and keywords, such as Maggio, Saldo, Incasso fattura, deposito cauzionale), the prima

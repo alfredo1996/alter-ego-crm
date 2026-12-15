@@ -250,7 +250,7 @@ describe("the chart and the remaining lines in Italian", () => {
     inLanguage("it", <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 12000, costs: 5000, collaborators: 0, otherCosts: 5000 }]} />)
     expect(screen.getByText("Proiezione mensile")).toBeInTheDocument()
     expect(screen.getByText("L'intera barra è il lordo")).toBeInTheDocument()
-    expect(text(document.querySelector("title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € lordo, 5.000 € costi, 7.000 € netto")
+    expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € lordo, 5.000 € costi, 7.000 € netto")
   })
 
   it.each([

@@ -26,7 +26,7 @@ export async function navigateTo(page: Page, linkName: string, url: string) {
   const sidebar = page.locator("aside")
   const sidebarLink = sidebar.getByRole("link", { name: linkName })
   const sidebarHeading = sidebar.getByRole("navigation", { name: /^(Main|Principale)$/ }).getByRole("button", { expanded: false })
-  const mobileMenuButton = page.getByRole("button", { name: /open navigation/i })
+  const mobileMenuButton = page.getByRole("button", { name: /^(open navigation|apri la navigazione)$/i })
 
   // Wait for either sidebar or mobile nav button to be visible
   await Promise.race([

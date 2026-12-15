@@ -3,7 +3,7 @@ import { SettingsShell } from "@/components/settings/settings-shell"
 import type { Metadata } from "next"
 
 export const metadata: Metadata = {
-  title: "Settings | Alter Ego",
+  title: "Settings",
 }
 
 export default function SettingsPage() {
