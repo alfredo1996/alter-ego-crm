@@ -32,3 +32,8 @@ overrides:
   # firebase-tools only calls tar.create (deploy archives), which works on 8. node-gyp's extract
   # does not, but it never runs: pnpm skips re2's install build. Drop when both take tar 8.
   "tar@<8": "^8.0.5"
+  # @firebase/database pins faye-websocket 0.11.4, which takes websocket-driver >=0.5.1; the lockfile
+  # held 0.8.0, open to five memory-exhaustion and crash advisories (GHSA-mxfr-rg9v-vp3c among them)
+  # fixed by 0.8.3. A floor, not a wait: it stops a relock from resolving below 0.8.3. Drop when
+  # faye-websocket, or @firebase/database's choice of it, requires websocket-driver >=0.8.3.
+  "websocket-driver@<0.8.3": "^0.8.3"
