@@ -3594,8 +3594,8 @@
     "remaining": {
       "left": "Residuo <b>{qty}</b> su {total}",
       "overBudget": "<b>{qty} oltre il budget</b> su {total}",
-      "notPlanned": "{qty} da pianificare",
-      "overPlan": "{qty} oltre il piano",
+      "overPlan": "<b>{qty} oltre il piano</b> su {total}",
+      "spent": "{spent} usati · {planned} pianificati",
       "noCap": "Nessun tetto · {n} {mark} lavorati"
     },
     "cliff": {

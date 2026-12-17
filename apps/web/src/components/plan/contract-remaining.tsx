@@ -8,7 +8,7 @@ import type { ContractUnit } from "@/types"
 type Input = Parameters<typeof contractRemaining>[0]
 
 /**
- * Two lines under a contract's name: what is left of its budget and what the plan does not cover yet,
+ * Two lines under a contract's name: what is left of its budget after the days spent and the plan ahead, and how those split,
  * or, with no budget, what has been worked. Both lines always take their room (h-8, w-40: a figure growing never widens a column), so a figure
  * changing while typing never resizes or moves the table.
  */
@@ -24,28 +24,20 @@ export function ContractRemainingLines({ unit, id, ...input }: Input & { unit: C
     <div id={id} className="h-8 w-40 max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-xs leading-4 text-muted-foreground">
       {r.cap ? (
         <>
-          {overBudget ? (
-            <div>
-              {t.rich("plan.remaining.overBudget", {
-                b: (chunks) => <span className="font-medium text-danger">{chunks}</span>,
-                qty: formatContractQuantity(u, r.worked - r.total),
-                total: inContractUnit(r.total, unit ?? "day"),
-              })}
-            </div>
-          ) : (
-            <div>
-              {t.rich("plan.remaining.left", {
-                b: (chunks) => <span className="font-medium text-foreground">{chunks}</span>,
-                qty: formatContractQuantity(u, r.left),
-                total: inContractUnit(r.total, unit ?? "day"),
-              })}
-            </div>
-          )}
-          <div className={cn(over && "font-medium text-danger")}>
-            {over
-              ? t("plan.remaining.overPlan", { qty: formatContractQuantity(u, Math.abs(r.notPlanned)) })
-              : t("plan.remaining.notPlanned", { qty: formatContractQuantity(u, Math.abs(r.notPlanned)) })}
+          <div>
+            {overBudget
+              ? t.rich("plan.remaining.overBudget", {
+                  b: (chunks) => <span className="font-medium text-danger">{chunks}</span>,
+                  qty: formatContractQuantity(u, r.worked - r.total),
+                  total: inContractUnit(r.total, unit ?? "day"),
+                })
+              : t.rich(over ? "plan.remaining.overPlan" : "plan.remaining.left", {
+                  b: (chunks) => <span className={cn("font-medium", over ? "text-danger" : "text-foreground")}>{chunks}</span>,
+                  qty: formatContractQuantity(u, Math.abs(r.notPlanned)),
+                  total: inContractUnit(r.total, unit ?? "day"),
+                })}
           </div>
+          <div>{t("plan.remaining.spent", { spent: formatContractQuantity(u, r.worked), planned: formatContractQuantity(u, r.plannedAhead) })}</div>
         </>
       ) : (
         <div>

@@ -263,9 +263,9 @@ describe("the chart and the remaining lines in Italian", () => {
   })
 
   it.each([
-    ["it", { hours: 103 }, "3 h oltre il budget su 100", "0 h da pianificare"],
-    ["it", { hours: 40 }, "Residuo 60 h su 100", "0 h da pianificare"],
-    ["en", { hours: 103 }, "3 h over budget of 100", "0 h not planned"],
+    ["it", { hours: 103 }, "3 h oltre il budget su 100", "103 h usati · 0 h pianificati"],
+    ["it", { hours: 40 }, "Residuo 60 h su 100", "40 h usati · 0 h pianificati"],
+    ["en", { hours: 103 }, "3 h over budget of 100", "103 h spent · 0 h planned"],
   ] as const)("a contract worked to %s reads its budget lines under %s", (language, { hours }, first, second) => {
     inLanguage(
       language,
