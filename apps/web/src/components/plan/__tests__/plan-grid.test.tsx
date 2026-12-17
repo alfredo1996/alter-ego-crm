@@ -475,11 +475,11 @@ describe("what is left on a contract", () => {
     const december = [{ id: "a1", userId: "u1", engagementId: capped.id, yearMonth: "2026-12", days: 10 }] as Allocation[]
     renderCapped({ cells: planCells([capped], december, "2026-10"), allocations: december })
     expect(row()).toHaveTextContent("16.5 d left of 60")
-    expect(row()).toHaveTextContent("23.5 d spent · 20 d planned")
+    expect(row()).toHaveTextContent("23.5 spent · 20 planned")
     fireEvent.click(screen.getByRole("button", { name: /^Acme · Platform, November 2026/ }))
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "14" } })
     expect(row()).toHaveTextContent("12.5 d left of 60") // typed, not saved
-    expect(row()).toHaveTextContent("23.5 d spent · 24 d planned")
+    expect(row()).toHaveTextContent("23.5 spent · 24 planned")
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "30" } })
     expect(row()).toHaveTextContent("3.5 d over plan of 60") // December was typed, so it counts in full
   })

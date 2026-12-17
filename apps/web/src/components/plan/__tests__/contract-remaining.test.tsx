@@ -7,11 +7,11 @@ const props = { cells: [], today: "2026-10-19" }
 const card = (hours: number) => [{ engagementId: "e1", date: "2026-10-05", hours }]
 
 describe("ContractRemainingLines", () => {
-  it("an hourly contract worked beyond its budget reads 3 h over budget of 100, and no plan reads 103 h spent · 0 h planned", () => {
+  it("an hourly contract worked beyond its budget reads 3 h over budget of 100, and no plan reads 103 spent · 0 planned", () => {
     render(<ContractRemainingLines {...props} unit="hour" engagement={{ id: "e1", contractedDays: 12.5 }} timecards={card(103)} />)
     expect(screen.getByText(/3 h over budget/).parentElement?.textContent).toBe("3 h over budget of 100")
     expect(screen.getByText(/3 h over budget/).className).toContain("text-danger")
-    expect(screen.getByText("103 h spent · 0 h planned")).toBeTruthy()
+    expect(screen.getByText("103 spent · 0 planned")).toBeTruthy()
   })
 
   it("within the budget it still reads left of", () => {
@@ -41,12 +41,25 @@ describe("ContractRemainingLines", () => {
   it("line 1 is what is left after the plan ahead, line 2 splits spent and planned", () => {
     render(<ContractRemainingLines {...plan(5)} />)
     expect(screen.getByText(/left of 20/).textContent).toBe("3 d left of 20")
-    expect(screen.getByText("12 d spent · 5 d planned")).toBeTruthy()
+    expect(screen.getByText("12 spent · 5 planned")).toBeTruthy()
   })
 
   it("a plan ahead above what is left reads over plan in the danger colour", () => {
     render(<ContractRemainingLines {...plan(10)} />)
     expect(screen.getByText(/2 d over plan/).className).toContain("text-danger")
-    expect(screen.getByText("12 d spent · 10 d planned")).toBeTruthy()
+    expect(screen.getByText(/2 d over plan/).parentElement?.textContent).toBe("2 d over plan of 20")
+    expect(screen.getByText("12 spent · 10 planned")).toBeTruthy()
+  })
+
+  // 20 d budget, nothing worked: 5 d planned ahead is 15 d left; 20.004 d / 20.006 d planned are 0.004 d / 0.006 d over.
+  it.each([
+    [20.004, "0 d left of 20", "text-foreground"],
+    [20.006, "0.01 d over plan of 20", "text-danger"],
+  ])("a plan ahead of %s d of 20 reads %s", (days, line, color) => {
+    render(<ContractRemainingLines {...props} unit="day" engagement={{ id: "e1", contractedDays: 20 }} timecards={[]} cells={[{ yearMonth: "2026-11", plannedDays: days }]} allocations={[{ engagementId: "e1", yearMonth: "2026-11" }]} />)
+    const first = document.querySelector("div[title]")!
+    expect(first.textContent).toBe(line)
+    expect(first.getAttribute("title")).toBe(line)
+    expect(first.querySelector("span")!.className).toContain(color)
   })
 })

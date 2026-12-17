@@ -174,8 +174,8 @@ test.describe("Plan stays still while you edit", () => {
     await page.getByRole("link", { name: "Previous week" }).click()
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
-    await expect(table).toContainText("0 d spent · 60 d planned")
-    await stays(table, [() => input.focus(), () => input.fill("8"), () => expect(table).toContainText("1 d spent · 59 d planned")])
+    await expect(table).toContainText("0 spent · 60 planned")
+    await stays(table, [() => input.focus(), () => input.fill("8"), () => expect(table).toContainText("1 spent · 59 planned")])
     await expect(planLine(table)).toHaveText("0 d left of 60") // the default plan fills the budget: never over plan
   })
 
@@ -186,14 +186,14 @@ test.describe("Plan stays still while you edit", () => {
     await page.getByRole("link", { name: "Previous week" }).click()
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
-    await expect(table).toContainText("31 d spent · 10 d planned")
+    await expect(table).toContainText("31 spent · 10 planned")
     expect(await clipped(table.locator("div.w-40")), "clipped text").toEqual([])
     await stays(table, [
       () => input.focus(),
       () => input.fill("8"),
-      () => expect(table).toContainText("32 d spent · 9 d planned"),
+      () => expect(table).toContainText("32 spent · 9 planned"),
       () => input.fill("4"),
-      () => expect(table).toContainText("31.5 d spent · 9.5 d planned"),
+      () => expect(table).toContainText("31.5 spent · 9.5 planned"),
     ])
     expect(await clipped(table.locator("div.w-40")), "clipped text").toEqual([])
   })
@@ -229,16 +229,16 @@ test.describe("Plan stays still while you edit", () => {
     if (isPhone(page)) {
       const card = page.getByRole("tabpanel", { name: format(NOW, "MMMM yyyy") })
       const input = card.getByRole("textbox").first()
-      await expect(card).toContainText("10 d left of 60")
-      await stays(card, [() => input.focus(), () => input.fill("12"), () => expect(card).toContainText("8 d left of 60")])
+      await expect(planLine(card)).toHaveText("10 d left of 60")
+      await stays(card, [() => input.focus(), () => input.fill("12"), () => expect(planLine(card)).toHaveText("8 d left of 60")])
       return
     }
     const table = page.getByRole("table", { name: "Days by month" })
-    await expect(table).toContainText("10 d left of 60")
+    await expect(planLine(table)).toHaveText("10 d left of 60")
     await stays(table, [
       () => table.getByRole("button", { name: /d planned/ }).first().click(),
       () => table.getByRole("spinbutton").fill("12"),
-      () => expect(table).toContainText("8 d left of 60"),
+      () => expect(planLine(table)).toHaveText("8 d left of 60"),
     ])
   })
 })

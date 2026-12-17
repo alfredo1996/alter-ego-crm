@@ -3595,7 +3595,7 @@
       "left": "Residuo <b>{qty}</b> su {total}",
       "overBudget": "<b>{qty} oltre il budget</b> su {total}",
       "overPlan": "<b>{qty} oltre il piano</b> su {total}",
-      "spent": "{spent} usati · {planned} pianificati",
+      "spent": "{unit, select, hour {{spent} usate · {planned} pianificate} other {{spent} usati · {planned} pianificati}}",
       "noCap": "Nessun tetto · {n} {mark} lavorati"
     },
     "cliff": {
