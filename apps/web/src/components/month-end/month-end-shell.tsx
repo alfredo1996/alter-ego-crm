@@ -430,7 +430,7 @@ export function MonthEndShell() {
         )
       )
     }
-    const week = `/plan?week=${firstMonday(month)}`
+    const week = `/hours?week=${firstMonday(month)}`
     const pending = setMonthDays.isPending
     switch (item.kind) {
       case "hours_use": {

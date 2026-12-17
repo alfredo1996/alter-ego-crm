@@ -144,7 +144,7 @@ test.describe("Cash Book costs and loans", () => {
     await expect(edit.getByText(/^Paid in the Cash Book by Supplier Invoice Payments/)).toBeVisible()
   })
 
-  test("a recurring cost's payment stands for it in the Plan, never on top of it", async ({ page }) => {
+  test("a recurring cost's payment stands for it in Projections, never on top of it", async ({ page }) => {
     await navigateTo(page, "Costs", "/costs")
     await page.getByRole("button", { name: "Add Recurring Cost" }).click()
     const dialog = page.getByRole("dialog", { name: "New Recurring Cost" })
@@ -154,9 +154,10 @@ test.describe("Cash Book costs and loans", () => {
     await expect(dialog).toBeHidden()
 
     const net = async () => {
-      await navigateTo(page, "Plan", "/plan")
-      // Net is the row's last column; the month is the row's header and the columns before it vary by width.
-      return page.getByRole("row").filter({ hasText: format(now, "MMMM yyyy") }).first().getByRole("cell").last()
+      await navigateTo(page, "Projections", "/projections")
+      await page.getByRole("button", { name: /^Month by Month/ }).click()
+      // Net is the fourth column after the month's header (Billed, Collaborators, Other costs, Net); a company account would add the balance after it.
+      return page.getByRole("row").filter({ hasText: format(now, "MMM yyyy") }).first().getByRole("cell").nth(3)
     }
     await expect(await net()).toHaveText("-€300")
 

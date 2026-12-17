@@ -1,13 +1,13 @@
 import { addMonths, format } from "date-fns"
 
 import { test, expect } from "./fixtures"
-import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
+import { signIn, navigateTo, openEditPlan, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
 import type { Locator, Page } from "@playwright/test"
 
 /**
- * Editing a cell on /plan never moves or resizes the page: not in Days by Month, not in the week.
+ * Editing a cell never moves or resizes the page: not in Days by Month (Edit Plan, on /projections), not in the week (/hours).
  * Each step (before, focused, typed, saved) is measured as the boxes of the table, its
  * column headers and its rows (size and place on the page); every step must equal the first. On a phone Days by Month
  * is a card per month, so its card and rows are measured instead of a table.
@@ -121,7 +121,8 @@ test.describe("Plan stays still while you edit", () => {
   for (const { name, budget, month, value, start, hours } of cases) {
     test(`Days by Month: ${name} keeps the table's boxes`, async ({ page }) => {
       await seedContract(page, uniqueName("Still"), budget, start, hours)
-      await navigateTo(page, "Plan", "/plan")
+      await navigateTo(page, "Projections", "/projections")
+      await openEditPlan(page)
       const table = page.getByRole("table", { name: "Days by month" })
       await expect(page.getByRole("heading", { name: "Days by Month" })).toBeVisible()
       if (isPhone(page)) {
@@ -149,7 +150,7 @@ test.describe("Plan stays still while you edit", () => {
 
   test("the week: typing hours keeps the table's boxes", async ({ page }) => {
     await seedContract(page, uniqueName("Week"), null)
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     await page.getByRole("link", { name: "Previous week" }).click()
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
@@ -170,7 +171,7 @@ test.describe("Plan stays still while you edit", () => {
   // A 60 d contract planning 10 d a month for 12 months is filled up to its budget: 0 d left after the plan, never over plan.
   test("the week: the budget line moves while hours are typed, and the boxes do not", async ({ page }) => {
     await seedContract(page, uniqueName("Left"), 60)
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     await page.getByRole("link", { name: "Previous week" }).click()
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
@@ -182,7 +183,7 @@ test.describe("Plan stays still while you edit", () => {
   // 41 d with 31 d worked last month: 10 d planned, a figure that loses a digit once 8 h are typed.
   test("the week: a figure losing a digit moves nothing", async ({ page }) => {
     await seedContract(page, uniqueName("Digit"), 41, 0, 31)
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     await page.getByRole("link", { name: "Previous week" }).click()
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
@@ -202,7 +203,8 @@ test.describe("Plan stays still while you edit", () => {
   // The values typed cross into "over plan" (the typed months hold more than the budget) and back out, and a digit count.
   test("Days by Month: not planned crossing to over plan moves nothing", async ({ page }) => {
     await seedContract(page, uniqueName("Cross"), 60, 0, 0, 4, [[1, 30], [2, 20]])
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
     await expect(page.getByRole("heading", { name: "Days by Month" })).toBeVisible()
     const phone = isPhone(page)
     const scope = phone ? page.getByRole("tabpanel", { name: format(NOW, "MMMM yyyy") }) : page.getByRole("table", { name: "Days by month" })
@@ -224,7 +226,8 @@ test.describe("Plan stays still while you edit", () => {
 
   test("Days by Month: the budget line moves while a month is typed, and the boxes do not", async ({ page }) => {
     await seedContract(page, uniqueName("Plan"), 60, 0, 0, 4)
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
     await expect(page.getByRole("heading", { name: "Days by Month" })).toBeVisible()
     if (isPhone(page)) {
       const card = page.getByRole("tabpanel", { name: format(NOW, "MMMM yyyy") })

@@ -30,7 +30,7 @@ The page has five views:
 - **Add Cost** records a payment once. **Amount Before VAT** is what the company paid; the VAT is entered only when the receipt shows Italian VAT the company recovers, and 0 for reverse charge, foreign suppliers or a rented flat's costs.
 - Who paid: a company account, the owner's personal card (the SRL then owes it to the owner), or **not paid yet**, a supplier invoice to pay later. A supplier invoice needs its document number and shows in **You Owe Suppliers**; pay it with the supplier invoice payment, all or part, never a second cost.
 - A **refund** is money a supplier gave back into a company account.
-- **Add Recurring Cost** is an estimate the Plan counts every period. **Record Payment** logs each real payment: the Plan then counts the payment instead of the estimate that month. Price changes are dated, and one cannot fall outside the cost's own dates.
+- **Add Recurring Cost** is an estimate Projections counts every period. **Record Payment** logs each real payment: Projections then counts the payment instead of the estimate that month. Price changes are dated, and one cannot fall outside the cost's own dates.
 - A cost for a collaborator names the month of work it pays.
 - A cost can carry up to 4 invoice files (see [Invoices](/en/docs/guide/invoicing)).
 - **Shareholder loans** have their own section: the owner lends the SRL money, or the SRL pays the owner back. A repayment past what the SRL owes is warned about. The connector's `record_loan` also refuses the same loan twice on one day, unless it is told to force it.

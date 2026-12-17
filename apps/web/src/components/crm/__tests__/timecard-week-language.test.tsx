@@ -1,5 +1,5 @@
 /**
- * The week of hours on /plan in both languages, over a fixed clock (Tue 15 Sep 2026): the header and the stepper, the four
+ * The week of hours on /hours in both languages, over a fixed clock (Tue 15 Sep 2026): the header and the stepper, the four
  * result cards, the grid, a refusal in the cell's own words, a cell's note and the legend. timecard-week.test.tsx is the
  * English behaviour; the sums are lib/timecards' and have their own tests.
  */

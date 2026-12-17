@@ -5,15 +5,15 @@ import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 /**
  * A collaborator's invoice on the mock backend: a collaborator with a €1,000 fee that started last month,
- * the invoice for that month recorded in Costs, and the three places that read it: the Costs row,
- * Quarters (Collaborators beside Other costs, with the plan) and the Collaborators card.
+ * the invoice for that month recorded in Costs, and the two places that read it: the Costs row
+ * and the Collaborators card (the quarters' figures are the get_quarters tool's, tested there).
  */
 test.describe("Collaborator invoices", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page)
   })
 
-  test("an invoice recorded for last month closes the gap on the card and shows in Quarters", async ({ page }) => {
+  test("an invoice recorded for last month closes the gap on the card", async ({ page }) => {
     const name = uniqueName("Studio")
     const last = subMonths(new Date(), 1)
     const lastMonth = format(last, "yyyy-MM")
@@ -57,14 +57,5 @@ test.describe("Collaborator invoices", () => {
     await expect(covered).toContainText(`${short} · 14/2026`)
     await expect(page.getByText("not invoiced yet")).toHaveCount(0)
 
-    await navigateTo(page, "Plan", "/plan")
-    if (last.getFullYear() !== new Date().getFullYear()) await page.getByRole("button", { name: "Previous year" }).click()
-    const quarters = page.getByRole("table", { name: /^Quarters of/ })
-    await expect(quarters.getByRole("columnheader", { name: "Collaborators" })).toBeVisible()
-    await expect(quarters.getByRole("columnheader", { name: "Other costs" })).toBeVisible()
-    await quarters.getByRole("button", { name: new RegExp(`^Q${Math.floor(last.getMonth() / 3) + 1}`) }).click()
-    const month = quarters.getByRole("row", { name: new RegExp(`^${format(last, "MMMM")} · invoiced`) })
-    await expect(month).toContainText("€1,000")
-    await expect(month).toContainText("plan €1,000 ✓")
   })
 })

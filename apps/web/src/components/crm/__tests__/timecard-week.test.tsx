@@ -1,5 +1,5 @@
 /**
- * The week of hours on /plan over a fixed clock (Tue 15 Sep 2026). A cell's note: the rules
+ * The week of hours on /hours over a fixed clock (Tue 15 Sep 2026). A cell's note: the rules
  * are noteEdit's (lib/__tests__/timecards.test.ts); this checks the cell writes
  * them as the same hours with the new note. The week's result: the sums are
  * weekResult's; this checks where they show. The flow end to end is in
@@ -237,8 +237,8 @@ describe("the week's result", () => {
     renderGrid()
     expect(await screen.findByRole("heading", { name: "This Week" })).toBeInTheDocument()
     expect(screen.getByText("Week 38 · 14 Sep – 20 Sep 2026")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Previous week" })).toHaveAttribute("href", "/plan?week=2026-09-07")
-    expect(screen.getByRole("link", { name: "Next week" })).toHaveAttribute("href", "/plan?week=2026-09-21")
+    expect(screen.getByRole("link", { name: "Previous week" })).toHaveAttribute("href", "/hours?week=2026-09-07")
+    expect(screen.getByRole("link", { name: "Next week" })).toHaveAttribute("href", "/hours?week=2026-09-21")
   })
 
   it("gives each row one Total in hours, with what is scheduled under it; the week's is worked hours, days and euros, then what is scheduled", async () => {

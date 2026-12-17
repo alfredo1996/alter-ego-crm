@@ -18,7 +18,7 @@ export type Plugin = "consulting" | "accounting" | "rent" | "host"
  * host until they split per plugin.
  */
 const PATH_MAP: [RegExp, Plugin][] = [
-  [/^app\/\(app\)\/(pipeline|clients|contracts|collaborators|solutions|tasks|plan|deadlines)\//, "consulting"],
+  [/^app\/\(app\)\/(pipeline|clients|contracts|collaborators|solutions|tasks|hours|projections|deadlines)\//, "consulting"],
   [/^app\/\(app\)\/(invoices|cash-book|costs|month-end)\//, "accounting"],
   [/^app\/\(app\)\/rent\//, "rent"],
   // The Costs and Invoices file viewers, and the MCP tool module for invoice files.
@@ -26,7 +26,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^lib\/mcp\/tools\/invoice-files\.ts$/, "accounting"],
   // The invoice screens that sit in the Consulting folder today.
   [/^components\/crm\/(billing-shell|invoice-sheet|invoice-table)\.tsx$/, "accounting"],
-  [/^components\/(crm|plan|deadlines)\//, "consulting"],
+  [/^components\/(crm|plan|projections|deadlines)\//, "consulting"],
   [/^components\/(cash-book|company-expenses|company-files|month-end)\//, "accounting"],
   [/^components\/rent\//, "rent"],
   [
@@ -36,7 +36,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^hooks\/use-(company-accounts|company-expenses|company-files|company-loans|company-movements|invoices)\./, "accounting"],
   [/^hooks\/use-leases\./, "rent"],
   [
-    /^lib\/(assignment-plan|assignments|capacity|collaborator-invoices|collaborators|company-calendar|contract-timeline|engagement-burndown|engagements|meetings|opportunities|projection|quarters|runway|solution-graph|solution-journal|solutions|tasks|timecards)\.ts$/,
+    /^lib\/(assignment-plan|assignments|capacity|collaborator-invoices|collaborators|company-calendar|contract-timeline|engagement-burndown|engagements|meetings|opportunities|projection|projections|quarters|runway|solution-graph|solution-journal|solutions|tasks|timecards)\.ts$/,
     "consulting",
   ],
   [

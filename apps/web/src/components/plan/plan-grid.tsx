@@ -25,7 +25,6 @@ import type { CapacityMonth } from "@/lib/capacity"
 import type { AllocationCell, RevenueSource } from "@/lib/engagement-burndown"
 import type { HoursLine, monthHours } from "@/lib/timecards"
 import type { Allocation, Assignment, Timecard } from "@/types"
-import type { ReactNode } from "react"
 
 
 /**
@@ -98,8 +97,6 @@ interface Props {
   /** null removes the month's row, so the contract default applies again (see clearTo). */
   onSet: (engagementId: string, yearMonth: string, days: number | null) => void
   onUse: (writes: UseWrite[], title: string) => void
-  /** Under the heading, above the table: the cliff card. */
-  intro?: ReactNode
   /** The collaborators on contracts: each gets a sub-row "of which <name>" under its contract, and the owner's row is what is left. */
   assignments?: { assignment: Assignment; name: string }[]
   /** One month of a collaborator's days; null takes the override away so the default counts again. */
@@ -218,7 +215,6 @@ export function PlanGrid({
   pending,
   onSet,
   onUse,
-  intro,
   assignments = [],
   onSetAssignment,
   capacity,
@@ -371,7 +367,6 @@ export function PlanGrid({
     return (
       <section className="space-y-4 [&_h2]:scroll-mt-20">
         {heading}
-        {intro}
         <EmptyPrompt title={t("plan.grid.emptyTitle")} description={t("plan.grid.emptyDescription")} />
       </section>
     )
@@ -425,7 +420,6 @@ export function PlanGrid({
         <span id={CHANGED} hidden>
           {t("plan.grid.changed")}
         </span>
-        {intro}
         {/* w-0 + min-w: the strip scrolls inside the column instead of widening it. */}
         <div
           role="tablist"
@@ -640,7 +634,6 @@ export function PlanGrid({
       <span id={CHANGED} hidden>
         {t("plan.grid.changed")}
       </span>
-      {intro}
       <DataTableCard>
         <div ref={scrollToCurrent} className="overflow-x-auto">
           <table aria-labelledby="plan-months" className="w-full text-sm tabular-nums">

@@ -38,7 +38,6 @@ const nextConfig: NextConfig = {
     return [
       ["clienti", "clients"],
       ["attivita", "tasks"],
-      ["piano", "plan"],
       ["scadenze", "deadlines"],
       ["costi", "costs"],
     ]
@@ -46,12 +45,7 @@ const nextConfig: NextConfig = {
         source: `/${from}/:path*`,
         destination: `/${to}/:path*`,
         permanent: true,
-      }))
-      .concat(
-        // Hours now live on /plan. Temporary (307): browsers do not cache it, so
-        // /hours stays free to come back. Next carries ?week= over.
-        { source: "/hours", destination: "/plan", permanent: false },
-      );
+      }));
   },
 };
 

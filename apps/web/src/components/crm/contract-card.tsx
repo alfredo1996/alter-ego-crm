@@ -511,7 +511,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
         <div className="flex flex-wrap items-center gap-2">
           {engagement.isActive && (
             <Button asChild variant="outline" size="lg" className="px-3.5">
-              <Link href="/plan">
+              <Link href="/hours">
                 <Clock aria-hidden />
                 {t("contractCard.logTime")}
               </Link>

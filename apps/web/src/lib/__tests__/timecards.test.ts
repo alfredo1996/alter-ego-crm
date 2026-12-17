@@ -72,7 +72,7 @@ describe("setTimecardSchema", () => {
   })
 })
 
-// The week of hours on /plan. vitest.config.ts pins TZ to Europe/Rome, so the DST cases are real.
+// The week of hours on /hours. vitest.config.ts pins TZ to Europe/Rome, so the DST cases are real.
 describe("weeks", () => {
   const sunday = new Date(2026, 8, 27, 23, 30)
 
@@ -408,7 +408,7 @@ describe("weekContracts", () => {
   })
 })
 
-// What the Plan page shows and offers, and list_time with it: today is 1 October 2026.
+// What Edit Plan shows and offers, and list_time with it: today is 1 October 2026.
 describe("the plan against the hours", () => {
   const at = new Date(2026, 8, 1)
   const contract = (id: string, over: Partial<Engagement> = {}): Engagement => ({

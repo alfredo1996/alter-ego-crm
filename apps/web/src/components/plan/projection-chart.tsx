@@ -65,7 +65,7 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
   return (
     <figure className="space-y-3 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-[17px] font-semibold tracking-tight">{t("plan.chart.title")}</h3>
+        <h2 className="text-[17px] font-semibold tracking-tight">{t("plan.chart.title")}</h2>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-subtle-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />

@@ -45,3 +45,14 @@ export async function navigateTo(page: Page, linkName: string, url: string) {
   }
   await page.waitForURL(url)
 }
+
+/**
+ * Opens Edit Plan on Projections (go there first: `navigateTo(page, "Projections", "/projections")`) and returns
+ * its sheet. The page behind is inert while it is open, so every locator on `page` finds the sheet's own.
+ */
+export async function openEditPlan(page: Page) {
+  await page.getByRole("button", { name: "Edit Plan" }).click()
+  const sheet = page.getByRole("dialog", { name: "Edit Plan" })
+  await sheet.waitFor()
+  return sheet
+}

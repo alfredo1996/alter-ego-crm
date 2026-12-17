@@ -10,7 +10,7 @@ import { english, say, type Translator } from "@/lib/translate"
 import type { Allocation, Assignment, Collaborator, ContractUnit, Engagement, Timecard } from "@/types"
 
 /**
- * The pure half of the week of hours on /plan. A week is an ISO week, Monday first,
+ * The pure half of the week of hours on /hours. A week is an ISO week, Monday first,
  * named by its Monday as "YYYY-MM-DD", which is also its ?week= value. Days stay
  * strings, like Timecard.date, so no timezone can move a cell a day.
  */
@@ -419,7 +419,7 @@ export const USE_COVERAGE = 0.8
 export type HoursAction = "none" | "over" | "same" | "use" | "pace"
 
 /**
- * What a contract-month's hours offer the plan, the one rule the Plan page and
+ * What a contract-month's hours offer the plan, the one rule Edit Plan and
  * list_time share. Hours never move the plan by themselves: Use writes `days` as the
  * month's allocation. A closed month (before today's, or any month once the
  * contract's last day `end`, contractEndDate, is behind today: no more hours can come)

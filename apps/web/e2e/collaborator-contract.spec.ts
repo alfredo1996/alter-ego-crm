@@ -57,7 +57,7 @@ test.describe("a collaborator on a contract", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click()
 
     // Her row of This Week: log a day of 8 hours on Monday.
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     const week = page.getByRole("table", { name: /^Hours from / })
     await expect(week.getByRole("rowheader", { name: `${client} · Graph · You` })).toBeVisible()
     const cell = week.getByRole("textbox", { name: new RegExp(`^${client} · Graph · ${person}, ${format(monday, "EEEE d MMM")}`) })

@@ -810,7 +810,7 @@ const textOr = (typed: string | undefined, stored: string | null) => (typed === 
 
 // ─── Collaborators (#329) ────────────────────────────────────────────────────
 
-/** Everything the Projection reads, as the Plan page has it. */
+/** Everything the Projection reads, as the Projections page has it. */
 async function loadPlanBook(userId: string): Promise<PlanBook> {
   const db = getServerDb()
   const [engagements, clients, allocations, expenses, collaborators, assignments] = await Promise.all([
@@ -4883,7 +4883,7 @@ export function registerCrmWriteTools(server: McpServer): void {
 
   // ─── Collaborators (#329) ──────────────────────────────────────────────────
   // The plan's costs: a fixed monthly fee, and days on contracts at a daily rate. Net of VAT, no payroll, no
-  // taxes. Every reply says what the next 12 months become, from the Projection the Plan page reads.
+  // taxes. Every reply says what the next 12 months become, from the Projection the Projections page reads.
 
   server.registerTool(
     "add_collaborator",

@@ -5,16 +5,16 @@ import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
 /**
  * Collaborators on the mock backend: a fee with a change is created and edited on the
- * page, then read back on the Plan's Projection, which splits Collaborators from the rest.
- * No contracts and no costs, so every figure on the Plan is the fee: 1,000 this month,
- * then 1,500 for the eleven months after it.
+ * page, then read back on Projections, which splits Collaborators from the rest.
+ * No contracts and no costs, so every figure on Projections is the fee: 1,000 this month,
+ * then 1,500 a month after it.
  */
 test.describe("Collaborators", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page)
   })
 
-  test("creates a collaborator with a fee and a change, edits it, and the Plan splits its cost", async ({ page }) => {
+  test("creates a collaborator with a fee and a change, edits it, and Projections splits its cost", async ({ page }) => {
     const name = uniqueName("Studio")
     const renamed = `${name} Renamed`
     const now = new Date()
@@ -49,14 +49,15 @@ test.describe("Collaborators", () => {
     await edit.getByRole("button", { name: "Save" }).click()
     await expect(page.getByRole("article", { name: renamed })).toContainText("€1,000 a month")
 
-    await navigateTo(page, "Plan", "/plan")
-    const projection = page.getByRole("table", { name: /Projection by month/ })
+    await navigateTo(page, "Projections", "/projections")
+    // Six months: €1,000 this month, then €1,500 a month for the five after it.
+    await expect(page.getByRole("region", { name: "Summary" }).getByText("Net, next 6 months").locator("..")).toContainText(/[-−]€8,500/)
+    await expect(page.getByRole("region", { name: "Summary" }).getByText("Net, next 6 months").locator("..")).toContainText("€8,500 collaborators")
+    await page.getByRole("button", { name: /^Month by Month/ }).click()
+    const projection = page.getByRole("table", { name: /^The plan by month/ })
     await expect(projection.getByRole("columnheader", { name: "Collaborators" })).toBeVisible()
     await expect(projection.getByRole("columnheader", { name: "Other costs" })).toBeVisible()
     await expect(projection.getByRole("row", { name: new RegExp(`Fee changes ${renamed}`) })).toBeVisible()
-    const stats = page.getByRole("region", { name: "Next 12 months" })
-    await expect(stats.getByText("Collaborators")).toBeVisible()
-    await expect(stats.getByText("€17,500", { exact: true })).toHaveCount(2) // the Costs total, and its Collaborators line
   })
 
   test("rejects a fee that ends before it starts, in words", async ({ page }) => {

@@ -3,7 +3,6 @@ import { describe, it, expect } from "vitest"
 import {
   addedDaysBy,
   computeBurnDown,
-  computeRevenueCliffs,
   monthsFrom,
   rateAt,
   resolveAllocationGrid,
@@ -400,49 +399,6 @@ describe("computeBurnDown", () => {
   })
 })
 
-// ─── computeRevenueCliffs ────────────────────────────────────────────────────
-
-describe("computeRevenueCliffs", () => {
-  it("groups simultaneous drops and reports what remains", () => {
-    const sources = [
-      source({ id: "e1", clientName: "Acme", daysPerMonth: 10, budgetDays: 25, dailyRate: 500 }),
-      source({ id: "e2", clientName: "Globex", daysPerMonth: 10, budgetDays: 25, dailyRate: 300 }),
-      source({ id: "e3", clientName: "Initech", daysPerMonth: 6, budgetDays: null, dailyRate: 400 }),
-    ]
-    const input = { sources, allocations: [], fromMonth: "2026-01", months: 6 }
-    const burnDowns = computeBurnDown(input)
-    const grid = resolveAllocationGrid(input)
-    const cliffs = computeRevenueCliffs(burnDowns, grid)
-
-    expect(cliffs).toHaveLength(1)
-    expect(cliffs[0].yearMonth).toBe("2026-04")
-    expect(cliffs[0].sources.map((s) => s.clientName).sort()).toEqual(["Acme", "Globex"])
-    expect(cliffs[0].grossLostPerMonth).toBe(5000 + 3000)
-    // Only the open-ended contract still bills in April: 6 × 400.
-    expect(cliffs[0].grossRemainingPerMonth).toBe(2400)
-  })
-
-  it("orders multiple cliffs chronologically", () => {
-    const sources = [
-      source({ id: "e1", daysPerMonth: 10, budgetDays: 10 }),
-      source({ id: "e2", daysPerMonth: 10, budgetDays: 30 }),
-    ]
-    const input = { sources, allocations: [], fromMonth: "2026-01", months: 6 }
-    const cliffs = computeRevenueCliffs(computeBurnDown(input), resolveAllocationGrid(input))
-    expect(cliffs.map((c) => c.yearMonth)).toEqual(["2026-02", "2026-04"])
-  })
-
-  it("returns nothing when no budget runs out", () => {
-    const input = {
-      sources: [source({ budgetDays: null })],
-      allocations: [],
-      fromMonth: "2026-01",
-      months: 6,
-    }
-    expect(computeRevenueCliffs(computeBurnDown(input), resolveAllocationGrid(input))).toEqual([])
-  })
-})
-
 // ─── Half-day allocations ────────────────────────────────────────────────────
 
 /**
@@ -509,8 +465,7 @@ describe("half-day allocations", () => {
       fromMonth: "2026-01",
       months: 3,
     }
-    const cliffs = computeRevenueCliffs(computeBurnDown(input), resolveAllocationGrid(input))
-    expect(cliffs[0].grossLostPerMonth).toBe(1200)
+    expect(computeBurnDown(input)[0].monthlyRevenueAtRisk).toBe(1200)
   })
 })
 
@@ -698,10 +653,6 @@ describe("a contract ends at its endMonth (#154)", () => {
     const burn = computeBurnDown(input)
     // was monthlyRevenueAtRisk 0: the gated fill planned 0 in July
     expect(burn[0]).toMatchObject({ exhaustionMonth: "2026-06", cliffMonth: "2026-07", monthlyRevenueAtRisk: 5000 })
-    // was []: computeRevenueCliffs drops a zero loss
-    expect(computeRevenueCliffs(burn, grid)).toEqual([
-      { yearMonth: "2026-07", sources: [{ sourceId: "e1", clientName: "Acme", monthlyGrossLost: 5000 }], grossLostPerMonth: 5000, grossRemainingPerMonth: 0 },
-    ])
     // was 0 from 2026-07 too; a drop already behind the window stays silent
     expect(computeBurnDown({ ...input, fromMonth: "2026-07" })[0]).toMatchObject({ cliffMonth: "2026-07", monthlyRevenueAtRisk: 5000 })
     expect(computeBurnDown({ ...input, fromMonth: "2026-08" })[0]).toMatchObject({ cliffMonth: null, monthlyRevenueAtRisk: 0 })
@@ -785,7 +736,6 @@ describe("a contract ends at its endMonth (#154)", () => {
     // A budget spent on a row typed after a closed contract's end is no run-rate.
     const stray = { sources: [source({ startMonth: "2026-01", endMonth: "2026-06", budgetDays: 100 })], allocations: [allocation("e1", "2026-09", 50)], fromMonth: "2026-09", months: 3 }
     expect(computeBurnDown(stray)[0]).toMatchObject({ exhaustionMonth: "2026-09", cliffMonth: "2026-10", monthlyRevenueAtRisk: 0 })
-    expect(computeRevenueCliffs(computeBurnDown(stray), resolveAllocationGrid(stray))).toEqual([])
   })
 
   // A budget left over at the end still stops billing: one day under plan hid a
@@ -797,7 +747,6 @@ describe("a contract ends at its endMonth (#154)", () => {
     const burn = computeBurnDown(input)
     // was cliff null, 0: exhaustion needs the budget at 0, and 1 day is left
     expect(burn[0]).toMatchObject({ exhaustionMonth: null, cliffMonth: "2027-03", monthlyRevenueAtRisk: 5000 })
-    expect(computeRevenueCliffs(burn, resolveAllocationGrid(input))).toHaveLength(1) // was []
     // Unchanged: the no-end contract, an end already behind the window, and no budget at all.
     expect(computeBurnDown({ ...input, sources: [C1open] })[0]).toMatchObject({ cliffMonth: "2027-04", monthlyRevenueAtRisk: 5000 })
     expect(computeBurnDown({ ...input, fromMonth: "2027-04", months: 3 })[0]).toMatchObject({ cliffMonth: null, monthlyRevenueAtRisk: 0 })

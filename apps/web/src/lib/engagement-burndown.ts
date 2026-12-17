@@ -95,14 +95,6 @@ export interface EngagementBurnDown {
   monthlyRevenueAtRisk: number
 }
 
-export interface RevenueCliff {
-  yearMonth: string
-  sources: { sourceId: string; clientName: string; monthlyGrossLost: number }[]
-  grossLostPerMonth: number
-  /** What still comes in that month, once the loss has bitten. */
-  grossRemainingPerMonth: number
-}
-
 // ─── Month helpers ───────────────────────────────────────────────────────────
 
 function parseYearMonth(ym: string): Date {
@@ -390,38 +382,4 @@ export function computeBurnDown(input: GridInput): EngagementBurnDown[] {
       monthlyRevenueAtRisk: round2(lostDays * (cliffCell?.dailyRate ?? 0) * source.weight),
     }
   })
-}
-
-/**
- * The months where revenue drops because a budget ran out, with what is lost and
- * what is left. This is the answer to "cosa vuol dire che mi finisce il budget".
- */
-export function computeRevenueCliffs(
-  burnDowns: EngagementBurnDown[],
-  grid: AllocationCell[],
-): RevenueCliff[] {
-  const byMonth = new Map<string, EngagementBurnDown[]>()
-  for (const b of burnDowns) {
-    if (!b.cliffMonth || b.monthlyRevenueAtRisk === 0) continue
-    const arr = byMonth.get(b.cliffMonth) ?? []
-    arr.push(b)
-    byMonth.set(b.cliffMonth, arr)
-  }
-
-  return Array.from(byMonth.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([yearMonth, dropped]) => ({
-      yearMonth,
-      sources: dropped.map((b) => ({
-        sourceId: b.sourceId,
-        clientName: b.clientName,
-        monthlyGrossLost: b.monthlyRevenueAtRisk,
-      })),
-      grossLostPerMonth: round2(dropped.reduce((s, b) => s + b.monthlyRevenueAtRisk, 0)),
-      grossRemainingPerMonth: round2(
-        grid
-          .filter((c) => c.yearMonth === yearMonth)
-          .reduce((s, c) => s + c.billableDays * c.dailyRate * c.weight, 0),
-      ),
-    }))
 }

@@ -79,7 +79,7 @@ describe.each(["en", "it"] as const)("guide/connector.mdx (%s)", (lang) => {
 describe.each(["en", "it"] as const)("area pages' Tools lines (%s)", (lang) => {
   it("name only registered tools", () => {
     const stale: string[] = []
-    for (const file of ["crm", "plan", "invoicing", "books", "solutions", "rent"]) {
+    for (const file of ["crm", "projections", "hours", "invoicing", "books", "solutions", "rent"]) {
       for (const line of guide(lang, `${file}.mdx`).split("\n")) {
         if (!/^(Tools|Strumenti):/.test(line)) continue
         for (const m of line.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)) if (!registered.has(m[1])) stale.push(`${file}: ${m[1]}`)

@@ -117,7 +117,7 @@ describe("Month End's fixes", () => {
     await show()
     const hoursCard = within(card("Hours"))
     expect(hoursCard.getByText("Bottega Rossi · Support: no hours logged")).toBeInTheDocument()
-    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/plan?week=2026-09-07")
+    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/hours?week=2026-09-07")
     fireEvent.click(hoursCard.getByRole("button", { name: "No Work" }))
     await badge("Hours", "Done")
     expect(within(card("Hours")).getByText("Bottega Rossi · Support: no work (0 days)")).toBeInTheDocument()

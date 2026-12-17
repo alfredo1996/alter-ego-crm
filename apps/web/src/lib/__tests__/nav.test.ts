@@ -75,7 +75,8 @@ describe("nav with every plugin on", () => {
     // The nav item is Month End's only gate: an undeclared route would open anywhere.
     ["/month-end", true],
     ["/tasks", true],
-    ["/plan", true],
+    ["/hours", true],
+    ["/projections", true],
     ["/deadlines", true],
     ["/costs", true],
     ["/settings", true],
@@ -101,7 +102,7 @@ describe("nav with every plugin on", () => {
   it("orders each group exactly", async () => {
     const nav = await loadNav()
     expect(nav.visibleNavGroups().map((g) => g.items.map((i) => i.href))).toEqual([
-      ["/pipeline", "/clients", "/contracts", "/collaborators", "/solutions", "/tasks", "/plan", "/deadlines"],
+      ["/pipeline", "/clients", "/contracts", "/collaborators", "/solutions", "/tasks", "/hours", "/projections", "/deadlines"],
       ["/invoices", "/cash-book", "/costs", "/month-end"],
       ["/rent"],
     ])
@@ -210,7 +211,7 @@ describe("nav with plugins left out", () => {
   it("a plugin that is off has no group, and the others keep theirs", async () => {
     const nav = await loadNav("consulting,accounting")
     expect(nav.visibleNavGroups().map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
-      ["Consulting", ["Pipeline", "Clients", "Contracts", "Collaborators", "Solutions", "Tasks", "Plan", "Deadlines"]],
+      ["Consulting", ["Pipeline", "Clients", "Contracts", "Collaborators", "Solutions", "Tasks", "Hours", "Projections", "Deadlines"]],
       ["Accounting", ["Invoices", "Cash Book", "Costs", "Month End"]],
     ])
   })
@@ -230,9 +231,14 @@ describe("nav with plugins left out", () => {
     },
   )
 
+  it.each(["/hours", "/projections"])("closes %s, like the Plan it replaced, when Consulting is left out", async (path) => {
+    const nav = await loadNav("finance")
+    expect(nav.isRouteEnabled(path)).toBe(false)
+  })
+
   it("keeps the pages of the plugins that are listed open", async () => {
     const nav = await loadNav("consulting")
-    expect(["/clients", "/solutions", "/plan", "/contracts"].map((p) => nav.isRouteEnabled(p))).toEqual([true, true, true, true])
+    expect(["/clients", "/solutions", "/hours", "/projections", "/contracts"].map((p) => nav.isRouteEnabled(p))).toEqual([true, true, true, true, true])
   })
 
   it("closes only Rent when Accounting is listed without it", async () => {

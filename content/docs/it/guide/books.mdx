@@ -30,7 +30,7 @@ La pagina ha cinque viste:
 - **Add Cost** registra un pagamento una volta. **Amount Before VAT** è ciò che l'azienda ha pagato; l'IVA si inserisce solo quando lo scontrino mostra IVA italiana recuperabile, e 0 per reverse charge, fornitori esteri o i costi di un appartamento affittato.
 - Chi ha pagato: un conto aziendale, la carta personale del titolare (la SRL la deve al titolare), oppure **non ancora pagato**, una fattura fornitore da pagare. Una fattura fornitore richiede il numero del documento e compare in **You Owe Suppliers**; si paga con il pagamento della fattura fornitore, in tutto o in parte, mai come secondo costo.
 - Un **rimborso** è denaro che un fornitore ha restituito su un conto aziendale.
-- **Add Recurring Cost** è una stima che il Plan conta a ogni periodo. **Record Payment** registra ogni pagamento reale: il Plan conta poi il pagamento al posto della stima di quel mese. Le variazioni di prezzo sono datate, e una non può cadere fuori dalle date del costo.
+- **Add Recurring Cost** è una stima che Proiezioni conta a ogni periodo. **Record Payment** registra ogni pagamento reale: Proiezioni conta poi il pagamento al posto della stima di quel mese. Le variazioni di prezzo sono datate, e una non può cadere fuori dalle date del costo.
 - Un costo di un collaboratore indica il mese di lavoro che paga.
 - Un costo può avere fino a 4 file di fattura (vedi [Invoices](/it/docs/guide/invoicing)).
 - I **finanziamenti soci** hanno una sezione propria: il titolare presta denaro alla SRL, o la SRL lo restituisce. Un rimborso oltre quanto la SRL deve è segnalato. `record_loan` del connettore rifiuta anche lo stesso finanziamento due volte nello stesso giorno, a meno che non gli si dica di forzarlo.

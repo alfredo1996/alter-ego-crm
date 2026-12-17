@@ -168,7 +168,7 @@ function EmptyState({ children }: { children: ReactNode }) {
 }
 
 /**
- * The top of /plan: the hours worked in one ISO week, one row per contract under
+ * The Hours page: the hours worked in one ISO week, one row per contract under
  * its client's header (which folds) and one cell per day, and above it what the
  * week is worth (its hours at the contracts' rates, its share of the plan). Hours
  * are actuals: the plan and every number built on it never read them, until Use
@@ -245,16 +245,16 @@ export function TimecardWeek() {
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/plan">{t("timecardWeek.thisWeek")}</Link>
+                    <Link href="/hours">{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
                   groupLabel={t("timecardWeek.week")}
                   label={weekRange(monday)}
-                  prevHref={`/plan?week=${shiftDays(monday, -7)}`}
+                  prevHref={`/hours?week=${shiftDays(monday, -7)}`}
                   prevLabel={t("timecardWeek.prev")}
                   // Up to the week holding the last day that takes hours.
-                  nextHref={monday < lastMonday ? `/plan?week=${shiftDays(monday, 7)}` : undefined}
+                  nextHref={monday < lastMonday ? `/hours?week=${shiftDays(monday, 7)}` : undefined}
                   nextLabel={t("timecardWeek.next")}
                 />
               </>
