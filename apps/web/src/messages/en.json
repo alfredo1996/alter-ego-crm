@@ -3594,8 +3594,8 @@
     "remaining": {
       "left": "<b>{qty}</b> left of {total}",
       "overBudget": "<b>{qty} over budget</b> of {total}",
-      "notPlanned": "{qty} not planned",
-      "overPlan": "{qty} over plan",
+      "overPlan": "<b>{qty} over plan</b> of {total}",
+      "spent": "{spent} spent · {planned} planned",
       "noCap": "No cap · {n} {mark} worked"
     },
     "cliff": {

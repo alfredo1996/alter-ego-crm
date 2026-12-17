@@ -293,7 +293,7 @@ export function PlanGrid({
     setTyping(null)
   }
 
-  /** The line under a contract's name: what is left, and not planned, counting the month being typed. */
+  /** The line under a contract's name: what is left after the days spent and planned, and how those split, counting the month being typed. */
   const remaining = (source: RevenueSource) => {
     const typed = editing?.startsWith(`${source.id}:`) ? { key: editing, text: draft } : typing?.key.startsWith(`${source.id}:`) ? typing : null
     const ym = typed?.key.slice(source.id.length + 1)

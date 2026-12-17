@@ -108,16 +108,17 @@ describe("what is left on a contract", () => {
     DATA.getTimecards = [timecard("e1", "2026-09-14", 6, null), timecard("e1", "2026-09-15", 4, null)]
     renderGrid()
     const row = await screen.findByRole("rowheader", { name: /Platform/ })
-    expect(row).toHaveTextContent("90 h left of 100")
+    expect(row).toHaveTextContent("0 h left of 100")
+    expect(row).toHaveTextContent("10 spent · 90 planned")
     fireEvent.change(await hours("Platform", "Tuesday 15 Sep"), { target: { value: "8" } })
-    expect(row).toHaveTextContent("86 h left of 100")
+    expect(row).toHaveTextContent("14 spent · 86 planned")
     // An odd number of hours stays exact: 6 + 7 worked leaves 87 h, not 86.96.
     fireEvent.change(await hours("Platform", "Tuesday 15 Sep"), { target: { value: "7" } })
-    expect(row).toHaveTextContent("87 h left of 100")
+    expect(row).toHaveTextContent("13 spent · 87 planned")
     expect(setTimecard).not.toHaveBeenCalled()
-    // A later day is the plan, not worked: left stays.
+    // A later day is the plan, not worked: spent stays.
     fireEvent.change(await hours("Platform", "Wednesday 16 Sep"), { target: { value: "2" } })
-    expect(row).toHaveTextContent("87 h left of 100")
+    expect(row).toHaveTextContent("13 spent · 87 planned")
   })
 
   it("reads a contract with no budget as no cap", async () => {
@@ -344,7 +345,7 @@ describe("a contract with a collaborator on it", () => {
     DATA.getEngagements = [{ ...contract("e1", "Platform", null), contractedDays: 10 }, contract("e3", "Support", null)]
     renderGrid()
     // 6 + 4 + 8 = 18 h = 2.25 d of 10.
-    expect(await screen.findByRole("rowheader", { name: "Acme · Platform" })).toHaveTextContent("7.75 d left of 10")
+    expect(await screen.findByRole("rowheader", { name: "Acme · Platform" })).toHaveTextContent("2.25 spent · 7.75 planned")
   })
 
   it("a client with two contracts, one of them with two people on it, says 2 contracts, not 3", async () => {

@@ -535,7 +535,7 @@ export type RemainingDrafts = {
 }
 
 export type ContractRemaining =
-  | { cap: true; total: number; worked: number; left: number; plannedAhead: number; notPlanned: number }
+  | { cap: true; total: number; worked: number; plannedAhead: number; notPlanned: number }
   | { cap: false; worked: number }
 
 /**
@@ -598,7 +598,6 @@ export function contractRemaining(input: {
     cap: true,
     total,
     worked: workedDays,
-    left,
     plannedAhead,
     notPlanned: left - plannedAhead,
   }

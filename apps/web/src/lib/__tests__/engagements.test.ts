@@ -584,7 +584,7 @@ describe("contractUsage", () => {
     expect(inContractUnit(usage.used, "hour")).toBe(3)
     expect(inContractUnit(usage.months[0].used, "hour")).toBe(3)
     const plan = contractRemaining({ engagement: hourly, timecards: [tc("2026-10-02", 3)], cells: [], today: "2026-10-15" })
-    expect(plan.cap && inContractUnit(plan.left, "hour")).toBe(inContractUnit(usage.left, "hour"))
+    expect(plan.cap && inContractUnit(plan.notPlanned, "hour")).toBe(inContractUnit(usage.left, "hour"))
   })
 
   it("a day contract still reads whole hundredths of a day: 1 d of 10 leaves 9 d", () => {
@@ -693,20 +693,20 @@ describe("contractRemaining", () => {
   const run = (over: Partial<Parameters<typeof contractRemaining>[0]> = {}) =>
     contractRemaining({ engagement, timecards: worked, cells: [], today, ...over })
 
-  it("a 60 d contract with 27.5 d worked and 28.5 d planned ahead has 32.5 left and 4 not planned", () => {
+  it("a 60 d contract with 27.5 d worked and 28.5 d planned ahead has 4 not planned", () => {
     expect(run({ cells: plan(["2026-11", 20], ["2026-12", 8.5]) })).toEqual({
-      cap: true, total: 60, worked: 27.5, left: 32.5, plannedAhead: 28.5, notPlanned: 4,
+      cap: true, total: 60, worked: 27.5, plannedAhead: 28.5, notPlanned: 4,
     })
   })
 
   it("a plan beyond what is left is a negative not planned", () => {
     const typed = [{ engagementId: "e1", yearMonth: "2026-11" }, { engagementId: "e1", yearMonth: "2026-12" }]
-    expect(run({ cells: plan(["2026-11", 30], ["2026-12", 12.5]), allocations: typed })).toMatchObject({ left: 32.5, notPlanned: -10 })
+    expect(run({ cells: plan(["2026-11", 30], ["2026-12", 12.5]), allocations: typed })).toMatchObject({ worked: 27.5, notPlanned: -10 })
   })
 
   it("an amendment adding days raises the total", () => {
     const amended = { ...engagement, amendments: [{ addedDays: 10 }] }
-    expect(run({ engagement: amended })).toMatchObject({ total: 70, left: 42.5 })
+    expect(run({ engagement: amended })).toMatchObject({ total: 70, worked: 27.5, notPlanned: 42.5 })
   })
 
   it("an hourly contract is the same days, in hours once shown", () => {
@@ -715,14 +715,14 @@ describe("contractRemaining", () => {
       engagement: { id: "e1", contractedDays: 12.5 }, timecards: [day("2026-10-05", 40)],
       cells: plan(["2026-11", 2.5]), today,
     })
-    expect(r).toMatchObject({ left: 7.5, notPlanned: 5 })
+    expect(r).toMatchObject({ worked: 5, notPlanned: 5 })
   })
 
   it("keeps odd hours exact: 3 h of 100 h leaves 97 h, not 97.04", () => {
     // 100 h = 12.5 d; 3 h = 0.375 d. Unrounded, so the one display rounding in hours gives 97 and 3.
     const r = contractRemaining({ engagement: { id: "e1", contractedDays: 12.5 }, timecards: [day("2026-10-05", 3)], cells: [], today })
-    expect(r).toMatchObject({ cap: true, left: 12.125, worked: 0.375 })
-    expect(inContractUnit(r.cap ? r.left : 0, "hour")).toBe(97)
+    expect(r).toMatchObject({ cap: true, notPlanned: 12.125, worked: 0.375 })
+    expect(inContractUnit(r.cap ? r.notPlanned : 0, "hour")).toBe(97)
     expect(contractRemaining({ engagement: { id: "e1", contractedDays: null }, timecards: [day("2026-10-05", 3)], cells: [], today })).toEqual({ cap: false, worked: 0.375 })
   })
 
@@ -732,7 +732,7 @@ describe("contractRemaining", () => {
 
   it("the current month's plan counts only what is not worked yet", () => {
     const tc = [...worked, day("2026-10-05", 16)] // 2 d this month
-    expect(run({ timecards: tc, cells: plan(["2026-10", 10]) })).toMatchObject({ left: 30.5, plannedAhead: 8, notPlanned: 22.5 })
+    expect(run({ timecards: tc, cells: plan(["2026-10", 10]) })).toMatchObject({ plannedAhead: 8, notPlanned: 22.5 })
     expect(run({ timecards: tc, cells: plan(["2026-10", 1]) })).toMatchObject({ plannedAhead: 0 })
   })
 
@@ -744,7 +744,7 @@ describe("contractRemaining", () => {
   it("a draft replaces its stored value", () => {
     const tc = [day("2026-10-19", 8)]
     const base = { timecards: tc, cells: plan(["2026-11", 10]) }
-    expect(run({ ...base, drafts: { hours: { "2026-10-19": 16 } } })).toMatchObject({ worked: 2, left: 58 })
+    expect(run({ ...base, drafts: { hours: { "2026-10-19": 16 } } })).toMatchObject({ worked: 2, plannedAhead: 10, notPlanned: 48 })
     expect(run({ ...base, drafts: { hours: { "2026-11-02": 8 } } })).toMatchObject({ worked: 1, plannedAhead: 10 })
     expect(run({ ...base, drafts: { hours: { "2026-11-02": 120 } } })).toMatchObject({ plannedAhead: 15 })
     expect(run({ ...base, drafts: { months: { "2026-11": 4 } } })).toMatchObject({ plannedAhead: 4 })
@@ -757,7 +757,7 @@ describe("contractRemaining", () => {
     const none = { timecards: [], cells }
 
     it("an untouched capped contract is never over plan: the default fills only the budget", () => {
-      expect(run({ ...none })).toMatchObject({ left: 60, plannedAhead: 60, notPlanned: 0 })
+      expect(run({ ...none })).toMatchObject({ worked: 0, plannedAhead: 60, notPlanned: 0 })
     })
 
     it("a typed month counts in full: over plan by exactly its excess", () => {
@@ -795,8 +795,8 @@ describe("contractRemaining", () => {
   it("worked beyond the budget: nothing left, and any plan ahead is over plan", () => {
     // 62 d worked of 60 d: 496 h.
     const over = [day("2026-09-01", 496)]
-    expect(run({ timecards: over })).toMatchObject({ worked: 62, left: 0, notPlanned: 0 })
-    expect(run({ timecards: over, cells: plan(["2026-11", 5]), drafts: { months: { "2026-11": 5 } } })).toMatchObject({ left: 0, notPlanned: -5 })
+    expect(run({ timecards: over })).toMatchObject({ worked: 62, plannedAhead: 0, notPlanned: 0 })
+    expect(run({ timecards: over, cells: plan(["2026-11", 5]), drafts: { months: { "2026-11": 5 } } })).toMatchObject({ worked: 62, notPlanned: -5 })
   })
 })
 
@@ -810,12 +810,12 @@ describe("two people's hours on one contract", () => {
   ]
 
   it("contractRemaining counts both on a shared day", () => {
-    expect(contractRemaining({ engagement, timecards: both, cells: [], today })).toMatchObject({ worked: 2, left: 58 })
+    expect(contractRemaining({ engagement, timecards: both, cells: [], today })).toMatchObject({ worked: 2, plannedAhead: 0, notPlanned: 58 })
   })
 
   it("a typed day replaces the day's total, everyone's", () => {
     const r = contractRemaining({ engagement, timecards: both, cells: [], today, drafts: { hours: { "2026-10-05": 24 } } })
-    expect(r).toMatchObject({ worked: 3, left: 57 })
+    expect(r).toMatchObject({ worked: 3, plannedAhead: 0, notPlanned: 57 })
   })
 
   it("contractUsage and its run-out count both", () => {

@@ -471,17 +471,17 @@ describe("what is left on a contract", () => {
       />,
     )
 
-  it("says what is left and what is not planned, and moves not planned while a month is typed", () => {
+  it("says what is left after the plan and what is spent and planned, and moves both while a month is typed", () => {
     const december = [{ id: "a1", userId: "u1", engagementId: capped.id, yearMonth: "2026-12", days: 10 }] as Allocation[]
     renderCapped({ cells: planCells([capped], december, "2026-10"), allocations: december })
-    expect(row()).toHaveTextContent("36.5 d left of 60")
-    expect(row()).toHaveTextContent("16.5 d not planned")
+    expect(row()).toHaveTextContent("16.5 d left of 60")
+    expect(row()).toHaveTextContent("23.5 spent · 20 planned")
     fireEvent.click(screen.getByRole("button", { name: /^Acme · Platform, November 2026/ }))
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "14" } })
-    expect(row()).toHaveTextContent("36.5 d left of 60") // typed, not saved
-    expect(row()).toHaveTextContent("12.5 d not planned")
+    expect(row()).toHaveTextContent("12.5 d left of 60") // typed, not saved
+    expect(row()).toHaveTextContent("23.5 spent · 24 planned")
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "30" } })
-    expect(row()).toHaveTextContent("3.5 d over plan") // December was typed, so it counts in full
+    expect(row()).toHaveTextContent("3.5 d over plan of 60") // December was typed, so it counts in full
   })
 
   it("clearing an explicit month after the contract's end previews 0, as saving does", () => {
@@ -508,14 +508,14 @@ describe("what is left on a contract", () => {
     }
 
     it("opening a default cell changes nothing", () => {
-      open([dec] as Allocation[], "5.5 d over plan")
-      expect(row()).toHaveTextContent("5.5 d over plan")
+      open([dec] as Allocation[], "5.5 d over plan of 60")
+      expect(row()).toHaveTextContent("5.5 d over plan of 60")
     })
 
     it("clearing a stored month previews the default, capped by the room", () => {
-      open([dec, nov] as Allocation[], "8.5 d over plan")
+      open([dec, nov] as Allocation[], "8.5 d over plan of 60")
       fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "" } })
-      expect(row()).toHaveTextContent("5.5 d over plan")
+      expect(row()).toHaveTextContent("5.5 d over plan of 60")
     })
   })
 
