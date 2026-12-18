@@ -67,7 +67,7 @@ describe("the dated list in Italian", () => {
       invoices: [invoice],
       engagements: [{ ...contract, name: "Platform" }],
       clients: [],
-      burnDowns: [{ sourceId: "e1", clientName: "Acme", cells: [], exhaustionMonth: "2026-09", cliffMonth: "2026-10", monthlyRevenueAtRisk: 5000 }],
+      burnDowns: [{ sourceId: "e1", clientName: "Acme", cells: [], exhaustionMonth: "2026-09" }],
       today: "2026-06-15",
       t: italian,
     })
@@ -79,7 +79,7 @@ describe("the dated list in Italian", () => {
   })
 
   it("words the budget of a contract with no name without a made-up name", () => {
-    const burnDowns = [{ sourceId: "e1", clientName: "Acme", cells: [], exhaustionMonth: "2026-09", cliffMonth: "2026-10", monthlyRevenueAtRisk: 5000 }]
+    const burnDowns = [{ sourceId: "e1", clientName: "Acme", cells: [], exhaustionMonth: "2026-09" }]
     const labels = (t?: Translator) => buildCompanyCalendar({ engagements: [contract], burnDowns, today: "2026-06-15", t }).map((i) => i.label)
     expect(labels(italian)).toEqual(["Budget del contratto esaurito"])
     expect(labels()).toEqual(["Contract budget used up"])

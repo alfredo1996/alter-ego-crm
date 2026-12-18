@@ -12,7 +12,7 @@ import type { Locator, Page } from "@playwright/test"
  * months then read Invoiced. Mark Paid, credit notes, edits and deletes go
  * through the same sheet and the invoice table on /invoices and the client
  * page. The spec seeds through the mock backend the app exposes to e2e (see
- * Providers): the week of hours on /plan has its own spec, hours.spec.ts.
+ * Providers): the week of hours on /hours has its own spec, hours.spec.ts.
  */
 
 type MockWindow = Window & { __mockBackend?: BackendAdapter }

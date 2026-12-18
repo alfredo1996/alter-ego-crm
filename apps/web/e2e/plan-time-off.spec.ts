@@ -1,7 +1,7 @@
 import { format } from "date-fns"
 
 import { test, expect } from "./fixtures"
-import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
+import { signIn, navigateTo, uniqueName, openEditPlan } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
 import type { Page } from "@playwright/test"
@@ -36,7 +36,8 @@ test.describe("Plan: time off", () => {
       },
       { client: uniqueName("Off"), startMonth: format(new Date(), "yyyy-MM") },
     )
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
     await expect(page.getByRole("heading", { name: "Days by Month" })).toBeVisible()
 
     const now = new Date()

@@ -95,8 +95,13 @@ const SCANNED: ScannedPage[] = [
     path: "/solutions",
     dialogs: [{ open: (p) => p.getByRole("button", { name: "Nuova soluzione" }).click(), dialog: "Nuova soluzione", submit: "Crea soluzione" }],
   },
-  // The plan's dialogs (the Runway floor) need a company account: its page is scanned open, its wording by plan-language.test.tsx.
-  { name: "Piano", path: "/plan", dialogs: [] },
+  { name: "Ore", path: "/hours", dialogs: [] },
+  // The floor dialog needs a company account: its wording is checked by plan-language.test.tsx.
+  {
+    name: "Proiezioni",
+    path: "/projections",
+    dialogs: [{ open: (p) => p.getByRole("button", { name: "Modifica piano" }).click(), dialog: "Modifica piano" }],
+  },
   {
     name: "Scadenze",
     path: "/deadlines",
@@ -317,15 +322,15 @@ test.describe("Italiano: Consulenza", () => {
     await amend.getByRole("button", { name: /^Salva addendum|Salva e ricalcola$/ }).click()
     await expect(amend).toBeHidden()
   })
-  test("hours are logged in the Plan and a deadline is created in Italian", async ({ page, isMobile }) => {
+  test("hours are logged on Ore and a deadline is created in Italian", async ({ page, isMobile }) => {
     test.skip(!!isMobile, "The flow is checked on desktop")
     const client = uniqueName("Eta Srl")
     const title = uniqueName("Parcella commercialista")
     await signIn(page)
     await seed(page, { client, deals: ["a", "b", "c", "d", "e"].map((d) => uniqueName(d)) as [string, string, string, string, string] })
 
-    await navigateTo(page, "Piano", "/plan")
-    await expect(page.getByRole("heading", { level: 1, name: "Piano" })).toBeVisible()
+    await navigateTo(page, "Ore", "/hours")
+    await expect(page.getByRole("heading", { level: 1, name: "Ore" })).toBeVisible()
     const week = page.getByRole("table", { name: /^Ore dal / })
     const row = week.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(client) }) })
     await row.getByRole("textbox").first().fill("8")

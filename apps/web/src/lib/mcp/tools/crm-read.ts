@@ -720,7 +720,7 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "Monthly Plan",
       description:
-        "The next months' plan exactly as the Plan page shows it: per month, each contract's planned " +
+        "The next months' plan exactly as Edit Plan, on the Projections page, shows it: per month, each contract's planned " +
         "and billable days, the budget left after the month (remainingDays, null = no budget) and " +
         "revenue (billable days × the daily rate in force that month; a contract signed in hours says plannedHours, billableHours and remainingHours), plus capacity (available days, time off, overbooking flag). " +
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
@@ -748,7 +748,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed" })
         const cells = revenueCells({ sources, allocations, from, to })
         const capacity = capacityForMonths({ engagements, allocations, capacityDocs, from, months, collaborators, assignments })
-        // The Projection the Plan page reads: its collaborators / other costs / costs, one engine.
+        // The Projection the Projections page reads: its collaborators / other costs / costs, one engine.
         const projection = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments }, from, months)
         const costsOf = new Map(projection.map((p) => [p.yearMonth, p]))
 
@@ -809,7 +809,7 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "Quarters",
       description:
-        "Revenue, costs and net per calendar quarter and month, as the Plan page's Quarters section shows them. A month that " +
+        "Revenue, costs and net per calendar quarter and month. A month that " +
         "has ended counts what happened (source invoiced): revenue invoiced for it, collaborators' invoices counted by the " +
         "month of work they pay (For Month, so an invoice dated the next month still counts in its own), other costs by " +
         "date, and the collaborators' plan beside their invoices (fixed fee in force plus the days logged × rate) with the " +
@@ -1041,7 +1041,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "always split by contract, and byContract totals each one. client filters to one client; " +
         "engagementId to one contract by id or name (within the client when both are given). Month rows add " +
         "storedPlannedDays, the days the plan stores for that month (null = the contract default applies). " +
-        "useDays is what the Plan page's Use would write for that contract-month (null = nothing to use): offer " +
+        "useDays is what Use in Edit Plan would write for that contract-month (null = nothing to use): offer " +
         "log_allocation mode 'set' with it. Hours dated after " +
         "today (Europe/Rome) are scheduled, not worked: they come apart in scheduled (hours, days, rows), " +
         "never in total, byContract or rows. Actuals; scheduled days apart; the forecast is get_plan.",
@@ -1106,11 +1106,11 @@ export function registerCrmReadTools(server: McpServer): void {
         // A day's note is the owner's; a collaborator's rows come first so the owner's wins.
         const notes = new Map([...pool].sort((a, b) => Number(!!b.collaboratorId) - Number(!!a.collaboratorId)).map((t) => [`${t.engagementId}:${t.date}`, t.notes]))
         const today = isoDate(now)
-        // The Plan page's Use, by the same rule. It acts on whole months, so it reads every
+        // Use in Edit Plan, by the same rule. It acts on whole months, so it reads every
         // timecard, not only the window's or the filter's.
         const cells = groupBy === "month" ? planCells(engagements, allocations, today.slice(0, 7)) : null
         const hoursOf = cells && monthHours(timecards, today)
-        // The Plan passes the month's time off to Use, so list_time does too.
+        // Edit Plan passes the month's time off to Use, so list_time does too.
         const daysOffOf = new Map<string, number>()
         if (hoursOf) {
           const months = [...hoursOf.covered.keys()].sort()

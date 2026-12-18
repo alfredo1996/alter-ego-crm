@@ -2,7 +2,7 @@ import { addDays, addMonths, endOfMonth, format, subDays, subMonths } from "date
 
 import { test, expect } from "./fixtures"
 import { seedSummaries } from "./helpers/summaries-seed"
-import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
+import { signIn, navigateTo, openEditPlan, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
 import type { Locator, Page } from "@playwright/test"
@@ -82,7 +82,8 @@ test.describe("CRM", () => {
       { link: "Invoices", url: "/invoices", heading: "Invoices" },
       { link: "Cash Book", url: "/cash-book", heading: "Cash Book" },
       { link: "Tasks", url: "/tasks", heading: "Tasks" },
-      { link: "Plan", url: "/plan", heading: "Plan" },
+      { link: "Hours", url: "/hours", heading: "Hours" },
+      { link: "Projections", url: "/projections", heading: "Projections" },
       { link: "Deadlines", url: "/deadlines", heading: "Deadlines" },
       { link: "Costs", url: "/costs", heading: "Costs" },
     ]
@@ -184,13 +185,13 @@ test.describe("CRM", () => {
       await expect(page.getByRole("button", { name: "Won" })).toHaveCount(0)
 
       // ...and arrive as a contract on the client, named after the deal (#163:
-      // it used to be saved nameless), and as a row on the plan.
+      // it used to be saved nameless), and as a row on Projections.
       await navigateTo(page, "Clients", "/clients")
       await expect(page.getByText(client)).toBeVisible()
       await expect(page.getByText("Da vincere", { exact: true })).toBeVisible()
       await expect(page.getByText(/10 days\/month/)).toBeVisible()
 
-      await navigateTo(page, "Plan", "/plan")
+      await navigateTo(page, "Projections", "/projections")
       await expect(page.getByText(client).first()).toBeVisible()
     })
 
@@ -213,7 +214,8 @@ test.describe("CRM", () => {
       await form.getByRole("button", { name: /^create contract$/i }).click()
       await expect(form).toBeHidden()
 
-      await navigateTo(page, "Plan", "/plan")
+      await navigateTo(page, "Projections", "/projections")
+      await openEditPlan(page)
       const plan = page.getByRole("table", { name: "Days by month" })
       await expect(plan.getByRole("row").filter({ hasText: client })).toContainText(
         `until ${format(lastMonth, "MMM yyyy")}`,
@@ -253,7 +255,7 @@ test.describe("CRM", () => {
       await expect(page.getByText("Ancora aperta")).toBeHidden()
 
       // ...and so did the contract, so the plan has nothing left to bill.
-      await navigateTo(page, "Plan", "/plan")
+      await navigateTo(page, "Projections", "/projections")
       await expect(page.getByText(/no active contracts/i)).toBeVisible()
     })
   })
@@ -738,7 +740,8 @@ test.describe("CRM", () => {
       await form.getByRole("button", { name: /^create contract$/i }).click()
       await expect(form).toBeHidden()
 
-      await navigateTo(page, "Plan", "/plan")
+      await navigateTo(page, "Projections", "/projections")
+      await openEditPlan(page)
       // This month's plan button: named "Client · contract, Month yyyy: N d planned".
       const month = () =>
         page

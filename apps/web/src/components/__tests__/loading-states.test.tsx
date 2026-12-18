@@ -23,7 +23,7 @@ import { TaskBoard } from "@/components/crm/task-board"
 import { TimecardWeek } from "@/components/crm/timecard-week"
 import { DeadlinesShell } from "@/components/deadlines/deadlines-shell"
 import { MonthEndShell } from "@/components/month-end/month-end-shell"
-import { PlanShell } from "@/components/plan/plan-shell"
+import { ProjectionsShell } from "@/components/projections/projections-shell"
 
 import type { ComponentType } from "react"
 
@@ -94,10 +94,10 @@ const SHELLS: { name: string; Shell: ComponentType; loaded: () => void }[] = [
   },
   { name: "solutions", Shell: SolutionCatalog, loaded: () => screen.getByRole("heading", { name: "Solutions" }) },
   { name: "invoices", Shell: () => <BillingShell />, loaded: () => screen.getByRole("heading", { name: "Invoices", level: 1 }) },
-  { name: "plan", Shell: PlanShell, loaded: () => screen.getByRole("heading", { name: "Plan" }) },
+  { name: "projections", Shell: ProjectionsShell, loaded: () => screen.getByRole("heading", { name: "Projections", level: 1 }) },
   { name: "deadlines", Shell: DeadlinesShell, loaded: () => screen.getByRole("heading", { name: "Deadlines" }) },
   { name: "tasks", Shell: TaskBoard, loaded: () => screen.getByText(/No tasks yet/) },
-  // The week of hours on /plan, which also gates on its own reads (PlanShell's are a superset).
+  // The week of hours on /hours, which also gates on its own reads (ProjectionsShell's are a superset).
   { name: "week of hours", Shell: TimecardWeek, loaded: () => screen.getByRole("rowheader", { name: /^Acme · / }) },
   { name: "costs", Shell: CompanyExpensesShell, loaded: () => screen.getByRole("heading", { name: "Costs" }) },
   { name: "cash book", Shell: CashBookShell, loaded: () => screen.getByRole("heading", { name: "Cash Book" }) },
@@ -164,11 +164,11 @@ it("the client page keeps its spinner while the timecards load", async () => {
   expect(screen.queryByText(/No hours logged/)).toBeNull()
 })
 
-// Days by month's second line and the week of hours are the timecards': nothing may show before them.
-it("the plan page keeps its spinner while the timecards load", async () => {
+// Contracts' lines and Edit Plan's hours are the timecards': nothing may show before them.
+it("the projections page keeps its spinner while the timecards load", async () => {
   reads.mode = "data"
   reads.hang = ["getTimecards"]
-  renderShell(PlanShell)
+  renderShell(ProjectionsShell)
   await settle()
   expect(screen.getByRole("status")).toBeInTheDocument()
   expect(screen.queryByRole("table")).toBeNull()

@@ -35,7 +35,7 @@ export const fetchTimecards = (queryClient: QueryClient, userId: string) =>
     staleTime: 0,
   })
 
-/** Upsert on (contract, day, person): the week grid on /plan and log_time write the same document. */
+/** Upsert on (contract, day, person): the week grid on /hours and log_time write the same document. */
 export const useSetTimecard = createMutationHook<SetTimecardInput, Timecard>(TIMECARDS_KEY, (userId, input) =>
   getBackend().db.setTimecard(userId, input),
 )

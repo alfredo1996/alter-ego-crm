@@ -9,7 +9,7 @@ import type { Allocation, Assignment, CapacityDoc, Collaborator, Engagement } fr
 
 /**
  * The owner's days: what a month holds (weekdays less time off) against what the contracts plan.
- * One calculation for the Plan page and the connector's capacity tools (the MCP helpers import it).
+ * One calculation for Edit Plan and the connector's capacity tools (the MCP helpers import it).
  */
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0

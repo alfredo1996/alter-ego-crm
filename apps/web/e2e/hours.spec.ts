@@ -14,19 +14,19 @@ import {
 } from "date-fns"
 
 import { test, expect } from "./fixtures"
-import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
+import { signIn, navigateTo, openEditPlan, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
 import type { Locator, Page } from "@playwright/test"
 
 /**
- * The week of hours on /plan: type hours into a day, see the row and the week add up,
+ * The week of hours on /hours: type hours into a day, see the row and the week add up,
  * find them again after moving between weeks, and clear them. Most steps work in
  * last week, whose days are all past whatever day the suite runs on; days to come
  * take scheduled hours, up to 3 months ahead. Contracts sit under a header per
- * client, which folds. Days by month sits under the week on the same page, so
- * every week locator is scoped to its table ("Hours from …") and every plan one to
- * "Days by month": both have "Client · Contract" rows. The contract is seeded
+ * client, which folds. Days by Month lives in Edit Plan on /projections, where Use
+ * puts a month's hours in the plan: a week locator is scoped to its table ("Hours
+ * from …") and a plan one to "Days by month": both have "Client · Contract" rows. The contract is seeded
  * through the mock backend the app exposes to e2e (see Providers); the contract
  * form has specs of its own.
  */
@@ -103,7 +103,7 @@ function contractRow(page: Page, client: string, contract = "Retainer") {
   return weekTable(page).getByRole("row").filter({ has: page.getByRole("rowheader", { name: `${client} · ${contract}` }) })
 }
 
-/** The plan's months: "Days by month" on /plan. */
+/** The plan's months: "Days by month" in Edit Plan. */
 function planTable(page: Page) {
   return page.getByRole("table", { name: "Days by month" })
 }
@@ -113,7 +113,7 @@ function plannedDays(page: Page, client: string, month: string, days: number) {
   return planTable(page).getByRole("button", { name: `${client} · Retainer, ${month}: ${days} d planned`, exact: true })
 }
 
-/** `client`'s contract-month cells on /plan: two months back, last month, this month, next month... */
+/** `client`'s contract-month cells in Edit Plan: two months back, last month, this month, next month... */
 function planCell(page: Page, client: string, index: number) {
   return planTable(page)
     .getByRole("row")
@@ -167,12 +167,12 @@ function weekResultTile(page: Page, tile: string) {
   return page.getByRole("region", { name: "Week result" }).getByText(tile, { exact: true }).locator("..")
 }
 
-/** Opens /plan on last week and returns its Monday. */
+/** Opens /hours on last week and returns its Monday. */
 async function openLastWeek(page: Page) {
-  await navigateTo(page, "Plan", "/plan")
-  await expect(page.getByRole("heading", { name: "Plan", level: 1 })).toBeVisible()
+  await navigateTo(page, "Hours", "/hours")
+  await expect(page.getByRole("heading", { name: "Hours", level: 1 })).toBeVisible()
   await page.getByRole("link", { name: "Previous week" }).click()
-  await expect(page).toHaveURL(/\/plan\?week=\d{4}-\d{2}-\d{2}$/)
+  await expect(page).toHaveURL(/\/hours\?week=\d{4}-\d{2}-\d{2}$/)
   return new URL(page.url()).searchParams.get("week") as string
 }
 
@@ -244,37 +244,23 @@ test.describe("Hours", () => {
     await expect.poll(() => storedHours(page)).toEqual([[tuesday, 2.5]])
   })
 
-  // The page is one scroll with anchor chips: a chip jumps, and nothing unmounts, so a draft keeps until its blur saves it.
-  test("jumping to Projection saves what was just typed, in the week and in Days by Month", async ({ page }) => {
+  // Nothing waits for a Save: leaving the week blurs the cell, and so does closing Edit Plan.
+  test("leaving the week saves what was just typed, and so does closing Edit Plan on a typed cell", async ({ page }) => {
     const client = uniqueName("Tab")
     await seedContract(page, client)
     const monday = await openLastWeek(page)
     const thisMonth = format(new Date(), "yyyy-MM")
-    const chip = (name: string) => page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name })
     const mon = contractRow(page, client).getByRole("textbox").nth(0)
 
     await mon.fill("8")
-    await chip("Projection").click()
+    await navigateTo(page, "Projections", "/projections")
     await expect.poll(() => storedHours(page)).toEqual([[monday, 8]])
 
-    await chip("This Week").click()
-    await expect(mon).toHaveValue("8")
+    await openEditPlan(page)
     await plannedDays(page, client, format(new Date(), "MMMM yyyy"), 10).click()
     await planTable(page).getByRole("spinbutton").fill("12")
-    await chip("Projection").click()
+    await page.getByRole("button", { name: "Done" }).click()
     await expect.poll(() => storedDays(page, client)).toEqual([[thisMonth, 12]])
-  })
-
-  test("the projection shows twelve months, and Show 24 Months all of them", async ({ page }) => {
-    await seedContract(page, uniqueName("Months"))
-    await navigateTo(page, "Plan", "/plan")
-    await expect(page.getByRole("tab")).toHaveCount(0)
-    const rows = page.getByRole("table", { name: /^Projection by month/ }).getByRole("row")
-    // Header, the months, the total.
-    await expect(rows).toHaveCount(14)
-    await page.getByRole("button", { name: "Show 24 Months" }).click()
-    await expect(rows).toHaveCount(26)
-    await expect(page.getByRole("button", { name: "Show 12 Months" })).toBeVisible()
   })
 
   test("a cell typed into again while its save is in flight stores what was typed last", async ({ page }) => {
@@ -483,13 +469,13 @@ test.describe("Hours", () => {
   test("logs hours ahead, up to 3 months", async ({ page }) => {
     const client = uniqueName("Ahead")
     await seedContract(page, client)
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     const row = contractRow(page, client)
     const totals = weekTable(page).getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Total" }) })
 
     // Next week's Monday is after today: it takes hours, stored as they are, drawn dashed.
     await page.getByRole("link", { name: "Next week" }).click()
-    await expect(page).toHaveURL(/\/plan\?week=\d{4}-\d{2}-\d{2}$/)
+    await expect(page).toHaveURL(/\/hours\?week=\d{4}-\d{2}-\d{2}$/)
     const nextMonday = new URL(page.url()).searchParams.get("week") as string
     const mon = row.getByRole("textbox").nth(0)
     await expect(mon).toBeEnabled()
@@ -547,14 +533,14 @@ test.describe("Hours", () => {
     await expect(thu).toBeDisabled()
   })
 
-  test("a week's hours show in Days by month on the same page, and Use puts them in the plan", async ({ page }) => {
+  test("a week's hours show in Edit Plan, and Use puts them in the plan", async ({ page }) => {
     const client = uniqueName("Close")
     const now = new Date()
     const lastMonth = format(subMonths(now, 1), "yyyy-MM")
     const lastName = format(subMonths(now, 1), "MMMM yyyy")
     // Started 3 months back, so last month is in the plan.
     await seedContract(page, client, { startMonth: format(subMonths(now, 3), "yyyy-MM") })
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Hours", "/hours")
     const row = contractRow(page, client)
 
     // Back to a week wholly inside last month.
@@ -575,7 +561,9 @@ test.describe("Hours", () => {
     await wed.fill("4")
     await wed.press("Tab")
 
-    // 20 h = 2.5 d against the contract's default 10, under the week: shown before anything is written.
+    // 20 h = 2.5 d against the contract's default 10, in Edit Plan: shown before anything is written.
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
     const last = planCell(page, client, 1)
     const use = last.getByRole("button", { name: `Use hours: ${client} · Retainer, ${lastName}, ` })
     await expect(use).toHaveText("Use 2.5 d")
@@ -586,8 +574,13 @@ test.describe("Hours", () => {
     await expect.poll(() => storedDays(page, client)).toEqual([[lastMonth, 2.5]])
 
     // Then the hours change: the plan keeps what was used until Use is clicked again.
+    await page.keyboard.press("Escape")
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`/hours\\?week=${monday}$`))
     await wed.fill("6")
     await wed.press("Tab")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
     await expect(use).toHaveText("Use 2.75 d")
     await expect(plannedDays(page, client, lastName, 2.5)).toBeVisible()
     await expect.poll(() => storedDays(page, client)).toEqual([[lastMonth, 2.5]])
@@ -603,14 +596,16 @@ test.describe("Hours", () => {
       startMonth: format(subMonths(now, 3), "yyyy-MM"),
       hours: [[`${lastMonth}-10`, 8], [`${lastMonth}-11`, 8], [`${lastMonth}-12`, 4]],
     })
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
 
     const last = planCell(page, client, 1)
     const use = last.getByRole("button", { name: `Use hours: ${client} · Retainer, ${lastName}, ` })
     const useAll = planTable(page)
       .getByRole("columnheader", { name: format(subMonths(now, 1), "MMM ''yy") })
       .getByRole("button", { name: /^Use All/ })
-    const undo = page.getByRole("button", { name: "Undo" })
+    // The sheet's own Undo: the toast sits outside the open sheet, which hides it from the accessibility tree.
+    const undo = page.getByRole("dialog", { name: "Edit Plan" }).getByRole("button", { name: "Undo" })
 
     // 20 h = 2.5 d against the contract's default 10: shown before anything is written.
     await expect(plannedDays(page, client, lastName, 10)).toBeVisible()
@@ -671,7 +666,8 @@ test.describe("Hours", () => {
     // Seeded before the page opens: what it has read stays fresh for a minute.
     await seedContract(page, pace, { hours: weekdays.slice(0, 2) })
     await seedContract(page, raise, { hours: weekdays.slice(0, 11) })
-    await navigateTo(page, "Plan", "/plan")
+    await navigateTo(page, "Projections", "/projections")
+    await openEditPlan(page)
 
     // 2 d against 10, with 11 weekdays of the month covered: too early to lower it.
     await expect(planCell(page, pace, 3)).toContainText("2 of 10 d")

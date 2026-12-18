@@ -913,7 +913,7 @@ export function groupTimecards(
 
 // ─── Capacity ────────────────────────────────────────────────────────────────
 
-// Moved to a shared module so the Plan page reads the same calculation.
+// Moved to a shared module so the Projections page reads the same calculation.
 export { allocatedDaysForMonth, capacityForMonths } from "@/lib/capacity"
 export type { CapacityMonth } from "@/lib/capacity"
 
@@ -929,7 +929,7 @@ export type PlanBook = {
   assignments: Assignment[]
 }
 
-/** The Plan page's committed Projection: one engine, no second computation. */
+/** The Projections page's committed Projection: one engine, no second computation. */
 export function planProjection(book: PlanBook, from: string, months: number): ProjectionMonth[] {
   return buildProjection({
     sources: toRevenueSources({ engagements: book.engagements, opportunities: [], clients: book.clients, scenario: "committed" }),
@@ -991,7 +991,7 @@ const monthSpanList = (from: string, n: number) => Array.from({ length: n }, (_,
  * window starts later — the Plan's origin. Budgets burn from each contract's start
  * (#155), but a contract with no start and no row before the walk begins it with a
  * full budget: walked from `from`, it had a fresh one in every future month asked
- * about (#159). So a window from this month on agrees with the Plan page, provided
+ * about (#159). So a window from this month on agrees with the Projections page, provided
  * `allocations` includes the rows before `from`: pass them all, as the UI does. A
  * window starting in the past walks from its own start.
  */

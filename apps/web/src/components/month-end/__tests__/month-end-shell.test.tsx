@@ -232,7 +232,7 @@ describe("MonthEndShell", () => {
     DATA.getTimecards = (DATA.getTimecards as Timecard[]).filter((t) => !(t.engagementId === "e2" && t.date.startsWith("2026-09")))
     await show()
     // The month's first Monday, not 31 August: the week shown is September's own.
-    expect(stepCard("Hours").getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/plan?week=2026-09-07")
+    expect(stepCard("Hours").getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/hours?week=2026-09-07")
     cleanup()
 
     DATA.getCompanyAccounts = [MAIN]
@@ -441,7 +441,7 @@ describe("MonthEndShell", () => {
   it("says there is nothing to close before any hours or account", async () => {
     Object.assign(DATA, { getTimecards: [], getCompanyAccounts: [], getInvoices: [] })
     await show()
-    expect(screen.getByText(/Nothing to close yet\. A month can be closed once it has hours on the Plan/)).toBeInTheDocument()
+    expect(screen.getByText(/Nothing to close yet\. A month can be closed once it has hours logged/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull()
   })
 

@@ -1,5 +1,5 @@
 /**
- * The week of hours on /plan in both languages, over a fixed clock (Tue 15 Sep 2026): the header and the stepper, the four
+ * The week of hours on /hours in both languages, over a fixed clock (Tue 15 Sep 2026): the header and the stepper, the four
  * result cards, the grid, a refusal in the cell's own words, a cell's note and the legend. timecard-week.test.tsx is the
  * English behaviour; the sums are lib/timecards' and have their own tests.
  */
@@ -26,7 +26,7 @@ const DATA: Record<string, unknown> = {
   getTimecards: [timecard("e1", "2026-09-14", 6, "Kickoff"), timecard("e1", "2026-09-15", 4, null), timecard("e2", "2026-09-14", 2, null)],
 }
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/plan", useRouter: () => ({ push: vi.fn() }) }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/hours", useRouter: () => ({ push: vi.fn() }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
 }))

@@ -17,7 +17,7 @@ test.describe("a deployment that lists only Consulting", () => {
   test("shows the Consulting group alone: always open, with no group heading to press", async ({ page }) => {
     const sidebar = page.getByRole("navigation", { name: "Main" })
     await expect(sidebar.getByRole("button")).toHaveCount(0)
-    for (const name of ["Pipeline", "Clients", "Solutions", "Plan"]) {
+    for (const name of ["Pipeline", "Clients", "Solutions", "Hours", "Projections"]) {
       await expect(sidebar.getByRole("link", { name, exact: true })).toBeVisible()
     }
     for (const name of ["Accounting", "Rent"]) {
@@ -74,13 +74,13 @@ test.describe("a deployment that lists only Consulting", () => {
     })
   }
 
-  test("Consulting's money views are hidden: no owed line on Clients, no Runway or Quarters on the Plan", async ({ page }) => {
+  test("Consulting's money views are hidden: no owed line on Clients, no Balance on Projections", async ({ page }) => {
     await navigateTo(page, "Clients", "/clients")
     await expect(page.getByText("Who you work for and what is signed.", { exact: true })).toBeVisible()
-    await navigateTo(page, "Plan", "/plan")
-    await expect(page.getByRole("heading", { name: "Plan", level: 1 })).toBeVisible()
-    await expect(page.getByText("Runway", { exact: true })).toHaveCount(0)
-    await expect(page.getByRole("link", { name: "Quarters" })).toHaveCount(0)
+    await navigateTo(page, "Projections", "/projections")
+    await expect(page.getByRole("heading", { name: "Projections", level: 1 })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Balance", level: 2 })).toHaveCount(0)
+    await expect(page.getByText(/^Balance at end of/)).toHaveCount(0)
     await navigateTo(page, "Collaborators", "/collaborators")
     await expect(page.getByRole("heading", { name: "Collaborators", level: 1 })).toBeVisible()
     await expect(page.getByText(/not invoiced yet/)).toHaveCount(0)

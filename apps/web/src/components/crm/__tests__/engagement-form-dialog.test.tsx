@@ -119,7 +119,7 @@ describe("EngagementFormDialog, editing an amended contract", () => {
     expect(dialog).not.toHaveTextContent("Changes every past month")
     fireEvent.change(within(dialog).getByLabelText("Days/month"), { target: { value: "12" } })
     expect(dialog).toHaveTextContent(
-      "Changes every past month not confirmed with Use: Jun 2026–Sep 2026. Confirm them in the Plan first.",
+      "Changes every past month not confirmed with Use: Jun 2026–Sep 2026. Confirm them in Edit Plan on Projections first.",
     )
   })
 

@@ -1,6 +1,6 @@
 /**
  * The Plan's parts in both languages, on props and a fixed clock (15 Oct 2026): Days by Month with Your time, a phone's
- * budget line, the cliff card, the Runway and its floor dialog, the Quarters, the chart and a contract's remaining lines.
+ * budget line, the floor dialog, the chart and a contract's remaining lines.
  * The English behaviour of each is in its own test file; this checks the words follow the language.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react"
@@ -15,12 +15,9 @@ import { useSettingsStore } from "@/stores/settings-store"
 import { ContractRemainingLines } from "../contract-remaining"
 import { PlanGrid } from "../plan-grid"
 import { ProjectionChart } from "../projection-chart"
-import { QuartersSection } from "../quarters-section"
-import { RevenueCliffPanel } from "../revenue-cliff-panel"
-import { RunwaySection } from "../runway-section"
+import { SetFloorDialog } from "../set-floor-dialog"
 
-import type { ProjectionMonth } from "@/lib/projection"
-import type { Client, Engagement, Invoice } from "@/types"
+import type { Client, Engagement } from "@/types"
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
@@ -119,126 +116,22 @@ describe("Days by Month in Italian", () => {
   })
 })
 
-describe("the cliff card in Italian", () => {
-  it("leads with the loss, walks the months down and names the pipeline's share", () => {
-    inLanguage(
-      "it",
-      <RevenueCliffPanel
-        cliffs={[{ yearMonth: "2027-02", sources: [{ sourceId: "v", clientName: "Vela", monthlyGrossLost: 1920 }], grossLostPerMonth: 1920, grossRemainingPerMonth: 8660 }]}
-        pipelineRecovery={5894}
-        levelBefore={11620}
-      />,
-    )
-    const card = screen.getByRole("region", { name: "Quando la fatturazione cala" })
-    expect(text(card)).toContain("Da febbraio 2027 fatturi 1.920 € al mese in meno")
-    expect(text(card)).toContain("La fatturazione si ferma per Vela. La pipeline ponderata potrebbe recuperare 5.894 € al mese.")
-    expect(within(card).getAllByRole("listitem").filter((li) => li.textContent).map((li) => text(li))).toEqual([
-      "Gennaio 202711.620 € al mesePrima che la fatturazione si fermi",
-      "Febbraio 20278.660 € al mese−1.920 € · Vela, la fatturazione si ferma",
-    ])
-  })
-
-  it("says when no budget runs out", () => {
-    inLanguage("it", <RevenueCliffPanel cliffs={[]} pipelineRecovery={0} levelBefore={null} />)
-    expect(screen.getByText("Nessun budget si esaurisce nei prossimi 12 mesi.")).toBeInTheDocument()
-  })
-})
-
-describe("the Runway in Italian", () => {
-  /** 2026-07 (this month, left out) then one month per net. */
-  const timeline = (nets: number[]): ProjectionMonth[] =>
-    [0, ...nets].map((net, i) => ({
+describe("the floor dialog in Italian", () => {
+  it("sets the floor in Italian: the title, the preview and the refusal", () => {
+    const timeline = [0, -300, -300, -300, -300].map((net, i) => ({
       yearMonth: `2026-${String(7 + i).padStart(2, "0")}`, lines: [], revenue: Math.max(net, 0), costs: Math.max(-net, 0), collaborators: 0, otherCosts: 0,
     }))
-  const setup = (o: { start: number; floor: number | null; nets: number[]; held?: number }) => {
-    const tl = timeline(o.nets)
-    const onSaveFloor = vi.fn().mockResolvedValue(undefined)
-    inLanguage(
-      "it",
-      <RunwaySection
-        runway={buildRunway({ start: o.start, floor: o.floor, timeline: tl })}
-        horizon={tl.length}
-        scenarioLabel="Solo contratti"
-        today={new Date(2026, 6, 14)}
-        accountCount={2}
-        heldDeposits={o.held ?? 0}
-        onSaveFloor={onSaveFloor}
-      />,
-    )
-    const card = (label: string) => text(screen.getAllByText(label)[0].parentElement!)
-    return { card, onSaveFloor }
-  }
-
-  it("runs out: the headline cards, the floor and the deposits in Italian", () => {
-    const { card } = setup({ start: 1000, floor: 500, nets: [-300, -300, -300, -300], held: 200 })
-    expect(card("Coperta fino a")).toBe("Coperta fino aott 2026Poi nov 2026 andrebbe sotto 0 €, prima del tuo compenso, dell'IVA e delle imposte.")
-    expect(card("Liquidità oggi")).toBe("Liquidità oggi1.000 €2 conti della società · 14 lug. Include 200 € di depositi cauzionali degli inquilini che trattieni")
-    expect(card("Sotto la tua soglia")).toBe("Sotto la tua sogliaset 2026Primo mese sotto 500 €: il saldo è 400 €.")
-  })
-
-  it("writes the chart's axis the Italian way: 1,5k €, not €1.5k", () => {
-    setup({ start: 1500, floor: null, nets: [-300, -300, -300, -300] })
-    const axis = [...document.querySelectorAll("svg text")].map((el) => text(el as unknown as HTMLElement))
-    expect(axis).toContain("1,5k €")
-    expect(axis).toContain("0 €")
-  })
-
-  it("starts below zero and recovers", () => {
-    const { card } = setup({ start: -300, floor: null, nets: [400, 400, 400, -2000] })
-    expect(card("Coperta fino a")).toBe("Coperta fino aNon oggiI conti sono 300 € sotto 0 €. Tornano sopra in ago 2026, poi sono coperti fino a ott 2026.")
-    expect(card("Sotto la tua soglia")).toBe("Sotto la tua sogliaNessuna sogliaImposta una soglia per vedere il primo mese in cui il saldo scende sotto.")
-  })
-
-  it("words the table, the pills, the legend and the note", () => {
-    setup({ start: 1000, floor: 500, nets: [-300, -300, -300, -300] })
-    const body = text()
-    for (const part of [
-      "Autonomia di cassa", "Saldo a fine mese", "Linea: saldo a fine mese", "Tratteggio: soglia 500 €", "Quadrato: sotto la soglia", "Croce: sotto 0 €",
-      "Oggi", "Netto", "Sotto la tua soglia", "I soldi finiscono", "Mostra 4 mesi", "Il saldo di oggi è quello della Prima nota",
-    ]) expect(body).toContain(part)
-    fireEvent.click(screen.getByRole("button", { name: /^Soglia/ }))
-  })
-
-  it("sets the floor in Italian: the title, the preview and the refusal", () => {
-    const { onSaveFloor } = setup({ start: 1000, floor: null, nets: [-300, -300, -300, -300] })
-    fireEvent.click(screen.getByRole("button", { name: "Imposta soglia" }))
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    inLanguage("it", <SetFloorDialog open onOpenChange={() => {}} runway={buildRunway({ start: 1000, floor: null, timeline })} onSave={onSave} />)
     const dialog = screen.getByRole("dialog", { name: "Imposta soglia" })
-    expect(text(dialog)).toContain("L'autonomia segna il primo mese in cui il saldo scenderebbe sotto questo importo.")
+    expect(text(dialog)).toContain("Il grafico del saldo segna il primo mese in cui il saldo scenderebbe sotto questo importo.")
     fireEvent.change(within(dialog).getByLabelText("Soglia"), { target: { value: "500" } })
     expect(text(dialog)).toContain("Con questa soglia: sotto da set 2026 (400 €). I soldi finiscono in nov 2026.")
     fireEvent.change(within(dialog).getByLabelText("Soglia"), { target: { value: "-5" } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Salva" }))
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Inserisci 0 o più, oppure lascia vuoto per nessuna soglia.")
-    expect(onSaveFloor).not.toHaveBeenCalled()
+    expect(onSave).not.toHaveBeenCalled()
     expect(within(dialog).getByRole("button", { name: "Annulla" })).toBeInTheDocument()
-  })
-})
-
-describe("the Quarters in Italian", () => {
-  const invoice = (yearMonth: string, amount: number) =>
-    ({ yearMonth, fromMonth: null, amount, clientId: null, engagementId: null, createdAt: new Date("2026-01-01") }) as Invoice
-  const plan = (yearMonth: string, revenue: number, costs: number): ProjectionMonth => ({ yearMonth, lines: [], revenue, costs, collaborators: 0, otherCosts: costs })
-  const props = {
-    today: new Date("2026-10-23T12:00:00"), invoices: [invoice("2026-02", 30000)], engagements: [], timecards: [], expenses: [],
-    plan: [plan("2026-10", 15000, 6000), plan("2026-11", 12000, 5000), plan("2026-12", 20000, 7000)],
-  }
-
-  it("names the quarters T1 to T4, their spans, statuses and columns", () => {
-    inLanguage("it", <QuartersSection {...props} weighted />)
-    const rows = within(screen.getByRole("table")).getAllByRole("row").map((r) => text(r))
-    expect(rows[0]).toBe("TrimestreRicaviCollaboratoriAltri costiNettoMargine")
-    expect(rows.slice(1, 5).map((r) => r.replace(/\d[\d. ]*€.*$/, ""))).toEqual(["T1gen–marChiuso", "T2apr–giuChiuso", "T3lug–setChiuso", "T4ott–dicIn corso"])
-    const stat = (label: string) => text(screen.getByText(label).nextElementSibling as HTMLElement)
-    expect(stat("T4 · in corso")).toBe("29.000 €")
-    expect(stat("Anno finora")).toBe("30.000 €")
-    expect(text()).toContain("2026 · IVA esclusa. I mesi pianificati includono la pipeline ponderata. Solo flusso di cassa: niente compenso, niente imposte.")
-    expect(screen.getByRole("region", { name: "Trimestri del 2026" })).toBeInTheDocument()
-  })
-
-  it("opens a quarter to its months: the month, where its figure comes from, and the plan beside it", () => {
-    inLanguage("it", <QuartersSection {...props} />)
-    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: /^T1/ }))
-    expect(within(screen.getByRole("table")).getByRole("rowheader", { name: "gennaio · fatturato" })).toBeInTheDocument()
   })
 })
 
@@ -248,9 +141,9 @@ describe("the chart and the remaining lines in Italian", () => {
     expect(screen.getByText("Nessun dato. Assegna giorni ai clienti per vedere la proiezione.")).toBeInTheDocument()
     unmount()
     inLanguage("it", <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 12000, costs: 5000, collaborators: 0, otherCosts: 5000 }]} />)
-    expect(screen.getByText("Proiezione mensile")).toBeInTheDocument()
-    expect(screen.getByText("L'intera barra è il lordo")).toBeInTheDocument()
-    expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € lordo, 5.000 € costi, 7.000 € netto")
+    expect(screen.getByText("Soldi in arrivo")).toBeInTheDocument()
+    expect(screen.getByText("L'intera barra è il fatturato")).toBeInTheDocument()
+    expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € fatturato, 5.000 € costi, 7.000 € netto")
   })
 
   it.each([

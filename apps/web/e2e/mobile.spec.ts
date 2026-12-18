@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures"
 import { seedCashBook } from "./helpers/cash-book-seed"
 import { DEMO_PAGES, openDemoPage, seedDemo } from "./helpers/demo"
 import { seedSummaries } from "./helpers/summaries-seed"
-import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
+import { signIn, navigateTo, openEditPlan, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
 
@@ -73,19 +73,21 @@ test.describe("Mobile", () => {
     })
   }
 
-  test("Plan on a phone: a month strip with a card per contract, and the projection's Net column inside its card", async ({ page }) => {
+  test("Projections on a phone: Month by Month inside its card, and Edit Plan's month strip with a card per contract", async ({ page }) => {
     await seedDemo(page)
-    await openDemoPage(page, { path: "/plan", nav: "Plan" })
-    // No table to scroll sideways: the open month's contracts are cards, each with its days field.
-    await expect(page.getByRole("table", { name: "Days by Month" })).toHaveCount(0)
-    await expect(page.getByRole("tablist", { name: "Month" })).toBeVisible()
-    await expect(page.getByRole("tabpanel").getByRole("textbox").first()).toBeVisible()
-    // The projection table fits the card: its last column ends inside it.
-    const table = page.getByRole("table", { name: "Projection by month: gross minus costs equals net" })
+    await openDemoPage(page, { path: "/projections", nav: "Projections" })
+    // The month table fits the card: its last column ends inside it.
+    await page.getByRole("button", { name: /^Month by Month/ }).click()
+    const table = page.getByRole("table", { name: /^The plan by month/ })
     await expect(table).toBeVisible()
     const card = (await table.locator("xpath=..").boundingBox())!
     const net = (await table.locator("tbody tr").first().locator("td").last().boundingBox())!
     expect(net.x + net.width).toBeLessThanOrEqual(card.x + card.width)
+    // No table to scroll sideways in Edit Plan: the open month's contracts are cards, each with its days field.
+    await openEditPlan(page)
+    await expect(page.getByRole("table", { name: "Days by Month" })).toHaveCount(0)
+    await expect(page.getByRole("tablist", { name: "Month" })).toBeVisible()
+    await expect(page.getByRole("tabpanel").getByRole("textbox").first()).toBeVisible()
   })
 
   test("pinch-zoom is not locked", async ({ page }) => {

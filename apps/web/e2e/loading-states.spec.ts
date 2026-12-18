@@ -111,7 +111,7 @@ test.describe("Loading states", () => {
     await form.getByLabel("Title").fill(title)
     await form.getByRole("button", { name: /^create opportunity$/i }).click()
     await expect(form).toBeHidden()
-    // Winning it makes a contract. /plan below loads the contracts cold, so
+    // Winning it makes a contract. /projections below loads the contracts cold, so
     // "No active contracts" can only show if the page renders before they arrive.
     await page.getByRole("button", { name: "Won" }).first().click()
     const contract = page.getByRole("dialog", { name: "Create Contract" })
@@ -120,7 +120,7 @@ test.describe("Loading states", () => {
 
     await slowDownAndWatch(page)
 
-    await visitCold(page, "Plan", "/plan")
+    await visitCold(page, "Projections", "/projections")
     await expect(page.getByText(clientName).first()).toBeVisible()
 
     for (const [link, url] of [

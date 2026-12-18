@@ -8,12 +8,12 @@ Alter Ego CRM is the management app of an Italian SRL (a small consultancy, for
 one owner), built on Next.js 16. It covers:
 
 - **Consulting** — the sales pipeline, clients, contracts and their amendments,
-  collaborators, tasks, deadlines, the Plan (capacity and hours), and a catalog
+  collaborators, tasks, deadlines, Hours, Projections (the plan, capacity, runway), and a catalog
   of delivered solutions with their data model graph.
 - **Accounting** — invoices and credit notes, unbilled hours, invoice files
   (FatturaPA XML, signed or not, or PDF) and the accountant's package, the cash
   book over the company accounts (with the workbook import), costs, cost centres,
-  the Month End close, and the runway and quarters on the Plan.
+  the Month End close, and the balance on Projections.
 - **Rent** — tenants and yearly leases, with payments linked to the month they cover.
 - **Personal Finance** (opt-in) — accounts, transactions, categories, budgets, savings goals, recurring
   transactions, reports and a dashboard, for one person's own money.
@@ -129,7 +129,7 @@ apps/web/src/   (kernel: packages/kernel; UI kit: packages/ui; Rent: packages/mo
 │   ├── (auth)/              # /login, /register (sign-up is closed)
 │   ├── (app)/               # /pipeline, /clients, /contracts, /collaborators,
 │   │                        #   /solutions, /invoices, /cash-book, /rent, /month-end,
-│   │                        #   /tasks, /plan, /deadlines, /costs, /settings, and
+│   │                        #   /tasks, /hours, /projections, /deadlines, /costs, /settings, and
 │   │                        #   Personal Finance's /dashboard, /accounts, /transactions,
 │   │                        #   /categories, /budgets, /goals, /recurring, /reports
 │   ├── api/                 # MCP server, OAuth endpoints, API keys
@@ -202,7 +202,7 @@ pnpm test:e2e:modules   # a build that lists only Consulting
 Specs are in `apps/web/e2e/`: sign-in and sign-out, navigation, settings, the
 pipeline, clients and collaborators, invoices and invoice files, the cash book,
 Month End, Rent, Personal Finance (dashboard, accounts, transactions, categories, budgets, goals, recurring,
-reports), the Plan, the phone layout and the loading states.
+reports), Projections and Hours, the phone layout and the loading states.
 
 ### Contract Tests
 

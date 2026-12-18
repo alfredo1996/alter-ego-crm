@@ -4,7 +4,7 @@ import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useTranslations } from "next-intl"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 
 
 import { getBackend } from "@/lib/backend"
@@ -79,10 +79,28 @@ export function useApplyHours(userId: string | undefined) {
   const t = useTranslations("accounting")
   const setMonthDays = useSetMonthDays(userId)
   const using = useRef(false)
+  // The last write's Undo, for a button that outlives the toast (the Edit Plan sheet's footer).
+  const [undo, setUndo] = useState<(() => void) | null>(null)
+  type Done = { engagementId: string; yearMonth: string; days: number | null }
+  function finish(done: Done[], title: string) {
+    const putBack = () => {
+      setUndo(null)
+      done.forEach((w) => setMonthDays.mutate(w))
+    }
+    setUndo(() => putBack)
+    toast({
+      title,
+      action: (
+        <ToastAction altText={t("undo")} onClick={putBack}>
+          {t("undo")}
+        </ToastAction>
+      ),
+    })
+  }
   async function apply(writes: { engagementId: string; yearMonth: string; days: number }[], title: string): Promise<boolean> {
     if (using.current) return false
     using.current = true
-    const done: { engagementId: string; yearMonth: string; days: number | null }[] = []
+    const done: Done[] = []
     try {
       for (const w of writes) done.push({ ...w, days: await setMonthDays.mutateAsync(w) })
     } catch {
@@ -90,15 +108,16 @@ export function useApplyHours(userId: string | undefined) {
     } finally {
       using.current = false
     }
-    toast({
-      title,
-      action: (
-        <ToastAction altText={t("undo")} onClick={() => done.forEach((w) => setMonthDays.mutate(w))}>
-          {t("undo")}
-        </ToastAction>
-      ),
-    })
+    finish(done, title)
     return true
   }
-  return { apply, setMonthDays }
+  /** One typed cell: written like any month (null takes the row away), with the same toast and Undo. Writes are serial, so none is dropped. */
+  async function change(write: Done, title: string) {
+    try {
+      finish([{ ...write, days: await setMonthDays.mutateAsync(write) }], title)
+    } catch {
+      // The app-wide "Change not saved" toast says why.
+    }
+  }
+  return { apply, change, undo, setMonthDays }
 }
