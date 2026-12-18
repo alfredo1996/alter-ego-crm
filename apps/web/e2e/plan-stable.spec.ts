@@ -151,13 +151,19 @@ test.describe("Plan stays still while you edit", () => {
   test("the week: typing hours keeps the table's boxes", async ({ page }) => {
     await seedContract(page, uniqueName("Week"), null)
     await navigateTo(page, "Hours", "/hours")
-    await page.getByRole("link", { name: "Previous week" }).click()
+    // A click lands on a week only once the URL has moved: the next click would otherwise race the navigation.
+    const go = async (name: string) => {
+      const from = page.url()
+      await page.getByRole("link", { name }).click()
+      await page.waitForURL((url) => url.href !== from)
+    }
+    await go("Previous week")
     const table = page.getByRole("table", { name: /^Hours from / })
     const input = table.getByRole("textbox").first()
     await stays(table, [() => input.focus(), () => input.fill("7.5"), () => input.press("Tab"), () => expect(table).toContainText("7.5 h")])
     // Days to come add the "scheduled" line to the totals, and their weekdays to the Scheduled card above the table.
-    await page.getByRole("link", { name: "Next week" }).click()
-    await page.getByRole("link", { name: "Next week" }).click()
+    await go("Next week")
+    await go("Next week")
     const future = table.getByRole("textbox")
     // A phone's card holds one day of the row in view: one day there, three on a desktop.
     const last = isPhone(page) ? 0 : 2

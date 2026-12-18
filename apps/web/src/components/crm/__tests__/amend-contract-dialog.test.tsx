@@ -310,7 +310,7 @@ describe("amendContract with the dialog's translator", () => {
       "The contract ends on 2027-01-31: extending it from Mar 2027 leaves a gap that would fill with default days. " +
         "Start the renewal from 2027-02 and set the gap months to 0 in the Plan, or make it a new contract.",
       "The contract ends on 31 Jan 2027: extending it from Mar 2027 leaves a gap that would fill with default days. " +
-        "Start the renewal from Feb 2027 and set the months in between to 0 in the Plan, or make it a new contract.",
+        "Start the renewal from Feb 2027 and set the months in between to 0 in Edit Plan on Projections, or make it a new contract.",
     ],
     [
       "a rate from a month past the end",

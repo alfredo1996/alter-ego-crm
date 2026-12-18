@@ -809,7 +809,7 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "Quarters",
       description:
-        "Revenue, costs and net per calendar quarter and month, from the same figures the Projections page adds up. A month that " +
+        "Revenue, costs and net per calendar quarter and month. A month that " +
         "has ended counts what happened (source invoiced): revenue invoiced for it, collaborators' invoices counted by the " +
         "month of work they pay (For Month, so an invoice dated the next month still counts in its own), other costs by " +
         "date, and the collaborators' plan beside their invoices (fixed fee in force plus the days logged × rate) with the " +

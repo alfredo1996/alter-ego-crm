@@ -31,8 +31,7 @@ function opportunity(o: Partial<Opportunity> = {}): Opportunity {
 function burnDown(o: Partial<EngagementBurnDown> = {}): EngagementBurnDown {
   return {
     sourceId: "e1", clientName: "Acme",
-    cells: [], exhaustionMonth: "2026-09", cliffMonth: "2026-10",
-    monthlyRevenueAtRisk: 5000, ...o,
+    cells: [], exhaustionMonth: "2026-09", ...o,
   }
 }
 

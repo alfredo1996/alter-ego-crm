@@ -307,7 +307,7 @@ describe("resolveAllocationGrid", () => {
 // ─── computeBurnDown ─────────────────────────────────────────────────────────
 
 describe("computeBurnDown", () => {
-  it("reports the exhaustion month and the cliff that follows it", () => {
+  it("reports the exhaustion month", () => {
     const [burn] = computeBurnDown({
       sources: [source({ daysPerMonth: 10, budgetDays: 25 })],
       allocations: [],
@@ -315,9 +315,6 @@ describe("computeBurnDown", () => {
       months: 5,
     })
     expect(burn.exhaustionMonth).toBe("2026-03")
-    expect(burn.cliffMonth).toBe("2026-04")
-    // April would have billed 10 days at 500 had the budget held.
-    expect(burn.monthlyRevenueAtRisk).toBe(5000)
   })
 
   it("reports no exhaustion for an open-ended contract", () => {
@@ -328,8 +325,6 @@ describe("computeBurnDown", () => {
       months: 6,
     })
     expect(burn.exhaustionMonth).toBeNull()
-    expect(burn.cliffMonth).toBeNull()
-    expect(burn.monthlyRevenueAtRisk).toBe(0)
   })
 
   // Regression: exhaustionMonth was "the last month with billable days", which for a
@@ -345,8 +340,6 @@ describe("computeBurnDown", () => {
     // 6 months × 10 days spends 60 of 500 — nowhere near exhausted.
     expect(burn.cells.at(-1)!.remainingDays).toBe(440)
     expect(burn.exhaustionMonth).toBeNull()
-    expect(burn.cliffMonth).toBeNull()
-    expect(burn.monthlyRevenueAtRisk).toBe(0)
   })
 
   // Running out on the last month we can see is not evidence of a drop.
@@ -358,8 +351,6 @@ describe("computeBurnDown", () => {
       months: 3,
     })
     expect(burn.exhaustionMonth).toBe("2026-03")
-    expect(burn.cliffMonth).toBeNull()
-    expect(burn.monthlyRevenueAtRisk).toBe(0)
   })
 
   it("reports nothing for a contract that never starts in the horizon", () => {
@@ -370,32 +361,6 @@ describe("computeBurnDown", () => {
       months: 3,
     })
     expect(burn.exhaustionMonth).toBeNull()
-    expect(burn.cliffMonth).toBeNull()
-  })
-
-  it("discounts the amount at risk by an opportunity's probability", () => {
-    const [burn] = computeBurnDown({
-      sources: [
-        source({ kind: "opportunity", daysPerMonth: 10, budgetDays: 25, weight: 0.5 }),
-      ],
-      allocations: [],
-      fromMonth: "2026-01",
-      months: 5,
-    })
-    // Date is unweighted, money is weighted.
-    expect(burn.exhaustionMonth).toBe("2026-03")
-    expect(burn.monthlyRevenueAtRisk).toBe(2500)
-  })
-
-  it("uses the cliff month's own planned days, not the default", () => {
-    const [burn] = computeBurnDown({
-      sources: [source({ daysPerMonth: 10, budgetDays: 25 })],
-      allocations: [allocation("e1", "2026-04", 4)],
-      fromMonth: "2026-01",
-      months: 5,
-    })
-    expect(burn.cliffMonth).toBe("2026-04")
-    expect(burn.monthlyRevenueAtRisk).toBe(2000)
   })
 })
 
@@ -455,18 +420,8 @@ describe("half-day allocations", () => {
 
     const [burn] = computeBurnDown(input)
     expect(burn.exhaustionMonth).toBe("2026-01")
-    expect(burn.monthlyRevenueAtRisk).toBe(500)
   })
 
-  it("reports a fractional cliff loss without rounding it to a whole day", () => {
-    const input = {
-      sources: [source({ dailyRate: 800, daysPerMonth: 1.5, budgetDays: 1.5 })],
-      allocations: [],
-      fromMonth: "2026-01",
-      months: 3,
-    }
-    expect(computeBurnDown(input)[0].monthlyRevenueAtRisk).toBe(1200)
-  })
 })
 
 // ─── endMonth regression ─────────────────────────────────────────────────────
@@ -540,7 +495,7 @@ describe("budget burns from the contract, not the window (#155)", () => {
   it("reports the true exhaustion month for the issue fixture", () => {
     for (const from of ["2026-08", "2026-09"]) {
       // was 2027-05 from 2026-08 and 2027-06 from 2026-09
-      expect(burn(from)).toMatchObject({ exhaustionMonth: "2026-10", cliffMonth: "2026-11", monthlyRevenueAtRisk: 5000 })
+      expect(burn(from)).toMatchObject({ exhaustionMonth: "2026-10" })
     }
   })
 
@@ -562,9 +517,7 @@ describe("budget burns from the contract, not the window (#155)", () => {
     // was billable 10, not capped, remaining 90 → 40
     expect(grid.every((c) => c.billableDays === 0 && c.capped && c.remainingDays === 0)).toBe(true)
     // was exhaustion null: the full budget outlived the 6-month window
-    expect(burn("2027-01", F1, 6)).toMatchObject({ exhaustionMonth: "2026-10", cliffMonth: null, monthlyRevenueAtRisk: 0 })
-    // The drop is still ahead when the window opens on it.
-    expect(burn("2026-11").cliffMonth).toBe("2026-11") // was 2027-09
+    expect(burn("2027-01", F1, 6)).toMatchObject({ exhaustionMonth: "2026-10" })
     expect(resolveAllocationGrid({ ...F1, fromMonth: "2027-01", months: 0 })).toEqual([])
   })
 
@@ -601,7 +554,7 @@ describe("budget burns from the contract, not the window (#155)", () => {
       allocations: [],
     }
     // same before and after
-    expect(burn("2026-09", input)).toMatchObject({ exhaustionMonth: "2026-12", monthlyRevenueAtRisk: 1250 })
+    expect(burn("2026-09", input)).toMatchObject({ exhaustionMonth: "2026-12" })
   })
 
   it("burns a closed contract's default months before a later stored row", () => {
@@ -644,18 +597,14 @@ describe("a contract ends at its endMonth (#154)", () => {
   // Acceptance 1: 2026-01..06, 60 days at 10/month.
   const A1 = source({ startMonth: "2026-01", endMonth: "2026-06", budgetDays: 60 })
 
-  it("plans and bills nothing after the end, and still warns of the drop", () => {
+  it("plans and bills nothing after the end", () => {
     const input = { sources: [A1], allocations: [], fromMonth: "2026-01", months: 12 }
     const grid = resolveAllocationGrid(input)
     const ten = [10, 10, 10, 10, 10, 10, 0, 0, 0, 0, 0, 0]
     expect(grid.map((c) => c.plannedDays)).toEqual(ten)
     expect(grid.map((c) => c.billableDays)).toEqual(ten)
     const burn = computeBurnDown(input)
-    // was monthlyRevenueAtRisk 0: the gated fill planned 0 in July
-    expect(burn[0]).toMatchObject({ exhaustionMonth: "2026-06", cliffMonth: "2026-07", monthlyRevenueAtRisk: 5000 })
-    // was 0 from 2026-07 too; a drop already behind the window stays silent
-    expect(computeBurnDown({ ...input, fromMonth: "2026-07" })[0]).toMatchObject({ cliffMonth: "2026-07", monthlyRevenueAtRisk: 5000 })
-    expect(computeBurnDown({ ...input, fromMonth: "2026-08" })[0]).toMatchObject({ cliffMonth: null, monthlyRevenueAtRisk: 0 })
+    expect(burn[0]).toMatchObject({ exhaustionMonth: "2026-06" })
   })
 
   // Acceptance 2: the zeroed days are lost, not re-emitted after the end.
@@ -664,7 +613,7 @@ describe("a contract ends at its endMonth (#154)", () => {
     for (const months of [12, 24, 36]) {
       expect(days(resolveAllocationGrid({ sources: [A1], allocations, fromMonth: "2026-01", months }))).toBe(0)
     }
-    expect(computeBurnDown({ sources: [A1], allocations, fromMonth: "2026-01", months: 12 })[0]).toMatchObject({ exhaustionMonth: null, cliffMonth: null })
+    expect(computeBurnDown({ sources: [A1], allocations, fromMonth: "2026-01", months: 12 })[0]).toMatchObject({ exhaustionMonth: null })
     // The slide it replaces: with no end the 60 days walk to Jul–Dec.
     const open = resolveAllocationGrid({ sources: [{ ...A1, endMonth: null }], allocations, fromMonth: "2026-01", months: 12 })
     expect(open.map((c) => c.billableDays)).toEqual([0, 0, 0, 0, 0, 0, 10, 10, 10, 10, 10, 10])
@@ -683,13 +632,11 @@ describe("a contract ends at its endMonth (#154)", () => {
       expect(grid.filter((c) => c.yearMonth > "2027-02").every((c) => c.billableDays === 0)).toBe(true)
     }
     const input = { sources: [C1], allocations: zeroed, fromMonth: "2026-11", months: 8 }
-    // Jan and Feb still bill, then the contract ends: the drop is real. Was cliff null and
-    // 0 at f71315f, which hid it because 20 days were left.
-    expect(computeBurnDown(input)[0]).toMatchObject({ exhaustionMonth: null, cliffMonth: "2027-03", monthlyRevenueAtRisk: 5000 })
+    expect(computeBurnDown(input)[0]).toMatchObject({ exhaustionMonth: null })
     // With no end it slid to Jan–Apr, and ran out in April.
     const open = { ...input, sources: [C1open] }
     expect(resolveAllocationGrid(open).map((c) => c.billableDays)).toEqual([0, 0, 10, 10, 10, 10, 0, 0])
-    expect(computeBurnDown(open)[0]).toMatchObject({ exhaustionMonth: "2027-04", cliffMonth: "2027-05", monthlyRevenueAtRisk: 5000 })
+    expect(computeBurnDown(open)[0]).toMatchObject({ exhaustionMonth: "2027-04" })
     // The projection loses the slid months: was 5000 gross in Mar and Apr.
     const revenue = (sources: RevenueSource[]) =>
       buildProjection({ sources, allocations: zeroed, fromMonth: "2027-03", months: 2 }).map((m) => [m.yearMonth, m.revenue])
@@ -708,16 +655,15 @@ describe("a contract ends at its endMonth (#154)", () => {
 
   // A converted contract is born with end = start + duration − 1: while the plan is
   // followed, it must report exactly what the same contract with no end reports.
-  it("moves no billed number or cliff for a converted contract that follows its plan", () => {
+  it("moves no billed number for a converted contract that follows its plan", () => {
     for (const fromMonth of ["2026-11", "2027-01", "2027-03"]) {
       const bounded = { sources: [C1], allocations: [], fromMonth, months: 12 }
       const open = { ...bounded, sources: [C1open] }
-      const pick = ({ exhaustionMonth, cliffMonth, monthlyRevenueAtRisk }: ReturnType<typeof computeBurnDown>[number]) =>
-        ({ exhaustionMonth, cliffMonth, monthlyRevenueAtRisk })
+      const pick = ({ exhaustionMonth }: ReturnType<typeof computeBurnDown>[number]) => ({ exhaustionMonth })
       expect(resolveAllocationGrid(bounded).map((c) => c.billableDays)).toEqual(resolveAllocationGrid(open).map((c) => c.billableDays))
       expect(pick(computeBurnDown(bounded)[0])).toEqual(pick(computeBurnDown(open)[0]))
     }
-    expect(computeBurnDown({ sources: [C1], allocations: [], fromMonth: "2026-11", months: 12 })[0]).toMatchObject({ exhaustionMonth: "2027-02", cliffMonth: "2027-03", monthlyRevenueAtRisk: 5000 })
+    expect(computeBurnDown({ sources: [C1], allocations: [], fromMonth: "2026-11", months: 12 })[0]).toMatchObject({ exhaustionMonth: "2027-02" })
     // Only the ask after the end differs: 10 capped with no end, 0 with one.
     const after = (s: RevenueSource) =>
       resolveAllocationGrid({ sources: [s], allocations: [], fromMonth: "2027-03", months: 1 }).map((c) => [c.plannedDays, c.capped])
@@ -725,47 +671,19 @@ describe("a contract ends at its endMonth (#154)", () => {
     expect(after(C1)).toEqual([[0, false]])
   })
 
-  it("prices the drop at the default unless a row in the cliff month says otherwise", () => {
-    const risk = (s: RevenueSource, allocations: Allocation[], fromMonth = "2026-11", months = 12) =>
-      computeBurnDown({ sources: [s], allocations, fromMonth, months })[0]
-    // A stored 0 after the end (what update_engagement advises) must not hide the drop.
-    expect(risk(C1, [allocation("e1", "2027-03", 0)]).monthlyRevenueAtRisk).toBe(5000) // was 0
-    expect(risk(C1, [allocation("e1", "2027-03", 4)]).monthlyRevenueAtRisk).toBe(2000)
-    // A budget spent before its end: the cliff month plans the default anyway.
-    expect(risk(source({ budgetDays: 25, endMonth: "2026-12" }), [], "2026-01")).toMatchObject({ cliffMonth: "2026-04", monthlyRevenueAtRisk: 5000 })
-    // A budget spent on a row typed after a closed contract's end is no run-rate.
-    const stray = { sources: [source({ startMonth: "2026-01", endMonth: "2026-06", budgetDays: 100 })], allocations: [allocation("e1", "2026-09", 50)], fromMonth: "2026-09", months: 3 }
-    expect(computeBurnDown(stray)[0]).toMatchObject({ exhaustionMonth: "2026-09", cliffMonth: "2026-10", monthlyRevenueAtRisk: 0 })
-  })
-
-  // A budget left over at the end still stops billing: one day under plan hid a
-  // 5,000/month drop that the same contract with no end reported. "was" = f71315f.
-  it("warns of the drop when the contract ends with days left", () => {
-    const nine = [allocation("e1", "2026-11", 9)]
-    const input = { sources: [C1], allocations: nine, fromMonth: "2026-11", months: 8 }
-    expect(resolveAllocationGrid(input).map((c) => c.billableDays)).toEqual([9, 10, 10, 10, 0, 0, 0, 0])
-    const burn = computeBurnDown(input)
-    // was cliff null, 0: exhaustion needs the budget at 0, and 1 day is left
-    expect(burn[0]).toMatchObject({ exhaustionMonth: null, cliffMonth: "2027-03", monthlyRevenueAtRisk: 5000 })
-    // Unchanged: the no-end contract, an end already behind the window, and no budget at all.
-    expect(computeBurnDown({ ...input, sources: [C1open] })[0]).toMatchObject({ cliffMonth: "2027-04", monthlyRevenueAtRisk: 5000 })
-    expect(computeBurnDown({ ...input, fromMonth: "2027-04", months: 3 })[0]).toMatchObject({ cliffMonth: null, monthlyRevenueAtRisk: 0 })
-    expect(computeBurnDown({ ...input, sources: [{ ...C1, budgetDays: null }] })[0]).toMatchObject({ cliffMonth: null, monthlyRevenueAtRisk: 0 })
-  })
-
   // A deal with no expected start, 6 months × 10, converted in 2026-09.
-  it("pins a converted deal with no start to a term, so its cliff stops drifting", () => {
+  it("pins a converted deal with no start to a term, so its exhaustion stops drifting", () => {
     const term = conversionTerm({ expectedStartMonth: null, estimatedDurationMonths: 6 }, "2026-09")
     expect(term).toEqual({ startMonth: "2026-09", endMonth: "2027-02" })
     const sourcesFor = (t: { startMonth: string | null; endMonth: string | null }) =>
       toRevenueSources({ engagements: [engagement({ contractedDays: 60, ...t })], opportunities: [], clients: [client()], scenario: "committed" })
-    const drift = { "2026-09": ["2027-02", "2027-03"], "2026-10": ["2027-03", "2027-04"], "2026-11": ["2027-04", "2027-05"] }
-    for (const [fromMonth, [was, wasCliff]] of Object.entries(drift)) {
+    const drift = { "2026-09": ["2027-02"], "2026-10": ["2027-03"], "2026-11": ["2027-04"] }
+    for (const [fromMonth, [was]] of Object.entries(drift)) {
       const burn = (t: { startMonth: string | null; endMonth: string | null }) =>
         computeBurnDown({ sources: sourcesFor(t), allocations: [], fromMonth, months: 12 })[0]
-      expect(burn(term)).toMatchObject({ exhaustionMonth: "2027-02", cliffMonth: "2027-03", monthlyRevenueAtRisk: 5000 })
+      expect(burn(term)).toMatchObject({ exhaustionMonth: "2027-02" })
       // How the same contract drifted when born with no start and no end.
-      expect(burn({ startMonth: null, endMonth: null })).toMatchObject({ exhaustionMonth: was, cliffMonth: wasCliff, monthlyRevenueAtRisk: 5000 })
+      expect(burn({ startMonth: null, endMonth: null })).toMatchObject({ exhaustionMonth: was })
     }
   })
 })
@@ -870,7 +788,7 @@ describe("dated terms in the grid and the burn-down", () => {
     for (const m of ["2026-10", "2026-11", "2026-12", "2027-01"]) expect(cells.get(m)?.billableDays).toBe(10)
     expect(cells.get("2027-01")?.remainingDays).toBe(0)
     expect(cells.get("2027-02")?.billableDays).toBe(0)
-    expect(burn).toMatchObject({ exhaustionMonth: "2027-01", cliffMonth: "2027-02", monthlyRevenueAtRisk: 7000 })
+    expect(burn).toMatchObject({ exhaustionMonth: "2027-01" })
   })
 
   it("pins the defect: typing 120 signed days bills September and caps January", () => {
@@ -889,27 +807,21 @@ describe("dated terms in the grid and the burn-down", () => {
 
   it("stops at the first drop still ahead, and at the refill's own end once past it", () => {
     expect(burn(refilled, "2026-10")).toMatchObject({
-      exhaustionMonth: "2026-12", cliffMonth: "2027-01", monthlyRevenueAtRisk: 7000,
+      exhaustionMonth: "2026-12",
     })
     expect(burn(refilled, "2027-03")).toMatchObject({
-      exhaustionMonth: "2027-05", cliffMonth: "2027-06", monthlyRevenueAtRisk: 7000,
+      exhaustionMonth: "2027-05",
     })
   })
 
   // Inside the gap the budget has run out: the refill's end must not hide the month
-  // that bills nothing now, while the Plan still sees the refill's own cliff.
+  // that bills nothing now, while the refill's own end cannot show.
   it("keeps the spent month while today sits in the unpaid gap", () => {
     expect(burn(refilled, "2027-02")).toMatchObject({
-      exhaustionMonth: "2026-12", cliffMonth: "2027-06", monthlyRevenueAtRisk: 7000,
+      exhaustionMonth: "2026-12",
     })
     const outlives = { ...refilled, endMonth: "2028-12", amendments: [amend({ from: "2027-03", addedDays: 400 })] }
-    expect(burn(outlives, "2027-02")).toMatchObject({ exhaustionMonth: "2026-12", cliffMonth: null })
-  })
-
-  it("prices the cliff at the rate in force in the cliff month", () => {
-    const rated = { ...refilled, amendments: [...refilled.amendments!, amend({ from: "2027-01", dailyRate: 800 })] }
-    expect(burn(rated, "2026-10")).toMatchObject({ cliffMonth: "2027-01", monthlyRevenueAtRisk: 8000 })
-    expect(burn(rated, "2027-03")).toMatchObject({ cliffMonth: "2027-06", monthlyRevenueAtRisk: 8000 })
+    expect(burn(outlives, "2027-02")).toMatchObject({ exhaustionMonth: "2026-12" })
   })
 
   it("runs a fractional budget plus fractional added days down to exactly 0", () => {
@@ -918,8 +830,8 @@ describe("dated terms in the grid and the burn-down", () => {
     expect([...cells.values()].map((c) => c.billableDays)).toEqual([5, 2.5, 0, 2.25, 0, 0])
     expect(cells.get("2026-02")?.remainingDays).toBe(0)
     expect(cells.get("2026-04")?.remainingDays).toBe(0)
-    expect(burn(s, "2026-01")).toMatchObject({ exhaustionMonth: "2026-02", cliffMonth: "2026-03" })
-    expect(burn(s, "2026-04")).toMatchObject({ exhaustionMonth: "2026-04", cliffMonth: "2026-05" })
+    expect(burn(s, "2026-01")).toMatchObject({ exhaustionMonth: "2026-02" })
+    expect(burn(s, "2026-04")).toMatchObject({ exhaustionMonth: "2026-04" })
   })
 
   it("adds no budget to an open-ended contract, and still steps its rate", () => {

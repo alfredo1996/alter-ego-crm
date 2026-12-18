@@ -78,6 +78,7 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
           <span>{t("plan.chart.whole")}</span>
         </figcaption>
       </div>
+      <p className="text-meta text-muted-foreground">{t("projections.moneyAhead.subtitle")}</p>
 
       <div ref={measure}>
         <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full">

@@ -604,8 +604,8 @@ test.describe("Hours", () => {
     const useAll = planTable(page)
       .getByRole("columnheader", { name: format(subMonths(now, 1), "MMM ''yy") })
       .getByRole("button", { name: /^Use All/ })
-    // The toast sits outside the open sheet, which hides it from the accessibility tree.
-    const undo = page.getByRole("button", { name: "Undo", includeHidden: true })
+    // The sheet's own Undo: the toast sits outside the open sheet, which hides it from the accessibility tree.
+    const undo = page.getByRole("dialog", { name: "Edit Plan" }).getByRole("button", { name: "Undo" })
 
     // 20 h = 2.5 d against the contract's default 10: shown before anything is written.
     await expect(plannedDays(page, client, lastName, 10)).toBeVisible()

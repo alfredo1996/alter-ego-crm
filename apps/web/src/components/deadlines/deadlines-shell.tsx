@@ -574,7 +574,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
     action = (
       <Button asChild variant="ghost" className={QUIET}>
         <Link href={deal ? `/pipeline?client=${item.clientId}` : "/projections"} aria-describedby={titleId}>
-          {label(deal ? t("deadlines.row.openDeal") : t("deadlines.row.openPlan"))}
+          {label(deal ? t("deadlines.row.openDeal") : t("deadlines.row.openProjections"))}
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </Button>

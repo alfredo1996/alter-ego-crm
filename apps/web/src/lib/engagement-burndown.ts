@@ -82,17 +82,6 @@ export interface EngagementBurnDown {
    * the budget burns from the contract's start, so a contract may already be spent.
    */
   exhaustionMonth: string | null
-  /**
-   * First month at zero after the budget stopped billing — it ran out, or its contract
-   * ended with days left. The drop the user needs warning about. Only reported inside
-   * the window: a drop that already happened needs no warning.
-   */
-  cliffMonth: string | null
-  /**
-   * Gross €/month that disappears from cliffMonth on. A budget that runs out in the
-   * contract's endMonth loses its default run-rate, as it would with no end (#154).
-   */
-  monthlyRevenueAtRisk: number
 }
 
 // ─── Month helpers ───────────────────────────────────────────────────────────
@@ -106,10 +95,6 @@ function parseYearMonth(ym: string): Date {
 export function monthsFrom(fromMonth: string, count: number): string[] {
   const start = parseYearMonth(fromMonth)
   return Array.from({ length: count }, (_, i) => format(addMonths(start, i), "yyyy-MM"))
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
 }
 
 // ─── Dated terms ─────────────────────────────────────────────────────────────
@@ -351,35 +336,13 @@ export function computeBurnDown(input: GridInput): EngagementBurnDown[] {
     const ranOut = walked.find(
       (c, i) => isStop(c, i) && !walked.some((x, j) => j > i && x.billableDays > 0 && x.yearMonth <= input.fromMonth),
     )
-    // The cliff follows the first stop whose drop is still ahead: inside a gap, the refill's.
-    const dropAhead = walked.find((c, i) => isStop(c, i) && walked[i + 1].yearMonth >= input.fromMonth)
     const spent = last?.remainingDays === 0 ? last.yearMonth : null
     const exhaustionMonth = source.budgetDays === null ? null : (ranOut?.yearMonth ?? spent)
-    // A budget also stops billing when its contract ends with days left. Every conversion
-    // carries an end since #154, so one day under plan must not hide the drop after it.
-    const stopMonth =
-      (source.budgetDays === null ? null : (dropAhead?.yearMonth ?? spent)) ??
-      (source.budgetDays !== null && last && last.yearMonth === source.endMonth ? last.yearMonth : null)
-
-    const next = stopMonth
-      ? walked.find((c) => c.yearMonth > stopMonth && c.billableDays === 0)
-      : undefined
-    const cliffCell = next && next.yearMonth >= input.fromMonth ? next : undefined
-    // Past endMonth the default stops filling, so when billing stops in the contract's last
-    // month the cliff month plans 0 unless a row says otherwise. What disappears is still
-    // the run-rate: price it at the default, as the same contract with no end would (#154).
-    const lostDays = cliffCell
-      ? cliffCell.plannedDays || (stopMonth === source.endMonth ? source.daysPerMonth : 0)
-      : 0
-
     return {
       sourceId: source.id,
       clientName: source.clientName,
       cells,
       exhaustionMonth,
-      cliffMonth: cliffCell?.yearMonth ?? null,
-      // What that month would have billed had the budget held — the run-rate lost, at its own rate.
-      monthlyRevenueAtRisk: round2(lostDays * (cliffCell?.dailyRate ?? 0) * source.weight),
     }
   })
 }

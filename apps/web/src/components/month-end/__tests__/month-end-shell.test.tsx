@@ -441,7 +441,7 @@ describe("MonthEndShell", () => {
   it("says there is nothing to close before any hours or account", async () => {
     Object.assign(DATA, { getTimecards: [], getCompanyAccounts: [], getInvoices: [] })
     await show()
-    expect(screen.getByText(/Nothing to close yet\. A month can be closed once it has hours on the Plan/)).toBeInTheDocument()
+    expect(screen.getByText(/Nothing to close yet\. A month can be closed once it has hours logged/)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Download Excel" })).toBeNull()
   })
 

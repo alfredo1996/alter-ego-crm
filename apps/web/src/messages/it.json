@@ -2024,7 +2024,7 @@
     "downloadPackage": "Scarica pacchetto",
     "otherPeriods": "Altri periodi",
     "more": "Altro",
-    "nothingToClose": "Ancora nulla da chiudere. Un mese si può chiudere quando ha ore nel Piano o un conto aziendale in Prima nota.",
+    "nothingToClose": "Ancora nulla da chiudere. Un mese si può chiudere quando ha ore registrate o un conto aziendale in Prima nota.",
     "nothingYet": "Ancora nulla da chiudere: {month}, il primo mese con dati, si può chiudere dal {date}.",
     "reminder": {
       "invoices": "{count, plural, one {# fattura} other {# fatture}} da controllare",
@@ -2545,8 +2545,8 @@
       "hours": "“{name}” ha {hours} h registrate, quindi non può essere eliminato: sono le sue ore a confermare le fatture del cliente.",
       "closeIt": "{sentence} Chiudilo invece: conserva ore e fatture e dopo l'ultimo giorno non accetta nuove ore.{leftover}",
       "closedAlready": "{sentence} È già chiuso, e così le conserva come storico.{leftover}",
-      "lateHours": " {last, select, yes {{total} h datate dopo l'ultimo giorno} other {Senza ultimo giorno, tutte le {total} h}} ({range}) verranno comunque fatturate quando passa il loro giorno: cancellale dal Piano se non ci saranno{deletable, select, yes {, e poi il contratto si può eliminare.} other {.}}",
-      "lateDays": " {unit, select, hour {{n} ore pianificate dopo {month} contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo {month} contano ancora come ricavi: azzerali}} nella griglia del Piano se non ci saranno."
+      "lateHours": " {last, select, yes {{total} h datate dopo l'ultimo giorno} other {Senza ultimo giorno, tutte le {total} h}} ({range}) verranno comunque fatturate quando passa il loro giorno: cancellale in Ore se non ci saranno{deletable, select, yes {, e poi il contratto si può eliminare.} other {.}}",
+      "lateDays": " {unit, select, hour {{n} ore pianificate dopo {month} contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo {month} contano ancora come ricavi: azzerali}} in Modifica piano su Proiezioni se non ci saranno."
     },
     "bar": {
       "label": "{unit, select, hour {Ore del contratto per mese.} other {Giorni del contratto per mese.}}",
@@ -2610,12 +2610,12 @@
     "activeHint": "Se chiuso, conta fino al mese della data di fine: i ricavi passati restano e dopo la data di fine non si registrano ore",
     "endDate": "Data di fine",
     "noEnd": "Senza data di fine esce dal piano, anche per i mesi passati.",
-    "afterEnd": "{unit, select, hour {{n} ore pianificate dopo il mese di fine ({months}) contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo il mese di fine ({months}) contano ancora come ricavi: azzerali}} nella griglia del Piano se non ci saranno.",
-    "hoursAfterEnd": "{hours} h registrate {end, select, yes {dopo la data di fine} other {su questo contratto}} ({range}) restano: cancellale dal Piano se non ci saranno.",
+    "afterEnd": "{unit, select, hour {{n} ore pianificate dopo il mese di fine ({months}) contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo il mese di fine ({months}) contano ancora come ricavi: azzerali}} in Modifica piano su Proiezioni se non ci saranno.",
+    "hoursAfterEnd": "{hours} h registrate {end, select, yes {dopo la data di fine} other {su questo contratto}} ({range}) restano: cancellale in Ore se non ci saranno.",
     "warn": {
       "rate": "Cambia la tariffa di ogni mese dall'inizio, nel Piano.",
       "vat": "Cambia l'IVA di ogni mese dall'inizio; un cambio di IVA di solito è un nuovo contratto.",
-      "unconfirmed": "Cambia ogni mese passato non confermato con Usa: {months}. Confermali prima nel Piano.",
+      "unconfirmed": "Cambia ogni mese passato non confermato con Usa: {months}. Confermali prima in Modifica piano su Proiezioni.",
       "raise": "I mesi che avevano superato il budget possono tornare a essere fatturati.",
       "lower": "Meno {noun} possono limitare mesi già pianificati e ridurne i ricavi.",
       "start": "L'inizio supera {n, plural, one {l'addendum di {months}} other {gli addendum di {months}}}: dall'inizio in poi {n, plural, one {si applica} other {si applicano}} come se {n, plural, one {fosse datato} other {fossero datati}} allora."
@@ -2684,7 +2684,7 @@
       "notLater": "La nuova fine {newEnd} non è successiva a quella attuale ({end}): un addendum può solo prorogare un contratto. Per accorciarlo usa Modifica contratto.",
       "endBeforeFrom": "La nuova fine {newEnd} è prima di {from}, il primo mese dell'addendum.",
       "beforeStart": "{from} è prima dell'inizio del contratto ({start}): un addendum parte in un mese in cui il contratto è attivo. Un errore nella tariffa firmata si corregge con Modifica contratto prima di ogni ora registrata, altrimenti con un addendum dal mese di inizio.",
-      "gap": "Il contratto termina il {end}: prorogarlo da {from} lascia un buco che si riempirebbe con i giorni predefiniti. Fai partire il rinnovo da {renewal} e porta a 0 nel Piano i mesi in mezzo, oppure fai un nuovo contratto.",
+      "gap": "Il contratto termina il {end}: prorogarlo da {from} lascia un buco che si riempirebbe con i giorni predefiniti. Fai partire il rinnovo da {renewal} e porta a 0 in Modifica piano su Proiezioni i mesi in mezzo, oppure fai un nuovo contratto.",
       "neverApplies": "Il contratto termina il {end}: un addendum da {from} non si applicherebbe mai. Imposta una Nuova data di fine per prorogarlo.",
       "startFirst": "Imposta prima l'Inizio del contratto, in Modifica contratto: senza, il budget riparte ogni mese.",
       "rateBefore": "{rate} è la tariffa in vigore prima dell'addendum di {from}: per annullare quell'addendum usa Rimuovi.",
@@ -2708,8 +2708,8 @@
       "cappedHours": "{list}: se {unit, select, hour {le ore aggiunte} other {i giorni aggiunti}} {n, plural, one {lo coprono} other {li coprono}}, data l'addendum da {month}.",
       "cappedAhead": "Il budget finisce prima della fine: {months} {n, plural, one {fattura meno del pianificato} other {fatturano meno del pianificato}}. {unit, select, hour {Aggiungi ore da {first} se il contratto le prevede.} other {Aggiungi giorni da {first} se il contratto li prevede.}}",
       "daysLeft": "Dopo {month}, l'ultimo mese, {n, plural, one {resta} other {restano}} {qty} di budget che il Piano non fattura mai. Prolunga la fine, oppure pianifica {unit, select, hour {più ore} other {più giorni}} nei mesi precedenti.",
-      "zeroRows": "{months} {n, plural, one {ha} other {hanno}} 0 {unit, select, hour {ore} other {giorni}} nel Piano, quindi la proroga non fattura nulla: {unit, select, hour {imposta le ore} other {imposta i giorni}} nel Piano.",
-      "pastMonths": "{months} {n, plural, one {è passato e ora pianifica} other {sono passati e ora pianificano}} {qty} per impostazione predefinita ({amount}) nel Piano: se lì non si è lavorato, {n, plural, one {portalo} other {portali}} a 0 nel Piano, oppure fai del rinnovo un nuovo contratto."
+      "zeroRows": "{months} {n, plural, one {ha} other {hanno}} 0 {unit, select, hour {ore} other {giorni}} nel Piano, quindi la proroga non fattura nulla: {unit, select, hour {imposta le ore} other {imposta i giorni}} in Modifica piano su Proiezioni.",
+      "pastMonths": "{months} {n, plural, one {è passato e ora pianifica} other {sono passati e ora pianificano}} {qty} per impostazione predefinita ({amount}) nel Piano: se lì non si è lavorato, {n, plural, one {portalo} other {portali}} a 0 in Modifica piano su Proiezioni, oppure fai del rinnovo un nuovo contratto."
     }
   },
   "clientPage": {
@@ -2763,7 +2763,7 @@
       "planHours": " · {hours} di {planned, plural, one {# ora pianificata} other {# ore pianificate}}",
       "planDays": " · {days} di {planned, plural, one {# giorno pianificato} other {# giorni pianificati}}",
       "fromHours": "Dalle ore dei mesi conclusi.",
-      "noHours": "Ancora nessuna ora registrata: registrale nel Piano, oppure chiedi a Claude (log_time).",
+      "noHours": "Ancora nessuna ora registrata: registrale in Ore, oppure chiedi a Claude (log_time).",
       "noEnded": "Ancora nessun mese concluso registrato.",
       "allInvoiced": "I mesi conclusi sono tutti fatturati.",
       "ahead": "Fatturati {amount} in più delle ore, di solito una fattura anticipata.",
@@ -3480,20 +3480,17 @@
     }
   },
   "plan": {
-    "shell": {
-      "chip": {}
-    },
     "projection": {
       "whatToCount": "Cosa conteggiare",
-      "committed": "Solo contratti",
-      "weighted": "Con pipeline ponderata",
+      "committed": "Firmati",
+      "weighted": "Con pipeline",
       "collaborators": "Collaboratori",
       "net": "Netto",
       "month": "Mese",
       "otherCosts": "Altri costi",
       "feeChanges": "Il compenso cambia",
       "feeStops": "Il compenso finisce",
-      "note": "Lordo è ciò che fattura il piano, Collaboratori i loro compensi e giorni di quel mese, Altri costi ciò che conta la pagina Costi. Il compenso è nella Prima nota; le imposte sono del tuo commercialista."
+      "note": "Fatturato è ciò che fattura il piano, Collaboratori i loro compensi e giorni di quel mese, Altri costi ciò che conta la pagina Costi. Il compenso è nella Prima nota; le imposte sono del tuo commercialista."
     },
     "grid": {
       "title": "Giorni per mese",
@@ -3576,8 +3573,8 @@
       "title": "Soldi in arrivo",
       "net": "Netto",
       "costs": "Costi",
-      "whole": "L'intera barra è il lordo",
-      "bar": "{month}: {gross} lordo, {costs} costi, {net} netto",
+      "whole": "L'intera barra è il fatturato",
+      "bar": "{month}: {gross} fatturato, {costs} costi, {net} netto",
       "today": "Oggi",
       "runwayLabel": "Saldo a fine mese, oggi e ogni mese successivo"
     },
@@ -3591,7 +3588,7 @@
     },
     "floor": {
       "title": "Imposta soglia",
-      "description": "L'autonomia segna il primo mese in cui il saldo scenderebbe sotto questo importo. Lascia vuoto per nessuna soglia.",
+      "description": "Il grafico del saldo segna il primo mese in cui il saldo scenderebbe sotto questo importo. Lascia vuoto per nessuna soglia.",
       "label": "Soglia",
       "hint": "Salvata per la società, così telefono e computer sono allineati.",
       "remove": "Rimuovi soglia",
@@ -3610,6 +3607,10 @@
     "horizon": "Orizzonte",
     "months": "{n, plural, one {# mese} other {# mesi}}",
     "edit": "Modifica piano",
+    "saved": "Giorni salvati",
+    "moneyAhead": {
+      "subtitle": "Quanto fattura il piano ogni mese, e cosa resta dopo collaboratori e altri costi."
+    },
     "editHint": "I giorni che pianifichi di fatturare, per contratto e mese. Ogni cella si salva mentre scrivi; una vuota usa il valore predefinito del contratto.",
     "done": "Fatto",
     "summary": "Riepilogo",
@@ -3620,10 +3621,11 @@
     "balance": {
       "title": "Saldo",
       "label": "Saldo a fine {month}",
-      "noFloor": "Da {start} oggi. Imposta una soglia per vedere quando ti avvicini.",
-      "underNow": "Sotto la tua soglia di {floor} adesso",
-      "underFrom": "Sotto la tua soglia di {floor} a {month}",
-      "above": "Da {start} oggi · resta sopra la tua soglia di {floor}",
+      "subtitle": "I conti della società oggi, più il netto di ogni mese dopo questo.",
+      "noFloor": "Da {start} oggi, aggiungendo i mesi dopo {now}. Imposta una soglia per vedere quando ti avvicini.",
+      "underNow": "Da {start} oggi, aggiungendo i mesi dopo {now} · sotto la tua soglia di {floor} adesso",
+      "underFrom": "Da {start} oggi, aggiungendo i mesi dopo {now} · sotto la tua soglia di {floor} a {month}",
+      "above": "Da {start} oggi, aggiungendo i mesi dopo {now} · resta sopra la tua soglia di {floor}",
       "noAccounts": "Ancora nessun conto della società. <link>Aggiungine uno in Prima nota</link>.",
       "loading": "Caricamento dei conti…",
       "error": "Impossibile caricare i conti."
@@ -3741,7 +3743,7 @@
       "done": "Fatto",
       "paid": "Pagata il {date}",
       "openDeal": "Apri trattativa",
-      "openPlan": "Apri Piano",
+      "openProjections": "Apri Proiezioni",
       "markUnpaid": "Segna come non pagata",
       "reopen": "Riapri"
     },

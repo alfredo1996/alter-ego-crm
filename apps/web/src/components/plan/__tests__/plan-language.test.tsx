@@ -124,7 +124,7 @@ describe("the floor dialog in Italian", () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     inLanguage("it", <SetFloorDialog open onOpenChange={() => {}} runway={buildRunway({ start: 1000, floor: null, timeline })} onSave={onSave} />)
     const dialog = screen.getByRole("dialog", { name: "Imposta soglia" })
-    expect(text(dialog)).toContain("L'autonomia segna il primo mese in cui il saldo scenderebbe sotto questo importo.")
+    expect(text(dialog)).toContain("Il grafico del saldo segna il primo mese in cui il saldo scenderebbe sotto questo importo.")
     fireEvent.change(within(dialog).getByLabelText("Soglia"), { target: { value: "500" } })
     expect(text(dialog)).toContain("Con questa soglia: sotto da set 2026 (400 €). I soldi finiscono in nov 2026.")
     fireEvent.change(within(dialog).getByLabelText("Soglia"), { target: { value: "-5" } })
@@ -142,8 +142,8 @@ describe("the chart and the remaining lines in Italian", () => {
     unmount()
     inLanguage("it", <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 12000, costs: 5000, collaborators: 0, otherCosts: 5000 }]} />)
     expect(screen.getByText("Soldi in arrivo")).toBeInTheDocument()
-    expect(screen.getByText("L'intera barra è il lordo")).toBeInTheDocument()
-    expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € lordo, 5.000 € costi, 7.000 € netto")
+    expect(screen.getByText("L'intera barra è il fatturato")).toBeInTheDocument()
+    expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € fatturato, 5.000 € costi, 7.000 € netto")
   })
 
   it.each([

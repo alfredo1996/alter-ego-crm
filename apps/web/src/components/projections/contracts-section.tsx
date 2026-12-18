@@ -3,6 +3,7 @@
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
+import { Badge } from "@alter-ego/ui/ui/badge"
 import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 
@@ -52,7 +53,7 @@ export function ContractsSection({ rows, today }: { rows: ContractRow[]; today: 
     <section className="space-y-4">
       <SectionHeader
         title={t("projections.contracts.title")}
-        description={attention > 0 ? <span className="text-danger">{t("projections.contracts.attention", { n: attention })}</span> : undefined}
+        actions={attention > 0 ? <Badge variant="danger">{t("projections.contracts.attention", { n: attention })}</Badge> : undefined}
       />
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("projections.contracts.empty")}</p>

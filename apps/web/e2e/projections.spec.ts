@@ -9,7 +9,7 @@ import type { Page } from "@playwright/test"
 type MockWindow = Window & { __mockBackend?: BackendAdapter }
 
 // A company account opened with €8,000 and a contract of 10 d a month at €500 from this month: €5,000 of net every month.
-// A proposal at 100 % and €1,000 a day adds €10,000 a month to "With Weighted Pipeline".
+// A proposal at 100 % and €1,000 a day adds €10,000 a month to "With Pipeline".
 async function seed(page: Page) {
   const startMonth = format(new Date(), "yyyy-MM")
   const client = uniqueName("Projections Client")
@@ -54,9 +54,9 @@ test("the horizon, the pipeline switch, Edit Plan and the floor each move what t
   await expect(card(page, "Net, next 3 months")).toContainText(money(15000))
   await page.getByRole("button", { name: "12 months" }).click()
   await expect(card(page, "Net, next 12 months")).toContainText(money(60000))
-  await page.getByRole("button", { name: "With Weighted Pipeline" }).click()
+  await page.getByRole("button", { name: "With Pipeline" }).click()
   await expect(card(page, "Net, next 12 months")).toContainText(money(180000))
-  await page.getByRole("button", { name: "Contracts Only" }).click()
+  await page.getByRole("button", { name: "Committed" }).click()
   await page.getByRole("button", { name: "6 months" }).click()
 
   await page.getByRole("button", { name: /^Month by Month/ }).click()
@@ -76,7 +76,7 @@ test("the horizon, the pipeline switch, Edit Plan and the floor each move what t
   await dialog.getByRole("button", { name: "Save" }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole("button", { name: "Floor €12,000" })).toBeVisible()
-  await expect(card(page, `Balance at end of ${format(addMonths(new Date(), 5), "MMMM")}`)).toContainText("Under your €12,000 floor now")
+  await expect(card(page, `Balance at end of ${format(addMonths(new Date(), 5), "MMMM")}`)).toContainText("under your €12,000 floor now")
   await noSidewaysScroll(page)
 })
 

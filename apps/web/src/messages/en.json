@@ -2024,7 +2024,7 @@
     "downloadPackage": "Download Package",
     "otherPeriods": "Other Periods",
     "more": "More",
-    "nothingToClose": "Nothing to close yet. A month can be closed once it has hours on the Plan or a company account in the Cash Book.",
+    "nothingToClose": "Nothing to close yet. A month can be closed once it has hours logged or a company account in the Cash Book.",
     "nothingYet": "Nothing to close yet: {month}, the first month with data, can be closed from {date}.",
     "reminder": {
       "invoices": "{count, plural, one {# invoice} other {# invoices}} to check",
@@ -2545,8 +2545,8 @@
       "hours": "“{name}” has {hours} h logged, so it can’t be deleted: its hours are what the client’s invoices are checked against.",
       "closeIt": "{sentence} Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.{leftover}",
       "closedAlready": "{sentence} It is closed already, which keeps them as history.{leftover}",
-      "lateHours": " {last, select, yes {{total} h dated after its last day} other {With no last day, all {total} h}} ({range}) still bill once their day passes: clear them on Plan if they won’t happen{deletable, select, yes {, and it can then be deleted.} other {.}}",
-      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in the Plan grid if they won’t happen."
+      "lateHours": " {last, select, yes {{total} h dated after its last day} other {With no last day, all {total} h}} ({range}) still bill once their day passes: clear them on Hours if they won’t happen{deletable, select, yes {, and it can then be deleted.} other {.}}",
+      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in Edit Plan on Projections if they won’t happen."
     },
     "bar": {
       "label": "{unit, select, hour {Contract hours by month.} other {Contract days by month.}}",
@@ -2610,12 +2610,12 @@
     "activeHint": "Closed, it counts up to its end date's month: past revenue stays, and no hours go after the end date",
     "endDate": "End date",
     "noEnd": "Without an end date it leaves the plan, past months included.",
-    "afterEnd": "{unit, select, hour {{n} hours} other {{n} days}} planned after the end month ({months}) still count as revenue: zero them in the Plan grid if they won't happen.",
-    "hoursAfterEnd": "{hours} h logged {end, select, yes {after the end date} other {on this contract}} ({range}) stay: clear them on Plan if they won't happen.",
+    "afterEnd": "{unit, select, hour {{n} hours} other {{n} days}} planned after the end month ({months}) still count as revenue: zero them in Edit Plan on Projections if they won't happen.",
+    "hoursAfterEnd": "{hours} h logged {end, select, yes {after the end date} other {on this contract}} ({range}) stay: clear them on Hours if they won't happen.",
     "warn": {
       "rate": "Changes the rate on every month since the start, in the Plan.",
       "vat": "Changes VAT on every month since the start; a VAT change is usually a new contract.",
-      "unconfirmed": "Changes every past month not confirmed with Use: {months}. Confirm them in the Plan first.",
+      "unconfirmed": "Changes every past month not confirmed with Use: {months}. Confirm them in Edit Plan on Projections first.",
       "raise": "Months that ran over budget can bill again.",
       "lower": "Fewer {noun} can cap months already planned and lower their revenue.",
       "start": "Start moves past the {months} {n, plural, one {amendment} other {amendments}}: from the start on, {n, plural, one {it applies} other {they apply}} as if dated then."
@@ -2684,7 +2684,7 @@
       "notLater": "The new end {newEnd} is not later than the current one ({end}): an amendment only extends a contract. To shorten it use Edit Contract.",
       "endBeforeFrom": "The new end {newEnd} is before {from}, the amendment's first month.",
       "beforeStart": "{from} is before the contract's start ({start}): an amendment starts in a month the contract runs. A typo in the signed rate is fixed in Edit Contract before any hours, else with an amendment from the start month.",
-      "gap": "The contract ends on {end}: extending it from {from} leaves a gap that would fill with default days. Start the renewal from {renewal} and set the months in between to 0 in the Plan, or make it a new contract.",
+      "gap": "The contract ends on {end}: extending it from {from} leaves a gap that would fill with default days. Start the renewal from {renewal} and set the months in between to 0 in Edit Plan on Projections, or make it a new contract.",
       "neverApplies": "The contract ends on {end}: an amendment from {from} would never apply. Set a New End Date to extend it too.",
       "startFirst": "Set the contract's Start first, in Edit Contract: without one the budget restarts every month.",
       "rateBefore": "{rate} is the rate in force before the {from} amendment: to undo that amendment use Remove.",
@@ -2708,8 +2708,8 @@
       "cappedHours": "{list}: if the added {unit, select, hour {hours} other {days}} cover {n, plural, one {it} other {them}}, date the amendment from {month}.",
       "cappedAhead": "The budget runs out before the end: {months} {n, plural, one {bills less than planned} other {bill less than planned}}. {unit, select, hour {Add hours from {first} if the contract includes them.} other {Add days from {first} if the contract includes them.}}",
       "daysLeft": "{qty} of the budget {n, plural, one {is} other {are}} left after {month}, the last month: the Plan never bills them. Extend the end, or plan more {unit, select, hour {hours} other {days}} in the months before it.",
-      "zeroRows": "{months} {n, plural, one {holds} other {hold}} 0 {unit, select, hour {hours} other {days}} in the Plan, so the extension bills nothing there: set their {unit, select, hour {hours} other {days}} in the Plan.",
-      "pastMonths": "{months} {n, plural, one {is past and now plans} other {are past and now plan}} {qty} by default ({amount}) in the Plan: if no work happened there, set {n, plural, one {it} other {them}} to 0 in the Plan, or make the renewal a new contract."
+      "zeroRows": "{months} {n, plural, one {holds} other {hold}} 0 {unit, select, hour {hours} other {days}} in the Plan, so the extension bills nothing there: set their {unit, select, hour {hours} other {days}} in Edit Plan on Projections.",
+      "pastMonths": "{months} {n, plural, one {is past and now plans} other {are past and now plan}} {qty} by default ({amount}) in the Plan: if no work happened there, set {n, plural, one {it} other {them}} to 0 in Edit Plan on Projections, or make the renewal a new contract."
     }
   },
   "clientPage": {
@@ -2763,7 +2763,7 @@
       "planHours": " · {hours} of {planned, plural, one {# planned hour} other {# planned hours}}",
       "planDays": " · {days} of {planned, plural, one {# planned day} other {# planned days}}",
       "fromHours": "From the hours in ended months.",
-      "noHours": "No hours logged yet: log them on Plan, or ask Claude (log_time).",
+      "noHours": "No hours logged yet: log them on Hours, or ask Claude (log_time).",
       "noEnded": "No ended month logged yet.",
       "allInvoiced": "Ended months are all invoiced.",
       "ahead": "Invoiced {amount} more than the hours, usually an invoice in advance.",
@@ -3480,20 +3480,17 @@
     }
   },
   "plan": {
-    "shell": {
-      "chip": {}
-    },
     "projection": {
       "whatToCount": "What to count",
-      "committed": "Contracts Only",
-      "weighted": "With Weighted Pipeline",
+      "committed": "Committed",
+      "weighted": "With Pipeline",
       "collaborators": "Collaborators",
       "net": "Net",
       "month": "Month",
       "otherCosts": "Other costs",
       "feeChanges": "Fee changes",
       "feeStops": "Fee stops",
-      "note": "Gross is what the plan bills, Collaborators their fees and days that month, Other costs what the Costs page counts. Pay is in the Cash Book; taxes are your accountant's."
+      "note": "Billed is what the plan bills, Collaborators their fees and days that month, Other costs what the Costs page counts. Pay is in the Cash Book; taxes are your accountant's."
     },
     "grid": {
       "title": "Days by Month",
@@ -3576,8 +3573,8 @@
       "title": "Money Ahead",
       "net": "Net",
       "costs": "Costs",
-      "whole": "The whole bar is Gross",
-      "bar": "{month}: {gross} gross, {costs} costs, {net} net",
+      "whole": "The whole bar is Billed",
+      "bar": "{month}: {gross} billed, {costs} costs, {net} net",
       "today": "Today",
       "runwayLabel": "Balance at month end, today and each month ahead"
     },
@@ -3591,7 +3588,7 @@
     },
     "floor": {
       "title": "Set Floor",
-      "description": "The Runway marks the first month the balance would go under this amount. Leave it empty for no floor.",
+      "description": "The Balance chart marks the first month the balance would go under this amount. Leave it empty for no floor.",
       "label": "Floor",
       "hint": "Saved for the company, so the phone and the laptop agree.",
       "remove": "Remove Floor",
@@ -3610,6 +3607,10 @@
     "horizon": "Horizon",
     "months": "{n, plural, one {# month} other {# months}}",
     "edit": "Edit Plan",
+    "saved": "Days saved",
+    "moneyAhead": {
+      "subtitle": "What the plan bills each month, and what stays after collaborators and other costs."
+    },
     "editHint": "Days you plan to bill, per contract and month. Each cell saves as you type; an empty one uses the contract's default.",
     "done": "Done",
     "summary": "Summary",
@@ -3620,10 +3621,11 @@
     "balance": {
       "title": "Balance",
       "label": "Balance at end of {month}",
-      "noFloor": "From {start} today. Set a floor to see when you get close.",
-      "underNow": "Under your {floor} floor now",
-      "underFrom": "Under your {floor} floor in {month}",
-      "above": "From {start} today · stays above your {floor} floor",
+      "subtitle": "Company accounts today, plus the net of each month after this one.",
+      "noFloor": "From {start} today, adding the months after {now}. Set a floor to see when you get close.",
+      "underNow": "From {start} today, adding the months after {now} · under your {floor} floor now",
+      "underFrom": "From {start} today, adding the months after {now} · under your {floor} floor in {month}",
+      "above": "From {start} today, adding the months after {now} · stays above your {floor} floor",
       "noAccounts": "No company account yet. <link>Add one in the Cash Book</link>.",
       "loading": "Loading the accounts…",
       "error": "Could not load the accounts."
@@ -3741,7 +3743,7 @@
       "done": "Done",
       "paid": "Paid {date}",
       "openDeal": "Open Deal",
-      "openPlan": "Open Plan",
+      "openProjections": "Open Projections",
       "markUnpaid": "Mark Unpaid",
       "reopen": "Reopen"
     },

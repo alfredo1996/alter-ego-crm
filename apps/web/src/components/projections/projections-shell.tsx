@@ -37,7 +37,7 @@ import { useInvoices } from "@/hooks/use-invoices"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTimecards } from "@/hooks/use-timecards"
 import { capacityForMonths } from "@/lib/capacity"
-import { balancesAt, bookRows, deposits, round2 } from "@/lib/cash-book"
+import { balancesAt, bookRows, round2 } from "@/lib/cash-book"
 import { feeChangeEvents } from "@/lib/collaborators"
 import { monthsFrom, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, engagementLabel } from "@/lib/engagements"
@@ -45,7 +45,7 @@ import { buildProjection } from "@/lib/projection"
 import { billingFallsOff, horizonTotals, plannableSources } from "@/lib/projections"
 import { buildRunway } from "@/lib/runway"
 import { monthHours, planCells } from "@/lib/timecards"
-import { say } from "@/lib/translate"
+import { say, sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { ContractRow } from "@/components/projections/contracts-section"
@@ -93,7 +93,7 @@ export function ProjectionsShell() {
   const { data: timecards = [] } = timecardsQuery
   const { data: invoices = [] } = invoicesQuery
 
-  const { apply: applyHours, setMonthDays } = useApplyHours(user?.id)
+  const { apply: applyHours, change: changeDays, undo, setMonthDays } = useApplyHours(user?.id)
 
   const [horizon, setHorizon] = useState<Horizon>("6")
   const [scenario, setScenario] = useState<"committed" | "weighted">("committed")
@@ -155,24 +155,26 @@ export function ProjectionsShell() {
   )
   const hours = useMemo(() => monthHours(timecards, today), [timecards, today])
 
-  // The Contracts rows are the grid's rows: the contracts still in play, in the same order.
-  const contractRows: ContractRow[] = grid.rows.map(({ source, name }) => {
-    // ponytail: "last planned" looks at the 12 months planCells covers; a plan further out reads as the last of those.
-    const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.plannedDays > 0).map((c) => c.yearMonth)
-    return {
-      id: source.id,
-      name,
-      client: source.clientName,
-      lastPlanned: planned.sort().at(-1) ?? null,
-      unit: source.unit,
-      input: {
-        engagement: { id: source.id, contractedDays: source.budgetDays, amendments: source.amendments },
-        timecards,
-        cells: [...grid.cells.values()].filter((c) => c.sourceId === source.id),
-        allocations,
-      },
-    }
-  })
+  // The Contracts rows are the grid's rows less the contracts that ended before this month: the grid keeps those two months for their hours.
+  const contractRows: ContractRow[] = grid.rows
+    .filter(({ source }) => plannableSources([source], allocations, fromMonth).length > 0)
+    .map(({ source, name }) => {
+      // ponytail: "last planned" looks at the 12 months planCells covers; a plan further out reads as the last of those.
+      const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.plannedDays > 0).map((c) => c.yearMonth)
+      return {
+        id: source.id,
+        name,
+        client: source.clientName,
+        lastPlanned: planned.sort().at(-1) ?? null,
+        unit: source.unit,
+        input: {
+          engagement: { id: source.id, contractedDays: source.budgetDays, amendments: source.amendments },
+          timecards,
+          cells: [...grid.cells.values()].filter((c) => c.sourceId === source.id),
+          allocations,
+        },
+      }
+    })
 
   // Money today is what the Cash Book shows: every company account open today, VAT included.
   const cash = useMemo(() => {
@@ -181,7 +183,6 @@ export function ProjectionsShell() {
     return {
       start: round2([...balances.values()].reduce((s, v) => s + v, 0)),
       accountCount: balances.size,
-      heldDeposits: round2(deposits(movements).filter((d) => d.kind === "deposit_held").reduce((s, d) => s + d.amount, 0)),
     }
   }, [accounts, invoices, companyExpenses, loans, movements, clients, engagements, today])
   const cashFloor = settingsQuery.data?.cashFloor ?? null
@@ -204,11 +205,13 @@ export function ProjectionsShell() {
 
   // Within a year the month alone says which: "end of May", "falls off in October".
   const month = (ym: string) => formatYearMonth(ym, "MMMM")
+  // The runway's rule, said in the card: today's balance already holds this month, so only later months are added.
   const balanceDetail = () => {
-    if (runway.floor == null) return t("projections.balance.noFloor", { start: eur(runway.start) })
-    if (runway.floorState === "now") return t("projections.balance.underNow", { floor: eur(runway.floor) })
-    if (runway.floorState === "will") return t("projections.balance.underFrom", { floor: eur(runway.floor), month: month(runway.belowFloor!) })
-    return t("projections.balance.above", { start: eur(runway.start), floor: eur(runway.floor) })
+    const from = { start: eur(runway.start), now: month(fromMonth) }
+    if (runway.floor == null) return t("projections.balance.noFloor", from)
+    if (runway.floorState === "now") return t("projections.balance.underNow", { ...from, floor: eur(runway.floor) })
+    if (runway.floorState === "will") return t("projections.balance.underFrom", { ...from, floor: eur(runway.floor), month: month(runway.belowFloor!) })
+    return t("projections.balance.above", { ...from, floor: eur(runway.floor) })
   }
   const balanceByMonth = new Map(runway.rows.map((r) => [r.yearMonth, r.balance]))
   const th = "px-2 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
@@ -235,7 +238,7 @@ export function ProjectionsShell() {
                 { value: "weighted", label: t("plan.projection.weighted") },
               ]}
             />
-            <Button variant="outline" onClick={() => setEditing(true)}>
+            <Button onClick={() => setEditing(true)}>
               <Pencil aria-hidden className="size-4" />
               {t("projections.edit")}
             </Button>
@@ -276,7 +279,7 @@ export function ProjectionsShell() {
         )}
         <StatCard
           label={t("projections.falls.label")}
-          value={falls ? month(falls.yearMonth) : t("projections.falls.none")}
+          value={falls ? sentenceCase(month(falls.yearMonth)) : t("projections.falls.none")}
           detail={
             falls
               ? t("projections.falls.detail", { planned: eur(falls.planned), peak: eur(falls.peak), month: month(falls.peakMonth) })
@@ -301,6 +304,7 @@ export function ProjectionsShell() {
                 )}
               </Button>
             </div>
+            <p className="text-meta text-muted-foreground">{t("projections.balance.subtitle")}</p>
             <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-subtle-foreground">
               <span>{t("plan.runway.legendLine")}</span>
               {runway.floor != null && <span>{t("plan.runway.legendFloor", { amount: eur(runway.floor) })}</span>}
@@ -388,9 +392,16 @@ export function ProjectionsShell() {
 
       {/* The sheet is Radix-portaled but this component stays mounted, so a cell typed into saves on blur and the page behind updates. */}
       <Sheet open={editing} onOpenChange={setEditing}>
-        <SheetContent closeLabel={t("nav.close")} className="flex w-full flex-col gap-0 overflow-y-auto p-4 sm:max-w-5xl sm:p-6">
-          <SheetTitle className="text-lg font-semibold">{t("projections.edit")}</SheetTitle>
-          <SheetDescription className="mb-4 text-meta text-muted-foreground">{t("projections.editHint")}</SheetDescription>
+        <SheetContent
+          closeLabel={t("nav.close")}
+          // Escape in a cell cancels the cell (PlanGrid); Radix would also close the sheet and the draft with it.
+          onEscapeKeyDown={(e) => {
+            if ((e.target as HTMLElement).closest("input")) e.preventDefault()
+          }}
+          className="flex w-full flex-col gap-0 overflow-y-auto p-4 sm:max-w-5xl sm:p-6"
+        >
+          <SheetTitle className="mb-4 text-lg font-semibold">{t("projections.edit")}</SheetTitle>
+          <SheetDescription className="sr-only">{t("projections.editHint")}</SheetDescription>
           <PlanGrid
             rows={grid.rows}
             cells={grid.cells}
@@ -400,7 +411,7 @@ export function ProjectionsShell() {
             months={monthsFrom(firstMonth, gridMonths)}
             today={today}
             pending={setMonthDays.isPending}
-            onSet={(engagementId, yearMonth, days) => setMonthDays.mutate({ engagementId, yearMonth, days })}
+            onSet={(engagementId, yearMonth, days) => void changeDays({ engagementId, yearMonth, days }, t("projections.saved"))}
             onUse={applyHours}
             assignments={assignments.flatMap((a) => {
               const c = collaborators.find((x) => x.id === a.collaboratorId)
@@ -412,11 +423,26 @@ export function ProjectionsShell() {
             onSetTimeOff={(yearMonth, daysOff) => setTimeOff.mutate({ yearMonth, daysOff })}
           />
           <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm">
-            <p>
-              <span className="text-muted-foreground">{t("projections.net.label", { n: months })} </span>
-              <strong className="tabular-nums">{eur(total.net)}</strong>
+            <p className="flex flex-wrap gap-x-5 gap-y-1">
+              <span>
+                <span className="text-muted-foreground">{t("projections.net.label", { n: months })} </span>
+                <strong className="tabular-nums">{eur(total.net)}</strong>
+              </span>
+              {cashReady && endBalance && (
+                <span>
+                  <span className="text-muted-foreground">{t("projections.balance.label", { month: month(endBalance.yearMonth) })} </span>
+                  <strong className="tabular-nums">{eur(endBalance.balance)}</strong>
+                </span>
+              )}
             </p>
-            <Button onClick={() => setEditing(false)}>{t("projections.done")}</Button>
+            <div className="flex items-center gap-2">
+              {undo && (
+                <Button variant="outline" onClick={undo}>
+                  {t("accounting.undo")}
+                </Button>
+              )}
+              <Button onClick={() => setEditing(false)}>{t("projections.done")}</Button>
+            </div>
           </div>
         </SheetContent>
       </Sheet>

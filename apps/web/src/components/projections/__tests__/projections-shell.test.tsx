@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addMonths, format } from "date-fns"
+import { it as italian } from "date-fns/locale"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+
+import { LocaleProvider } from "@/components/locale-provider"
+import { useSettingsStore } from "@/stores/settings-store"
 
 import { ProjectionsShell } from "../projections-shell"
 
@@ -54,6 +58,16 @@ vi.mock("@/lib/backend", () => ({
             data.current.getAllocations.push({ id: `al${data.current.getAllocations.length}`, userId: "u1", ...input, createdAt: now, updatedAt: now })
             return
           }
+          if (method === "updateAllocation") {
+            const [, id, patch] = args as [string, string, { days: number }]
+            Object.assign(data.current.getAllocations.find((a) => (a as { id: string }).id === id)!, patch)
+            return
+          }
+          if (method === "deleteAllocation") {
+            const [, id] = args as [string, string]
+            data.current.getAllocations = data.current.getAllocations.filter((a) => (a as { id: string }).id !== id)
+            return
+          }
           return data.current[String(method)] ?? (String(method).endsWith("Settings") ? null : [])
         },
       },
@@ -71,6 +85,7 @@ beforeEach(() => {
   data.current = fresh()
 })
 afterEach(() => {
+  useSettingsStore.setState({ language: "en" })
   floorWrites.length = 0
   off.clear()
   reads.length = 0
@@ -125,8 +140,55 @@ it("the horizon moves every figure and the pipeline switch counts the weighted d
   expect(valueOf("Net, next 3 months")).toBe(money(3 * 5000 - 3 * 4 * 320))
   fireEvent.click(screen.getByRole("button", { name: "12 months" }))
   expect(valueOf("Net, next 12 months")).toBe(money(12 * 5000 - 12 * 4 * 320))
-  fireEvent.click(screen.getByRole("button", { name: "With Weighted Pipeline" }))
+  fireEvent.click(screen.getByRole("button", { name: "With Pipeline" }))
   expect(valueOf("Net, next 12 months")).toBe(money(12 * 15000 - 12 * 4 * 320))
+})
+
+const bank = { id: "a1", userId: "u1", name: "Bank", openingBalance: 8000, openingDate: new Date(2020, 0, 1), statementBalance: null, statementDate: null, importRef: null, createdAt: now, updatedAt: now }
+const endOf = (n: number) => `Balance at end of ${longMonth(n)}`
+
+it("With Pipeline moves the Balance too: today's money plus each later month's net, and the card says how", async () => {
+  data.current.getCompanyAccounts = [bank]
+  renderPage()
+  await screen.findByText(endOf(5))
+  expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (5000 - 4 * 320)))
+  expect(card(endOf(5))).toHaveTextContent(`From €8,000 today, adding the months after ${longMonth(0)}`)
+  fireEvent.click(screen.getByRole("button", { name: "With Pipeline" }))
+  await waitFor(() => expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (15000 - 4 * 320))))
+})
+
+it("Billing falls off names the month in sentence case in Italian", async () => {
+  // The contract ends in two months: billing is 5,000 until then and 0 after.
+  data.current.getEngagements = [{ ...(data.current.getEngagements[0] as object), endMonth: ym(2) }]
+  data.current.getOpportunities = []
+  useSettingsStore.setState({ language: "it" })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <LocaleProvider>
+        <ProjectionsShell />
+      </LocaleProvider>
+    </QueryClientProvider>,
+  )
+  const name = format(addMonths(now, 3), "MMMM", { locale: italian })
+  const falls = await screen.findByText("La fatturazione cala")
+  const value = within(falls.parentElement!).getByText((_, el) => el?.getAttribute("data-slot") === "stat-value")
+  expect(value).toHaveTextContent(name.charAt(0).toUpperCase() + name.slice(1))
+})
+
+it("a contract that ended last month, over its budget, is not listed and not counted as needing attention", async () => {
+  const e1 = data.current.getEngagements[0] as object
+  data.current.getEngagements = [
+    // Over budget: 5 days worked against 3.
+    { ...e1, contractedDays: 3, startMonth: ym(-1) },
+    { ...e1, id: "e2", name: "Closed", contractedDays: 2, startMonth: ym(-3), endMonth: ym(-1), endDate: null },
+  ]
+  const worked = (id: string, engagementId: string) => ({ id, userId: "u1", engagementId, collaboratorId: null, date: `${ym(-1)}-05`, hours: 40, notes: null, createdAt: now, updatedAt: now })
+  data.current.getTimecards = [worked("t1", "e1"), worked("t2", "e2")]
+  renderPage()
+  const contracts = (await screen.findByRole("heading", { level: 2, name: "Contracts" })).closest("section")!
+  expect(within(contracts).getByText("Platform")).toBeInTheDocument()
+  expect(within(contracts).queryByText("Closed")).toBeNull()
+  expect(within(contracts).getByText("1 needs attention")).toBeInTheDocument()
 })
 
 it("Edit Plan opens the sheet with the contract's and the collaborator's cells, and a typed month changes the page's net", async () => {
@@ -170,4 +232,38 @@ it("Set Floor stays on the Balance card: a typed amount is saved for the company
   fireEvent.change(within(dialog).getByLabelText("Floor"), { target: { value: "750" } })
   fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
   await waitFor(() => expect(floorWrites).toEqual([["u1", 750]]))
+})
+
+const openCell = async () => {
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  fireEvent.click(screen.getByRole("button", { name: "Edit Plan" }))
+  const sheet = await screen.findByRole("dialog", { name: "Edit Plan" })
+  fireEvent.click(within(sheet).getByRole("button", { name: new RegExp(`^Acme · Platform, ${at(0)}: 10 d planned`) }))
+  return { sheet, input: within(sheet).getByRole("spinbutton") }
+}
+
+it("Escape in a cell cancels what was typed and leaves the sheet open; the next Escape closes it", async () => {
+  const { sheet, input } = await openCell()
+  fireEvent.change(input, { target: { value: "20" } })
+  fireEvent.keyDown(input, { key: "Escape" })
+  expect(screen.getByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
+  expect(within(sheet).getByRole("button", { name: new RegExp(`^Acme · Platform, ${at(0)}: 10 d planned`) })).toBeInTheDocument()
+  expect(valueOf("Net, next 6 months")).toBe(money(SIX))
+  fireEvent.keyDown(sheet, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+it("the sheet's Undo puts the last cell change back, from the keyboard", async () => {
+  const { sheet, input } = await openCell()
+  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+  fireEvent.change(input, { target: { value: "20" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX + 5000)))
+  const undo = await within(sheet).findByRole("button", { name: "Undo" })
+  undo.focus()
+  expect(undo).toHaveFocus()
+  fireEvent.click(undo)
+  await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX)))
+  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
 })
