@@ -32,6 +32,7 @@ import {
 import { categoryText, kindText } from "@/lib/cash-words"
 import { defaultTransfer, words, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceTotal } from "@/lib/invoices"
+import { MONTHS } from "@/lib/prima-nota-workbook-labels"
 import { countedWhenPaid, priceIn } from "@/lib/projection"
 import { english, type Translator } from "@/lib/translate"
 import { excelSerialToDate } from "@/lib/xlsx"
@@ -523,6 +524,9 @@ function splitParts(r: SourceRow, lang: DefaultLanguage): Part[] {
  * owner decides anything. Cross-row: a supplier invoice in Debito is netted by
  * the credit notes naming it and paid by the rows with its number and supplier.
  */
+/** "Contributo luglio" or "Contributo luglio – Rossi": the contribution row the export writes (DESCRIPTION.rentPayment), so re-import reads its own words back. A hand-typed "Contributo a fondo perduto" is not one. */
+const exportedContribution = new RegExp(`^contributo (${MONTHS.map((m) => m.toLowerCase()).join("|")})(\\s|$)`)
+
 function classify(wb: Workbook, t: Translator, lang: DefaultLanguage): Map<string, Plan> {
   const plans = new Map<string, Plan>()
   const docs = wb.rows.filter(
@@ -580,7 +584,7 @@ function classify(wb: Workbook, t: Translator, lang: DefaultLanguage): Map<strin
     else if (into && /deposito cauzionale/.test(b) && !/affitto/.test(b)) plan = book("deposit_held", null, true)
     else if (into && (/di cui .*rimborso spese/.test(all) || /\+\s*spese\s+\d/.test(all) || /decurtat/.test(all) || (/deposito cauzionale/.test(b) && /affitto/.test(b)))) {
       plan = { kind: "split", parts: splitParts(r, lang), why: t("cashBook.import.plan.why.split") }
-    } else if (into && /affitto|canone|contributo spese/.test(b)) plan = book("income", null, true)
+    } else if (into && (/affitto|canone|contributo spese/.test(b) || exportedContribution.test(b))) plan = book("income", null, true)
     else if (!into && /^affitto/.test(b) && project && b.includes(project)) plan = book("cost", null, true)
     else if (!into && /^rimborso/i.test(r.notes ?? "")) {
       plan = book("cost", t("cashBook.import.plan.why.moneyBack"), true)

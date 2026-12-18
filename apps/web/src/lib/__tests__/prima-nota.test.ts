@@ -303,6 +303,33 @@ describe("planImport: what each row becomes", () => {
   })
 })
 
+describe("planImport: the contribution row the export writes", () => {
+  // The export writes "Contributo <month> – <name>": the plan must read its own words back as rent income in the property.
+  const plan = async (b: string, amount: number) =>
+    planImport(await read(withRows("Luglio", [{ b, money: { "Main Bank": amount } }])), app())
+  // The sheet holds this one row: its writes and its review items are all of July's.
+  const row = (p: ImportPlan) => ({
+    projects: p.writes.filter((w) => "ref" in w && w.ref?.startsWith("2026:Luglio!")).map((w) => input(w).project),
+    why: p.review.filter((i) => i.id.startsWith("2026:Luglio!")).map((i) => i.why),
+  })
+
+  it.each([
+    ["Contributo luglio – Rossi", "with a name"],
+    ["Contributo luglio", "without a name"],
+  ])("books money in %s as rent income in the property (%s)", async (b) => {
+    expect(row(await plan(b, 40))).toEqual({ projects: ["Via Esempio"], why: [] })
+  })
+
+  it.each([
+    ["a money-out contribution", "Contributo luglio – Rossi", -40],
+    ["a hand-typed grant", "Contributo a fondo perduto", 40],
+  ] as const)("does not book %s as rent income", async (_, b, amount) => {
+    const r = row(await plan(b, amount))
+    expect(r.projects).toEqual([null])
+    expect(r.why).toEqual(amount > 0 ? ["Money in that is not rent, a loan or an invoice: say what it is."] : [])
+  })
+})
+
 describe("planImport: invoices", () => {
   it("marks an invoice paid in the workbook into the account, books a short payment as a fee when the workbook's total is the app's", async () => {
     const plan = planImport(await read(), app())
