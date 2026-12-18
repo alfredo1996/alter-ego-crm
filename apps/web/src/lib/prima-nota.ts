@@ -519,14 +519,14 @@ function splitParts(r: SourceRow, lang: DefaultLanguage): Part[] {
   return parts
 }
 
+/** "Contributo luglio" or "Contributo luglio – Rossi": the contribution row the export writes (DESCRIPTION.rentPayment), so re-import reads its own words back. A hand-typed "Contributo a fondo perduto" is not one. */
+const exportedContribution = new RegExp(`^contributo (${MONTHS.map((m) => m.toLowerCase()).join("|")})(\\s|$)`)
+
 /**
  * The plan's mapping table, first match wins: what each row becomes before the
  * owner decides anything. Cross-row: a supplier invoice in Debito is netted by
  * the credit notes naming it and paid by the rows with its number and supplier.
  */
-/** "Contributo luglio" or "Contributo luglio – Rossi": the contribution row the export writes (DESCRIPTION.rentPayment), so re-import reads its own words back. A hand-typed "Contributo a fondo perduto" is not one. */
-const exportedContribution = new RegExp(`^contributo (${MONTHS.map((m) => m.toLowerCase()).join("|")})(\\s|$)`)
-
 function classify(wb: Workbook, t: Translator, lang: DefaultLanguage): Map<string, Plan> {
   const plans = new Map<string, Plan>()
   const docs = wb.rows.filter(

@@ -12,6 +12,7 @@ import { primaNotaWorkbook, SYNTHETIC_BOOK, type Book, type BookRow } from "@/li
 import { NON_CASH } from "@/lib/cash-book"
 import { words } from "@/lib/default-description"
 import { detect, matchCollaborator, NO_CHOICES, planImport, planUndo, PrimaNotaError, suggestCategory, type AppData, type Choices, type ImportPlan, type Write } from "@/lib/prima-nota"
+import { MONTHS } from "@/lib/prima-nota-workbook-labels"
 import { english, type Translator } from "@/lib/translate"
 import { readXlsx } from "@/lib/xlsx"
 import { catalogs } from "@/messages"
@@ -305,12 +306,12 @@ describe("planImport: what each row becomes", () => {
 
 describe("planImport: the contribution row the export writes", () => {
   // The export writes "Contributo <month> – <name>": the plan must read its own words back as rent income in the property.
-  const plan = async (b: string, amount: number) =>
-    planImport(await read(withRows("Luglio", [{ b, money: { "Main Bank": amount } }])), app())
-  // The sheet holds this one row: its writes and its review items are all of July's.
-  const row = (p: ImportPlan) => ({
-    projects: p.writes.filter((w) => "ref" in w && w.ref?.startsWith("2026:Luglio!")).map((w) => input(w).project),
-    why: p.review.filter((i) => i.id.startsWith("2026:Luglio!")).map((i) => i.why),
+  const plan = async (b: string, amount: number, month = "Luglio") =>
+    planImport(await read({ ...SYNTHETIC_BOOK, saldoDay: "2026-12-31", months: [{ name: month, rows: [{ b, money: { "Main Bank": amount } }] }] }), app())
+  // The sheet holds this one row: its writes and its review items are all of that month's.
+  const row = (p: ImportPlan, month = "Luglio") => ({
+    projects: p.writes.filter((w) => "ref" in w && w.ref?.startsWith(`2026:${month}!`)).map((w) => input(w).project),
+    why: p.review.filter((i) => i.id.startsWith(`2026:${month}!`)).map((i) => i.why),
   })
 
   it.each([
@@ -318,6 +319,10 @@ describe("planImport: the contribution row the export writes", () => {
     ["Contributo luglio", "without a name"],
   ])("books money in %s as rent income in the property (%s)", async (b) => {
     expect(row(await plan(b, 40))).toEqual({ projects: ["Via Esempio"], why: [] })
+  })
+
+  it.each(MONTHS.map((m) => [m]))("books a %s contribution as rent income in the property", async (month) => {
+    expect(row(await plan(`Contributo ${month.toLowerCase()} – Rossi`, 40, month), month)).toEqual({ projects: ["Via Esempio"], why: [] })
   })
 
   it.each([
