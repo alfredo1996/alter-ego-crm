@@ -202,6 +202,7 @@ export function ProjectionsShell() {
     opportunitiesQuery,
     allocationsQuery,
     ...(hasAccounting ? [companyExpensesQuery] : []),
+    ...rent.queries,
     collaboratorsQuery,
     assignmentsQuery,
     timecardsQuery,

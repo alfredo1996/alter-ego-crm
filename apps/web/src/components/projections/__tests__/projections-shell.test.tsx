@@ -19,6 +19,8 @@ const data = vi.hoisted(() => ({ current: {} as Record<string, unknown[]> }))
 const reads = vi.hoisted(() => [] as string[])
 const floorWrites = vi.hoisted(() => [] as unknown[][])
 const off = vi.hoisted(() => new Set<string>())
+const hold = vi.hoisted(() => new Map<string, Promise<void>>())
+const failing = vi.hoisted(() => new Set<string>())
 const fresh = () => ({
   getClients: [{ id: "c1", userId: "u1", name: "Acme", isActive: true, createdAt: now, updatedAt: now }],
   getEngagements: [
@@ -51,6 +53,8 @@ vi.mock("@/lib/backend", () => ({
       {
         get: (_db, method) => async (...args: unknown[]) => {
           reads.push(String(method))
+          await hold.get(String(method))
+          if (failing.has(String(method))) throw new Error(`${String(method)} is unreadable`)
           // The plan's own write: a typed month becomes an allocation row the next read returns.
           if (method === "setCompanyCashFloor") return void floorWrites.push(args)
           if (method === "createAllocation") {
@@ -88,6 +92,8 @@ afterEach(() => {
   useSettingsStore.setState({ language: "en" })
   floorWrites.length = 0
   off.clear()
+  hold.clear()
+  failing.clear()
   reads.length = 0
 })
 
@@ -356,4 +362,36 @@ it("names the rent column and the rent band in Italian", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /^Mese per mese/ }))
   expect(await screen.findByRole("columnheader", { name: "Affitti" })).toBeInTheDocument()
   expect(screen.getByText("Affitti dovuti")).toBeInTheDocument()
+})
+
+it("waits while the leases load, so Net never shows contracts alone", async () => {
+  let release!: () => void
+  hold.set("getLeases", new Promise<void>((resolve) => (release = resolve)))
+  data.current.getLeases = [lease]
+  renderPage()
+  await waitFor(() => expect(reads).toContain("getLeases"))
+  // Everything else has answered by now.
+  await waitFor(() => expect(reads).toContain("getTimecards"))
+  expect(screen.queryByRole("heading", { level: 1, name: "Projections" })).toBeNull()
+  release()
+  expect(await screen.findByRole("heading", { level: 1, name: "Projections" })).toBeInTheDocument()
+  expect(valueOf("Net, next 6 months")).toBe(money(SIX + 4 * 600))
+})
+
+it("shows the page error when the leases cannot be read, not contracts-only figures", async () => {
+  failing.add("getLeases")
+  renderPage()
+  expect(await screen.findByText("getLeases is unreadable")).toBeInTheDocument()
+  expect(screen.queryByRole("heading", { level: 1, name: "Projections" })).toBeNull()
+})
+
+it("does not take off a payment dated next month: it is not in today's balance yet", async () => {
+  data.current.getCompanyAccounts = [bank]
+  data.current.getLeases = [lease]
+  data.current.getCompanyMovements = [{ ...received(1, 400), date: new Date(now.getFullYear(), now.getMonth() + 1, 1, 12) }]
+  renderPage()
+  await screen.findByText(endOf(5))
+  expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (5000 - 1280) + 3 * 600))
+  fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
+  expect(screen.queryByText(/was paid in advance/)).toBeNull()
 })
