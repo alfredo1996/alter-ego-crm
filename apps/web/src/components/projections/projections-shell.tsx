@@ -227,7 +227,9 @@ export function ProjectionsShell() {
     const paid = Math.min(rent.received[m.yearMonth] ?? 0, m.rent)
     return paid > 0 ? [{ m, paid, adds: row.net }] : []
   })
-  const th = "px-2 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
+  // Phone padding 6px: Month, Billed, Rent, Net and Balance fit a 375px card with five-digit sums (ponytail: a
+  // six-digit Balance on every column would run off; hide Billed on a phone then).
+  const th = "px-1.5 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
 
   return (
     <div className="space-y-8">
@@ -370,7 +372,7 @@ export function ProjectionsShell() {
                       const fees = feeChangeEvents(collaborators, m.yearMonth)
                       return (
                         <tr key={m.yearMonth} className="border-b border-hairline">
-                          <th scope="row" className="px-2 py-2.5 text-left font-normal sm:px-4">
+                          <th scope="row" className="px-1.5 py-2.5 text-left font-normal sm:px-4">
                             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                               <span className="font-medium">{formatYearMonth(m.yearMonth, "MMM yyyy")}</span>
                               {fees.map((f) => (
@@ -382,14 +384,14 @@ export function ProjectionsShell() {
                               ))}
                             </span>
                           </th>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">{eur(m.revenue)}</td>
-                          {showRent && <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">{eur(m.rent)}</td>}
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.collaborators)}</td>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.otherCosts)}</td>
-                          <td className={cn("whitespace-nowrap px-2 py-2.5 text-right font-medium sm:px-4", net < 0 && "text-danger")}>{eur(net)}</td>
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">{eur(m.revenue)}</td>
+                          {showRent && <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">{eur(m.rent)}</td>}
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.collaborators)}</td>
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.otherCosts)}</td>
+                          <td className={cn("whitespace-nowrap px-1.5 py-2.5 text-right font-medium sm:px-4", net < 0 && "text-danger")}>{eur(net)}</td>
                           {cashReady && (
                             // The current month is already inside today's balance (buildRunway starts after it).
-                            <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">
+                            <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">
                               {balanceByMonth.has(m.yearMonth) ? eur(balanceByMonth.get(m.yearMonth)!) : "–"}
                             </td>
                           )}
