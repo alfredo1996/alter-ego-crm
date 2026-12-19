@@ -3571,9 +3571,7 @@
     "chart": {
       "empty": "No data. Allocate days to clients to see the projection.",
       "title": "Money Ahead",
-      "net": "Net",
-      "costs": "Costs",
-      "whole": "The whole bar is Billed",
+      "net": "Net, after collaborators and other costs",
       "bar": "{month}: {gross} billed, {costs} costs, {net} net",
       "barRent": "{month}: {gross} billed, {rent} rent due, {costs} costs, {net} net",
       "billed": "Billed",

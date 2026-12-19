@@ -53,38 +53,50 @@ describe("ProjectionChart", () => {
     expect(monthLabels).toHaveLength(12)
   })
 
-  it("draws one bar a month, Net under Costs, the whole bar the Gross, on € ticks", () => {
-    const { container } = render(<ProjectionChart timeline={months.slice(0, 2)} />)
-    act(() => resize(700))
-    // 10,000 and 10,100 gross: ticks at 4k, 8k, 12k.
-    const ticks = [...container.querySelectorAll("text")].map((t) => t.textContent).filter((t) => t!.startsWith("€"))
+  const draw = (timeline: ProjectionMonth[], width = 700) => {
+    const out = render(<ProjectionChart timeline={timeline} />)
+    act(() => resize(width))
+    return out.container
+  }
+  const attr = (el: Element | null, name: string) => Number(el!.getAttribute(name))
+
+  it("draws a Billed bar and a narrower Net bar in front, on € ticks", () => {
+    const container = draw(months.slice(0, 2))
+    // 10,000 and 10,100 billed: ticks at 4k, 8k, 12k.
+    const ticks = [...container.querySelectorAll("text:not(.font-medium)")].map((t) => t.textContent).filter((t) => t!.startsWith("€"))
     expect(ticks).toEqual(["€0", "€4k", "€8k", "€12k"])
-    const [costs, net] = [...container.querySelectorAll("g > rect")].slice(0, 2).map((r) => Number(r.getAttribute("height")))
-    // 180 px for 12,000: 2,000 of costs is 30 px, 8,000 of net 120 px.
-    expect(costs).toBeCloseTo(30)
-    expect(net).toBeCloseTo(120)
+    // 180 px for 12,000: 10,000 billed is 150 px, 8,000 net (less 2,000 costs) 120 px, and narrower.
+    const billed = container.querySelector("rect.fill-border-strong")!
+    const net = container.querySelector("rect.fill-primary")!
+    expect(attr(billed, "height")).toBeCloseTo(150)
+    expect(attr(net, "height")).toBeCloseTo(120)
+    expect(attr(net, "width")).toBeLessThan(attr(billed, "width"))
+    expect(container.querySelector("figcaption")!.textContent).toBe("BilledNet, after collaborators and other costs")
   })
 
-  it("draws a month whose costs pass its gross as all Costs, never a negative bar", () => {
-    const loss = [{ ...months[0], revenue: 1_000, costs: 2_000 }]
-    const { container } = render(<ProjectionChart timeline={loss} />)
-    act(() => resize(700))
-    const heights = [...container.querySelectorAll("g > rect")].map((r) => Number(r.getAttribute("height")))
-    expect(heights.every((h) => h >= 0)).toBe(true)
-    expect(heights[1]).toBe(0)
+  it("draws a losing month as a danger bar below the axis, on a scale that reaches it", () => {
+    const container = draw([{ ...months[0], revenue: 1_000, costs: 1_550 }])
+    const loss = container.querySelector("rect.fill-danger")!
+    const base = attr(container.querySelector("line.stroke-border:not([stroke-dasharray])"), "y1")
+    // Steps of 400: the scale runs -800 to 1,200 over 180 px, so -550 is 49.5 px, hanging from the axis.
+    expect(attr(loss, "y")).toBeCloseTo(base)
+    expect(attr(loss, "height")).toBeCloseTo(49.5)
+    expect(container.querySelector("rect.fill-primary")).toBeNull()
+    expect([...container.querySelectorAll("text")].map((t) => t.textContent)).toContain("-€800")
+  })
+
+  it("labels each bar's net up to 6 months, and none beyond", () => {
+    const labelled = (n: number) => [...draw(months.slice(0, n), 400).querySelectorAll("text.font-medium")].map((t) => t.textContent).filter((t) => t!.startsWith("€"))
+    expect(labelled(2)).toEqual(["€8k", "€8.1k"])
+    expect(labelled(7)).toEqual([])
   })
 
   describe("with rent", () => {
     const rented = [{ ...months[0], revenue: 10_000, costs: 2_000, rent: 2_000 }]
-    const renderRent = (timeline = rented) => {
-      const out = render(<ProjectionChart timeline={timeline} />)
-      act(() => resize(700))
-      return out
-    }
     const heightOf = (container: HTMLElement, fill: string) => Number(container.querySelector(`rect.${fill}`)?.getAttribute("height"))
 
     it("stacks the rent due on Billed, and Net, rent included, in front", () => {
-      const { container } = renderRent()
+      const container = draw(rented)
       // 12,000 on the axis over 180 px: 10,000 billed is 150 px, 2,000 rent 30 px, 10,000 net (12,000 less 2,000 costs) 150 px.
       expect([heightOf(container, "fill-border-strong"), heightOf(container, "fill-rent"), heightOf(container, "fill-primary")]).toEqual([150, 30, 150])
       const billed = container.querySelector("rect.fill-border-strong")!
@@ -94,10 +106,14 @@ describe("ProjectionChart", () => {
       expect(container.querySelector("figcaption")!.textContent).toBe("BilledRent dueNet, rent included, after collaborators and other costs")
     })
 
-    it("draws as today when no month has rent", () => {
-      const { container } = renderRent([{ ...rented[0], rent: 0 }])
-      expect(container.querySelector("rect.fill-rent")).toBeNull()
-      expect(container.querySelector("figcaption")!.textContent).toBe("NetCostsThe whole bar is Billed")
+    it("draws the same Billed bar for a month at 3 and at 6 months, when only the 6-month horizon has rent", () => {
+      const three = draw(months.slice(0, 3))
+      // Rent far below the axis step, so both horizons share a scale and the grey bar must match.
+      const six = draw([...months.slice(0, 3), ...months.slice(3, 6).map((m) => ({ ...m, rent: 500 }))])
+      const first = (c: HTMLElement) => ["y", "height", "width"].map((a) => c.querySelector("rect.fill-border-strong")!.getAttribute(a))
+      expect(first(six)).toEqual(first(three))
+      expect(three.querySelector("rect.fill-rent")).toBeNull()
+      expect(six.querySelector("rect.fill-rent")).not.toBeNull()
     })
   })
 })

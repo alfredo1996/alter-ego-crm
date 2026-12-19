@@ -28,11 +28,8 @@ interface ProjectionChartProps {
 }
 
 /**
- * One bar a month, the whole bar the Gross: Net dark below, Costs light above (Plan.dc). A month whose
- * costs pass its gross is all Costs (ponytail: the table below carries the negative Net).
- *
- * With rent in view the bar is Billed with the Rent due stacked on it, and Net (rent included) a narrower bar in
- * front. A month whose costs pass what comes in has no Net bar (ponytail: the table below carries the negative Net).
+ * One bar a month: Billed, the rent due stacked on it when any month has rent, and a narrower Net bar in front (rent
+ * included). A losing month's Net hangs below the axis in the danger colour. Up to 6 months each bar carries its Net.
  */
 export function ProjectionChart({ timeline }: ProjectionChartProps) {
   const t = useTranslations()
@@ -46,10 +43,14 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
     )
   }
 
-  // No month with rent due: the chart as it was (Rent on, but nothing due, draws nothing of it).
+  // No month with rent due: no band and no legend item (Rent on, but nothing due, draws nothing of it).
   const hasRent = timeline.some((m) => m.rent > 0)
+  const nets = timeline.map((m) => m.revenue + m.rent - m.costs)
   const step = tickStep(Math.max(...timeline.map((m) => m.revenue + m.rent), 1))
   const maxValue = step * 3
+  // A losing month needs room below the axis: whole steps down to the worst Net.
+  const minValue = -Math.ceil(-Math.min(0, ...nets) / step) * step
+  const span = maxValue - minValue
 
   const totalW = Math.round(width) || DEFAULT_W
   const CHART_W = totalW - PAD.left - PAD.right
@@ -57,15 +58,17 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
   // As many month labels as the width holds: every k-th month.
   const labelStep = Math.ceil(timeline.length / Math.max(1, Math.floor(CHART_W / LABEL_ROOM)))
 
-  const toY = (v: number) => PAD.top + CHART_H - (v / maxValue) * CHART_H
+  const toY = (v: number) => PAD.top + CHART_H - ((v - minValue) / span) * CHART_H
   const slot = CHART_W / timeline.length
   const barW = Math.min(40, slot * 0.62)
   const toX = (i: number) => PAD.left + (i + 0.5) * slot
+  // ponytail: a net figure over each bar up to 6 months (the mockup's rule); at 44 px a slot on a phone "€10.4k" in 11 px just fits.
+  const labelled = timeline.length <= 6
+  const ticks = Array.from({ length: maxValue / step - minValue / step + 1 }, (_, i) => minValue + i * step)
   const bars = timeline.map((month, i) => {
-    const costs = Math.min(month.costs, month.revenue)
-    const net = month.revenue - costs
-    const income = month.revenue + month.rent
-    return { month, x: toX(i) - barW / 2, netTop: toY(net), costTop: toY(net + costs), base: toY(0), billedTop: toY(month.revenue), rentTop: toY(income), richTop: toY(Math.max(0, income - month.costs)) }
+    const net = nets[i]
+    const top = month.revenue + month.rent
+    return { month, net, x: toX(i) - barW / 2, base: toY(0), billedTop: toY(month.revenue), rentTop: toY(top), netTop: toY(Math.max(net, 0)), netBottom: toY(Math.min(net, 0)), labelY: toY(Math.max(top, net, 0)) - 4 }
   })
 
   return (
@@ -73,53 +76,39 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-[17px] font-semibold tracking-tight">{t("plan.chart.title")}</h2>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-subtle-foreground">
-          {hasRent ? (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
-                {t("plan.chart.billed")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-[9px] rounded-[2px] bg-rent" />
-                {t("plan.chart.rent")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
-                {t("plan.chart.netRent")}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
-                {t("plan.chart.net")}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
-                {t("plan.chart.costs")}
-              </span>
-              <span>{t("plan.chart.whole")}</span>
-            </>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
+            {t("plan.chart.billed")}
+          </span>
+          {hasRent && (
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden className="size-[9px] rounded-[2px] bg-rent" />
+              {t("plan.chart.rent")}
+            </span>
           )}
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
+            {t(hasRent ? "plan.chart.netRent" : "plan.chart.net")}
+          </span>
         </figcaption>
       </div>
       <p className="text-meta text-muted-foreground">{t(hasRent ? "projections.moneyAhead.subtitleRent" : "projections.moneyAhead.subtitle")}</p>
 
       <div ref={measure}>
         <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full">
-          {[0, 1, 2, 3].map((i) => (
-            <g key={i}>
+          {ticks.map((v) => (
+            <g key={v}>
               <line
                 x1={PAD.left}
-                y1={toY(step * i)}
+                y1={toY(v)}
                 x2={PAD.left + CHART_W}
-                y2={toY(step * i)}
-                strokeWidth={i === 0 ? 1 : 0.5}
-                strokeDasharray={i > 0 ? "4 4" : undefined}
+                y2={toY(v)}
+                strokeWidth={v === 0 ? 1 : 0.5}
+                strokeDasharray={v !== 0 ? "4 4" : undefined}
                 className="stroke-border"
               />
-              <text x={PAD.left - 8} y={toY(step * i) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
-                {abbreviate(step * i)}
+              <text x={PAD.left - 8} y={toY(v) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">
+                {abbreviate(v)}
               </text>
             </g>
           ))}
@@ -128,20 +117,20 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
             <g key={b.month.yearMonth}>
               <title>
                 {hasRent
-                  ? t("plan.chart.barRent", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), rent: eur(b.month.rent), costs: eur(b.month.costs), net: eur(b.month.revenue + b.month.rent - b.month.costs) })
-                  : t("plan.chart.bar", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), costs: eur(b.month.costs), net: eur(b.month.revenue - b.month.costs) })}
+                  ? t("plan.chart.barRent", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), rent: eur(b.month.rent), costs: eur(b.month.costs), net: eur(b.net) })
+                  : t("plan.chart.bar", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), costs: eur(b.month.costs), net: eur(b.net) })}
               </title>
-              {hasRent ? (
-                <>
-                  <rect x={b.x} y={b.billedTop} width={barW} height={Math.max(0, b.base - b.billedTop)} rx={2} className="fill-border-strong" />
-                  <rect x={b.x} y={b.rentTop} width={barW} height={Math.max(0, b.billedTop - b.rentTop)} rx={2} className="fill-rent" />
-                  <rect x={b.x + barW * 0.2} y={b.richTop} width={barW * 0.6} height={Math.max(0, b.base - b.richTop)} rx={2} className="fill-primary" />
-                </>
+              <rect x={b.x} y={b.billedTop} width={barW} height={Math.max(0, b.base - b.billedTop)} rx={2} className="fill-border-strong" />
+              {hasRent && <rect x={b.x} y={b.rentTop} width={barW} height={Math.max(0, b.billedTop - b.rentTop)} rx={2} className="fill-rent" />}
+              {b.net < 0 ? (
+                <rect x={b.x + barW * 0.2} y={b.base} width={barW * 0.6} height={Math.max(0, b.netBottom - b.base)} rx={2} className="fill-danger" />
               ) : (
-                <>
-                  <rect x={b.x} y={b.costTop} width={barW} height={Math.max(0, b.netTop - b.costTop)} rx={2} className="fill-border-strong" />
-                  <rect x={b.x} y={b.netTop} width={barW} height={Math.max(0, b.base - b.netTop)} rx={2} className="fill-primary" />
-                </>
+                <rect x={b.x + barW * 0.2} y={b.netTop} width={barW * 0.6} height={Math.max(0, b.base - b.netTop)} rx={2} className="fill-primary" />
+              )}
+              {labelled && (
+                <text x={b.x + barW / 2} y={b.labelY} textAnchor="middle" className="fill-foreground text-[11px] font-medium">
+                  {abbreviate(b.net)}
+                </text>
               )}
               {i % labelStep === 0 && (
                 <text x={b.x + barW / 2} y={totalH - 14} textAnchor="middle" className="fill-muted-foreground text-[11px]">

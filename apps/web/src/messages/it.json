@@ -3571,9 +3571,7 @@
     "chart": {
       "empty": "Nessun dato. Assegna giorni ai clienti per vedere la proiezione.",
       "title": "Soldi in arrivo",
-      "net": "Netto",
-      "costs": "Costi",
-      "whole": "L'intera barra è il fatturato",
+      "net": "Netto, dopo collaboratori e altri costi",
       "bar": "{month}: {gross} fatturato, {costs} costi, {net} netto",
       "barRent": "{month}: {gross} fatturato, {rent} affitti dovuti, {costs} costi, {net} netto",
       "billed": "Fatturato",
