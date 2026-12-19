@@ -128,11 +128,6 @@ describe("quarterRows: rent", () => {
     expect(r.rows[1].months.map((m) => m.rent)).toEqual([0, 700, 700])
     expect(r.year.net).toBe(2000 + 3000 + 1400 - 700)
   })
-
-  it("does not count a lease payment's document reference as an invoice", () => {
-    // The rent comes only from rentReceived; an invoice path never sees the payment.
-    expect(jan(quarterRows({ ...base, rentReceived: { "2026-01": 700 } })).revenue).toBe(0)
-  })
 })
 
 describe("quarterRows: collaborators against invoices", () => {

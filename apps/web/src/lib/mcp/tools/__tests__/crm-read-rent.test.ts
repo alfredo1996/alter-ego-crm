@@ -45,13 +45,14 @@ const lease = {
 const payment = (part: "rent" | "contribution", amount: number) => ({
   id: `p-${part}`, kind: "income", direction: "in", amount, leaseId: "l1", rentMonth: last, rentPart: part,
   // Dated this month, covering last month: the rent counts where it was due.
-  date: new Date(`${here}-03T00:00:00`),
+  date: now,
 })
 
 beforeEach(() => {
   off.clear()
   reads.length = 0
   rows.getLeases = [lease]
+  rows.getInvoices = []
   rows.getCompanyMovements = [payment("rent", 600), payment("contribution", 100)]
 })
 
@@ -84,6 +85,12 @@ describe("get_quarters with rent", () => {
     // This month has the 700 expected, not that plus the 700 paid in it for last month.
     if (here.startsWith(String(year))) expect(monthOf(res, here)).toMatchObject({ rent: 700, net: 700 })
     expect(res.totals.rent).toBeGreaterThanOrEqual(700)
+  })
+
+  it("keeps a lease payment with a document reference out of revenue: the invoice is the revenue, the payment the rent", async () => {
+    rows.getInvoices = [{ id: "i1", clientId: null, engagementId: null, yearMonth: last, fromMonth: null, amount: 1000, vat: 220, createdAt: now }]
+    rows.getCompanyMovements = [{ ...payment("rent", 600), documentRef: "14/26" }, { ...payment("contribution", 100), documentRef: "14/26" }]
+    expect(monthOf(await call("get_quarters", { year }), last)).toMatchObject({ revenue: 1000, rent: 700 })
   })
 
   it("answers as before with Rent left out", async () => {

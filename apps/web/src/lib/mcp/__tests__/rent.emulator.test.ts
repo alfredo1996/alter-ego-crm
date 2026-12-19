@@ -285,12 +285,18 @@ describe("rent tools", () => {
   })
 })
 
-// The same user and lease as above: the planning tools read the leases and the Cash Book through the server database.
+// The same user as above, with a lease of its own: the earlier cases end theirs last month, so this one must not depend on them.
 describe("rent in the planning tools", () => {
   it("get_quarters adds the rent received for an ended month by the month it covers, and get_plan the rent due", async () => {
+    await callTool("create_tenant", {
+      firstName: "Bruno", surname: "Prova", taxId: "XX-TAX-77121", street: "Via Riservata 32", postcode: "10100", city: "Turin", country: "Italy",
+    })
+    const fresh = (
+      await callTool("create_lease", { tenant: "Bruno Prova", property: "Via Fresca 9", room: "Room 3", rent: 800, contribution: 100, startDate: leaseStart, endDate: leaseEnd })
+    ).payload.lease.id as string
     // Paid today, for last month: the month it covers, not the one it is dated in.
     for (const [rentPart, amount] of [["rent", 800], ["contribution", 100]] as const) {
-      await callTool("add_movement", { kind: "income", direction: "in", amount, account: "Bank One", leaseId, rentMonth: lastYm, rentPart, counterparty: "Anna Testova", force: true })
+      await callTool("add_movement", { kind: "income", direction: "in", amount, account: "Bank One", leaseId: fresh, rentMonth: lastYm, rentPart, counterparty: "Bruno Prova", force: true })
     }
     const year = Number(lastYm.slice(0, 4))
     const { payload } = await callTool("get_quarters", { year })

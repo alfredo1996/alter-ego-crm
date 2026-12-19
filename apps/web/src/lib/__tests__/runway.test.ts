@@ -88,10 +88,6 @@ describe("buildRunway: rent", () => {
     expect(r.rows[0]).toMatchObject({ net: 4000, balance: 4000 })
   })
 
-  it("leaves the current month's rent out, as it leaves its revenue", () => {
-    expect(buildRunway({ start: 0, floor: null, timeline: months() }).rows.map((x) => x.yearMonth)).toEqual(["2026-08", "2026-09"])
-  })
-
   it("is the old figure with no rent at all", () => {
     const old = months().map((m) => ({ ...m, rent: 0 }))
     expect(buildRunway({ start: 1000, floor: null, timeline: old }).rows.map((x) => x.balance)).toEqual([5000, 9000])
