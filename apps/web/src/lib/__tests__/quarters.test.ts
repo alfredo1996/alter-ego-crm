@@ -21,7 +21,7 @@ function expense(o: Partial<CompanyExpense> = {}): CompanyExpense {
     createdAt: NOW, updatedAt: NOW, ...o,
   } as CompanyExpense
 }
-const plan = (yearMonth: string, revenue: number, costs: number): ProjectionMonth => ({ yearMonth, lines: [], revenue, costs, collaborators: 0, otherCosts: costs })
+const plan = (yearMonth: string, revenue: number, costs: number, rent = 0): ProjectionMonth => ({ yearMonth, lines: [], revenue, costs, collaborators: 0, otherCosts: costs, rent })
 
 describe("quarterMonths", () => {
   it.each([
@@ -108,6 +108,28 @@ describe("quarterRows", () => {
   })
 })
 
+describe("quarterRows: rent", () => {
+  const base = { year: 2026, today: "2026-05-10", invoices: [], engagements: [], timecards: [], expenses: [], plan: [] as ProjectionMonth[] }
+  const jan = (r: ReturnType<typeof quarterRows>) => r.rows[0].months[0]
+
+  it("adds the rent received to an ended month, beside its invoices", () => {
+    const r = quarterRows({ ...base, invoices: [invoice({ yearMonth: "2026-01", amount: 5000 })], rentReceived: { "2026-01": 1800 } })
+    expect(jan(r)).toMatchObject({ revenue: 5000, rent: 1800 })
+    expect(r.rows[0]).toMatchObject({ revenue: 5000, rent: 1800, net: 6800 })
+    expect(r.soFar).toMatchObject({ revenue: 5000, rent: 1800, net: 6800 })
+  })
+
+  it("shows a month of rent only", () => {
+    expect(jan(quarterRows({ ...base, rentReceived: { "2026-01": 1800 } }))).toMatchObject({ revenue: 0, rent: 1800, costs: 0 })
+  })
+
+  it("takes the current and later months' rent from the plan, and ignores what was received for them", () => {
+    const r = quarterRows({ ...base, plan: [plan("2026-05", 2000, 300, 700), plan("2026-06", 3000, 400, 700)], rentReceived: { "2026-05": 650 } })
+    expect(r.rows[1].months.map((m) => m.rent)).toEqual([0, 700, 700])
+    expect(r.year.net).toBe(2000 + 3000 + 1400 - 700)
+  })
+})
+
 describe("quarterRows: collaborators against invoices", () => {
   const verdi = { id: "verdi", userId: "u", name: "Studio Verdi", type: "company", notes: null, isActive: true, createdAt: NOW, updatedAt: NOW, fee: { amount: 2400, from: "2026-01", until: null, changes: [] } } as Collaborator
   const giulia = { ...verdi, id: "giulia", name: "Giulia Neri", type: "freelancer", fee: null } as Collaborator
@@ -122,7 +144,7 @@ describe("quarterRows: collaborators against invoices", () => {
   ]
   const run = quarterRows({
     year: 2026, today: "2026-10-12", invoices: [], engagements: [], timecards, expenses, collaborators: [verdi, giulia], assignments,
-    plan: [{ yearMonth: "2026-10", lines: [], revenue: 5000, costs: 3000, collaborators: 1000, otherCosts: 2000 }],
+    plan: [{ yearMonth: "2026-10", lines: [], revenue: 5000, costs: 3000, collaborators: 1000, otherCosts: 2000, rent: 0 }],
   })
   const [jul, aug, sep] = run.rows[2].months
 

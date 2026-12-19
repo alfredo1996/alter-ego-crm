@@ -44,6 +44,8 @@ export interface ProjectionMonth {
   collaborators: number
   /** The month's costs from the Costs page (costsFor). */
   otherCosts: number
+  /** The rent the leases ask for in the month, as given in: its own line, never part of `revenue`. 0 without it. */
+  rent: number
 }
 
 export interface ProjectionInput {
@@ -55,6 +57,8 @@ export interface ProjectionInput {
   companyExpenses?: CompanyExpense[]
   collaborators?: Collaborator[]
   assignments?: Assignment[]
+  /** Rent due per month ("YYYY-MM"), worked out by the host: the engine does not know where it comes from. */
+  rent?: Record<string, number>
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -173,7 +177,7 @@ export function costsFor(expenses: CompanyExpense[], yearMonth: string): number 
 // ─── Core ────────────────────────────────────────────────────────────────────
 
 export function buildProjection(input: ProjectionInput): ProjectionMonth[] {
-  const { sources, allocations, fromMonth, months, companyExpenses = [], collaborators = [], assignments = [] } = input
+  const { sources, allocations, fromMonth, months, companyExpenses = [], collaborators = [], assignments = [], rent = {} } = input
   const live = liveAssignments(assignments, collaborators)
   const cellsByMonth = new Map<string, AllocationCell[]>()
   for (const cell of walkGrid({ sources, allocations, fromMonth, months })) {
@@ -211,6 +215,7 @@ export function buildProjection(input: ProjectionInput): ProjectionMonth[] {
       costs: round2(fees + otherCosts),
       collaborators: fees,
       otherCosts,
+      rent: round2(rent[yearMonth] ?? 0),
     }
   })
 }

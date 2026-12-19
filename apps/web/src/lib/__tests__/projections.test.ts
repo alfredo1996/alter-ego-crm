@@ -13,6 +13,7 @@ const month = (yearMonth: string, revenue: number, costs = 0, collaborators = 0)
   costs,
   collaborators,
   otherCosts: costs - collaborators,
+  rent: 0,
 })
 const series = (...revenues: number[]) => revenues.map((r, i) => month(`2027-${String(i + 1).padStart(2, "0")}`, r))
 
@@ -48,8 +49,22 @@ describe("horizonTotals", () => {
   const timeline = [month("2027-01", 10000, 3000, 2000), month("2027-02", 6000, 1500, 500), month("2027-03", 9000, 1000, 0)]
 
   it("adds up the months it is given, and no more", () => {
-    expect(horizonTotals(timeline.slice(0, 2))).toEqual({ billed: 16000, collaborators: 2500, other: 2000, costs: 4500, net: 11500 })
-    expect(horizonTotals(timeline)).toEqual({ billed: 25000, collaborators: 2500, other: 3000, costs: 5500, net: 19500 })
+    expect(horizonTotals(timeline.slice(0, 2))).toEqual({ billed: 16000, rent: 0, collaborators: 2500, other: 2000, costs: 4500, net: 11500 })
+    expect(horizonTotals(timeline)).toEqual({ billed: 25000, rent: 0, collaborators: 2500, other: 3000, costs: 5500, net: 19500 })
+  })
+})
+
+describe("rent in the cards", () => {
+  const withRent = (m: ProjectionMonth, rent: number) => ({ ...m, rent })
+
+  it("adds rent to net and reports it apart from billed", () => {
+    const t = horizonTotals([withRent(month("2027-01", 10000, 3000, 2000), 1800), withRent(month("2027-02", 6000, 1500, 500), 600)])
+    expect(t).toEqual({ billed: 16000, rent: 2400, collaborators: 2500, other: 2000, costs: 4500, net: 13900 })
+  })
+
+  it("lets billing fall off whatever the rent is", () => {
+    const rented = series(8000, 100, 100).map((m) => withRent(m, 9000))
+    expect(billingFallsOff(rented)).toMatchObject({ yearMonth: "2027-02", planned: 100, peak: 8000 })
   })
 })
 

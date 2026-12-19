@@ -927,6 +927,8 @@ export type PlanBook = {
   expenses: CompanyExpense[]
   collaborators: Collaborator[]
   assignments: Assignment[]
+  /** Rent due per month, from the host (planRent); left out with Rent. */
+  rent?: Record<string, number>
 }
 
 /** The Projections page's committed Projection: one engine, no second computation. */
@@ -939,15 +941,17 @@ export function planProjection(book: PlanBook, from: string, months: number): Pr
     companyExpenses: book.expenses,
     collaborators: book.collaborators,
     assignments: book.assignments,
+    rent: book.rent,
   })
 }
 
-/** Revenue, costs by kind and net over some months of a Projection. */
+/** Revenue, rent, costs by kind and net over some months of a Projection. */
 export function planTotals(months: readonly ProjectionMonth[]) {
   const sum = (f: (m: ProjectionMonth) => number) => round2(months.reduce((s, m) => s + f(m), 0))
   const revenue = sum((m) => m.revenue)
+  const rent = sum((m) => m.rent)
   const costs = sum((m) => m.costs)
-  return { revenue, collaborators: sum((m) => m.collaborators), otherCosts: sum((m) => m.otherCosts), costs, net: round2(revenue - costs) }
+  return { revenue, rent, collaborators: sum((m) => m.collaborators), otherCosts: sum((m) => m.otherCosts), costs, net: round2(revenue + rent - costs) }
 }
 
 const MARGIN_MONTHS = 6

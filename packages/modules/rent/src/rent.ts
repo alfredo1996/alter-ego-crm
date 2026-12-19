@@ -5,10 +5,10 @@
  * The package declares the few fields it reads of the cash book as its own structural
  * types; the app's records fit them without an import.
  */
-import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 
 import { roomPart } from "./details"
-import { compareRooms } from "./lease"
+import { compareRooms, trimProperty } from "./lease"
 
 import type { AgreedMonth, Lease } from "./types"
 import type { AppLanguage } from "@alter-ego/kernel/locale"
@@ -262,4 +262,34 @@ export function depositOf(l: Lease, leases: readonly Lease[], movements: readonl
   const held = Math.max(0, round2(rows.reduce((s, m) => s + (m.direction === "out" ? -m.amount : m.amount), 0)))
   const received = rows.filter((m) => m.direction === "in").sort((a, b) => b.date.getTime() - a.date.getTime())
   return { held, accountId: received.find((m) => m.accountId)?.accountId ?? undefined, counterparty: received[0]?.counterparty ?? undefined }
+}
+
+/**
+ * What each month is worth to the planning figures: `expected` is what the leases running in it ask for, `received`
+ * what its rent payments dated `today` or earlier add up to (by the month covered, not the day paid: a payment dated
+ * later is not in today's balance). One cell per property, tenant and room family and month, as the Rent page draws it,
+ * so a renewal's shared month counts once. Only signed dates: nothing after a lease ends.
+ */
+export function rentByMonth(a: { leases: readonly Lease[]; movements: readonly RentMovement[]; months: readonly string[]; today: string }): Record<string, { expected: number; received: number }> {
+  const families = new Map<string, Lease[]>()
+  for (const l of a.leases) {
+    const key = `${trimProperty(l.property)}|${l.tenantId}|${l.room ?? ""}`
+    families.set(key, [...(families.get(key) ?? []), l])
+  }
+  const data: RentData = { movements: a.movements.filter((m) => isoDate(m.date) <= a.today), costs: [] }
+  return Object.fromEntries(
+    a.months.map((month) => {
+      let expected = 0
+      let received = 0
+      for (const list of families.values()) {
+        const l = [...list].sort((x, y) => y.startDate.localeCompare(x.startDate)).find((x) => runsIn(x, month))
+        if (!l) continue
+        // `today` only sets a cell's status, which is not read here.
+        const c = cellOf(l, month, data, month, list)
+        expected += c.due
+        received += c.paid
+      }
+      return [month, { expected: round2(expected), received: round2(received) }]
+    }),
+  )
 }

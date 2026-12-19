@@ -3571,10 +3571,12 @@
     "chart": {
       "empty": "No data. Allocate days to clients to see the projection.",
       "title": "Money Ahead",
-      "net": "Net",
-      "costs": "Costs",
-      "whole": "The whole bar is Billed",
+      "net": "Net, after collaborators and other costs",
       "bar": "{month}: {gross} billed, {costs} costs, {net} net",
+      "barRent": "{month}: {gross} billed, {rent} rent due, {costs} costs, {net} net",
+      "billed": "Billed",
+      "rent": "Rent due",
+      "netRent": "Net, rent included, after collaborators and other costs",
       "today": "Today",
       "runwayLabel": "Balance at month end, today and each month ahead"
     },
@@ -3609,14 +3611,16 @@
     "edit": "Edit Plan",
     "saved": "Days saved",
     "moneyAhead": {
-      "subtitle": "What the plan bills each month, and what stays after collaborators and other costs."
+      "subtitle": "What the plan bills each month, and what stays after collaborators and other costs.",
+      "subtitleRent": "What the plan bills each month, the rent due, and what stays after collaborators and other costs."
     },
     "editHint": "Days you plan to bill, per contract and month. Each cell saves as you type; an empty one uses the contract's default.",
     "done": "Done",
     "summary": "Summary",
     "net": {
       "label": "Net, next {n, plural, one {# month} other {# months}}",
-      "detail": "{billed} billed − {collaborators} collaborators − {other} other costs"
+      "detail": "{billed} billed − {collaborators} collaborators − {other} other costs",
+      "detailRent": "{billed} billed + {rent} rent − {collaborators} collaborators − {other} other costs"
     },
     "balance": {
       "title": "Balance",
@@ -3656,7 +3660,10 @@
       "show": "Show {n, plural, one {# month} other {# months}}",
       "hide": "Hide",
       "caption": "The plan by month: billed, collaborators, other costs, net and balance",
-      "billed": "Billed"
+      "billed": "Billed",
+      "rent": "Rent",
+      "captionRent": "The plan by month: billed, rent, collaborators, other costs, net and balance",
+      "paidAhead": "{month}'s rent: {paid} of {due} was paid in advance and is already in today's balance, so {month} adds {adds} to the balance, not {net}."
     }
   },
   "hoursPage": {

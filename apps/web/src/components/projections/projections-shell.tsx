@@ -35,6 +35,7 @@ import { useCompanySettings, useSetCashFloor } from "@/hooks/use-company-setting
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useOpportunities } from "@/hooks/use-opportunities"
+import { useRentByMonth } from "@/hooks/use-rent-by-month"
 import { useTimecards } from "@/hooks/use-timecards"
 import { capacityForMonths } from "@/lib/capacity"
 import { balancesAt, bookRows, round2 } from "@/lib/cash-book"
@@ -112,6 +113,9 @@ export function ProjectionsShell() {
   const setTimeOff = useSetTimeOff(user?.id)
   const { data: capacityDocs = [] } = capacityQuery
 
+  // Rent: plain numbers from a host hook (nothing is read with the plugin off), never an import of Rent.
+  const rent = useRentByMonth(user?.id, useMemo(() => monthsFrom(fromMonth, Number(HORIZONS.at(-1))), [fromMonth]))
+
   // One engine run for the longest horizon; the switch and the horizon only slice and add up what it returns.
   const timeline = useMemo(
     () =>
@@ -123,8 +127,9 @@ export function ProjectionsShell() {
         companyExpenses,
         collaborators,
         assignments,
+        rent: rent.expected,
       }),
-    [engagements, opportunities, clients, scenario, allocations, fromMonth, companyExpenses, collaborators, assignments, tr],
+    [engagements, opportunities, clients, scenario, allocations, fromMonth, companyExpenses, collaborators, assignments, rent.expected, tr],
   )
   const shown = useMemo(() => timeline.slice(0, months), [timeline, months])
   const total = horizonTotals(shown)
@@ -186,8 +191,8 @@ export function ProjectionsShell() {
     }
   }, [accounts, invoices, companyExpenses, loans, movements, clients, engagements, today])
   const cashFloor = settingsQuery.data?.cashFloor ?? null
-  const runway = useMemo(() => buildRunway({ start: cash.start, floor: cashFloor, timeline: shown }), [cash.start, cashFloor, shown])
-  const cashQueries = [accountsQuery, movementsQuery, loansQuery, invoicesQuery, settingsQuery]
+  const runway = useMemo(() => buildRunway({ start: cash.start, floor: cashFloor, timeline: shown, rentReceived: rent.received }), [cash.start, cashFloor, shown, rent.received])
+  const cashQueries = [accountsQuery, movementsQuery, loansQuery, invoicesQuery, settingsQuery, ...rent.queries]
   const cashReady = hasAccounting && cash.accountCount > 0 && !cashQueries.some((q) => q.isLoading || q.isError)
   const endBalance = runway.rows.at(-1)
 
@@ -197,6 +202,7 @@ export function ProjectionsShell() {
     opportunitiesQuery,
     allocationsQuery,
     ...(hasAccounting ? [companyExpensesQuery] : []),
+    ...rent.queries,
     collaboratorsQuery,
     assignmentsQuery,
     timecardsQuery,
@@ -214,7 +220,16 @@ export function ProjectionsShell() {
     return t("projections.balance.above", { ...from, floor: eur(runway.floor) })
   }
   const balanceByMonth = new Map(runway.rows.map((r) => [r.yearMonth, r.balance]))
-  const th = "px-2 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
+  // Rent is a line only where a lease runs in the shown months; paid ahead, it is already in today's balance (the runway says so).
+  const showRent = total.rent > 0
+  const paidAhead = runway.rows.flatMap((row) => {
+    const m = shown.find((x) => x.yearMonth === row.yearMonth)!
+    const paid = Math.min(rent.received[m.yearMonth] ?? 0, m.rent)
+    return paid > 0 ? [{ m, paid, adds: row.net }] : []
+  })
+  // Phone: 6px padding and 13px type, so Month, Billed, Rent, Net and Balance fit a 375px card with five-digit sums
+  // on Linux fonts too (ponytail: six-digit sums in every column would run off; hide Billed on a phone then).
+  const th = "px-1.5 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
 
   return (
     <div className="space-y-8">
@@ -251,7 +266,7 @@ export function ProjectionsShell() {
           label={t("projections.net.label", { n: months })}
           value={eur(total.net)}
           tone={total.net < 0 ? "danger" : undefined}
-          detail={t("projections.net.detail", { billed: eur(total.billed), collaborators: eur(total.collaborators), other: eur(total.other) })}
+          detail={t(showRent ? "projections.net.detailRent" : "projections.net.detail", { billed: eur(total.billed), rent: eur(total.rent), collaborators: eur(total.collaborators), other: eur(total.other) })}
         />
         {hasAccounting && (
           <StatCard
@@ -338,12 +353,13 @@ export function ProjectionsShell() {
           <>
             <DataTableCard>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm tabular-nums">
-                  <caption className="sr-only">{t("projections.byMonth.caption")}</caption>
+                <table className="w-full text-sm tabular-nums max-sm:text-[13px]">
+                  <caption className="sr-only">{t(showRent ? "projections.byMonth.captionRent" : "projections.byMonth.caption")}</caption>
                   <thead>
                     <tr className="border-b">
                       <th scope="col" className={cn(th, "text-left")}>{t("plan.projection.month")}</th>
                       <th scope="col" className={cn(th, "text-right")}>{t("projections.byMonth.billed")}</th>
+                      {showRent && <th scope="col" className={cn(th, "text-right")}>{t("projections.byMonth.rent")}</th>}
                       <th scope="col" className={cn(th, "text-right max-sm:hidden")}>{t("plan.projection.collaborators")}</th>
                       <th scope="col" className={cn(th, "text-right max-sm:hidden")}>{t("plan.projection.otherCosts")}</th>
                       <th scope="col" className={cn(th, "text-right")}>{t("plan.projection.net")}</th>
@@ -352,11 +368,11 @@ export function ProjectionsShell() {
                   </thead>
                   <tbody>
                     {shown.map((m) => {
-                      const net = m.revenue - m.costs
+                      const net = m.revenue + m.rent - m.costs
                       const fees = feeChangeEvents(collaborators, m.yearMonth)
                       return (
                         <tr key={m.yearMonth} className="border-b border-hairline">
-                          <th scope="row" className="px-2 py-2.5 text-left font-normal sm:px-4">
+                          <th scope="row" className="px-1.5 py-2.5 text-left font-normal sm:px-4">
                             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                               <span className="font-medium">{formatYearMonth(m.yearMonth, "MMM yyyy")}</span>
                               {fees.map((f) => (
@@ -368,13 +384,14 @@ export function ProjectionsShell() {
                               ))}
                             </span>
                           </th>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">{eur(m.revenue)}</td>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.collaborators)}</td>
-                          <td className="whitespace-nowrap px-2 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.otherCosts)}</td>
-                          <td className={cn("whitespace-nowrap px-2 py-2.5 text-right font-medium sm:px-4", net < 0 && "text-danger")}>{eur(net)}</td>
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">{eur(m.revenue)}</td>
+                          {showRent && <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">{eur(m.rent)}</td>}
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.collaborators)}</td>
+                          <td className="whitespace-nowrap px-1.5 py-2.5 text-right text-subtle-foreground max-sm:hidden sm:px-4">{eur(m.otherCosts)}</td>
+                          <td className={cn("whitespace-nowrap px-1.5 py-2.5 text-right font-medium sm:px-4", net < 0 && "text-danger")}>{eur(net)}</td>
                           {cashReady && (
                             // The current month is already inside today's balance (buildRunway starts after it).
-                            <td className="whitespace-nowrap px-2 py-2.5 text-right sm:px-4">
+                            <td className="whitespace-nowrap px-1.5 py-2.5 text-right sm:px-4">
                               {balanceByMonth.has(m.yearMonth) ? eur(balanceByMonth.get(m.yearMonth)!) : "–"}
                             </td>
                           )}
@@ -385,6 +402,15 @@ export function ProjectionsShell() {
                 </table>
               </div>
             </DataTableCard>
+            {cashReady && paidAhead.length > 0 && (
+              <p className="text-meta text-muted-foreground">
+                {paidAhead
+                  .map(({ m, paid, adds }) =>
+                    t("projections.byMonth.paidAhead", { month: month(m.yearMonth), paid: eur(paid), due: eur(m.rent), adds: eur(adds), net: eur(m.revenue + m.rent - m.costs) }),
+                  )
+                  .join(" ")}
+              </p>
+            )}
             <p className="text-meta text-muted-foreground">{t("plan.projection.note")}</p>
           </>
         )}

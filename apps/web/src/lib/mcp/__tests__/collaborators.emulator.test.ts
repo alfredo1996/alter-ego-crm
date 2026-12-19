@@ -292,7 +292,7 @@ describe("get_plan", () => {
     // Worked by hand: 6 days × €300 for Giulia, the €700 rent in this month only, €5,000 of revenue.
     expect(payload.months[0]).toMatchObject({ revenue: 5000, costs: { collaborators: 1800, other: 700, total: 2500 }, net: 2500 })
     expect(payload.months[1]).toMatchObject({ costs: { collaborators: 1800, other: 0, total: 1800 }, net: 3200 })
-    expect(payload.totals).toEqual({ revenue: 15000, collaborators: 5400, other: 700, costs: 6100, net: 8900 })
+    expect(payload.totals).toEqual({ revenue: 15000, rent: 0, collaborators: 5400, other: 700, costs: 6100, net: 8900 })
     expect(payload.months[0].lines[0]).toMatchObject({ clientName: "Nordwind", plannedDays: 10, revenue: 5000 })
   })
 
@@ -326,7 +326,7 @@ describe("get_quarters", () => {
     const quarter = payload.quarters.find((q: Payload) => q.months.some((m: Payload) => m.yearMonth === worked))
     const month = quarter.months.find((m: Payload) => m.yearMonth === worked)
     expect(month).toEqual({
-      yearMonth: worked, source: "invoiced", revenue: 4000, collaborators: 1000, otherCosts: 300, costs: 1300, net: 2700,
+      yearMonth: worked, source: "invoiced", revenue: 4000, rent: 0, collaborators: 1000, otherCosts: 300, costs: 1300, net: 2700,
       collaboratorsPlan: 1200, missing: [{ name: "Giulia Neri", amount: 200 }],
     })
     expect(quarter.notInvoiced).toBe(200)
@@ -347,7 +347,7 @@ describe("get_quarters", () => {
     const { payload } = await callTool("get_quarters", { year: next })
     expect(payload.quarters.map((q: Payload) => q.status)).toEqual(["planned", "planned", "planned", "planned"])
     expect(payload.quarters[0].months[0]).toMatchObject({ yearMonth: `${next}-01`, source: "plan", revenue: 5000, collaborators: 1800, costs: 1800, net: 3200 })
-    expect(payload.totals).toEqual({ revenue: 60000, costs: { collaborators: 21600, other: 0, total: 21600 }, net: 38400, margin: 64 })
+    expect(payload.totals).toEqual({ revenue: 60000, rent: 0, costs: { collaborators: 21600, other: 0, total: 21600 }, net: 38400, margin: 64 })
   })
 })
 

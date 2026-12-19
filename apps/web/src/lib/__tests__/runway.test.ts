@@ -8,7 +8,7 @@ import type { ProjectionMonth } from "../projection"
 function timeline(nets: number[]): ProjectionMonth[] {
   return [0, ...nets].map((net, i) => {
     const yearMonth = `2026-${String(7 + i).padStart(2, "0")}`
-    return { yearMonth, lines: [], revenue: Math.max(net, 0) + 50, costs: Math.max(-net, 0) + 50, collaborators: 0, otherCosts: 50 }
+    return { yearMonth, lines: [], revenue: Math.max(net, 0) + 50, costs: Math.max(-net, 0) + 50, collaborators: 0, otherCosts: 50, rent: 0 }
   })
 }
 
@@ -64,5 +64,32 @@ describe("buildRunway", () => {
 
   it("a floor of 0 counts: a balance at the floor is not under it", () => {
     expect(buildRunway({ start: 100, floor: 0, timeline: timeline([-100, -1]) })).toMatchObject({ floorState: "will", belowFloor: "2026-09" })
+  })
+})
+
+describe("buildRunway: rent", () => {
+  // July is the current month; August bills 5,000 and expects 1,800 of rent, 600 of it already received.
+  const months = (): ProjectionMonth[] => [
+    { yearMonth: "2026-07", lines: [], revenue: 0, costs: 0, collaborators: 0, otherCosts: 0, rent: 900 },
+    { yearMonth: "2026-08", lines: [], revenue: 5000, costs: 1000, collaborators: 0, otherCosts: 1000, rent: 1800 },
+    { yearMonth: "2026-09", lines: [], revenue: 5000, costs: 1000, collaborators: 0, otherCosts: 1000, rent: 1800 },
+  ]
+
+  it("adds the rent expected, less what was received for the month, and ends on that balance", () => {
+    const r = buildRunway({ start: 10_000, floor: null, timeline: months(), rentReceived: { "2026-08": 600, "2026-07": 900 } })
+    expect(r.rows).toEqual([
+      { yearMonth: "2026-08", net: 5200, balance: 15_200 },
+      { yearMonth: "2026-09", net: 5800, balance: 21_000 },
+    ])
+  })
+
+  it("never subtracts more than the month's expected rent", () => {
+    const r = buildRunway({ start: 0, floor: null, timeline: months(), rentReceived: { "2026-08": 2500 } })
+    expect(r.rows[0]).toMatchObject({ net: 4000, balance: 4000 })
+  })
+
+  it("is the old figure with no rent at all", () => {
+    const old = months().map((m) => ({ ...m, rent: 0 }))
+    expect(buildRunway({ start: 1000, floor: null, timeline: old }).rows.map((x) => x.balance)).toEqual([5000, 9000])
   })
 })

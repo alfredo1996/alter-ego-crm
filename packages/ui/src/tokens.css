@@ -53,6 +53,7 @@
   --color-success: hsl(var(--success));
   --color-success-soft: hsl(var(--success-soft));
   --color-success-soft-foreground: hsl(var(--success-soft-foreground));
+  --color-rent: hsl(var(--rent));
   --color-info: hsl(var(--info));
   --color-info-soft: hsl(var(--info-soft));
   --color-info-soft-foreground: hsl(var(--info-soft-foreground));
@@ -145,6 +146,8 @@
   --success: 142 76% 36%;
   --success-soft: 141 84% 93%;
   --success-soft-foreground: 143 64% 24%;
+  /* The rent band of Money Ahead: a teal mid-tone, far from --border-strong (the Billed fill) in lightness, in both themes. */
+  --rent: 175 60% 38%;
   --info: 199 89% 48%;
   --info-soft: 204 94% 94%;
   --info-soft-foreground: 201 90% 27%;
@@ -228,6 +231,7 @@
   --success: 142 71% 45%;
   --success-soft: 143 60% 11%;
   --success-soft-foreground: 142 77% 73%;
+  --rent: 172 60% 52%;
   --info: 198 93% 60%;
   --info-soft: 205 68% 11%;
   --info-soft-foreground: 199 95% 74%;

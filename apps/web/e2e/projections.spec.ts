@@ -96,3 +96,33 @@ test("at 375 px Projections fits the page, Contracts are a card list and Edit Pl
   await expect(page.getByRole("dialog", { name: "Edit Plan" })).toBeVisible()
   await noSidewaysScroll(page)
 })
+
+// A lease from last month to three months ahead at €500 + €100 a month: its rent runs in this month and the next three.
+// projections.spec.ts runs in the chromium project only, so the phone is a viewport of its own, as the test above does.
+for (const [where, size] of [["desktop", { width: 1280, height: 800 }], ["a phone", { width: 375, height: 800 }]] as const) {
+  test(`a lease puts its rent in Net and in a Rent column of Month by Month, on ${where}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await signIn(page)
+    await seed(page)
+    const day = (n: number, d: string) => `${format(addMonths(new Date(), n), "yyyy-MM")}-${d}`
+    await page.evaluate(
+      async ({ start, end, tenant }) => {
+        const backend = (window as MockWindow).__mockBackend
+        const user = await backend?.auth.getCurrentUser()
+        if (!backend || !user) throw new Error("no mock backend or user")
+        const { id: tenantId } = await backend.db.createTenant(user.id, { firstName: tenant, surname: "Bianchi" })
+        await backend.db.createLease(user.id, { tenantId, property: "Via Esempio 1", room: "Room 1", rent: 500, contribution: 100, startDate: start, endDate: end })
+      },
+      { start: day(-1, "01"), end: day(3, "28"), tenant: uniqueName("Anna") },
+    )
+    await navigateTo(page, "Projections", "/projections")
+    // Six months of €5,000 billed, and four months of €600 of rent.
+    await expect(card(page, "Net, next 6 months")).toContainText(money(30000 + 4 * 600))
+    await expect(card(page, "Net, next 6 months")).toContainText(`${money(2400)} rent`)
+    await page.getByRole("button", { name: /^Month by Month/ }).click()
+    const table = page.getByRole("table", { name: /^The plan by month/ })
+    await expect(table.getByRole("columnheader", { name: "Rent" })).toBeVisible()
+    await expect(table.getByRole("cell", { name: "€600", exact: true })).toHaveCount(4)
+    await noSidewaysScroll(page)
+  })
+}

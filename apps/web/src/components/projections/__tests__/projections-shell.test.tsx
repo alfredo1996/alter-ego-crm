@@ -19,6 +19,8 @@ const data = vi.hoisted(() => ({ current: {} as Record<string, unknown[]> }))
 const reads = vi.hoisted(() => [] as string[])
 const floorWrites = vi.hoisted(() => [] as unknown[][])
 const off = vi.hoisted(() => new Set<string>())
+const hold = vi.hoisted(() => new Map<string, Promise<void>>())
+const failing = vi.hoisted(() => new Set<string>())
 const fresh = () => ({
   getClients: [{ id: "c1", userId: "u1", name: "Acme", isActive: true, createdAt: now, updatedAt: now }],
   getEngagements: [
@@ -51,6 +53,8 @@ vi.mock("@/lib/backend", () => ({
       {
         get: (_db, method) => async (...args: unknown[]) => {
           reads.push(String(method))
+          await hold.get(String(method))
+          if (failing.has(String(method))) throw new Error(`${String(method)} is unreadable`)
           // The plan's own write: a typed month becomes an allocation row the next read returns.
           if (method === "setCompanyCashFloor") return void floorWrites.push(args)
           if (method === "createAllocation") {
@@ -88,6 +92,8 @@ afterEach(() => {
   useSettingsStore.setState({ language: "en" })
   floorWrites.length = 0
   off.clear()
+  hold.clear()
+  failing.clear()
   reads.length = 0
 })
 
@@ -266,4 +272,126 @@ it("the sheet's Undo puts the last cell change back, from the keyboard", async (
   fireEvent.click(undo)
   await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX)))
   expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+})
+
+// ─── Rent (#85): its own line, from the leases' signed dates ─────────────────
+const day = (n: number, d = "01") => `${ym(n)}-${d}`
+// Rent 500 + 100 contribution = 600 a month, from last month to three months ahead: it runs in the shown months 0, 1, 2 and 3.
+const lease = { id: "l1", userId: "u1", tenantId: "t1", property: "Via Esempio 1", room: null, rent: 500, contribution: 100, startDate: day(-1), endDate: day(3, "28"), paidBy: null, agreedMonths: {}, createdAt: now, updatedAt: now }
+const received = (n: number, amount: number) => ({
+  id: `m${n}`, userId: "u1", kind: "income", direction: "in", amount, accountId: "a1", date: new Date(), description: "Rent", leaseId: "l1", rentMonth: ym(n), rentPart: "rent",
+  createdAt: now, updatedAt: now,
+})
+const openByMonth = async () => {
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
+  return screen.getByRole("table", { name: /^The plan by month/ })
+}
+const rentColumn = (table: HTMLElement) => {
+  const col = within(table).getAllByRole("columnheader").findIndex((h) => h.textContent === "Rent")
+  return within(table).getAllByRole("row").slice(1).map((r) => (col < 0 ? null : within(r).getAllByRole("cell")[col - 1].textContent))
+}
+
+it("with Rent on, rent is its own column for each month the lease runs and none after it ends", async () => {
+  data.current.getLeases = [lease]
+  const table = await openByMonth()
+  expect(rentColumn(table)).toEqual(["€600", "€600", "€600", "€600", "€0", "€0"])
+  expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Month", "Billed", "Rent", "Collaborators", "Other costs", "Net"])
+})
+
+it("rent counts in Net and its line, never in Billed, and billing falls off whatever the rent", async () => {
+  data.current.getLeases = [lease]
+  data.current.getOpportunities = []
+  // The contract ends in two months, so billing falls off in month 3, with rent still coming in.
+  data.current.getEngagements = [{ ...(data.current.getEngagements[0] as object), endMonth: ym(2) }]
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  const billed = 3 * 5000
+  const collaborators = 3 * 4 * 320 // only while the contract bills
+  expect(valueOf("Net, next 6 months")).toBe(money(billed + 4 * 600 - collaborators))
+  expect(card("Net, next 6 months")).toHaveTextContent(`${money(billed)} billed + ${money(2400)} rent − ${money(collaborators)} collaborators − €0 other costs`)
+  expect(valueOf("Billing falls off")).toBe(format(addMonths(now, 3), "MMMM"))
+})
+
+it("the Balance adds the rent expected after this month, and only what is still to come for a month paid ahead", async () => {
+  data.current.getCompanyAccounts = [bank]
+  data.current.getLeases = [lease]
+  // 400 of next month's rent is already in the bank: today's balance is 8,400.
+  data.current.getCompanyMovements = [received(1, 400)]
+  renderPage()
+  await screen.findByText(endOf(5))
+  // Months 1 to 5 each add 5,000 less 1,280 of collaborators; months 1 to 3 add 600 of rent, month 1 less the 400 received.
+  expect(valueOf(endOf(5))).toBe(money(8400 + 5 * (5000 - 1280) + 3 * 600 - 400))
+  expect(valueOf(endOf(5))).not.toBe(money(8400 + 5 * (5000 - 1280)))
+  fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
+  const table = screen.getByRole("table", { name: /^The plan by month/ })
+  expect(screen.getByText(`${longMonth(1)}'s rent: €400 of €600 was paid in advance and is already in today's balance, so ${longMonth(1)} adds ${money(5000 - 1280 + 200)} to the balance, not ${money(5000 - 1280 + 600)}.`)).toBeInTheDocument()
+  expect(table).toBeInTheDocument()
+})
+
+it("with Rent off the same data shows no rent column, no band and the old figures", async () => {
+  off.add("rent")
+  data.current.getLeases = [lease]
+  const table = await openByMonth()
+  expect(within(table).queryByRole("columnheader", { name: "Rent" })).toBeNull()
+  expect(valueOf("Net, next 6 months")).toBe(money(SIX))
+  expect(card("Net, next 6 months")).toHaveTextContent(`${money(30000)} billed − ${money(7680)} collaborators − €0 other costs`)
+  expect(screen.queryByText("Rent due")).toBeNull()
+  expect(reads).not.toContain("getLeases")
+})
+
+it("with Rent on but no lease running in the shown months, the column, the band and the note stay hidden", async () => {
+  data.current.getLeases = [{ ...lease, startDate: day(-8), endDate: day(-2, "28") }]
+  const table = await openByMonth()
+  expect(within(table).queryByRole("columnheader", { name: "Rent" })).toBeNull()
+  expect(screen.queryByText("Rent due")).toBeNull()
+  expect(valueOf("Net, next 6 months")).toBe(money(SIX))
+})
+
+it("names the rent column and the rent band in Italian", async () => {
+  data.current.getLeases = [lease]
+  useSettingsStore.setState({ language: "it" })
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <LocaleProvider>
+        <ProjectionsShell />
+      </LocaleProvider>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: /^Mese per mese/ }))
+  expect(await screen.findByRole("columnheader", { name: "Affitti" })).toBeInTheDocument()
+  expect(screen.getByText("Affitti dovuti")).toBeInTheDocument()
+})
+
+it("waits while the leases load, so Net never shows contracts alone", async () => {
+  let release!: () => void
+  hold.set("getLeases", new Promise<void>((resolve) => (release = resolve)))
+  data.current.getLeases = [lease]
+  renderPage()
+  await waitFor(() => expect(reads).toContain("getLeases"))
+  // Everything else has answered by now.
+  await waitFor(() => expect(reads).toContain("getTimecards"))
+  expect(screen.queryByRole("heading", { level: 1, name: "Projections" })).toBeNull()
+  release()
+  expect(await screen.findByRole("heading", { level: 1, name: "Projections" })).toBeInTheDocument()
+  expect(valueOf("Net, next 6 months")).toBe(money(SIX + 4 * 600))
+})
+
+it("shows the page error when the leases cannot be read, not contracts-only figures", async () => {
+  failing.add("getLeases")
+  renderPage()
+  expect(await screen.findByText("getLeases is unreadable")).toBeInTheDocument()
+  expect(screen.queryByRole("heading", { level: 1, name: "Projections" })).toBeNull()
+})
+
+it("does not take off a payment dated next month: it is not in today's balance yet", async () => {
+  data.current.getCompanyAccounts = [bank]
+  data.current.getLeases = [lease]
+  data.current.getCompanyMovements = [{ ...received(1, 400), date: new Date(now.getFullYear(), now.getMonth() + 1, 1, 12) }]
+  renderPage()
+  await screen.findByText(endOf(5))
+  expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (5000 - 1280) + 3 * 600))
+  fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
+  expect(screen.queryByText(/was paid in advance/)).toBeNull()
 })

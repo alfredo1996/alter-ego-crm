@@ -122,6 +122,19 @@ describe("buildProjection revenue", () => {
 
 // ─── Weighting ───────────────────────────────────────────────────────────────
 
+describe("buildProjection rent", () => {
+  const input = { ...base, sources: [source({ daysPerMonth: 10 })], months: 2 }
+
+  it("carries a month's rent beside the contracts' billing, never in it", () => {
+    const [jan, feb] = buildProjection({ ...input, rent: { "2026-01": 1800 } })
+    expect([jan.revenue, jan.rent, feb.revenue, feb.rent]).toEqual([5000, 1800, 5000, 0])
+  })
+
+  it("has no rent without the input", () => {
+    expect(buildProjection(input).map((m) => m.rent)).toEqual([0, 0])
+  })
+})
+
 describe("buildProjection weighting", () => {
   it("discounts an opportunity's revenue by its weight", () => {
     const [jan] = buildProjection({
