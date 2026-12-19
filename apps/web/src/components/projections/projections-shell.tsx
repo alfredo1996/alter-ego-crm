@@ -227,8 +227,8 @@ export function ProjectionsShell() {
     const paid = Math.min(rent.received[m.yearMonth] ?? 0, m.rent)
     return paid > 0 ? [{ m, paid, adds: row.net }] : []
   })
-  // Phone padding 6px: Month, Billed, Rent, Net and Balance fit a 375px card with five-digit sums (ponytail: a
-  // six-digit Balance on every column would run off; hide Billed on a phone then).
+  // Phone: 6px padding and 13px type, so Month, Billed, Rent, Net and Balance fit a 375px card with five-digit sums
+  // on Linux fonts too (ponytail: six-digit sums in every column would run off; hide Billed on a phone then).
   const th = "px-1.5 py-3 sm:px-4 text-[12.5px] font-medium text-muted-foreground"
 
   return (
@@ -353,7 +353,7 @@ export function ProjectionsShell() {
           <>
             <DataTableCard>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm tabular-nums">
+                <table className="w-full text-sm tabular-nums max-sm:text-[13px]">
                   <caption className="sr-only">{t(showRent ? "projections.byMonth.captionRent" : "projections.byMonth.caption")}</caption>
                   <thead>
                     <tr className="border-b">
