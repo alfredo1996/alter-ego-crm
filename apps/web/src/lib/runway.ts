@@ -1,6 +1,6 @@
 /**
  * Cash runway: the company accounts' balance today, then each later month adds the
- * plan's net (the Projection's own revenue − costs). The current month is left out:
+ * plan's net (the Projection's own revenue + rent − costs, less the rent already received for it). The current month is left out:
  * what has happened in it is already in the balance.
  *
  * Cash flow only. Pay, loan repayments, VAT and taxes are not subtracted, so the
@@ -11,6 +11,7 @@ import type { ProjectionMonth } from "./projection"
 
 export interface RunwayMonth {
   yearMonth: string
+  /** What the month adds to the balance: revenue + rent − the rent already received − costs. */
   net: number
   /** The balance at the end of the month. */
   balance: number
@@ -37,11 +38,19 @@ export interface Runway {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-export function buildRunway(input: { start: number; floor: number | null; timeline: ProjectionMonth[] }): Runway {
-  const { start, floor, timeline } = input
+export function buildRunway(input: {
+  start: number
+  floor: number | null
+  timeline: ProjectionMonth[]
+  /** Rent already received per month: part of today's balance, so a later month adds only what is still to come. */
+  rentReceived?: Record<string, number>
+}): Runway {
+  const { start, floor, timeline, rentReceived = {} } = input
   let balance = start
   const rows = timeline.slice(1).map((m) => {
-    const net = round2(m.revenue - m.costs)
+    // Never more than the month's rent: an overpayment is no loss to come.
+    const ahead = Math.min(rentReceived[m.yearMonth] ?? 0, m.rent)
+    const net = round2(m.revenue + m.rent - ahead - m.costs)
     return { yearMonth: m.yearMonth, net, balance: (balance = round2(balance + net)) }
   })
   const out = rows.findIndex((r) => r.balance < 0)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { cellOf, depositOf, owedFamilies, paymentDescription, propertyGrid, splitPayment } from "../rent"
+import { cellOf, depositOf, owedFamilies, paymentDescription, propertyGrid, rentByMonth, splitPayment } from "../rent"
 
 import type { RentCost, RentMovement } from "../rent"
 import type { Lease } from "../types"
@@ -246,5 +246,44 @@ describe("paymentDescription", () => {
     ["contribution", "2026-12", undefined, "it", "Contributo dicembre 2026"],
   ] as const)("is saved in the language in use, whatever the app's language is now: %s %s %s %s", (part, month, room, language, text) => {
     expect(paymentDescription(part, month, room, language)).toBe(text)
+  })
+})
+
+describe("rentByMonth: what Projections adds for rent", () => {
+  const l = lease({ rent: 600, contribution: 100, startDate: "2026-01-01", endDate: "2026-06-30" })
+  const at = (movements: RentMovement[], months: string[], leases = [l]) => rentByMonth({ leases, movements, months })
+
+  it("expects rent plus contribution and counts both parts paid", () => {
+    const parts = [pay({ rentMonth: "2026-02", rentPart: "rent", amount: 600 }), pay({ rentMonth: "2026-02", rentPart: "contribution", amount: 100 })]
+    expect(at(parts, ["2026-02"])).toEqual({ "2026-02": { expected: 700, received: 700 } })
+  })
+
+  it("expects an agreed month's amount, not the usual one", () => {
+    const agreed = lease({ ...l, agreedMonths: { "2026-03": { amount: 300 } as Lease["agreedMonths"][string] } })
+    expect(at([], ["2026-03"], [agreed])["2026-03"]).toEqual({ expected: 300, received: 0 })
+  })
+
+  it.each([["before the lease", "2025-12"], ["after its end", "2026-07"]])("expects nothing %s", (_, month) => {
+    expect(at([], [month])[month]).toEqual({ expected: 0, received: 0 })
+  })
+
+  it("leaves out income with no lease, a deposit and client income", () => {
+    const stray = [
+      pay({ leaseId: null, rentMonth: null, rentPart: null, amount: 500 }),
+      pay({ kind: "deposit_held", rentMonth: null, rentPart: null, amount: 1200 }),
+      pay({ kind: "client_income", leaseId: null, rentMonth: null, rentPart: null, amount: 900 }),
+    ]
+    expect(at(stray, ["2026-02"])["2026-02"].received).toBe(0)
+  })
+
+  it("counts a payment in the month it covers, not the month it is dated", () => {
+    const late = pay({ rentMonth: "2026-02", rentPart: "rent", amount: 600, date: new Date(2026, 2, 3) })
+    const r = at([late], ["2026-02", "2026-03"])
+    expect([r["2026-02"].received, r["2026-03"].received]).toEqual([600, 0])
+  })
+
+  it("counts a renewal's shared month once, at the later lease", () => {
+    const renewal = lease({ id: "l2", rent: 650, contribution: 0, startDate: "2026-06-15", endDate: "2026-12-31" })
+    expect(at([], ["2026-06"], [l, renewal])["2026-06"].expected).toBe(650)
   })
 })

@@ -28,6 +28,7 @@ const months: ProjectionMonth[] = Array.from({ length: 24 }, (_, i) => ({
   costs: 2_000,
   collaborators: 0,
   otherCosts: 2_000,
+  rent: 0,
 }))
 
 describe("ProjectionChart", () => {
@@ -71,5 +72,32 @@ describe("ProjectionChart", () => {
     const heights = [...container.querySelectorAll("g > rect")].map((r) => Number(r.getAttribute("height")))
     expect(heights.every((h) => h >= 0)).toBe(true)
     expect(heights[1]).toBe(0)
+  })
+
+  describe("with rent", () => {
+    const rented = [{ ...months[0], revenue: 10_000, costs: 2_000, rent: 2_000 }]
+    const renderRent = (timeline = rented) => {
+      const out = render(<ProjectionChart timeline={timeline} />)
+      act(() => resize(700))
+      return out
+    }
+    const heightOf = (container: HTMLElement, fill: string) => Number(container.querySelector(`rect.${fill}`)?.getAttribute("height"))
+
+    it("stacks the rent due on Billed, and Net, rent included, in front", () => {
+      const { container } = renderRent()
+      // 12,000 on the axis over 180 px: 10,000 billed is 150 px, 2,000 rent 30 px, 10,000 net (12,000 less 2,000 costs) 150 px.
+      expect([heightOf(container, "fill-border-strong"), heightOf(container, "fill-rent"), heightOf(container, "fill-primary")]).toEqual([150, 30, 150])
+      const billed = container.querySelector("rect.fill-border-strong")!
+      const rent = container.querySelector("rect.fill-rent")!
+      expect(Number(rent.getAttribute("y")) + 30).toBeCloseTo(Number(billed.getAttribute("y")))
+      expect(container.querySelector("title")!.textContent).toBe("Oct 2026: €10,000 billed, €2,000 rent due, €2,000 costs, €10,000 net")
+      expect(container.querySelector("figcaption")!.textContent).toBe("BilledRent dueNet, rent included, after collaborators and other costs")
+    })
+
+    it("draws as today when no month has rent", () => {
+      const { container } = renderRent([{ ...rented[0], rent: 0 }])
+      expect(container.querySelector("rect.fill-rent")).toBeNull()
+      expect(container.querySelector("figcaption")!.textContent).toBe("NetCostsThe whole bar is Billed")
+    })
   })
 })

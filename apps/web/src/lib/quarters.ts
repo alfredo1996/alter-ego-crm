@@ -1,6 +1,6 @@
 /**
  * Revenue, costs and net per calendar quarter. A month that has ended counts what
- * happened: revenue invoiced for it and the costs dated in it, both net of VAT.
+ * happened: revenue invoiced for it, the rent received for it (its own line) and the costs dated in it, net of VAT.
  * The current month and later come from the plan given in. Estimates
  * (recurring costs) only enter through the plan, never an ended month. No taxes.
  * Costs split in two: Collaborators (their invoices, counted by the month of work they pay, with the
@@ -22,6 +22,8 @@ export interface QuarterMonth {
   /** Where the figures come from: an ended month is read off invoices and costs. */
   source: "invoiced" | "plan"
   revenue: number
+  /** Rent: received for the month (ended) or expected from the plan; its own line, not in `revenue`. */
+  rent: number
   /** Collaborators + otherCosts. */
   costs: number
   /** Their invoices for the month (ended), or the plan's fees and days (current and later). */
@@ -35,6 +37,7 @@ export interface QuarterMonth {
 
 export interface Totals {
   revenue: number
+  rent: number
   costs: number
   net: number
 }
@@ -59,13 +62,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100 + 0
 const totals = (months: QuarterMonth[]): YearTotals => {
   const sum = (f: (m: QuarterMonth) => number) => round2(months.reduce((s, m) => s + f(m), 0))
   const revenue = sum((m) => m.revenue)
+  const rent = sum((m) => m.rent)
   const costs = sum((m) => m.costs)
-  return { revenue, costs, net: round2(revenue - costs), collaborators: sum((m) => m.collaborators), otherCosts: sum((m) => m.otherCosts) }
+  return { revenue, rent, costs, net: round2(revenue + rent - costs), collaborators: sum((m) => m.collaborators), otherCosts: sum((m) => m.otherCosts) }
 }
 
-/** Net as a share of revenue, in whole percent; null with no revenue. */
+/** Net as a share of revenue and rent, in whole percent; null with neither. */
 export function margin(t: Totals): number | null {
-  return t.revenue > 0 ? Math.round((t.net / t.revenue) * 100) : null
+  const income = t.revenue + t.rent
+  return income > 0 ? Math.round((t.net / income) * 100) : null
 }
 
 export function quarterRows(input: {
@@ -80,6 +85,8 @@ export function quarterRows(input: {
   /** For the ended months' comparison of invoices with plan; omitted = no plan to compare. */
   collaborators?: Collaborator[]
   assignments?: Assignment[]
+  /** Rent received per month by the month it covers; read for ended months only (later ones come from the plan). */
+  rentReceived?: Record<string, number>
 }): { rows: QuarterRow[]; year: YearTotals; soFar: Totals } {
   const { today, invoices, engagements, timecards, expenses, plan } = input
   const collaborators = input.collaborators ?? []
@@ -120,12 +127,12 @@ export function quarterRows(input: {
   const monthOf = (yearMonth: string): QuarterMonth => {
     if (yearMonth >= currentMonth) {
       const p = planned.get(yearMonth)
-      return { yearMonth, source: "plan", revenue: p?.revenue ?? 0, costs: p?.costs ?? 0, collaborators: p?.collaborators ?? 0, otherCosts: p?.otherCosts ?? 0, plan: null, missing: [] }
+      return { yearMonth, source: "plan", revenue: p?.revenue ?? 0, rent: p?.rent ?? 0, costs: p?.costs ?? 0, collaborators: p?.collaborators ?? 0, otherCosts: p?.otherCosts ?? 0, plan: null, missing: [] }
     }
     const c = collaboratorsMonth({ collaborators, assignments, timecards, expenses, yearMonth })
     const other = round2(costs.get(yearMonth) ?? 0)
     return {
-      yearMonth, source: "invoiced", revenue: round2(invoiced.get(yearMonth) ?? 0), costs: round2(c.invoiced + other),
+      yearMonth, source: "invoiced", revenue: round2(invoiced.get(yearMonth) ?? 0), rent: round2(input.rentReceived?.[yearMonth] ?? 0), costs: round2(c.invoiced + other),
       collaborators: c.invoiced, otherCosts: other, plan: c.plan, missing: c.missing.map(({ name, amount }) => ({ name, amount })),
     }
   }

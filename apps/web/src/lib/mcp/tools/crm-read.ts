@@ -73,6 +73,7 @@ import {
   targetEngagement,
 } from "@/lib/mcp/tools/helpers"
 import { registerGetFile } from "@/lib/mcp/tools/invoice-files"
+import { planRent } from "@/lib/mcp/tools/rent-plan"
 import { sortMeetings } from "@/lib/meetings"
 import { BLOCKING, NOT_NEEDED, STEP_INFO, monthEndChecklist, monthEndFloor, openMonths, stepsOn } from "@/lib/month-end"
 import {
@@ -724,8 +725,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "and billable days, the budget left after the month (remainingDays, null = no budget) and " +
         "revenue (billable days × the daily rate in force that month; a contract signed in hours says plannedHours, billableHours and remainingHours), plus capacity (available days, time off, overbooking flag). " +
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
-        "(the Costs page), with the net (revenue less costs), and the totals over the window; net of VAT, committed " +
-        "contracts only, no taxes. Capacity counts the owner's own days: the collaborators' days on a contract are not his. " +
+        "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +
+        "contracts only, no taxes. With the Rent plugin each month also has rent: what the leases running in it ask for, its own line, never part of revenue (rent is counted the same whatever the contracts). Capacity counts the owner's own days: the collaborators' days on a contract are not his. " +
         "Use for 'how do the next months look?' or before committing new work.",
       inputSchema: z.object({ months: z.number().int().min(1).max(24).optional() }),
     },
@@ -749,7 +750,8 @@ export function registerCrmReadTools(server: McpServer): void {
         const cells = revenueCells({ sources, allocations, from, to })
         const capacity = capacityForMonths({ engagements, allocations, capacityDocs, from, months, collaborators, assignments })
         // The Projection the Projections page reads: its collaborators / other costs / costs, one engine.
-        const projection = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments }, from, months)
+        const rent = await planRent(userId, Array.from({ length: months }, (_, i) => monthShift(from, i)))
+        const projection = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments, rent: rent?.expected }, from, months)
         const costsOf = new Map(projection.map((p) => [p.yearMonth, p]))
 
         const unitOf = new Map(engagements.map((e) => [e.id, contractUnit(e)]))
@@ -783,11 +785,13 @@ export function registerCrmReadTools(server: McpServer): void {
               other: costsOf.get(cap.yearMonth)?.otherCosts ?? 0,
               total: costsOf.get(cap.yearMonth)?.costs ?? 0,
             },
-            net: round2((costsOf.get(cap.yearMonth)?.revenue ?? 0) - (costsOf.get(cap.yearMonth)?.costs ?? 0)),
+            // Rent is its own line, there only with the Rent plugin: revenue stays the contracts' billing.
+            ...(rent ? { rent: costsOf.get(cap.yearMonth)?.rent ?? 0 } : {}),
+            net: round2((costsOf.get(cap.yearMonth)?.revenue ?? 0) + (costsOf.get(cap.yearMonth)?.rent ?? 0) - (costsOf.get(cap.yearMonth)?.costs ?? 0)),
             capacity: cap,
           }
         })
-        const { revenue, collaborators: collaboratorsCost, otherCosts, costs, net } = planTotals(projection)
+        const { revenue, rent: rentTotal, collaborators: collaboratorsCost, otherCosts, costs, net } = planTotals(projection)
         const overbooked = capacity.filter((c) => c.overbooked).map((c) => c.yearMonth)
         return ok({
           summary:
@@ -796,7 +800,7 @@ export function registerCrmReadTools(server: McpServer): void {
               : `Plan for ${plural(months, "month", "months")}, nothing overbooked.`,
           from,
           months: monthsOut,
-          totals: { revenue, collaborators: collaboratorsCost, other: otherCosts, costs, net },
+          totals: { revenue, ...(rent ? { rent: rentTotal } : {}), collaborators: collaboratorsCost, other: otherCosts, costs, net },
         })
       } catch (e) {
         return toolError(e)
@@ -814,8 +818,10 @@ export function registerCrmReadTools(server: McpServer): void {
         "month of work they pay (For Month, so an invoice dated the next month still counts in its own), other costs by " +
         "date, and the collaborators' plan beside their invoices (fixed fee in force plus the days logged × rate) with the " +
         "gaps naming who has plan that no invoice covers. The current month and later come from the plan (source plan, " +
-        "committed contracts only). Costs split into collaborators and other; net = revenue less costs; margin = net over " +
-        "revenue in whole percent (null with no revenue). status: closed (all three months ended), in-progress or planned. " +
+        "committed contracts only). With the Rent plugin each month also has rent, its own line beside revenue: the rent received for an " +
+        "ended month (by the month it covers), the rent the leases ask for in the current and later ones. " +
+        "Costs split into collaborators and other; net = revenue plus rent less costs; margin = net over " +
+        "revenue plus rent in whole percent (null with neither). status: closed (all three months ended), in-progress or planned. " +
         "Net of VAT, cash flow only, no taxes. Defaults to this year. «come va il trimestre?» «come chiude l'anno?»",
       inputSchema: z.object({ year: z.number().int().min(2000).max(2100).optional() }),
     },
@@ -837,10 +843,13 @@ export function registerCrmReadTools(server: McpServer): void {
         ])
         // The plan from this month to the year's end (nothing is read from it for a year that has ended).
         const planned = `${y}-12` < thisMonth ? 1 : Math.min(60, monthSpan(thisMonth, `${y}-12`))
-        const plan = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments }, thisMonth, planned)
-        const { rows, year: total, soFar } = quarterRows({ year: y, today, invoices, engagements, timecards, expenses, plan, collaborators, assignments })
-        const shape = (t: { revenue: number; collaborators: number; otherCosts: number; costs: number; net: number }) => ({
+        // The months the plan runs plus the year's own: expected rent for the first, rent received for the ended ones.
+        const rent = await planRent(userId, [...new Set([...Array.from({ length: planned }, (_, i) => monthShift(thisMonth, i)), ...Array.from({ length: 12 }, (_, i) => monthShift(`${y}-01`, i))])])
+        const plan = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments, rent: rent?.expected }, thisMonth, planned)
+        const { rows, year: total, soFar } = quarterRows({ year: y, today, invoices, engagements, timecards, expenses, plan, collaborators, assignments, rentReceived: rent?.received })
+        const shape = (t: { revenue: number; rent: number; collaborators: number; otherCosts: number; costs: number; net: number }) => ({
           revenue: t.revenue,
+          ...(rent ? { rent: t.rent } : {}),
           costs: { collaborators: t.collaborators, other: t.otherCosts, total: t.costs },
           net: t.net,
           margin: quarterMargin(t),
@@ -856,10 +865,11 @@ export function registerCrmReadTools(server: McpServer): void {
             yearMonth: m.yearMonth,
             source: m.source,
             revenue: m.revenue,
+            ...(rent ? { rent: m.rent } : {}),
             collaborators: m.collaborators,
             otherCosts: m.otherCosts,
             costs: m.costs,
-            net: round2(m.revenue - m.costs),
+            net: round2(m.revenue + m.rent - m.costs),
             collaboratorsPlan: m.plan,
             missing: m.missing,
           })),
@@ -867,14 +877,14 @@ export function registerCrmReadTools(server: McpServer): void {
         const gaps = rows.flatMap((r) => r.months.flatMap((m) => m.missing.map((x) => `${x.name} in ${m.yearMonth}`)))
         return ok({
           summary:
-            `${y}: revenue ${eurCents(total.revenue)}, costs ${eurCents(total.costs)} (collaborators ${eurCents(total.collaborators)}, other ${eurCents(total.otherCosts)}), ` +
+            `${y}: revenue ${eurCents(total.revenue)}, ${rent ? `rent ${eurCents(total.rent)}, ` : ""}costs ${eurCents(total.costs)} (collaborators ${eurCents(total.collaborators)}, other ${eurCents(total.otherCosts)}), ` +
             `net ${eurCents(total.net)}. ` +
             rows.map((r) => `Q${r.quarter} ${r.status}`).join(", ") +
             (gaps.length ? `. Collaborators not invoiced: ${gaps.join(", ")}.` : "."),
           year: y,
           quarters,
           totals: shape(total),
-          soFar: { revenue: soFar.revenue, costs: soFar.costs, net: soFar.net },
+          soFar: { revenue: soFar.revenue, ...(rent ? { rent: soFar.rent } : {}), costs: soFar.costs, net: soFar.net },
         })
       } catch (e) {
         return toolError(e)

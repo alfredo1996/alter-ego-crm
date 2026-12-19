@@ -28,8 +28,9 @@ export function plannableSources(sources: RevenueSource[], allocations: Allocati
 export function horizonTotals(months: ProjectionMonth[]) {
   const sum = (pick: (m: ProjectionMonth) => number) => months.reduce((t, m) => t + pick(m), 0)
   const billed = sum((m) => m.revenue)
+  const rent = sum((m) => m.rent)
   const costs = sum((m) => m.costs)
-  return { billed, collaborators: sum((m) => m.collaborators), other: sum((m) => m.otherCosts), costs, net: billed - costs }
+  return { billed, rent, collaborators: sum((m) => m.collaborators), other: sum((m) => m.otherCosts), costs, net: billed + rent - costs }
 }
 
 /** The month billing drops under this share of its peak, after the peak. */

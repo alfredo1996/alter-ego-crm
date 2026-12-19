@@ -30,6 +30,9 @@ interface ProjectionChartProps {
 /**
  * One bar a month, the whole bar the Gross: Net dark below, Costs light above (Plan.dc). A month whose
  * costs pass its gross is all Costs (ponytail: the table below carries the negative Net).
+ *
+ * With rent in view the bar is Billed with the Rent due stacked on it, and Net (rent included) a narrower bar in
+ * front. A month whose costs pass what comes in has no Net bar (ponytail: the table below carries the negative Net).
  */
 export function ProjectionChart({ timeline }: ProjectionChartProps) {
   const t = useTranslations()
@@ -43,7 +46,9 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
     )
   }
 
-  const step = tickStep(Math.max(...timeline.map((m) => m.revenue), 1))
+  // No month with rent due: the chart as it was (Rent on, but nothing due, draws nothing of it).
+  const hasRent = timeline.some((m) => m.rent > 0)
+  const step = tickStep(Math.max(...timeline.map((m) => m.revenue + m.rent), 1))
   const maxValue = step * 3
 
   const totalW = Math.round(width) || DEFAULT_W
@@ -59,7 +64,8 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
   const bars = timeline.map((month, i) => {
     const costs = Math.min(month.costs, month.revenue)
     const net = month.revenue - costs
-    return { month, x: toX(i) - barW / 2, netTop: toY(net), costTop: toY(net + costs), base: toY(0) }
+    const income = month.revenue + month.rent
+    return { month, x: toX(i) - barW / 2, netTop: toY(net), costTop: toY(net + costs), base: toY(0), billedTop: toY(month.revenue), rentTop: toY(income), richTop: toY(Math.max(0, income - month.costs)) }
   })
 
   return (
@@ -67,18 +73,37 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-[17px] font-semibold tracking-tight">{t("plan.chart.title")}</h2>
         <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-subtle-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
-            {t("plan.chart.net")}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
-            {t("plan.chart.costs")}
-          </span>
-          <span>{t("plan.chart.whole")}</span>
+          {hasRent ? (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
+                {t("plan.chart.billed")}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-[9px] rounded-[2px] bg-rent" />
+                {t("plan.chart.rent")}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
+                {t("plan.chart.netRent")}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-[9px] rounded-[2px] bg-primary" />
+                {t("plan.chart.net")}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-[9px] rounded-[2px] bg-border-strong" />
+                {t("plan.chart.costs")}
+              </span>
+              <span>{t("plan.chart.whole")}</span>
+            </>
+          )}
         </figcaption>
       </div>
-      <p className="text-meta text-muted-foreground">{t("projections.moneyAhead.subtitle")}</p>
+      <p className="text-meta text-muted-foreground">{t(hasRent ? "projections.moneyAhead.subtitleRent" : "projections.moneyAhead.subtitle")}</p>
 
       <div ref={measure}>
         <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full">
@@ -102,10 +127,22 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
           {bars.map((b, i) => (
             <g key={b.month.yearMonth}>
               <title>
-                {t("plan.chart.bar", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), costs: eur(b.month.costs), net: eur(b.month.revenue - b.month.costs) })}
+                {hasRent
+                  ? t("plan.chart.barRent", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), rent: eur(b.month.rent), costs: eur(b.month.costs), net: eur(b.month.revenue + b.month.rent - b.month.costs) })
+                  : t("plan.chart.bar", { month: formatYearMonth(b.month.yearMonth, "MMM yyyy"), gross: eur(b.month.revenue), costs: eur(b.month.costs), net: eur(b.month.revenue - b.month.costs) })}
               </title>
-              <rect x={b.x} y={b.costTop} width={barW} height={Math.max(0, b.netTop - b.costTop)} rx={2} className="fill-border-strong" />
-              <rect x={b.x} y={b.netTop} width={barW} height={Math.max(0, b.base - b.netTop)} rx={2} className="fill-primary" />
+              {hasRent ? (
+                <>
+                  <rect x={b.x} y={b.billedTop} width={barW} height={Math.max(0, b.base - b.billedTop)} rx={2} className="fill-border-strong" />
+                  <rect x={b.x} y={b.rentTop} width={barW} height={Math.max(0, b.billedTop - b.rentTop)} rx={2} className="fill-rent" />
+                  <rect x={b.x + barW * 0.2} y={b.richTop} width={barW * 0.6} height={Math.max(0, b.base - b.richTop)} rx={2} className="fill-primary" />
+                </>
+              ) : (
+                <>
+                  <rect x={b.x} y={b.costTop} width={barW} height={Math.max(0, b.netTop - b.costTop)} rx={2} className="fill-border-strong" />
+                  <rect x={b.x} y={b.netTop} width={barW} height={Math.max(0, b.base - b.netTop)} rx={2} className="fill-primary" />
+                </>
+              )}
               {i % labelStep === 0 && (
                 <text x={b.x + barW / 2} y={totalH - 14} textAnchor="middle" className="fill-muted-foreground text-[11px]">
                   {b.month.yearMonth.slice(5)}

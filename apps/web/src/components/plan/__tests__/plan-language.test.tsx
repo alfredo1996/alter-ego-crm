@@ -119,7 +119,7 @@ describe("Days by Month in Italian", () => {
 describe("the floor dialog in Italian", () => {
   it("sets the floor in Italian: the title, the preview and the refusal", () => {
     const timeline = [0, -300, -300, -300, -300].map((net, i) => ({
-      yearMonth: `2026-${String(7 + i).padStart(2, "0")}`, lines: [], revenue: Math.max(net, 0), costs: Math.max(-net, 0), collaborators: 0, otherCosts: 0,
+      yearMonth: `2026-${String(7 + i).padStart(2, "0")}`, lines: [], revenue: Math.max(net, 0), costs: Math.max(-net, 0), collaborators: 0, otherCosts: 0, rent: 0,
     }))
     const onSave = vi.fn().mockResolvedValue(undefined)
     inLanguage("it", <SetFloorDialog open onOpenChange={() => {}} runway={buildRunway({ start: 1000, floor: null, timeline })} onSave={onSave} />)
@@ -140,7 +140,7 @@ describe("the chart and the remaining lines in Italian", () => {
     const { unmount } = inLanguage("it", <ProjectionChart timeline={[]} />)
     expect(screen.getByText("Nessun dato. Assegna giorni ai clienti per vedere la proiezione.")).toBeInTheDocument()
     unmount()
-    inLanguage("it", <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 12000, costs: 5000, collaborators: 0, otherCosts: 5000 }]} />)
+    inLanguage("it", <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 12000, costs: 5000, collaborators: 0, otherCosts: 5000, rent: 0 }]} />)
     expect(screen.getByText("Soldi in arrivo")).toBeInTheDocument()
     expect(screen.getByText("L'intera barra è il fatturato")).toBeInTheDocument()
     expect(text(document.querySelector("svg title") as unknown as HTMLElement)).toBe("nov 2026: 12.000 € fatturato, 5.000 € costi, 7.000 € netto")
@@ -150,7 +150,7 @@ describe("the chart and the remaining lines in Italian", () => {
     ["it", ["3k €", "2k €", "1k €", "0 €"]],
     ["en", ["€3k", "€2k", "€1k", "€0"]],
   ] as const)("writes the projection chart's axis the %s way", (language, expected) => {
-    inLanguage(language, <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 3000, costs: 1000, collaborators: 0, otherCosts: 1000 }]} />)
+    inLanguage(language, <ProjectionChart timeline={[{ yearMonth: "2026-11", lines: [], revenue: 3000, costs: 1000, collaborators: 0, otherCosts: 1000, rent: 0 }]} />)
     const axis = [...document.querySelectorAll("svg text")].map((el) => text(el as unknown as HTMLElement))
     expect(axis).toEqual(expect.arrayContaining([...expected]))
   })
