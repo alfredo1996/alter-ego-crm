@@ -1,3 +1,4 @@
+import { isoDate } from "@alter-ego/kernel/dates"
 import { rentByMonth } from "@alter-ego/rent/rent"
 
 import { getServerDb } from "@/lib/backend/server-db"
@@ -14,7 +15,7 @@ export async function planRent(userId: string, months: string[]): Promise<{ expe
   if (!isModuleOn("rent")) return null
   const db = getServerDb()
   const [leases, movements] = await Promise.all([db.getLeases(userId), db.getCompanyMovements(userId)])
-  const by = rentByMonth({ leases, movements: movements as RentMovement[], months })
+  const by = rentByMonth({ leases, movements: movements as RentMovement[], months, today: isoDate(new Date()) })
   return {
     expected: Object.fromEntries(months.map((m) => [m, by[m].expected])),
     received: Object.fromEntries(months.map((m) => [m, by[m].received])),

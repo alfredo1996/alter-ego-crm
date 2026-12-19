@@ -251,7 +251,7 @@ describe("paymentDescription", () => {
 
 describe("rentByMonth: what Projections adds for rent", () => {
   const l = lease({ rent: 600, contribution: 100, startDate: "2026-01-01", endDate: "2026-06-30" })
-  const at = (movements: RentMovement[], months: string[], leases = [l]) => rentByMonth({ leases, movements, months })
+  const at = (movements: RentMovement[], months: string[], leases = [l], today = "2026-12-31") => rentByMonth({ leases, movements, months, today })
 
   it("expects rent plus contribution and counts both parts paid", () => {
     const parts = [pay({ rentMonth: "2026-02", rentPart: "rent", amount: 600 }), pay({ rentMonth: "2026-02", rentPart: "contribution", amount: 100 })]
@@ -285,5 +285,21 @@ describe("rentByMonth: what Projections adds for rent", () => {
   it("counts a renewal's shared month once, at the later lease", () => {
     const renewal = lease({ id: "l2", rent: 650, contribution: 0, startDate: "2026-06-15", endDate: "2026-12-31" })
     expect(at([], ["2026-06"], [l, renewal])["2026-06"].expected).toBe(650)
+  })
+
+  it("adds one tenant's concurrent leases in two properties, each its own row", () => {
+    const a = lease({ id: "a", property: "Via A", room: null, rent: 600, contribution: 0, startDate: "2026-01-01", endDate: "2026-06-30" })
+    const b = lease({ id: "b", property: "Via B", room: null, rent: 100, contribution: 0, startDate: "2026-01-01", endDate: "2026-06-30" })
+    const paid = [pay({ leaseId: "a", rentMonth: "2026-02", amount: 600 }), pay({ leaseId: "b", rentMonth: "2026-02", amount: 100 })]
+    expect(at(paid, ["2026-02"], [a, b])).toEqual({ "2026-02": { expected: 700, received: 700 } })
+  })
+
+  it.each([
+    ["dated next month", new Date(2026, 3, 2), 0],
+    ["dated today", new Date(2026, 2, 15), 600],
+    ["dated before today", new Date(2026, 2, 1), 600],
+  ])("counts a payment for next month as received only when it is not dated later than today: %s", (_, date, received) => {
+    const next = pay({ rentMonth: "2026-04", rentPart: "rent", amount: 600, date })
+    expect(at([next], ["2026-04"], [l], "2026-03-15")["2026-04"].received).toBe(received)
   })
 })

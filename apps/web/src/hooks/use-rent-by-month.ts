@@ -1,5 +1,6 @@
 "use client"
 
+import { isoDate } from "@alter-ego/kernel/dates"
 import { rentByMonth } from "@alter-ego/rent/rent"
 import { useMemo } from "react"
 
@@ -26,7 +27,7 @@ export function useRentByMonth(userId: string | undefined, months: readonly stri
   const key = months.join(",")
   const figures = useMemo(() => {
     if (!on || !leases || !movements) return null
-    const by = rentByMonth({ leases, movements: movements as RentMovement[], months: key ? key.split(",") : [] })
+    const by = rentByMonth({ leases, movements: movements as RentMovement[], months: key ? key.split(",") : [], today: isoDate(new Date()) })
     const pick = (f: "expected" | "received") => Object.fromEntries(Object.entries(by).map(([m, v]) => [m, v[f]]))
     return { expected: pick("expected"), received: pick("received") }
   }, [on, leases, movements, key])
