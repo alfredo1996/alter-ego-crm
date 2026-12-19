@@ -121,3 +121,26 @@ describe("add_expense with leaseId", () => {
     expect(res.error).toBe("contract and for_month belong to a collaborator's invoice: pass collaborator.")
   })
 })
+
+describe("a collaborator change's plan net", () => {
+  const lease = { id: "l1", tenantId: "t1", property: "Via Esempio 1", room: null, rent: 600, contribution: 100, startDate: "2020-01-01", endDate: "2099-12-31", agreedMonths: {} }
+  const from = new Date().toISOString().slice(0, 7)
+  const addFee = () => {
+    rows.createCollaborator = { id: "g1", userId: "u1", name: "Giulia Neri", type: "freelancer", notes: null, isActive: true, fee: { amount: 1000, from, until: null, changes: [] }, createdAt: new Date(), updatedAt: new Date() }
+    return call("add_collaborator", { name: "Giulia Neri", type: "freelancer", fee_amount: 1000, fee_from: from })
+  }
+
+  it("counts the rent the leases ask for, as get_plan's net does", async () => {
+    rows.getLeases = [lease]
+    const res = await addFee()
+    // 12 months of 700 rent, less 12 months of a 1,000 fee: 8,400 before, -3,600 after.
+    expect(res.summary).toContain("Plan net, next 12 months €8,400.00 → -€3,600.00")
+  })
+
+  it("leaves rent out with the plugin off", async () => {
+    off.add("rent")
+    rows.getLeases = [lease]
+    const res = await addFee()
+    expect(res.summary).toContain("Plan net, next 12 months €0.00 → -€12,000.00")
+  })
+})

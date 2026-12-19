@@ -118,6 +118,7 @@ import {
   timecardDecision,
 } from "@/lib/mcp/tools/helpers"
 import { addedSummary, addFile, duplicateOf, fileHolder, fileIdInput, fileTargetInput, fileText, ownFolder, pickFile, refuseBeforeAdding } from "@/lib/mcp/tools/invoice-files"
+import { planRent } from "@/lib/mcp/tools/rent-plan"
 import { healthByContract } from "@/lib/meetings"
 import { getClient as getOAuthClient } from "@/lib/oauth/store"
 import { isOpen, STAGE_LABELS, STAGE_PROBABILITY } from "@/lib/opportunities"
@@ -821,7 +822,9 @@ async function loadPlanBook(userId: string): Promise<PlanBook> {
     db.getCollaborators(userId),
     db.getAssignments(userId),
   ])
-  return { engagements, clients, allocations, expenses, collaborators, assignments }
+  // The 12 months planFigures reads: one net with get_plan's, rent included (undefined with Rent left out).
+  const rent = await planRent(userId, Array.from({ length: 12 }, (_, i) => monthShift(thisMonth(), i)))
+  return { engagements, clients, allocations, expenses, collaborators, assignments, rent: rent?.expected }
 }
 
 const thisMonth = () => format(new Date(), "yyyy-MM")
