@@ -16,7 +16,7 @@ import type { Client, CompanyExpense, CompanyExpenseCategory, Invoice, InvoiceFi
 /** A file that cannot be read as an invoice. `message` finishes the sentence that starts with the file name. */
 export class InvoiceReadError extends Error {
   /** Why, as a code: the viewer words it in the app's language; `message` is the English. */
-  constructor(message: string, readonly code?: "noXml" | "notXml" | "notInvoice" | "pdf" | "base64") {
+  constructor(message: string, readonly code?: "noXml" | "notXml" | "notInvoice" | "pdf" | "base64" | "zip" | "zipSize" | "other") {
     super(message)
     this.name = "InvoiceReadError"
   }
@@ -204,7 +204,7 @@ export interface FatturaPA {
   lines: FatturaLine[]
   summary: { vatRate: string; natura: string; taxable: string; vat: string; collectability: string; reference: string; rounding: string }[]
   payments: { condition: string; method: string; due: string; amount: string; iban: string }[]
-  /** More invoices in the same file; only the first is read. */
+  /** More invoices in the same file; only the first is read, and `costRefusal` turns the file away. */
   extraDocuments: number
 }
 
@@ -362,8 +362,8 @@ export function attachmentBlob(a: { data: string }): Blob {
 
 // ── Filling a form from the invoice ────────────────────────────────────────
 
-/** A VAT number as compared: trimmed, upper case, the IT prefix and inner spaces dropped. */
-export const vatKey = (vat: string) => vat.replace(/\s+/g, "").toUpperCase().replace(/^IT(?=\d)/, "")
+/** A VAT number as compared: trimmed, upper case, inner spaces and a two-letter country prefix dropped (a client may be stored with or without it). */
+export const vatKey = (vat: string) => vat.replace(/\s+/g, "").toUpperCase().replace(/^[A-Z]{2}(?=\d)/, "")
 
 /** Which side of the company a file is on, told from the clients alone (the app keeps no VAT number for the company itself). */
 export type FileSide = { side: "issued"; client: Client } | { side: "received"; supplierIsClient: boolean }
@@ -377,6 +377,20 @@ const clientWith = (clients: Client[], vat: string) => {
 export function fileSide(f: FatturaPA, clients: Client[]): FileSide {
   const client = clientWith(clients, f.customer.vat)
   return client ? { side: "issued", client } : { side: "received", supplierIsClient: clientWith(clients, f.supplier.vat) !== undefined }
+}
+
+/** Why a file fills neither form: the invoices it holds (several), an integration document (TD16–TD19), or a credit note (TD04) from a supplier. */
+export type FileRefusal = { kind: "several"; count: number } | { kind: "integration" } | { kind: "credit" }
+
+/**
+ * What turns a file away from New Cost, or null. Several invoices and an integration document are
+ * refused whatever side the file is on; a TD04 is a supplier's credit note only on a received file
+ * (on an issued one it is the company's own credit note, which Record Invoice opens).
+ */
+export function costRefusal(f: FatturaPA): FileRefusal | null {
+  if (f.extraDocuments > 0) return { kind: "several", count: f.extraDocuments + 1 }
+  if (/^TD1[6-9]$/.test(f.docType)) return { kind: "integration" }
+  return f.docType === "TD04" ? { kind: "credit" } : null
 }
 
 export interface InvoiceDraft {
@@ -397,9 +411,11 @@ export interface InvoiceDraft {
 
 export function invoiceDraft(f: FatturaPA, { clients, invoices }: { clients: Client[]; invoices: Invoice[] }): InvoiceDraft {
   const credit = f.docType === "TD04"
-  const corrected = (number: string) => invoices.find((i) => i.number.trim().toLowerCase() === number.trim().toLowerCase())
+  const client = clientWith(clients, f.customer.vat) ?? null
+  // Only the customer's own invoices: supplier and company numbers both read N/YYYY.
+  const corrected = (number: string) => invoices.find((i) => i.clientId === client?.id && i.number.trim().toLowerCase() === number.trim().toLowerCase())
   return {
-    client: clientWith(clients, f.customer.vat) ?? null,
+    client,
     number: f.number,
     net: sumStated(f.summary.map((s) => s.taxable)),
     vat: sumStated(f.summary.map((s) => s.vat)),
@@ -427,14 +443,20 @@ export interface CostDraft {
 /** The notes' longest length (the cost form's limit). */
 const NOTES_MAX = 500
 
-export function costDraft(f: FatturaPA, { expenses, t = english }: { expenses: CompanyExpense[]; t?: Translator }): CostDraft {
+/** The withholding, pension fund and stamp duty a file states, worded to be quoted: "withholding €160.00 (20%)". */
+export function quotedItems(f: FatturaPA, t: Translator = english): string[] {
   const money = (value: string) => eurCents(Number(value))
-  const due = f.payments.find((p) => p.due)?.due
-  const quoted = [
+  return [
     ...f.withholding.map((w) => t("fill.notes.withholding", { amount: money(w.amount), rate: Number(w.rate) })),
     ...f.pensionFunds.map((c) => t("fill.notes.pensionFund", { amount: money(c.amount) })),
     ...(f.stampDuty ? [t("fill.notes.stampDuty", { amount: money(f.stampDuty) })] : []),
   ]
+}
+
+export function costDraft(f: FatturaPA, { expenses, t = english }: { expenses: CompanyExpense[]; t?: Translator }): CostDraft {
+  const money = (value: string) => eurCents(Number(value))
+  const due = f.payments.find((p) => p.due)?.due
+  const quoted = quotedItems(f, t)
   const asked = sumStated(f.payments.map((p) => p.amount))
   const lines = [
     due && t("fill.notes.due", { date: formatDate(new Date(`${due}T00:00:00`), "d MMM yyyy") }),
@@ -445,14 +467,14 @@ export function costDraft(f: FatturaPA, { expenses, t = english }: { expenses: C
   const last = expenses
     .filter((e) => e.description.trim().toLowerCase() === name)
     .reduce<CompanyExpense | null>((a, e) => (a === null || e.date > a.date ? e : a), null)
-  // Reverse charge and exemptions carry a Natura; a foreign supplier charges no Italian VAT.
-  const noVat = f.summary.some((s) => s.natura !== "") || (f.supplier.country !== "" && f.supplier.country !== "IT")
+  // A Natura row states no VAT (reverse charge, exemptions) and the other rows keep theirs; a foreign supplier charges no Italian VAT.
+  const noVat = f.supplier.country !== "" && f.supplier.country !== "IT"
   return {
     description: f.supplier.name,
     documentRef: f.number,
     date: f.date,
     amount: sumStated(f.summary.map((s) => s.taxable)),
-    vat: noVat ? "0.00" : sumStated(f.summary.map((s) => s.vat)),
+    vat: noVat ? "0.00" : sumStated(f.summary.filter((s) => s.natura === "").map((s) => s.vat)),
     notes: lines.filter(Boolean).join(" ").slice(0, NOTES_MAX),
     category: last?.category ?? "other",
   }

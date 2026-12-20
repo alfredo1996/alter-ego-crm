@@ -5,7 +5,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { FileText, Upload } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 /** A button in the band: Add It as a Cost, Record It as an Invoice. */
 export interface BandAction {
@@ -15,10 +15,15 @@ export interface BandAction {
   onClick: () => void
 }
 
+/** A link's click that leaves the file for the next page: not a new tab, where this page would keep it for a later visit. */
+export const handOffClick = (onClick: () => void) => (e: React.MouseEvent) => {
+  if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) onClick()
+}
+
 function ActionLink({ action }: { action: BandAction }) {
   return (
     <Button asChild size="sm" className="max-sm:flex-1">
-      <Link href={action.href} onClick={action.onClick}>
+      <Link href={action.href} onClick={handOffClick(action.onClick)}>
         {action.label}
       </Link>
     </Button>
@@ -62,6 +67,12 @@ export function FillBand({
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const choose = () => input.current?.click()
+  // The form behind a filled or refused band is new, so the button that was pressed is gone: focus lands on the band's line.
+  const line = useRef<HTMLDivElement>(null)
+  const announced = filled !== undefined || refusal !== undefined
+  useEffect(() => {
+    if (announced) line.current?.focus()
+  }, [announced])
   const drop = {
     onDragOver: (e: React.DragEvent) => {
       e.preventDefault()
@@ -96,7 +107,7 @@ export function FillBand({
     return (
       <div role="alert" {...drop} className="flex flex-wrap items-start gap-3 rounded-[10px] border border-destructive/50 bg-destructive/5 p-3">
         {chooser}
-        <div className="min-w-0 flex-1 basis-56 space-y-1">
+        <div ref={line} tabIndex={-1} className="min-w-0 flex-1 basis-56 space-y-1 outline-none">
           <p className="text-sm font-medium">{refusal.title}</p>
           {refusal.text && <p className="text-[0.8rem] leading-relaxed text-muted-foreground">{refusal.text}</p>}
         </div>
@@ -115,13 +126,24 @@ export function FillBand({
       <div {...drop} className="flex flex-wrap items-start gap-3 rounded-[10px] border bg-muted/40 p-3">
         {chooser}
         <FileText aria-hidden className="mt-0.5 size-5 flex-none text-muted-foreground" />
-        <div className="min-w-0 flex-1 basis-56 space-y-1">
+        <div ref={line} role="status" tabIndex={-1} className="min-w-0 flex-1 basis-56 space-y-1 outline-none">
           <p className="text-sm font-medium [overflow-wrap:anywhere]">{t("fill.filledFrom", { name: filled.name })}</p>
           <p className="text-[0.8rem] leading-relaxed text-muted-foreground">{filled.text}</p>
         </div>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
           {filled.action && <ActionLink action={filled.action} />}
-          <Button type="button" variant="outline" size="sm" className="max-sm:flex-1" disabled={disabled} onClick={onClear}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="max-sm:flex-1"
+            disabled={disabled}
+            onClick={() => {
+              onClear()
+              // The form is rebuilt without the file: its first button is where focus belongs.
+              setTimeout(() => document.querySelector<HTMLElement>("[data-fill-choose]")?.focus(), 0)
+            }}
+          >
             {t("fill.clear")}
           </Button>
         </div>
@@ -150,8 +172,8 @@ export function FillBand({
         <p className="text-sm font-medium">{t(noun === "cost" ? "fill.costTitle" : "fill.invoiceTitle")}</p>
         <p className="text-[0.8rem] leading-relaxed text-muted-foreground">{hint}</p>
       </div>
-      <Button type="button" variant="outline" size="sm" className="max-sm:w-full" disabled={disabled} aria-label={t("fill.chooseButton")} onClick={choose}>
-        {t("files.choose")}
+      <Button type="button" variant="outline" size="sm" className="max-sm:w-full" disabled={disabled} data-fill-choose onClick={choose}>
+        {t("fill.chooseButton")}
       </Button>
     </div>
   )

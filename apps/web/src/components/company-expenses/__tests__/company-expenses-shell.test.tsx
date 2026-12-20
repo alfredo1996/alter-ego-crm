@@ -12,7 +12,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { strToU8, zipSync } from "fflate"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { handOver, newFill, takeHandover } from "@/hooks/use-company-files"
+import { clearHandover, handOver, newFill, takeHandover } from "@/hooks/use-company-files"
 import { parseFatturaPA } from "@/lib/fattura-pa"
 
 
@@ -62,6 +62,7 @@ const GIULIA_ON_E1 = {
 
 const DATA: Record<string, unknown> = {}
 const createCompanyExpense = vi.fn()
+const createClient = vi.fn()
 const createCompanyLoan = vi.fn()
 const updateCompanyExpense = vi.fn()
 // The row's files change as the row is: the change function runs on the files of the stored row.
@@ -69,7 +70,7 @@ const changeFiles = vi.fn(async (_u: string, _target: string, id: string, change
   const before = ((DATA.getCompanyExpenses as { id: string; files: unknown[] }[]).find((e) => e.id === id)?.files ?? []) as unknown[]
   return { before, after: change(before) }
 })
-const WRITES: Record<string, unknown> = { createCompanyExpense, createCompanyLoan, updateCompanyExpense, changeFiles }
+const WRITES: Record<string, unknown> = { createCompanyExpense, createCompanyLoan, updateCompanyExpense, changeFiles, createClient }
 const upload = vi.fn()
 const removeFile = vi.fn()
 const download = vi.fn()
@@ -99,6 +100,8 @@ beforeEach(() => {
   })
   localStorage.clear()
   createCompanyExpense.mockReset().mockResolvedValue({ id: "new" })
+  createClient.mockReset()
+  delete WRITES.getClients
   createCompanyLoan.mockReset().mockResolvedValue({ id: "new" })
   updateCompanyExpense.mockReset().mockResolvedValue({ id: "edited" })
   changeFiles.mockClear()
@@ -1033,6 +1036,76 @@ describe("CompanyExpensesShell: filled in from an XML", () => {
     expect(within(dialog()).getByText(/You can still attach the PDF under Invoice Files\./)).toBeInTheDocument()
   })
 
+  /** standard.xml holding its one invoice twice. */
+  const twoInvoices = () => {
+    const x = readFileSync("src/lib/__tests__/fixtures/fattura-pa/standard.xml", "utf8")
+    const body = x.slice(x.indexOf("<FatturaElettronicaBody>"), x.lastIndexOf("</FatturaElettronicaBody>") + "</FatturaElettronicaBody>".length)
+    return new File([x.replace(body, body + body.replace("<Numero>112/2026", "<Numero>113/2026"))], "two.xml", { type: "application/xml" })
+  }
+
+  it.each([
+    ["a file of several invoices", () => twoInvoices(), "This file holds 2 invoices", /Only one invoice per file can fill a form/],
+    ["a credit note from a supplier", () => fixture("stated-rows.xml", { "09999999991": "05544332211" }), "This is a credit note from a supplier", /Studio Esempio S\.r\.l\. sent credit note NC-7\. Added as a cost it would raise what you owe/],
+    ["an integration document", () => fixture("standard.xml", { "<TipoDocumento>TD01": "<TipoDocumento>TD18" }), "This is an integration document", /would count that purchase twice/],
+  ])("refuses %s on the band, fills nothing and adds nothing", async (_, file, title, text) => {
+    await newCost()
+    drop(file())
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent(text)
+    expect(within(dialog()).getByLabelText("Description")).toHaveValue("")
+    expect(within(dialog()).queryByText(/Filled in from/)).toBeNull()
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Add Cost" }))
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+  })
+
+  it("creates no client for a file's customer, whichever way it is read", async () => {
+    await newCost()
+    drop(fixture("standard.xml", { "09999999991": "05544332211" }))
+    await screen.findByText("Filled in from standard.xml")
+    expect(createClient).not.toHaveBeenCalled()
+  })
+
+  it("opens New Cost on the refusal when the hand-off is a file it cannot fill", async () => {
+    const file = fixture("stated-rows.xml", { "09999999991": "05544332211" })
+    handOver("cost", newFill(file, parseFatturaPA(await file.text())))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CompanyExpensesShell />
+      </QueryClientProvider>,
+    )
+    const dialog_ = await screen.findByRole("dialog", { name: "New Cost" })
+    expect(within(dialog_).getByText("This is a credit note from a supplier")).toBeInTheDocument()
+    expect(within(dialog_).getByLabelText("Description")).toHaveValue("")
+  })
+
+  it("keeps the file for a plain click on Record It as an Invoice and not for a click that opens a new tab", async () => {
+    DATA.getClients = [{ ...NORDWIND, vatNumber: "IT09999999991", name: "Cliente Prova S.r.l." }]
+    await newCost()
+    drop(fixture("standard.xml"))
+    const link = await within(dialog()).findByRole("link", { name: "Record It as an Invoice" })
+    fireEvent.click(link, { ctrlKey: true })
+    fireEvent.click(link, { metaKey: true })
+    fireEvent.click(link, { button: 1 })
+    expect(takeHandover("invoice")).toBeNull()
+    clearHandover()
+  })
+
+  it("amount says the pension fund is inside the taxable total when the file has one", async () => {
+    await newCost()
+    drop(fixture("withholding.xml", { "01234567890": "05544332211" }))
+    await screen.findByText("Filled in from withholding.xml")
+    expect(within(dialog()).getByText("The file's taxable total, pension fund included.")).toBeInTheDocument()
+  })
+
+  it("focuses the filled line, which is announced, and puts focus back on the band's button after Clear", async () => {
+    await newCost()
+    drop(fixture("standard.xml"))
+    const status = (await screen.findByText("Filled in from standard.xml")).closest('[role="status"]') as HTMLElement
+    await waitFor(() => expect(status).toHaveFocus())
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Clear" }))
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: "Select XML File" })).toHaveFocus())
+  })
+
   it("Clear takes the file out and empties what it filled", async () => {
     await newCost()
     drop(fixture("standard.xml"))
@@ -1065,11 +1138,11 @@ describe("CompanyExpensesShell: Import Invoices", () => {
       ],
       "fatture-dicembre-2026.zip",
     )
-  const open = async (file: File = zip()) => {
+  const open = async (picked: File | File[] = zip()) => {
     DATA.getCompanyExpenses = [...(DATA.getCompanyExpenses as CompanyExpense[]), cost({ id: "mario", description: "Mario Inventato", amount: 1000, documentRef: "7", date: d("2026-08-12"), category: "legal" })]
     DATA.getClients = [{ ...NORDWIND, vatNumber: "IT01234567890", name: "Rossi Consulting Srl" }]
     await show()
-    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [file] } })
+    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: Array.isArray(picked) ? picked : [picked] } })
     return screen.findByRole("dialog", { name: "Import Invoices" })
   }
   const choice = (name: string) => within(within(screen.getByRole("table")).getByRole("group", { name }))
@@ -1154,11 +1227,172 @@ describe("CompanyExpensesShell: Import Invoices", () => {
     expect(within(list).getByRole("button", { name: "Add 1 Cost" })).toBeInTheDocument()
   })
 
-  it("says so when nothing in the files is an invoice", async () => {
+  it("lists a file that is no invoice file apart, and opens the list with nothing to add", async () => {
     await show()
     fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [new File(["x"], "notes.txt")] } })
-    // A .txt is no invoice file: it is listed apart, with the viewer's words.
+    const list = await screen.findByRole("dialog", { name: "Import Invoices" })
+    expect(within(list).getByText("notes.txt")).toBeInTheDocument()
+    expect(within(list).getByRole("button", { name: "Add 0 Costs" })).toBeDisabled()
+  })
+
+  it.each([
+    ["an empty zip", () => new File([zipSync({})], "empty.zip")],
+    ["a zip with no invoices in it", () => new File([zipSync({ "readme.txt": strToU8("hello") })], "docs.zip")],
+  ])("says so when %s holds nothing to read, and opens no list", async (_, file) => {
+    await show()
+    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [file()] } })
+    // The toast store is shared: the one a test before left may be replaced as this one comes in.
+    await waitFor(() => expect(screen.getByText("No invoice files in what you chose")).toBeInTheDocument())
+    expect(screen.queryByRole("dialog", { name: "Import Invoices" })).toBeNull()
+  })
+
+  it("lists a received credit note, a file of several invoices and an integration document under Not added here, with why", async () => {
+    const x = readFileSync("src/lib/__tests__/fixtures/fattura-pa/standard.xml", "utf8")
+    const body = x.slice(x.indexOf("<FatturaElettronicaBody>"), x.lastIndexOf("</FatturaElettronicaBody>") + "</FatturaElettronicaBody>".length)
+    const list = await open(
+      new File(
+        [
+          zipSync({
+            "ok.xml": read("foreign-supplier.xml"),
+            "credit.xml": read("stated-rows.xml", { "09999999991": "05544332211" }),
+            "two.xml": strToU8(x.replace(body, body + body)),
+            "td17.xml": read("standard.xml", { "<TipoDocumento>TD01": "<TipoDocumento>TD17" }),
+          }),
+        ],
+        "mixed.zip",
+      ),
+    )
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 1)
+    expect(within(list).getByText("1 to add")).toBeInTheDocument()
+    const apart = within(within(list).getByRole("region", { name: "Not added here" }))
+    expect(apart.getByText("A credit note from Studio Esempio S.r.l., NC-7: record it by hand, since as a cost it would raise what you owe.")).toBeInTheDocument()
+    expect(apart.getByText("Holds 2 invoices: only one invoice per file can be added, so none was.")).toBeInTheDocument()
+    expect(apart.getByText("An integration document, 112/2026: its purchase is recorded already.")).toBeInTheDocument()
+    expect(apart.queryByRole("link", { name: "Record It as an Invoice" })).toBeNull()
+  })
+
+  it("sets the same invoice twice in one zip to Skip the second time, naming the first", async () => {
+    const list = await open(new File([zipSync({ "a/IT1.xml": read("standard.xml"), "b/IT1.xml": read("standard.xml") })], "twice.zip"))
+    const table = within(screen.getByRole("table"))
+    expect(table.getAllByRole("row")).toHaveLength(1 + 2)
+    const [first, second] = table.getAllByRole("group", { name: "Add or skip Studio Esempio S.r.l. 112/2026" })
+    expect(within(first!).getByRole("button", { name: "Add" })).toHaveAttribute("aria-pressed", "true")
+    expect(within(second!).getByRole("button", { name: "Skip" })).toHaveAttribute("aria-pressed", "true")
+    expect(table.getByText("Same document and amount as IT1.xml above.")).toBeInTheDocument()
+    expect(within(list).getByText("1 to add")).toBeInTheDocument()
+  })
+
+  it("marks a cost recorded already in red and dims a skipped row", async () => {
+    await open()
+    const note = within(screen.getByRole("table")).getByText("Recorded already: a cost with the same document and amount, 12 Aug.")
+    expect(note).toHaveClass("text-destructive")
+    expect(within(screen.getByRole("table")).getByRole("row", { name: /Mario Inventato/ })).toHaveClass("opacity-60")
+    expect(within(screen.getByRole("table")).getByRole("row", { name: /Studio Esempio/ })).not.toHaveClass("opacity-60")
+  })
+
+  it("names what a withholding file puts in Notes, with the amounts it states", async () => {
+    await open(new File([zipSync({ "w.xml": read("withholding.xml", { "01234567890": "05544332211" }) })], "w.zip"))
+    expect(within(screen.getByRole("table")).getByText("Withholding €160.00 (20%), pension fund €32.00, and stamp duty €2.00 go into Notes.")).toBeInTheDocument()
+  })
+
+  it("lists a zip it cannot open apart and still reads the others", async () => {
+    const list = await open([new File(["garbage"], "bad.zip"), zip()])
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 3)
+    expect(within(list).getByText("The file could not be opened as a zip.")).toBeInTheDocument()
+  })
+
+  it("lists a file over the size cap apart, in the Invoice Files words, and adds the others", async () => {
+    const list = await open([new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge.xml"), new File([read("foreign-supplier.xml") as BlobPart], "ok.xml")])
+    expect(within(list).getByText("huge.xml is over the 10 MB limit.")).toBeInTheDocument()
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 1)
+  })
+
+  it("draws two unreadable files of one name without a repeated key", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    await open([new File(["a"], "x.xml"), new File(["b"], "x.xml")])
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/same key/)
+    errors.mockRestore()
+  })
+
+  it("keeps Import Invoices off until the clients are known: before then every issued invoice would read as a cost", async () => {
+    let release: (v: unknown) => void = () => {}
+    WRITES.getClients = () => new Promise((resolve) => (release = resolve))
+    await show()
+    expect(screen.getByRole("button", { name: "Import Invoices" })).toBeDisabled()
+    release([])
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import Invoices" })).toBeEnabled())
+  })
+
+  it("keeps the band off in New Cost until the clients are known", async () => {
+    let release: (v: unknown) => void = () => {}
+    WRITES.getClients = () => new Promise((resolve) => (release = resolve))
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
+    const form = await screen.findByRole("dialog", { name: "New Cost" })
+    expect(within(form).getByRole("button", { name: "Select XML File" })).toBeDisabled()
+    release([])
+    await waitFor(() => expect(within(form).getByRole("button", { name: "Select XML File" })).toBeEnabled())
+  })
+
+  it("cannot be cancelled, edited or changed while the costs are being added, and says nothing twice", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    let finish: (v: unknown) => void = () => {}
+    createCompanyExpense.mockReset().mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const list = await open()
+    fireEvent.click(within(list).getByRole("button", { name: "Add 2 Costs" }))
+    await waitFor(() => expect(within(list).getByRole("button", { name: "Adding…" })).toBeDisabled())
+    expect(within(list).getByRole("button", { name: "Cancel" })).toBeDisabled()
+    expect(within(screen.getByRole("table")).getByRole("button", { name: "Edit Acme Cloud Ltd INV-8812" })).toBeDisabled()
+    expect(within(screen.getByRole("table")).getAllByRole("button", { name: "Skip" })[0]).toBeDisabled()
+    fireEvent.keyDown(list, { key: "Escape" })
+    expect(screen.getByRole("dialog", { name: "Import Invoices" })).toBeInTheDocument()
+    createCompanyExpense.mockResolvedValue({ id: "n" })
+    finish({ id: "one" })
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(2))
+    await screen.findByText("2 costs added.")
+    expect(screen.getAllByText("2 costs added.")).toHaveLength(1)
+  })
+
+  it("warns before Record It as an Invoice drops a list that still has costs to add, and hands the file over only on Leave", async () => {
+    const list = await open()
+    const apart = within(within(list).getByRole("region", { name: "Not added here" }))
+    fireEvent.click(apart.getByRole("link", { name: "Record It as an Invoice" }))
+    expect(apart.getByText("Leaving drops this list: 2 costs are not added yet.")).toBeInTheDocument()
+    expect(takeHandover("invoice")).toBeNull()
+    fireEvent.click(apart.getByRole("link", { name: "Leave Without Adding" }))
+    expect(takeHandover("invoice")?.file.name).toBe("IT4_issued.xml")
+  })
+
+  it("lets Record It as an Invoice go straight through when nothing is left to add", async () => {
+    const list = await open(new File([zipSync({ "IT4_issued.xml": read("withholding.xml") })], "issued.zip"))
+    fireEvent.click(within(list).getByRole("link", { name: "Record It as an Invoice" }))
+    expect(within(list).queryByText(/Leaving drops this list/)).toBeNull()
+    expect(takeHandover("invoice")?.file.name).toBe("IT4_issued.xml")
+  })
+
+  it("takes a row off the list when Edit, Clear and the same file again are added", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    await open()
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Edit Acme Cloud Ltd INV-8812" }))
+    const form = await screen.findByRole("dialog", { name: "New Cost" })
+    fireEvent.click(within(form).getByRole("button", { name: "Clear" }))
+    await within(form).findByText("Have the supplier's XML? Drop it here to fill in the cost")
+    fireEvent.change(within(form).getByLabelText("Choose invoice XML"), { target: { files: [new File([read("foreign-supplier.xml") as BlobPart], "IT3_foreign.xml")] } })
+    await within(form).findByText("Filled in from IT3_foreign.xml")
+    fireEvent.click(within(form).getByRole("button", { name: "Add Cost" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(1))
+    const list = await screen.findByRole("dialog", { name: "Import Invoices" })
+    expect(within(within(list).getByRole("table")).queryByText("Acme Cloud Ltd")).toBeNull()
+  })
+
+  it("shows a new list after Edit, Clear and Import Invoices from the hint, not a hidden one", async () => {
+    await open()
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Edit Acme Cloud Ltd INV-8812" }))
+    const form = await screen.findByRole("dialog", { name: "New Cost" })
+    fireEvent.click(within(form).getByRole("button", { name: "Clear" }))
+    await within(form).findByText("Have the supplier's XML? Drop it here to fill in the cost")
+    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [new File([zipSync({ "n.xml": read("foreign-supplier.xml") })], "next.zip")] } })
     expect(await screen.findByRole("dialog", { name: "Import Invoices" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Add 0 Costs" })).toBeDisabled()
+    expect(screen.queryByRole("dialog", { name: "New Cost" })).toBeNull()
   })
 })

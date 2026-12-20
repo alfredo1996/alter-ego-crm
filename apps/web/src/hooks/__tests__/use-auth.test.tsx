@@ -10,6 +10,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { __resetAuthState, useAuth } from "@/hooks/use-auth"
+import { handOver, newFill, takeHandover } from "@/hooks/use-company-files"
 import { getBackend } from "@/lib/backend"
 import { __resetMockState } from "@/lib/backend/mock"
 
@@ -100,4 +101,12 @@ it("renders the loading state on the server even when the client knows the user"
   expect(screen.getByTestId("client")).toHaveTextContent("ada")
 
   expect(renderToString(<Probe id="server" />)).toContain("loading")
+})
+
+it("forgets a file left for the other page when the user signs out, so the next user never opens it", async () => {
+  render(<Probe id="a" />)
+  await act(() => getBackend().auth.signIn("ada@example.com", "pw"))
+  handOver("cost", newFill(new File(["<a/>"], "a.xml"), { number: "1" } as never))
+  await act(() => getBackend().auth.signOut())
+  expect(takeHandover("cost")).toBeNull()
 })

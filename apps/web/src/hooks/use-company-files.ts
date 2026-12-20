@@ -37,19 +37,27 @@ let fills = 0
 export const newFill = (file: File, invoice: FatturaPA, category?: CompanyExpenseCategory): FileFill => ({ id: ++fills, file, invoice, ...(category && { category }) })
 
 // ponytail: module memory, so a reload between the two pages drops the file; it only has to live through one in-app navigation.
-let handedOver: { to: "cost" | "invoice"; fill: FileFill } | null = null
+let handedOver: { to: "cost" | "invoice"; fill: FileFill; at: number } | null = null
+
+/** How long a file left for the other page waits: a new tab, or a page that never loads, leaves one nobody picks up. */
+export const HANDOVER_MAX_MS = 60_000
 
 /** Leaves a fill for the other form's page to open on (Add It as a Cost, Record It as an Invoice). */
 export function handOver(to: "cost" | "invoice", fill: FileFill): void {
-  handedOver = { to, fill }
+  handedOver = { to, fill, at: Date.now() }
+}
+
+/** Forgets the file left for the other page (sign-out: the next user must not open it). */
+export function clearHandover(): void {
+  handedOver = null
 }
 
 /** The fill left for `to`, once: the page that shows that form opens it. */
 export function takeHandover(to: "cost" | "invoice"): FileFill | null {
   if (handedOver?.to !== to) return null
-  const { fill } = handedOver
+  const { fill, at } = handedOver
   handedOver = null
-  return fill
+  return Date.now() - at > HANDOVER_MAX_MS ? null : fill
 }
 
 /** Opens the fill another page left for this one, once, when `ready` (the data the form needs is in). */

@@ -2,12 +2,20 @@ import { readFileSync } from "node:fs"
 
 import { describe, expect, it } from "vitest"
 
-import { costDraft, duplicateCost, fileSide, invoiceDraft, parseFatturaPA, readInvoiceBytes, vatKey } from "@/lib/fattura-pa"
+import { costDraft, costRefusal, duplicateCost, fileSide, invoiceDraft, parseFatturaPA, readInvoiceBytes, vatKey } from "@/lib/fattura-pa"
 
 import type { Client, CompanyExpense, Invoice } from "@/types"
 
 const dir = "src/lib/__tests__/fixtures/fattura-pa"
-const read = (name: string) => parseFatturaPA(readFileSync(`${dir}/${name}`, "utf8"))
+const text = (name: string) => readFileSync(`${dir}/${name}`, "utf8")
+const read = (name: string) => parseFatturaPA(text(name))
+/** standard.xml holding its one invoice `count` times (the numbers differ). */
+const several = (count: number) => {
+  const x = text("standard.xml")
+  const body = x.slice(x.indexOf("<FatturaElettronicaBody>"), x.lastIndexOf("</FatturaElettronicaBody>") + "</FatturaElettronicaBody>".length)
+  const more = Array.from({ length: count - 1 }, (_, i) => body.replace("<Numero>112/2026", `<Numero>${113 + i}/2026`)).join("")
+  return parseFatturaPA(x.replace(body, body + more))
+}
 const at = new Date(2026, 0, 1)
 
 const client = (id: string, name: string, vatNumber: string | null): Client => ({
@@ -31,7 +39,9 @@ describe("vatKey", () => {
     ["IT09999999991", "09999999991"],
     ["it 09999999991 ", "09999999991"],
     ["09999999991", "09999999991"],
-    ["IE1234567AB", "IE1234567AB"],
+    ["DE123456789", "123456789"],
+    ["IE1234567AB", "1234567AB"],
+    ["RSSMRA80A01H501U", "RSSMRA80A01H501U"],
   ])("reads %s as %s", (given, key) => expect(vatKey(given)).toBe(key))
 })
 
@@ -46,8 +56,19 @@ describe("fileSide", () => {
     expect(fileSide(read("standard.xml"), [client("c3", "Studio Esempio", "IT09999999990")])).toEqual({ side: "received", supplierIsClient: true })
   })
 
-  it("never matches a client with no VAT number", () => {
-    expect(fileSide(read("credit-note.xml"), [client("c4", "No VAT", null), client("c5", "Empty", "")])).toEqual({ side: "received", supplierIsClient: false })
+  it("matches a foreign client stored without its country prefix, and the other way round", () => {
+    const f = read("standard.xml")
+    f.customer.vat = "DE123456789"
+    expect(fileSide(f, [client("c6", "Kunde GmbH", "123456789")])).toMatchObject({ side: "issued" })
+    f.customer.vat = "123456789"
+    expect(fileSide(f, [client("c6", "Kunde GmbH", "DE123456789")])).toMatchObject({ side: "issued" })
+  })
+
+  it("never matches a client with no VAT number, or a file whose customer states none", () => {
+    const blank = read("standard.xml")
+    blank.customer.vat = ""
+    expect(fileSide(blank, [client("c4", "No VAT", null), client("c5", "Empty", "")])).toEqual({ side: "received", supplierIsClient: false })
+    expect(invoiceDraft(blank, { clients: [client("c5", "Empty", "")], invoices: [] }).client).toBeNull()
   })
 })
 
@@ -61,7 +82,6 @@ describe("invoiceDraft", () => {
   it("creates no client when none matches", () => {
     const d = invoiceDraft(read("reverse-charge.xml"), { clients: [clients[1]!], invoices: [] })
     expect(d).toMatchObject({ client: null, number: "7", net: "1000.00", vat: "0.00", dueDate: "" })
-    expect(clients).toHaveLength(2)
   })
 
   it("makes a TD04 a credit note, and finds the invoice it corrects through DatiFattureCollegate", () => {
@@ -70,6 +90,11 @@ describe("invoiceDraft", () => {
       credit: true, number: "NC-7", net: "208.00", vat: "45.76", corrects: original,
     })
     expect(invoiceDraft(read("stated-rows.xml"), { clients, invoices: [] }).corrects).toBeNull()
+  })
+
+  it("finds the invoice a TD04 corrects only among its customer's invoices: another client's 112/2026 is not it", () => {
+    const another = { ...invoice("i112", "112/2026"), clientId: "c2" }
+    expect(invoiceDraft(read("stated-rows.xml"), { clients, invoices: [another] }).corrects).toBeNull()
   })
 
   it("reads a signed .p7m as the XML inside it", () => {
@@ -86,10 +111,14 @@ describe("costDraft", () => {
     })
   })
 
-  it("starts the VAT at 0 for a reverse-charge Natura, though the file may state some", () => {
-    const f = read("reverse-charge.xml")
-    f.summary[0]!.vat = "5.00"
-    expect(costDraft(f, { expenses: [] })).toMatchObject({ description: "Mario Inventato", amount: "1000.00", vat: "0.00", notes: "" })
+  it("takes a reverse-charge file's VAT as it states it: none", () => {
+    expect(costDraft(read("reverse-charge.xml"), { expenses: [] })).toMatchObject({ description: "Mario Inventato", amount: "1000.00", vat: "0.00", notes: "" })
+  })
+
+  it("keeps the VAT of the taxed rows when one row of the file is a Natura", () => {
+    const f = read("standard.xml")
+    f.summary.push({ vatRate: "0.00", natura: "N1", taxable: "2.00", vat: "0.00", collectability: "", reference: "", rounding: "" })
+    expect(costDraft(f, { expenses: [] })).toMatchObject({ amount: "1132.00", vat: "224.60" })
   })
 
   it("starts the VAT at 0 for a supplier outside Italy", () => {
@@ -114,6 +143,28 @@ describe("costDraft", () => {
     ]
     expect(costDraft(read("withholding.xml"), { expenses }).category).toBe("accountant")
     expect(costDraft(read("foreign-supplier.xml"), { expenses }).category).toBe("other")
+  })
+})
+
+describe("costRefusal", () => {
+  it("is none for a received TD01", () => expect(costRefusal(read("standard.xml"))).toBeNull())
+
+  it("counts the invoices a file holds when it holds several", () => {
+    expect(costRefusal(several(2))).toEqual({ kind: "several", count: 2 })
+    expect(costRefusal(several(3))).toEqual({ kind: "several", count: 3 })
+  })
+
+  it.each(["TD16", "TD17", "TD18", "TD19"])("refuses the integration document %s", (docType) => {
+    const f = read("standard.xml")
+    f.docType = docType
+    expect(costRefusal(f)).toEqual({ kind: "integration" })
+  })
+
+  it("refuses a credit note (TD04), and says several first when a file holds several", () => {
+    expect(costRefusal(read("stated-rows.xml"))).toEqual({ kind: "credit" })
+    const f = several(2)
+    f.docType = "TD04"
+    expect(costRefusal(f)).toEqual({ kind: "several", count: 2 })
   })
 })
 

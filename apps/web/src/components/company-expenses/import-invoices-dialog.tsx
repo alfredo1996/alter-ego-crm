@@ -1,27 +1,31 @@
 "use client"
 
 import { formatDate } from "@alter-ego/kernel/dates"
+import { formatList } from "@alter-ego/kernel/locale"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@alter-ego/ui/ui/table"
 import { toast } from "@alter-ego/ui/use-toast"
+import { cn } from "@alter-ego/ui/utils"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
-import { readErrorText } from "@/components/company-files/read-error"
+import { handOffClick } from "@/components/company-files/fill-band"
+import { readErrorText, refusedFileText } from "@/components/company-files/read-error"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { useCreateCompanyExpense } from "@/hooks/use-company-expenses"
 import { FileUploadError, handOver, newFill, useChangeFiles, writeWithInvoiceFiles, type FileFill } from "@/hooks/use-company-files"
 import { COST_CATEGORY_LABELS, round2 } from "@/lib/cash-book"
 import { categoryText } from "@/lib/cash-words"
-import { sumStated } from "@/lib/fattura-pa"
+import { duplicateCost, quotedItems, sumStated } from "@/lib/fattura-pa"
 import { type ImportApart, type ImportRow } from "@/lib/invoice-files-zip"
 import { eurCents } from "@/lib/invoices"
+import { sentenceCase } from "@/lib/translate"
 
-import type { CompanyExpenseCategory, CreateCompanyExpenseInput } from "@/types"
+import type { CompanyExpense, CompanyExpenseCategory, CreateCompanyExpenseInput } from "@/types"
 
 /** What Import Invoices opens on: the files read, and where they came from. */
 export interface ImportBatch {
@@ -66,6 +70,7 @@ function costInput(row: ImportRow, category: CompanyExpenseCategory): CreateComp
 export function ImportInvoicesDialog({
   userId,
   batch,
+  expenses,
   hidden,
   onClose,
   onEdit,
@@ -73,30 +78,32 @@ export function ImportInvoicesDialog({
   userId: string | undefined
   /** null: closed. */
   batch: ImportBatch | null
+  /** Every cost as it is now: a row is a duplicate of one added a moment ago, by Edit or by the list. */
+  expenses: CompanyExpense[]
   /** New Cost is open on a row: the list waits, with its choices, behind it. */
   hidden: boolean
   onClose: () => void
-  /** Opens New Cost on a row; `saved` takes the row out of the list once that cost is added. */
-  onEdit: (fill: FileFill, saved: () => void) => void
+  /** Opens New Cost on a row; `saved` takes the rows of the files that cost was added with out of the list. */
+  onEdit: (fill: FileFill, saved: (files: File[]) => void) => void
 }) {
-  return (
-    <Dialog open={batch !== null && !hidden} onOpenChange={(open) => !open && onClose()}>
-      {/* The list, and its choices, live above the content: a closed dialog under New Cost keeps them. */}
-      {batch && <ImportList key={batch.id} userId={userId} batch={batch} onClose={onClose} onEdit={onEdit} />}
-    </Dialog>
-  )
+  // The list, and its choices, live above the dialog's content: a closed dialog under New Cost keeps them.
+  return batch && <ImportList key={batch.id} userId={userId} batch={batch} expenses={expenses} hidden={hidden} onClose={onClose} onEdit={onEdit} />
 }
 
 function ImportList({
   userId,
   batch,
+  expenses,
+  hidden,
   onClose,
   onEdit,
 }: {
   userId: string | undefined
   batch: ImportBatch
+  expenses: CompanyExpense[]
+  hidden: boolean
   onClose: () => void
-  onEdit: (fill: FileFill, saved: () => void) => void
+  onEdit: (fill: FileFill, saved: (files: File[]) => void) => void
 }) {
   const t = useTranslations()
   const createExpense = useCreateCompanyExpense(userId)
@@ -106,9 +113,14 @@ function ImportList({
   /** The rows added, one by one or by Edit: they leave the list. */
   const [added, setAdded] = useState<number[]>([])
   const [saving, setSaving] = useState(false)
+  /** The apart row whose Record It as an Invoice asked first, while costs are still to add. */
+  const [leaving, setLeaving] = useState<number | null>(null)
 
   const rows = batch.rows.flatMap((row, i) => (added.includes(i) ? [] : [{ row, i }]))
-  const choiceOf = (i: number): Choice => choices[i] ?? (batch.rows[i]!.duplicate ? "skip" : "add")
+  /** A cost recorded already (live: one added a moment ago counts), or a row above that is still in the list. */
+  const dupOf = (row: ImportRow) => duplicateCost(expenses, row.draft)
+  const repeatOf = (row: ImportRow) => (row.repeat && !added.includes(batch.rows.indexOf(row.repeat)) ? row.repeat : undefined)
+  const choiceOf = (i: number): Choice => choices[i] ?? (dupOf(batch.rows[i]!) || repeatOf(batch.rows[i]!) ? "skip" : "add")
   const categoryOf = (i: number) => categories[i] ?? batch.rows[i]!.draft.category
   const adding = rows.filter(({ i }) => choiceOf(i) === "add")
   const net = sumStated(adding.map(({ row }) => row.draft.amount))
@@ -144,17 +156,46 @@ function ImportList({
     onClose()
   }
 
-  const noteOf = (row: ImportRow) =>
-    row.duplicate
-      ? t("fill.import.duplicateNote", { date: formatDate(row.duplicate.date, "d MMM") })
-      : row.draft.vat === "0.00" && row.invoice.supplier.country !== "" && row.invoice.supplier.country !== "IT" && row.invoice.summary.every((s) => s.natura === "")
-        ? t("fill.import.foreignNote")
-        : row.invoice.withholding.length > 0 || row.invoice.pensionFunds.length > 0 || row.invoice.stampDuty !== ""
-          ? t("fill.import.quotedNote")
-          : ""
+  /** The line under a row, and whether it warns: a duplicate does, in red and in words. */
+  const noteOf = (row: ImportRow): { text: string; warn: boolean } | null => {
+    const dup = dupOf(row)
+    if (dup) return { text: t("fill.import.duplicateNote", { date: formatDate(dup.date, "d MMM") }), warn: true }
+    const repeat = repeatOf(row)
+    if (repeat) return { text: t("fill.import.repeatNote", { file: repeat.file.name }), warn: true }
+    if (row.draft.vat === "0.00" && row.invoice.supplier.country !== "" && row.invoice.supplier.country !== "IT" && row.invoice.summary.every((s) => s.natura === "")) {
+      return { text: t("fill.import.foreignNote"), warn: false }
+    }
+    const quoted = quotedItems(row.invoice, t)
+    return quoted.length > 0 ? { text: t("fill.import.quotedNote", { items: sentenceCase(formatList(quoted)), count: quoted.length }), warn: false } : null
+  }
+  const note = (row: ImportRow, className: string) => {
+    const n = noteOf(row)
+    return n && <div className={cn(className, n.warn ? "text-destructive" : "text-muted-foreground")}>{n.text}</div>
+  }
+
+  /** The line under a file the list cannot add: why. */
+  const apartText = (a: ImportApart) => {
+    switch (a.kind) {
+      case "issued":
+        return t("fill.import.apartIssued", { number: a.invoice.number, customer: a.client.name })
+      case "refused":
+        if (a.refusal.kind === "several") return t("fill.import.apartSeveral", { count: a.refusal.count })
+        return a.refusal.kind === "credit"
+          ? t("fill.import.apartCredit", { name: a.invoice.supplier.name, number: a.invoice.number })
+          : t("fill.import.apartIntegration", { number: a.invoice.number })
+      case "problem":
+        return refusedFileText(t, a.file, a.problem)
+      case "unreadable":
+        return a.error.code === "pdf" ? t("fill.import.apartPdf") : t("files.viewer.fileError", { message: readErrorText(t, a.error) })
+    }
+  }
 
   const choose = (i: number, choice: Choice) => setChoices((c) => ({ ...c, [i]: choice }))
-  const edit = ({ row, i }: { row: ImportRow; i: number }) => onEdit(newFill(row.file, row.invoice, categoryOf(i)), () => setAdded((a) => [...a, i]))
+  // Added by Edit: the rows of the files that cost was saved with leave the list (the same file dropped again counts).
+  const edit = ({ row, i }: { row: ImportRow; i: number }) =>
+    onEdit(newFill(row.file, row.invoice, categoryOf(i)), (files) =>
+      setAdded((a) => [...a, ...batch.rows.flatMap((r, j) => (!a.includes(j) && files.some((f) => f.name === r.file.name && f.size === r.file.size) ? [j] : []))]),
+    )
 
   const categoryPicker = ({ row, i }: { row: ImportRow; i: number }) => (
     <Select value={categoryOf(i)} onValueChange={(c) => setCategories((m) => ({ ...m, [i]: c as CompanyExpenseCategory }))}>
@@ -183,6 +224,8 @@ function ImportList({
   )
 
   return (
+    // Not closable while the costs are being written: the loop would go on behind a closed list.
+    <Dialog open={!hidden} onOpenChange={(open) => !open && !saving && onClose()}>
     <DialogContent
       size="2xl"
       className="max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none"
@@ -206,6 +249,8 @@ function ImportList({
         )}
       </div>
 
+      {/* A disabled fieldset turns every choice, category and Edit in the list off while it is written. */}
+      <fieldset disabled={saving} className="min-w-0 space-y-4 border-0 p-0">
       {rows.length > 0 && (
         <>
           <div className="hidden sm:block">
@@ -226,12 +271,12 @@ function ImportList({
               </TableHeader>
               <TableBody>
                 {rows.map((r) => (
-                  <TableRow key={r.i}>
+                  <TableRow key={r.i} className={cn(choiceOf(r.i) === "skip" && "opacity-60")}>
                     <TableCell>{addSkip(r)}</TableCell>
                     <TableCell className="max-w-56">
                       <div className="font-medium [overflow-wrap:anywhere]">{r.row.draft.description}</div>
                       <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.row.file.name}</div>
-                      {noteOf(r.row) && <div className="text-xs text-muted-foreground">{noteOf(r.row)}</div>}
+                      {note(r.row, "text-xs")}
                     </TableCell>
                     <TableCell>{r.row.draft.documentRef}</TableCell>
                     <TableCell className="whitespace-nowrap">{formatDate(new Date(`${r.row.draft.date}T00:00:00`), "d MMM")}</TableCell>
@@ -256,7 +301,7 @@ function ImportList({
           </div>
           <ul className="space-y-3 sm:hidden">
             {rows.map((r) => (
-              <li key={r.i} className="space-y-3 rounded-xl border p-3">
+              <li key={r.i} className={cn("space-y-3 rounded-xl border p-3", choiceOf(r.i) === "skip" && "opacity-60")}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium [overflow-wrap:anywhere]">{r.row.draft.description}</p>
@@ -269,7 +314,7 @@ function ImportList({
                     <p className="text-xs text-muted-foreground">+ {t("fill.import.colVat")} {eurCents(Number(r.row.draft.vat))}</p>
                   </div>
                 </div>
-                {noteOf(r.row) && <p className="text-xs text-muted-foreground">{noteOf(r.row)}</p>}
+                {note(r.row, "text-xs")}
                 {categoryPicker(r)}
                 <div className="flex items-center justify-between gap-2">
                   {addSkip(r)}
@@ -294,37 +339,51 @@ function ImportList({
             {t("fill.import.apartTitle")}
           </h3>
           <ul className="divide-y rounded-xl border">
-            {batch.apart.map((a) => (
-              <li key={a.file.name} className="flex flex-wrap items-center justify-between gap-2 p-3">
+            {batch.apart.map((a, n) => (
+              <li key={n} className="flex flex-wrap items-center justify-between gap-2 p-3">
                 <div className="min-w-0 flex-1 basis-56">
                   <p className="text-sm font-medium [overflow-wrap:anywhere]">{a.file.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {a.kind === "issued"
-                      ? t("fill.import.apartIssued", { number: a.invoice.number, customer: a.client.name })
-                      : a.error.code === "pdf"
-                        ? t("fill.import.apartPdf")
-                        : t("files.viewer.fileError", { message: readErrorText(t, a.error) })}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{apartText(a)}</p>
+                  {leaving === n && a.kind === "issued" && <p className="mt-1 text-xs font-medium">{t("fill.import.leaveText", { count: adding.length })}</p>}
                 </div>
                 {a.kind === "issued" && (
-                  <Button asChild variant="outline" size="sm" className="max-sm:w-full">
-                    <Link href="/invoices" onClick={() => handOver("invoice", newFill(a.file, a.invoice))}>
-                      {t("fill.recordAsInvoice")}
-                    </Link>
-                  </Button>
+                  <div className="flex flex-wrap gap-2 max-sm:w-full">
+                    {leaving === n && (
+                      <Button type="button" variant="outline" size="sm" className="max-sm:flex-1" onClick={() => setLeaving(null)}>
+                        {t("fill.import.stay")}
+                      </Button>
+                    )}
+                    <Button asChild variant="outline" size="sm" className="max-sm:flex-1">
+                      <Link
+                        href="/invoices"
+                        onClick={(e) => {
+                          // Leaving drops the list: ask once while costs are still to add.
+                          if (adding.length > 0 && leaving !== n) {
+                            e.preventDefault()
+                            setLeaving(n)
+                            return
+                          }
+                          handOffClick(() => handOver("invoice", newFill(a.file, a.invoice)))(e)
+                        }}
+                      >
+                        {leaving === n ? t("fill.import.leave") : t("fill.recordAsInvoice")}
+                      </Link>
+                    </Button>
+                  </div>
                 )}
               </li>
             ))}
           </ul>
         </section>
       )}
+      </fieldset>
 
       <DialogFooter className="items-center gap-2 sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {adding.length > 0 ? t("fill.import.totals", { net: eurCents(Number(net)), vat: eurCents(Number(vat)) }) : t("fill.import.nothing")}
         </p>
         <div className="flex flex-wrap justify-end gap-2 max-sm:w-full">
-          <Button type="button" variant="outline" className="max-sm:flex-1" onClick={onClose}>
+          <Button type="button" variant="outline" className="max-sm:flex-1" disabled={saving} onClick={onClose}>
             {t("kit.cancel")}
           </Button>
           <Button type="button" className="max-sm:flex-1" disabled={adding.length === 0 || saving} onClick={() => void addAll()}>
@@ -333,5 +392,6 @@ function ImportList({
         </div>
       </DialogFooter>
     </DialogContent>
+    </Dialog>
   )
 }

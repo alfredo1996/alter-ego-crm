@@ -15,10 +15,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 
 import { takeHandover } from "@/hooks/use-company-files"
+import { newFill } from "@/hooks/use-company-files"
+import { parseFatturaPA } from "@/lib/fattura-pa"
 
 import {
   amountParts,
   InvoiceSheet,
+  invoiceSheetFor,
   type InvoiceFields,
   type InvoiceSheetState,
   invoiceUpdate,
@@ -82,6 +85,7 @@ const DATA: Record<string, unknown> = {
 }
 const ORIGINAL_INVOICES = DATA.getInvoices
 const createInvoice = vi.fn()
+const createClient = vi.fn()
 const updateInvoice = vi.fn()
 const deleteInvoice = vi.fn()
 // The row's files change as the row is: the change function runs on the files of the stored invoice.
@@ -89,7 +93,7 @@ const changeFiles = vi.fn(async (_u: string, _target: string, id: string, change
   const before = ((DATA.getInvoices as { id: string; files: unknown[] }[]).find((i) => i.id === id)?.files ?? []) as unknown[]
   return { before, after: change(before) }
 })
-const WRITES: Record<string, unknown> = { createInvoice, updateInvoice, deleteInvoice, changeFiles }
+const WRITES: Record<string, unknown> = { createInvoice, updateInvoice, deleteInvoice, changeFiles, createClient }
 const upload = vi.fn()
 const removeFile = vi.fn()
 
@@ -108,6 +112,7 @@ beforeAll(() => vi.setSystemTime(new Date(2026, 9, 1, 12)))
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
   createInvoice.mockReset().mockResolvedValue({ id: "new1" })
+  createClient.mockReset()
   updateInvoice.mockReset().mockResolvedValue(undefined)
   deleteInvoice.mockReset().mockResolvedValue(undefined)
   changeFiles.mockClear()
@@ -641,6 +646,25 @@ describe("InvoiceSheet: the invoice file", () => {
   })
 })
 
+describe("invoiceSheetFor", () => {
+  const fill = (name: string, swap: Record<string, string> = {}) => {
+    const text = Object.entries(swap).reduce((x, [a, b]) => x.replaceAll(a, b), readFileSync(`src/lib/__tests__/fixtures/fattura-pa/${name}`, "utf8"))
+    return newFill(new File([text], name), parseFatturaPA(text))
+  }
+  const data = { clients: DATA.getClients as never, invoices: DATA.getInvoices as Invoice[] }
+
+  it.each([
+    ["a received credit note is refused, whatever numbers the company has", fill("stated-rows.xml", { "112/2026": "14/2026", "09999999991": "05544332211" }), { refused: { kind: "credit" } }],
+    ["a credit note on another client's invoice has no original", fill("stated-rows.xml", { "112/2026": "9/2026" }), { refused: { kind: "noOriginal" } }],
+    ["an invoice from a client is received", fill("standard.xml", { "09999999991": "05544332211", "09999999990": "09999999991" }), { refused: { kind: "received" } }],
+  ])("%s", (_, f, expected) => expect(invoiceSheetFor(f, data)).toEqual(expected))
+
+  it("opens a credit note on the invoice its customer holds", () => {
+    const f = fill("stated-rows.xml", { "112/2026": "14/2026" })
+    expect(invoiceSheetFor(f, data)).toEqual({ state: { kind: "credit", invoiceId: "i14", fill: f } })
+  })
+})
+
 describe("InvoiceSheet: filled in from an XML", () => {
   // The fixtures' customer, 09999999991, is Lumon Limited; the supplier, 09999999990, is the company.
   const fixture = (name: string, swap: Record<string, string> = {}, as = name) => {
@@ -661,7 +685,7 @@ describe("InvoiceSheet: filled in from an XML", () => {
     expect(within(dialog()).getByLabelText("Net amount")).toHaveValue(1130)
     expect(within(dialog()).getByLabelText("VAT")).toHaveValue(224.6)
     expect(within(dialog()).getByLabelText("Due date")).toHaveValue("2026-10-30")
-    expect(within(dialog()).getByText("Lumon Limited")).toBeInTheDocument()
+    expect(within(dialog()).getByRole("combobox", { name: /Customer/ })).toHaveTextContent("Lumon Limited")
     expect(within(dialog()).getAllByText("From the file")).toHaveLength(5)
     // The file waits in Invoice Files as a picked file: nothing is uploaded or written yet.
     expect(within(dialog()).getByText(/FatturaPA XML · \d+ KB · saved with the invoice/)).toBeInTheDocument()
@@ -677,6 +701,109 @@ describe("InvoiceSheet: filled in from an XML", () => {
       }),
     )
     expect(upload).toHaveBeenCalledWith("u1", expect.any(File), "standard.xml")
+  })
+
+  /** standard.xml holding its one invoice twice. */
+  const twoInvoices = () => {
+    const x = readFileSync("src/lib/__tests__/fixtures/fattura-pa/standard.xml", "utf8")
+    const body = x.slice(x.indexOf("<FatturaElettronicaBody>"), x.lastIndexOf("</FatturaElettronicaBody>") + "</FatturaElettronicaBody>".length)
+    return new File([x.replace(body, body + body.replace("<Numero>112/2026", "<Numero>113/2026"))], "two.xml", { type: "application/xml" })
+  }
+
+  it("keeps the customer picker on the client the file named, tags it, and keeps the file when another is picked", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("standard.xml"))
+    await screen.findByText("Filled in from standard.xml")
+    const picker = within(dialog()).getByRole("combobox", { name: /Customer/ })
+    expect(picker).toHaveTextContent("Lumon Limited")
+    expect(within(dialog()).getByText("Found by the VAT number in the file, IT09999999991.")).toBeInTheDocument()
+    fireEvent.click(picker)
+    fireEvent.click(await screen.findByRole("option", { name: /Nordic Retail SRL/ }))
+    expect(await within(dialog()).findByText("Filled in from standard.xml")).toBeInTheDocument()
+    expect(within(dialog()).getByRole("combobox", { name: /Customer/ })).toHaveTextContent("Nordic Retail SRL")
+    expect(within(dialog()).getByText("Picked by you: the file's customer is Cliente Prova S.r.l..")).toBeInTheDocument()
+    expect(within(dialog()).getByLabelText("Invoice number")).toHaveValue("112/2026")
+  })
+
+  it("says which VAT number matched no customer, under the picker", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("standard.xml", { "09999999991": "05544332211" }))
+    await screen.findByText(/is not one of your customers yet/)
+    expect(
+      within(dialog()).getByText("No customer has VAT number IT05544332211, the file's Cliente Prova S.r.l.. Pick the customer, or add Cliente Prova S.r.l. in Clients first: nothing is created for you."),
+    ).toBeInTheDocument()
+  })
+
+  it("says the net amount is the sum of the file's taxable amounts", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("standard.xml"))
+    await screen.findByText("Filled in from standard.xml")
+    expect(within(dialog()).getByText(/Before VAT\. The sum of the file's taxable amounts\./)).toBeInTheDocument()
+  })
+
+  it("names the button for what it shows, and announces the fill, with focus on it", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    const choose = within(dialog()).getByRole("button", { name: "Select XML File" })
+    expect(choose).toHaveTextContent("Select XML File")
+    expect(choose).not.toHaveAttribute("aria-label")
+    drop(fixture("standard.xml"))
+    const status = (await screen.findByText("Filled in from standard.xml")).closest('[role="status"]') as HTMLElement
+    expect(status).not.toBeNull()
+    await waitFor(() => expect(status).toHaveFocus())
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Clear" }))
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: "Select XML File" })).toHaveFocus())
+  })
+
+  it("moves focus to a refusal, which is announced", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(new File(["%PDF"], "fattura-12.pdf"))
+    const alert = await screen.findByRole("alert")
+    await waitFor(() => expect(alert).toContainElement(document.activeElement as HTMLElement))
+  })
+
+  it("refuses a file that holds several invoices, says how many, and fills nothing", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(twoInvoices())
+    expect(await screen.findByText("This file holds 2 invoices")).toBeInTheDocument()
+    expect(within(dialog()).queryByText(/Filled in from/)).toBeNull()
+    expect(within(dialog()).queryByLabelText("Invoice number")).toBeNull()
+    expect(within(dialog()).queryByRole("link", { name: "Add It as a Cost" })).toBeNull()
+  })
+
+  it("refuses a credit note a supplier sent, though the company has an invoice of the same number, and says so", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("stated-rows.xml", { "<IdDocumento>112/2026": "<IdDocumento>14/2026", "09999999991": "05544332211" }))
+    expect(await screen.findByText("This is a credit note from a supplier")).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Credit Note for 14/2026" })).toBeNull()
+    expect(within(dialog()).queryByRole("link", { name: "Add It as a Cost" })).toBeNull()
+  })
+
+  it("refuses an integration document, and offers no way to add it as a cost", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("standard.xml", { "09999999991": "05544332211", "<TipoDocumento>TD01": "<TipoDocumento>TD17" }))
+    expect(await screen.findByText("This is an integration document")).toBeInTheDocument()
+    expect(within(dialog()).queryByRole("link", { name: "Add It as a Cost" })).toBeNull()
+  })
+
+  it("opens no credit note on an invoice another client holds: 9/2026 is Nordic's", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("stated-rows.xml", { "<IdDocumento>112/2026": "<IdDocumento>9/2026" }))
+    expect(await screen.findByText("The invoice this credit note corrects is not in the app")).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Credit Note for 9/2026" })).toBeNull()
+  })
+
+  it("words the credit note's original with the date the file gives for it", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("stated-rows.xml", { "<IdDocumento>112/2026": "<IdDocumento>14/2026" }))
+    const credit = await screen.findByRole("dialog", { name: "Credit Note for 14/2026" })
+    expect(within(credit).getByText("A credit note (TD04) for 14/2026 of 30 Sep 2026: the file names the invoice it corrects.")).toBeInTheDocument()
+  })
+
+  it("leaves the date out of that line when the file gives none for the original", async () => {
+    await open({ kind: "record", clientId: null }, "Record Invoice")
+    drop(fixture("stated-rows.xml", { "<IdDocumento>112/2026": "<IdDocumento>14/2026", "<Data>2026-09-30</Data>": "" }))
+    const credit = await screen.findByRole("dialog", { name: "Credit Note for 14/2026" })
+    expect(within(credit).getByText("A credit note (TD04) for 14/2026: the file names the invoice it corrects.")).toBeInTheDocument()
   })
 
   it("fills nothing from a file dropped under Invoice Files", async () => {
@@ -699,6 +826,7 @@ describe("InvoiceSheet: filled in from an XML", () => {
     expect(await screen.findByDisplayValue("112/2026")).toBeInTheDocument()
     expect(within(dialog()).getByText("Filled in from standard.xml")).toBeInTheDocument()
     expect(createInvoice).not.toHaveBeenCalled()
+    expect(createClient).not.toHaveBeenCalled()
   })
 
   it("hands the file to Add Cost from there, for the Costs page to open", async () => {
@@ -728,7 +856,14 @@ describe("InvoiceSheet: filled in from an XML", () => {
     expect(within(credit).getByLabelText("Credit note number")).toHaveValue("NC-7")
     expect(within(credit).getByLabelText("Amount credited")).toHaveValue(208)
     expect(within(credit).getByLabelText("VAT")).toHaveValue(45.76)
-    expect(within(credit).getByText(/A credit note \(TD04\) for 14\/2026 of 5 Oct 2026/)).toBeInTheDocument()
+    expect(within(credit).getByText(/A credit note \(TD04\) for 14\/2026 of 30 Sep 2026/)).toBeInTheDocument()
+  })
+
+  it("opens a refused hand-off on its refusal, not on an empty sheet", async () => {
+    const f = fixture("stated-rows.xml", { "09999999991": "05544332211" })
+    const fill = newFill(f, parseFatturaPA(await f.text()))
+    await open({ kind: "record", clientId: null, refused: fill }, "Record Invoice")
+    expect(await screen.findByText("This is a credit note from a supplier")).toBeInTheDocument()
   })
 
   it("refuses a TD04 whose invoice is not in the app", async () => {

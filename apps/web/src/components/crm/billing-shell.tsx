@@ -103,8 +103,8 @@ export function BillingShell() {
   // A file the Costs page left for Record Invoice (Record It as an Invoice).
   useHandover("invoice", clientsQuery.isSuccess && invoicesQuery.isSuccess, (fill) => {
     const opened = invoiceSheetFor(fill, { clients, invoices })
-    // A credit note whose invoice is not in the app opens the plain sheet.
-    setSheet("state" in opened ? opened.state : { kind: "record", clientId: null })
+    // A file turned away opens the sheet on why, not on an empty form.
+    setSheet("state" in opened ? opened.state : { kind: "record", clientId: null, refused: fill })
   })
   const [search, setSearch] = useState("")
 

@@ -635,7 +635,9 @@
         "notInvoice": "non è una fattura FatturaPA.",
         "pdf": "è un PDF, non un XML FatturaPA.",
         "base64": "ha un allegato che non è base64 valido.",
-        "other": "non può essere aperto."
+        "other": "non può essere aperto.",
+        "zip": "non si è potuto aprire come zip.",
+        "zipSize": "è troppo grande per aprirlo qui: dividilo in zip più piccoli."
       },
       "unreadable": "Questo file non può essere letto come fattura",
       "unreadableHint": "Il file resta come lo hai caricato: scaricalo per aprirlo altrove, oppure sostituiscilo {on, select, invoice {sulla fattura} other {sul costo}}.",
@@ -704,7 +706,7 @@
     "chooseButton": "Seleziona il file XML",
     "chooseAnother": "Scegli un altro file",
     "filledFrom": "Compilato da {name}",
-    "clear": "Cancella",
+    "clear": "Rimuovi",
     "invoiceTitle": "Hai l'XML della fattura? Trascinalo qui per compilare il modulo",
     "invoiceHint": "XML FatturaPA o .p7m firmato. Letto nel tuo browser e salvato con la fattura quando la registri.",
     "costTitle": "Hai l'XML del fornitore? Trascinalo qui per compilare il costo",
@@ -718,14 +720,17 @@
       "filled": "Controlla le cifre, e i mesi se sono diversi, poi registrala. Non viene salvato nulla finché non lo fai.",
       "taken": "Il suo numero, {number}, è già nell'app: questa fattura potrebbe essere già registrata.",
       "noMatch": "Il cliente del file, {name}, non è ancora uno dei tuoi clienti. Se l'hai emessa a lui, scegli il cliente qui sotto: non viene creato nulla. Se l'hai ricevuta, aggiungila come costo.",
-      "credit": "Una nota di credito (TD04) per {original} del {date}: il file indica la fattura che corregge.",
+      "credit": "Una nota di credito (TD04) per {original}{dated, select, yes { del {date}} other {}}: il file indica la fattura che corregge.",
       "customerHint": "Trovato dalla partita IVA nel file, {vat}.",
       "vatHint": "Come indicata nel file: non viene calcolato nulla.",
       "dueHint": "La prima scadenza di pagamento del file.",
       "receivedTitle": "Questa è una fattura che hai ricevuto",
       "receivedText": "{name} l'ha inviata all'azienda: è un costo, non una fattura che hai emesso. Non è stato compilato nulla.",
       "noOriginalTitle": "La fattura che questa nota di credito corregge non è nell'app",
-      "noOriginalText": "Il file indica la fattura che corregge ({numbers}). Registra prima quella fattura, poi trascina di nuovo questo file. Non è stato compilato nulla."
+      "noOriginalText": "Il file indica la fattura che corregge ({numbers}). Registra prima quella fattura, poi trascina di nuovo questo file. Non è stato compilato nulla.",
+      "customerNone": "Nessun cliente ha la partita IVA {vat}, quella di {name} nel file. Scegli il cliente, o aggiungi prima {name} in Clienti: non viene creato nulla.",
+      "netHint": "La somma degli imponibili del file.",
+      "customerPicked": "Scelto da te: il cliente del file è {name}."
     },
     "cost": {
       "filled": "Controlla le cifre e scegli la categoria, poi aggiungilo. Non viene salvato nulla finché non lo fai.",
@@ -741,11 +746,12 @@
       "categoryKnown": "Non è nel file: l'ultimo costo di {name} era {category}.",
       "categoryNew": "Non è nel file, e non c'è un costo precedente di {name}: Altro.",
       "notesDue": "La scadenza del file, citata.",
-      "notesQuoted": "Citati, mai sommati: gli importi sopra restano come indicati nel file."
+      "notesQuoted": "Citati, mai sommati: gli importi sopra restano come indicati nel file.",
+      "amountPension": "L'imponibile totale del file, cassa previdenziale compresa."
     },
     "import": {
       "title": "Importa fatture",
-      "description": "{count, plural, one {# file} other {# file}}{zip, select, yes { da {source}} other {}}, letti nel tuo browser. Vengono caricati solo i costi che aggiungi, ciascuno con il suo file.",
+      "description": "{count, plural, one {Letto # file} other {Letti # file}}{zip, select, yes { da {source}} other {}} nel tuo browser. Vengono caricati solo i costi che aggiungi, ciascuno con il suo file.",
       "chooseLabel": "Scegli le fatture da importare",
       "toAdd": "{count} da aggiungere",
       "skipped": "{count, plural, one {# saltata} other {# saltate}}",
@@ -766,7 +772,7 @@
       "editLabel": "Modifica {supplier} {document}",
       "duplicateNote": "Già registrata: un costo con lo stesso documento e importo, {date}.",
       "foreignNote": "Un fornitore fuori dall'Italia: l'IVA parte da 0.",
-      "quotedNote": "Ritenuta, cassa previdenziale o bollo vanno nelle Note.",
+      "quotedNote": "{count, plural, one {{items} va nelle Note.} other {{items} vanno nelle Note.}}",
       "apartTitle": "Non aggiunte qui",
       "apartIssued": "Una fattura che hai emesso, {number} a {customer}: è un ricavo, non un costo.",
       "apartPdf": "Un PDF, non un XML FatturaPA: aggiungilo a un costo con Aggiungi costo.",
@@ -778,7 +784,14 @@
       "failedTitle": "{name} non è stato aggiunto",
       "failedText": "Non è stato aggiunto nulla dopo: le righe non ancora aggiunte sono ancora nell'elenco.",
       "noInvoices": "Nessun file di fattura tra quelli scelti",
-      "noInvoicesText": "Scegli file XML FatturaPA o .p7m firmati, o lo .zip del cassetto fiscale."
+      "noInvoicesText": "Scegli file XML FatturaPA o .p7m firmati, o lo .zip del cassetto fiscale.",
+      "apartSeveral": "Contiene {count, plural, one {# fattura} other {# fatture}}: si può aggiungere una sola fattura per file, quindi nessuna è stata aggiunta.",
+      "apartCredit": "Una nota di credito di {name}, {number}: registrala a mano, perché come costo aumenterebbe quanto devi.",
+      "apartIntegration": "Un documento di integrazione, {number}: il suo acquisto è già registrato.",
+      "repeatNote": "Stesso documento e importo di {file}, più sopra.",
+      "leaveText": "Uscendo perdi questo elenco: {count, plural, one {# costo non è ancora aggiunto} other {# costi non sono ancora aggiunti}}.",
+      "leave": "Esci senza aggiungere",
+      "stay": "Resta qui"
     },
     "notes": {
       "due": "Scadenza {date}.",
@@ -787,6 +800,14 @@
       "stampDuty": "bollo {amount}",
       "stated": "{items}, come indicato nel file.",
       "asks": "Il file chiede {amount}."
+    },
+    "refused": {
+      "severalTitle": "Questo file contiene {count, plural, one {# fattura} other {# fatture}}",
+      "severalText": "Un modulo si compila da una sola fattura per file, quindi questo non compila nulla. Esporta ogni fattura come file a sé e trascinale una alla volta. Non è stato compilato nulla.",
+      "creditTitle": "Questa è una nota di credito di un fornitore",
+      "creditText": "{name} ha inviato la nota di credito {number}. Aggiunta come costo aumenterebbe quanto devi invece di ridurlo: registrala a mano. Non è stato compilato nulla.",
+      "integrationTitle": "Questo è un documento di integrazione",
+      "integrationText": "Un documento da TD16 a TD19 rispecchia un acquisto già registrato: aggiungerlo conterebbe quell'acquisto due volte. Non è stato compilato nulla."
     }
   },
   "cashBook": {

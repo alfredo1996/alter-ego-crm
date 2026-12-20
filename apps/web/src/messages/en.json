@@ -635,7 +635,9 @@
         "notInvoice": "is not a FatturaPA invoice.",
         "pdf": "is a PDF, not a FatturaPA XML.",
         "base64": "has an attachment that is not valid base64.",
-        "other": "could not be opened."
+        "other": "could not be opened.",
+        "zip": "could not be opened as a zip.",
+        "zipSize": "is too large to open here: split it into smaller zips."
       },
       "unreadable": "This file can't be read as an invoice",
       "unreadableHint": "The file is kept as you uploaded it: download it to open it elsewhere, or replace it on the {on, select, invoice {invoice} other {cost}}.",
@@ -718,14 +720,17 @@
       "filled": "Check the figures, and the months if they differ, then record it. Nothing is saved until you do.",
       "taken": "Its number, {number}, is already in the app: this invoice may be recorded already.",
       "noMatch": "The file's customer, {name}, is not one of your customers yet. If you issued it to them, pick the customer below: nothing is created for you. If you received it, add it as a cost.",
-      "credit": "A credit note (TD04) for {original} of {date}: the file names the invoice it corrects.",
+      "credit": "A credit note (TD04) for {original}{dated, select, yes { of {date}} other {}}: the file names the invoice it corrects.",
       "customerHint": "Found by the VAT number in the file, {vat}.",
       "vatHint": "As the file states it: nothing is worked out.",
       "dueHint": "The file's first payment due date.",
       "receivedTitle": "This is an invoice you received",
       "receivedText": "{name} sent it to the company: it is a cost, not an invoice you issued. Nothing was filled in.",
       "noOriginalTitle": "The invoice this credit note corrects is not in the app",
-      "noOriginalText": "The file names the invoice it corrects ({numbers}). Record that invoice first, then drop this file again. Nothing was filled in."
+      "noOriginalText": "The file names the invoice it corrects ({numbers}). Record that invoice first, then drop this file again. Nothing was filled in.",
+      "customerNone": "No customer has VAT number {vat}, the file's {name}. Pick the customer, or add {name} in Clients first: nothing is created for you.",
+      "netHint": "The sum of the file's taxable amounts.",
+      "customerPicked": "Picked by you: the file's customer is {name}."
     },
     "cost": {
       "filled": "Check the figures and pick the category, then add it. Nothing is saved until you do.",
@@ -741,7 +746,8 @@
       "categoryKnown": "Not in the file: {name}'s last cost was {category}.",
       "categoryNew": "Not in the file, and no earlier cost of {name}: Other.",
       "notesDue": "The file's due date, quoted.",
-      "notesQuoted": "Quoted, never added: the amounts above stay as the file states them."
+      "notesQuoted": "Quoted, never added: the amounts above stay as the file states them.",
+      "amountPension": "The file's taxable total, pension fund included."
     },
     "import": {
       "title": "Import Invoices",
@@ -766,7 +772,7 @@
       "editLabel": "Edit {supplier} {document}",
       "duplicateNote": "Recorded already: a cost with the same document and amount, {date}.",
       "foreignNote": "A supplier outside Italy: VAT starts at 0.",
-      "quotedNote": "Withholding, pension fund or stamp duty go into Notes.",
+      "quotedNote": "{count, plural, one {{items} goes into Notes.} other {{items} go into Notes.}}",
       "apartTitle": "Not added here",
       "apartIssued": "An invoice you issued, {number} to {customer}: it is income, not a cost.",
       "apartPdf": "A PDF, not a FatturaPA XML: add it on its own cost with Add Cost.",
@@ -778,7 +784,14 @@
       "failedTitle": "{name} could not be added",
       "failedText": "Nothing after it was added: the rows not yet added are still in the list.",
       "noInvoices": "No invoice files in what you chose",
-      "noInvoicesText": "Choose FatturaPA XML or signed .p7m files, or the cassetto fiscale's .zip."
+      "noInvoicesText": "Choose FatturaPA XML or signed .p7m files, or the cassetto fiscale's .zip.",
+      "apartSeveral": "Holds {count} invoices: only one invoice per file can be added, so none was.",
+      "apartCredit": "A credit note from {name}, {number}: record it by hand, since as a cost it would raise what you owe.",
+      "apartIntegration": "An integration document, {number}: its purchase is recorded already.",
+      "repeatNote": "Same document and amount as {file} above.",
+      "leaveText": "Leaving drops this list: {count, plural, one {# cost is} other {# costs are}} not added yet.",
+      "leave": "Leave Without Adding",
+      "stay": "Stay Here"
     },
     "notes": {
       "due": "Due {date}.",
@@ -787,6 +800,14 @@
       "stampDuty": "stamp duty {amount}",
       "stated": "{items}, as the file states {count, plural, one {it} other {them}}.",
       "asks": "The file asks for {amount}."
+    },
+    "refused": {
+      "severalTitle": "This file holds {count} invoices",
+      "severalText": "Only one invoice per file can fill a form, so this one fills nothing. Export each invoice as its own file and drop them one by one. Nothing was filled in.",
+      "creditTitle": "This is a credit note from a supplier",
+      "creditText": "{name} sent credit note {number}. Added as a cost it would raise what you owe instead of lowering it, so record it by hand. Nothing was filled in.",
+      "integrationTitle": "This is an integration document",
+      "integrationText": "A TD16 to TD19 document mirrors a purchase that is recorded already, so adding it would count that purchase twice. Nothing was filled in."
     }
   },
   "cashBook": {

@@ -20,7 +20,7 @@ import { useForm, useWatch } from "react-hook-form"
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
 import { FillBand, FromFileTag, type BandAction } from "@/components/company-files/fill-band"
 import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
-import { readFill } from "@/components/company-files/read-error"
+import { readFill, refusalText } from "@/components/company-files/read-error"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { MoneyInput } from "@/components/money-input"
 import { NO_RENT_LINK, RentLinkFields, type RentLink } from "@/components/rent/rent-link-fields"
@@ -37,7 +37,7 @@ import { categoryText } from "@/lib/cash-words"
 import { collaboratorMonth } from "@/lib/collaborator-invoices"
 import { byActiveThenName } from "@/lib/collaborators"
 import { engagementLabel } from "@/lib/engagements"
-import { costDraft, duplicateCost, fileSide, type CostDraft } from "@/lib/fattura-pa"
+import { costDraft, costRefusal, duplicateCost, fileSide, type CostDraft } from "@/lib/fattura-pa"
 import { eurCents } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"
 import { type Translator } from "@/lib/translate"
@@ -91,9 +91,11 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 export type CostDialogState =
   /**
    * `fill`: an XML the form opens filled in from (its file joins Invoice Files; nothing is written until
-   * Add Cost). `onSaved`: what Import Invoices does once the cost is added, to take its row out of the list.
+   * Add Cost). `refused`: an XML handed over that this form cannot fill: it opens on why.
+   * `onSaved`: what Import Invoices does once a cost is added, given the files it was added with,
+   * to take their rows out of the list. It stays with the dialog when the band re-targets or clears.
    */
-  | { kind: "new"; fill?: FileFill; onSaved?: () => void }
+  | { kind: "new"; fill?: FileFill; refused?: FileFill; onSaved?: (files: File[]) => void }
   | { kind: "recurring" }
   | { kind: "pay"; estimate: CompanyExpense; date?: string }
   | { kind: "edit"; expense: CompanyExpense; estimateId?: string }
@@ -214,7 +216,7 @@ export function CompanyExpenseFormDialog({
       <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
         {state && (
           <CostForm
-            key={state.kind === "edit" ? state.expense.id : state.kind === "pay" ? `pay-${state.estimate.id}` : state.kind === "new" ? `new-${state.fill?.id ?? 0}` : state.kind}
+            key={state.kind === "edit" ? state.expense.id : state.kind === "pay" ? `pay-${state.estimate.id}` : state.kind === "new" ? `new-${state.fill?.id ?? 0}-${state.refused?.id ?? 0}` : state.kind}
             userId={userId}
             state={state}
             accounts={accounts}
@@ -263,7 +265,7 @@ function CostForm({
   const { data: collaborators = [] } = useCollaborators(userId)
   const { data: assignments = [] } = useAssignments(userId)
   const { data: engagements = [] } = useEngagements(userId)
-  const { data: clients = [] } = useClients(userId)
+  const { data: clients = [], isSuccess: clientsKnown } = useClients(userId)
   const { data: timecards = [] } = useTimecards(userId)
   const [today] = useState(() => isoDate(new Date()))
   const listId = useId()
@@ -274,7 +276,12 @@ function CostForm({
   const fill = state.kind === "new" ? state.fill : undefined
   const draftOfFile = useMemo(() => (fill ? { ...costDraft(fill.invoice, { expenses, t }), ...(fill.category && { category: fill.category }) } : null), [fill, expenses, t])
   const [fileDraft, setFileDraft] = useState<FileDraft>(() => (fill ? { picked: [fill.file], removed: [] } : NO_FILE_CHANGE))
-  const [refusal, setRefusal] = useState<{ title: string; text: string; action?: BandAction } | null>(null)
+  // Why the last file filled nothing; a file handed over and refused opens the form on this.
+  const [refusal, setRefusal] = useState<{ title: string; text: string; action?: BandAction } | null>(() => {
+    const refused = state.kind === "new" ? state.refused : undefined
+    const why = refused && costRefusal(refused.invoice)
+    return refused && why ? refusalText(t, why, refused.invoice) : null
+  })
   const [saving, setSaving] = useState(false)
   const [changeError, setChangeError] = useState<string | undefined>()
   const editing = state.kind === "edit" ? state.expense : null
@@ -389,7 +396,11 @@ function CostForm({
     if ("refusal" in read) return setRefusal(read.refusal)
     const next = newFill(file, read.invoice)
     const side = fileSide(read.invoice, clients)
-    if (side.side === "received") return onStateChange?.({ kind: "new", fill: next })
+    const why = costRefusal(read.invoice)
+    // Several invoices in one file are turned away whichever side it is on; a credit note or an integration document only when received.
+    if (why && (why.kind === "several" || side.side === "received")) return setRefusal(refusalText(t, why, read.invoice))
+    const onSaved = state.kind === "new" ? state.onSaved : undefined
+    if (side.side === "received") return onStateChange?.({ kind: "new", fill: next, onSaved })
     // An invoice the company issued is income: it fills nothing here, and the way to Record Invoice is one click.
     setRefusal({
       title: t("fill.cost.issuedTitle"),
@@ -475,7 +486,7 @@ function CostForm({
       setSaving(false)
     }
     if (input.accountId) rememberAccount(input.accountId)
-    if (state.kind === "new") state.onSaved?.()
+    if (state.kind === "new") state.onSaved?.(fileDraft.picked)
     toast({ title: t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }) })
     onClose()
   })
@@ -509,9 +520,9 @@ function CostForm({
     state.kind === "new" && !v.isRecurring ? (
       <FillBand
         noun="cost"
-        disabled={pending}
+        disabled={pending || !clientsKnown}
         onFile={(file) => void fillFrom(file)}
-        onClear={() => onStateChange?.({ kind: "new" })}
+        onClear={() => onStateChange?.({ kind: "new", onSaved: state.kind === "new" ? state.onSaved : undefined })}
         onImport={onImport}
         refusal={refusal ?? undefined}
         filled={fill ? { name: fill.file.name, text: t("fill.cost.filled") } : undefined}
@@ -581,7 +592,7 @@ function CostForm({
                   <FormControl>
                     <MoneyInput {...field} min="0" />
                   </FormControl>
-                  <FormDescription>{t("costs.form.amountHint")}</FormDescription>
+                  <FormDescription>{fromFile && inFile && inFile.pensionFunds.length > 0 ? t("fill.cost.amountPension") : t("costs.form.amountHint")}</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

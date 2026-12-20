@@ -35,7 +35,8 @@ import { costCentresOf, ownerLoanBalance, round2, supplierDocuments } from "@/li
 import { categoryText } from "@/lib/cash-words"
 import { invoiceLine } from "@/lib/collaborator-invoices"
 import { engagementLabel } from "@/lib/engagements"
-import { expandInvoiceFiles, readImport } from "@/lib/invoice-files-zip"
+import { costRefusal } from "@/lib/fattura-pa"
+import { readImport } from "@/lib/invoice-files-zip"
 import { eurCents } from "@/lib/invoices"
 import { perMonthIn } from "@/lib/projection"
 
@@ -66,7 +67,7 @@ export function CompanyExpensesShell() {
   const { data: movements = [] } = movementsQuery
   const { data: collaborators = [] } = useCollaborators(user?.id)
   const { data: engagements = [] } = useEngagements(user?.id)
-  const { data: clients = [] } = useClients(user?.id)
+  const { data: clients = [], isSuccess: clientsKnown } = useClients(user?.id)
   const deleteExpense = useDeleteCompanyExpense(user?.id)
   const deleteLoan = useDeleteCompanyLoan(user?.id)
 
@@ -82,7 +83,7 @@ export function CompanyExpensesShell() {
   const batches = useRef(0)
   const picker = useRef<HTMLInputElement>(null)
   // A file the Invoices page left for New Cost (Add It as a Cost).
-  useHandover("cost", expensesQuery.isSuccess, (fill) => setCost({ kind: "new", fill }))
+  useHandover("cost", expensesQuery.isSuccess, (fill) => setCost(costRefusal(fill.invoice) ? { kind: "new", refused: fill } : { kind: "new", fill }))
   const [loanDialog, setLoanDialog] = useState<{ loan: CompanyLoan | null; direction: CompanyLoanDirection } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CompanyExpense | null>(null)
   const [deleteLoanTarget, setDeleteLoanTarget] = useState<CompanyLoan | null>(null)
@@ -102,10 +103,10 @@ export function CompanyExpensesShell() {
   /** Several files, or a zip: read in the browser, then listed for review. Nothing is written. */
   async function importFiles(picked: File[]) {
     try {
-      const files = await expandInvoiceFiles(picked)
-      const { rows, apart } = await readImport(files, { clients, expenses, t })
+      const { rows, apart } = await readImport(picked, { clients, expenses, t })
       if (rows.length === 0 && apart.length === 0) throw new Error("no invoices")
       setCost(null)
+      setImportEditing(false)
       setBatch({ id: ++batches.current, zip: picked.length === 1 && /\.zip$/i.test(picked[0]!.name) ? picked[0]!.name : null, rows, apart })
     } catch {
       toast({ variant: "destructive", title: t("fill.import.noInvoices"), description: t("fill.import.noInvoicesText") })
@@ -192,6 +193,8 @@ export function CompanyExpensesShell() {
               className="sr-only"
               tabIndex={-1}
               aria-label={t("fill.import.chooseLabel")}
+              // Before the clients are known every issued invoice would read as a cost.
+              disabled={!clientsKnown}
               accept=".xml,.p7m,.pdf,.zip,application/xml,text/xml,application/pdf,application/zip"
               onChange={(e) => {
                 const picked = Array.from(e.target.files ?? [])
@@ -199,7 +202,7 @@ export function CompanyExpensesShell() {
                 if (picked.length > 0) void importFiles(picked)
               }}
             />
-            <Button size="lg" variant="outline" onClick={() => picker.current?.click()}>
+            <Button size="lg" variant="outline" disabled={!clientsKnown} onClick={() => picker.current?.click()}>
               <FileUp aria-hidden /> {t("fill.import.title")}
             </Button>
             <Button size="lg" variant="outline" onClick={(ev) => openCost({ kind: "recurring" }, ev.currentTarget)}>
@@ -230,6 +233,7 @@ export function CompanyExpensesShell() {
       <ImportInvoicesDialog
         userId={user?.id}
         batch={batch}
+        expenses={expenses}
         hidden={importEditing}
         onClose={() => setBatch(null)}
         onEdit={(fill, saved) => {

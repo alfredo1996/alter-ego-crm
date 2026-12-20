@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
+import { clearHandover } from "@/hooks/use-company-files"
 import { getBackend } from "@/lib/backend"
 
 import type { User } from "@/types"
@@ -24,6 +25,8 @@ function setUser(user: User | null) {
   // A new object only on a real change: useSyncExternalStore re-renders (and
   // would loop) whenever getSnapshot returns a different reference.
   if (!state.loading && state.user === user) return
+  // A file left for the other page belongs to the user who left it.
+  if (state.user && state.user.id !== user?.id) clearHandover()
   state = { user, loading: false }
   listeners.forEach((listener) => listener())
 }
