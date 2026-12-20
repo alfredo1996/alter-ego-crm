@@ -55,6 +55,7 @@ export default defineConfig({
         "plan-stable.spec.ts",
         "plan-time-off.spec.ts",
         "invoice-files.spec.ts",
+        "fatturapa-fill.spec.ts",
         "month-end-files.spec.ts",
         "upload-page.spec.ts",
       ],

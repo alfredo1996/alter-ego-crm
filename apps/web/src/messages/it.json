@@ -701,7 +701,7 @@
   "fill": {
     "tag": "Dal file",
     "chooseLabel": "Scegli l'XML della fattura",
-    "chooseButton": "Scegli il file da compilare",
+    "chooseButton": "Seleziona il file XML",
     "chooseAnother": "Scegli un altro file",
     "filledFrom": "Compilato da {name}",
     "clear": "Cancella",

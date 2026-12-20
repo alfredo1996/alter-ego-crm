@@ -701,7 +701,7 @@
   "fill": {
     "tag": "From the file",
     "chooseLabel": "Choose invoice XML",
-    "chooseButton": "Choose File to Fill In",
+    "chooseButton": "Select XML File",
     "chooseAnother": "Choose Another File",
     "filledFrom": "Filled in from {name}",
     "clear": "Clear",
