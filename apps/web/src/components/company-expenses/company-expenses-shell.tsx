@@ -14,8 +14,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@alter-ego/ui/ui/alert-dialog"
 import { Button } from "@alter-ego/ui/ui/button"
+import { toast } from "@alter-ego/ui/use-toast"
 import { format } from "date-fns"
-import { AlertTriangle, ArrowRight, Plus } from "lucide-react"
+import { AlertTriangle, ArrowRight, FileUp, Plus } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
@@ -25,6 +26,7 @@ import { useClients } from "@/hooks/use-clients"
 import { useCollaborators } from "@/hooks/use-collaborators"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { useCompanyExpenses, useDeleteCompanyExpense } from "@/hooks/use-company-expenses"
+import { useHandover } from "@/hooks/use-company-files"
 import { useCompanyLoans, useDeleteCompanyLoan } from "@/hooks/use-company-loans"
 import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useEngagements } from "@/hooks/use-engagements"
@@ -33,11 +35,13 @@ import { costCentresOf, ownerLoanBalance, round2, supplierDocuments } from "@/li
 import { categoryText } from "@/lib/cash-words"
 import { invoiceLine } from "@/lib/collaborator-invoices"
 import { engagementLabel } from "@/lib/engagements"
+import { expandInvoiceFiles, readImport } from "@/lib/invoice-files-zip"
 import { eurCents } from "@/lib/invoices"
 import { perMonthIn } from "@/lib/projection"
 
 import { CompanyExpenseFormDialog, type CostDialogState } from "./company-expense-form-dialog"
 import { CostTable } from "./cost-table"
+import { ImportInvoicesDialog, type ImportBatch } from "./import-invoices-dialog"
 import { LoanFormDialog } from "./loan-form-dialog"
 import { LoansSection } from "./loans-section"
 import { RecurringCards } from "./recurring-cards"
@@ -72,6 +76,13 @@ export function CompanyExpensesShell() {
     const expense = expenses.find((e) => e.id === id)
     if (expense) setCost({ kind: "edit", expense })
   })
+  // Import Invoices: the files read, and whether New Cost is open on one of its rows (the list waits behind it).
+  const [batch, setBatch] = useState<ImportBatch | null>(null)
+  const [importEditing, setImportEditing] = useState(false)
+  const batches = useRef(0)
+  const picker = useRef<HTMLInputElement>(null)
+  // A file the Invoices page left for New Cost (Add It as a Cost).
+  useHandover("cost", expensesQuery.isSuccess, (fill) => setCost({ kind: "new", fill }))
   const [loanDialog, setLoanDialog] = useState<{ loan: CompanyLoan | null; direction: CompanyLoanDirection } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CompanyExpense | null>(null)
   const [deleteLoanTarget, setDeleteLoanTarget] = useState<CompanyLoan | null>(null)
@@ -87,6 +98,18 @@ export function CompanyExpensesShell() {
   const openCost = (state: CostDialogState, from?: HTMLElement | null) => {
     remember(from)
     setCost(state)
+  }
+  /** Several files, or a zip: read in the browser, then listed for review. Nothing is written. */
+  async function importFiles(picked: File[]) {
+    try {
+      const files = await expandInvoiceFiles(picked)
+      const { rows, apart } = await readImport(files, { clients, expenses, t })
+      if (rows.length === 0 && apart.length === 0) throw new Error("no invoices")
+      setCost(null)
+      setBatch({ id: ++batches.current, zip: picked.length === 1 && /\.zip$/i.test(picked[0]!.name) ? picked[0]!.name : null, rows, apart })
+    } catch {
+      toast({ variant: "destructive", title: t("fill.import.noInvoices"), description: t("fill.import.noInvoicesText") })
+    }
   }
   const restoreFocus = (event: Event) => {
     if (opener.current?.isConnected) {
@@ -162,6 +185,23 @@ export function CompanyExpensesShell() {
         subtitle={t("costs.shell.subtitle")}
         actions={
           <>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              className="sr-only"
+              tabIndex={-1}
+              aria-label={t("fill.import.chooseLabel")}
+              accept=".xml,.p7m,.pdf,.zip,application/xml,text/xml,application/pdf,application/zip"
+              onChange={(e) => {
+                const picked = Array.from(e.target.files ?? [])
+                e.target.value = "" // The same files can be chosen again.
+                if (picked.length > 0) void importFiles(picked)
+              }}
+            />
+            <Button size="lg" variant="outline" onClick={() => picker.current?.click()}>
+              <FileUp aria-hidden /> {t("fill.import.title")}
+            </Button>
             <Button size="lg" variant="outline" onClick={(ev) => openCost({ kind: "recurring" }, ev.currentTarget)}>
               <Plus aria-hidden /> {t("costs.form.submitRecurring")}
             </Button>
@@ -174,12 +214,28 @@ export function CompanyExpensesShell() {
       <CompanyExpenseFormDialog
         userId={user?.id}
         state={cost}
-        onClose={() => setCost(null)}
+        onClose={() => {
+          setCost(null)
+          setImportEditing(false)
+        }}
+        onStateChange={setCost}
+        onImport={() => picker.current?.click()}
+        onOpenCost={(expense) => setCost({ kind: "edit", expense })}
         onCloseAutoFocus={restoreFocus}
         accounts={accounts}
         expenses={expenses}
         movements={movements}
         costCentres={costCentresOf(expenses, movements)}
+      />
+      <ImportInvoicesDialog
+        userId={user?.id}
+        batch={batch}
+        hidden={importEditing}
+        onClose={() => setBatch(null)}
+        onEdit={(fill, saved) => {
+          setImportEditing(true)
+          openCost({ kind: "new", fill, onSaved: saved })
+        }}
       />
       <LoanFormDialog
         userId={user?.id}

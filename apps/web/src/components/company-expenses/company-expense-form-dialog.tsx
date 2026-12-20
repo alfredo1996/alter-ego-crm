@@ -11,13 +11,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@alter-ego/ui/ui/switch"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { toast } from "@alter-ego/ui/use-toast"
+import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
+import { FillBand, FromFileTag, type BandAction } from "@/components/company-files/fill-band"
 import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
+import { readFill } from "@/components/company-files/read-error"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { MoneyInput } from "@/components/money-input"
 import { NO_RENT_LINK, RentLinkFields, type RentLink } from "@/components/rent/rent-link-fields"
@@ -25,7 +28,7 @@ import { useAssignments } from "@/hooks/use-assignments"
 import { useClients } from "@/hooks/use-clients"
 import { useCollaborators } from "@/hooks/use-collaborators"
 import { useCreateCompanyExpense, useUpdateCompanyExpense } from "@/hooks/use-company-expenses"
-import { draftChanges, FileUploadError, NO_FILE_CHANGE, useChangeFiles, writeWithInvoiceFiles, type FileDraft } from "@/hooks/use-company-files"
+import { draftChanges, FileUploadError, handOver, newFill, NO_FILE_CHANGE, useChangeFiles, writeWithInvoiceFiles, type FileDraft, type FileFill } from "@/hooks/use-company-files"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useTimecards } from "@/hooks/use-timecards"
 import { COST_CATEGORY_LABELS, pickEstimate, round2 } from "@/lib/cash-book"
@@ -34,6 +37,7 @@ import { categoryText } from "@/lib/cash-words"
 import { collaboratorMonth } from "@/lib/collaborator-invoices"
 import { byActiveThenName } from "@/lib/collaborators"
 import { engagementLabel } from "@/lib/engagements"
+import { costDraft, duplicateCost, fileSide, type CostDraft } from "@/lib/fattura-pa"
 import { eurCents } from "@/lib/invoices"
 import { priceIn } from "@/lib/projection"
 import { type Translator } from "@/lib/translate"
@@ -85,7 +89,11 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
  * a cost to an estimate by opening it with that estimate picked.
  */
 export type CostDialogState =
-  | { kind: "new" }
+  /**
+   * `fill`: an XML the form opens filled in from (its file joins Invoice Files; nothing is written until
+   * Add Cost). `onSaved`: what Import Invoices does once the cost is added, to take its row out of the list.
+   */
+  | { kind: "new"; fill?: FileFill; onSaved?: () => void }
   | { kind: "recurring" }
   | { kind: "pay"; estimate: CompanyExpense; date?: string }
   | { kind: "edit"; expense: CompanyExpense; estimateId?: string }
@@ -114,12 +122,16 @@ const DRAFT_ESTIMATE: CompanyExpense = {
 /** "every month", "every 3 months". */
 export const everyLabel = (t: Translator, months: number | null) => t("costs.every", { months: !months || months <= 1 ? 1 : months })
 
-function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: CompanyExpense[], today: string): Values {
+function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: CompanyExpense[], today: string, draft: CostDraft | null): Values {
   const blank: Values = {
     description: "", category: "other", amount: "", vat: "0", date: today,
     paidFrom: defaultAccountId(accounts) || (accounts.length === 0 ? UNPAID : ""), refund: false,
     isRecurring: false, recurrenceMonths: "1", recurringExpenseId: NONE, documentRef: "", project: "", notes: "",
     collaboratorId: NONE, engagementId: NONE, forMonth: today.slice(0, 7), endMonth: "", timing: "spread",
+  }
+  // A supplier invoice read from an XML: not paid from an account, its number in Document, so it shows in You Owe Suppliers.
+  if (state.kind === "new" && draft) {
+    return { ...blank, description: draft.description, category: draft.category, amount: draft.amount, vat: draft.vat, date: draft.date, paidFrom: UNPAID, documentRef: draft.documentRef, notes: draft.notes }
   }
   if (state.kind === "new") return blank
   // A new estimate counts whole in its payment months; one stored without the field stays spread until the owner picks.
@@ -169,6 +181,9 @@ export function CompanyExpenseFormDialog({
   userId,
   state,
   onClose,
+  onStateChange,
+  onImport,
+  onOpenCost,
   onCloseAutoFocus,
   accounts,
   expenses,
@@ -179,6 +194,12 @@ export function CompanyExpenseFormDialog({
   /** null: closed. */
   state: CostDialogState | null
   onClose: () => void
+  /** A file dropped on the band re-targets the dialog on it (and Clear takes it off again). */
+  onStateChange?: (state: CostDialogState) => void
+  /** Opens Import Invoices, for several files at once. */
+  onImport?: () => void
+  /** Opens a cost the form says is recorded already. */
+  onOpenCost?: (expense: CompanyExpense) => void
   onCloseAutoFocus?: (event: Event) => void
   accounts: CompanyAccount[]
   /** Every cost: the recurring estimates a payment may stand for. */
@@ -193,7 +214,7 @@ export function CompanyExpenseFormDialog({
       <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
         {state && (
           <CostForm
-            key={state.kind === "edit" ? state.expense.id : state.kind === "pay" ? `pay-${state.estimate.id}` : state.kind}
+            key={state.kind === "edit" ? state.expense.id : state.kind === "pay" ? `pay-${state.estimate.id}` : state.kind === "new" ? `new-${state.fill?.id ?? 0}` : state.kind}
             userId={userId}
             state={state}
             accounts={accounts}
@@ -201,6 +222,9 @@ export function CompanyExpenseFormDialog({
             paidInCashBook={state.kind === "edit" && movements.some((m) => m.expenseId === state.expense.id)}
             costCentres={costCentres}
             onClose={onClose}
+            onStateChange={onStateChange}
+            onImport={onImport}
+            onOpenCost={onOpenCost}
           />
         )}
       </DialogContent>
@@ -216,9 +240,15 @@ function CostForm({
   paidInCashBook,
   costCentres,
   onClose,
+  onStateChange,
+  onImport,
+  onOpenCost,
 }: {
   userId: string | undefined
   state: CostDialogState
+  onStateChange?: (state: CostDialogState) => void
+  onImport?: () => void
+  onOpenCost?: (expense: CompanyExpense) => void
   accounts: CompanyAccount[]
   expenses: CompanyExpense[]
   /** A supplier invoice Supplier Invoice Payments point at: it stays Not Paid Yet, with its document (BILL_HAS_PAYMENTS). */
@@ -241,7 +271,10 @@ function CostForm({
   const [priceChanges, setPriceChanges] = useState<FeeChange[]>(() => (state.kind === "edit" ? (state.expense.priceChanges ?? []) : []))
   const [changeDraft, setChangeDraft] = useState(false)
   // The invoice file waits here until Save: Cancel uploads nothing.
-  const [fileDraft, setFileDraft] = useState<FileDraft>(NO_FILE_CHANGE)
+  const fill = state.kind === "new" ? state.fill : undefined
+  const draftOfFile = useMemo(() => (fill ? { ...costDraft(fill.invoice, { expenses, t }), ...(fill.category && { category: fill.category }) } : null), [fill, expenses, t])
+  const [fileDraft, setFileDraft] = useState<FileDraft>(() => (fill ? { picked: [fill.file], removed: [] } : NO_FILE_CHANGE))
+  const [refusal, setRefusal] = useState<{ title: string; text: string; action?: BandAction } | null>(null)
   const [saving, setSaving] = useState(false)
   const [changeError, setChangeError] = useState<string | undefined>()
   const editing = state.kind === "edit" ? state.expense : null
@@ -295,7 +328,7 @@ function CostForm({
       if (paidInCashBook && !v.documentRef.trim()) issue("documentRef", t("costs.form.keepDocument"))
     })
 
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(state, accounts, expenses, today) })
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(state, accounts, expenses, today, draftOfFile) })
   const v = useWatch({ control: form.control }) as Values
   const account = accounts.find((a) => a.id === v.paidFrom)
   const paidFromAccount = !v.isRecurring && account !== undefined
@@ -349,6 +382,40 @@ function CostForm({
     form.setValue("recurringExpenseId", picked ?? NONE)
   }, [picked, state.kind, form])
 
+  /** The file chosen or dropped on the band: it fills this form, or says why it cannot. */
+  async function fillFrom(file: File) {
+    setRefusal(null)
+    const read = await readFill(t, file)
+    if ("refusal" in read) return setRefusal(read.refusal)
+    const next = newFill(file, read.invoice)
+    const side = fileSide(read.invoice, clients)
+    if (side.side === "received") return onStateChange?.({ kind: "new", fill: next })
+    // An invoice the company issued is income: it fills nothing here, and the way to Record Invoice is one click.
+    setRefusal({
+      title: t("fill.cost.issuedTitle"),
+      text: t("fill.cost.issuedText", { name: read.invoice.customer.name }),
+      action: { label: t("fill.recordAsInvoice"), href: "/invoices", onClick: () => handOver("invoice", next) },
+    })
+  }
+
+  const taken = state.kind === "new" && !v.isRecurring ? duplicateCost(expenses, { documentRef: v.documentRef, amount: v.amount }) : undefined
+  const inFile = fill?.invoice
+  const natura = inFile?.summary.find((s) => s.natura !== "")?.natura
+  const country = inFile?.supplier.country ?? ""
+  const quoted = inFile !== undefined && (inFile.withholding.length > 0 || inFile.pensionFunds.length > 0 || inFile.stampDuty !== "")
+  const supplierName = inFile?.supplier.name.trim().toLowerCase()
+  const lastOfSupplier = supplierName === undefined ? undefined : expenses.find((e) => e.description.trim().toLowerCase() === supplierName)
+  const fromFile = fill !== undefined && !v.isRecurring
+  /** A label with the "From the file" tag beside it when the XML filled the field. */
+  const tagged = (label: string, show = fromFile) =>
+    show ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <FormLabel>{label}</FormLabel>
+        <FromFileTag />
+      </div>
+    ) : (
+      <FormLabel>{label}</FormLabel>
+    )
   const save = form.handleSubmit(async (values) => {
     const recurring = values.isRecurring
     // A change typed into the inline pair and not kept would be lost silently.
@@ -408,6 +475,7 @@ function CostForm({
       setSaving(false)
     }
     if (input.accountId) rememberAccount(input.accountId)
+    if (state.kind === "new") state.onSaved?.()
     toast({ title: t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }) })
     onClose()
   })
@@ -437,6 +505,19 @@ function CostForm({
   }[state.kind]
   const pending = createExpense.isPending || updateExpense.isPending || saving
 
+  const band =
+    state.kind === "new" && !v.isRecurring ? (
+      <FillBand
+        noun="cost"
+        disabled={pending}
+        onFile={(file) => void fillFrom(file)}
+        onClear={() => onStateChange?.({ kind: "new" })}
+        onImport={onImport}
+        refusal={refusal ?? undefined}
+        filled={fill ? { name: fill.file.name, text: t("fill.cost.filled") } : undefined}
+      />
+    ) : null
+
   const paidFromHelp = () => {
     if (paidInCashBook) return t("costs.form.helpPaidInBook")
     if (account) return t("costs.form.helpAccount", { refund: refund ? "yes" : "no", account: account.name })
@@ -461,15 +542,30 @@ function CostForm({
       </DialogHeader>
       <Form {...form}>
         <form noValidate onSubmit={save} className="space-y-4">
+          {band}
+          {taken && (
+            <div role="status" className="space-y-1 rounded-[10px] border bg-info-soft p-3 text-sm text-info-soft-foreground">
+              <p className="font-medium">{t("fill.cost.dupTitle")}</p>
+              <p className="text-[0.8rem] leading-relaxed">
+                {t("fill.cost.dupText", { document: taken.documentRef ?? "", amount: eurCents(Math.abs(taken.amount)), name: taken.description, date: formatDate(taken.date, "d MMM yyyy") })}{" "}
+                {onOpenCost && (
+                  <Button type="button" variant="link" className="h-auto p-0 text-[0.8rem]" onClick={() => onOpenCost(taken)}>
+                    {t("fill.cost.openCost")}
+                  </Button>
+                )}
+              </p>
+            </div>
+          )}
           <FormField
             control={form.control}
             name="description"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t("costs.form.description")}</FormLabel>
+                {tagged(t("costs.form.description"))}
                 <FormControl>
-                  <Input autoFocus placeholder={t("costs.form.descriptionExample")} {...field} />
+                  <Input autoFocus={!fill} placeholder={t("costs.form.descriptionExample")} {...field} />
                 </FormControl>
+                {fromFile && <FormDescription>{t("fill.cost.supplierHint")}</FormDescription>}
                 <FormMessage />
               </FormItem>
             )}
@@ -481,7 +577,7 @@ function CostForm({
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{v.isRecurring ? t("costs.form.amountEach") : refund ? t("costs.form.amountRefunded") : t("costs.form.amountBeforeVat")}</FormLabel>
+                  {tagged(v.isRecurring ? t("costs.form.amountEach") : refund ? t("costs.form.amountRefunded") : t("costs.form.amountBeforeVat"))}
                   <FormControl>
                     <MoneyInput {...field} min="0" />
                   </FormControl>
@@ -495,11 +591,19 @@ function CostForm({
               name="vat"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("costs.form.vat")}</FormLabel>
+                  {tagged(t("costs.form.vat"))}
                   <FormControl>
                     <MoneyInput {...field} min="0" placeholder={t("costs.form.vatNotStated")} />
                   </FormControl>
-                  <FormDescription>{t("costs.form.vatHint")}</FormDescription>
+                  <FormDescription className={cn(fromFile && (natura || (country !== "" && country !== "IT")) && "font-medium text-foreground")}>
+                    {!fromFile
+                      ? t("costs.form.vatHint")
+                      : natura
+                        ? t("fill.cost.vatNatura", { natura })
+                        : country !== "" && country !== "IT"
+                          ? t("fill.cost.vatForeign", { country })
+                          : `${t("fill.cost.vatStated")} ${t("costs.form.vatHint")}`}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -533,6 +637,13 @@ function CostForm({
                         ))}
                     </SelectContent>
                   </Select>
+                  {fromFile && inFile && !fill?.category && (
+                    <FormDescription>
+                      {lastOfSupplier
+                        ? t("fill.cost.categoryKnown", { name: inFile.supplier.name, category: categoryText(t, lastOfSupplier.category) })
+                        : t("fill.cost.categoryNew", { name: inFile.supplier.name })}
+                    </FormDescription>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -542,7 +653,7 @@ function CostForm({
               name="date"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{v.isRecurring ? t("costs.form.startsOn") : t("costs.form.date")}</FormLabel>
+                  {tagged(v.isRecurring ? t("costs.form.startsOn") : t("costs.form.date"))}
                   <FormControl>
                     <Input type="date" {...field} />
                   </FormControl>
@@ -799,7 +910,7 @@ function CostForm({
               name="documentRef"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{paidInCashBook ? t("costs.form.document") : t("costs.form.documentOptional")}</FormLabel>
+                  {tagged(paidInCashBook ? t("costs.form.document") : t("costs.form.documentOptional"))}
                   <FormControl>
                     <Input placeholder={t("costs.form.documentExample")} {...field} />
                   </FormControl>
@@ -882,10 +993,11 @@ function CostForm({
             name="notes"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{t("costs.form.notes")}</FormLabel>
+                {tagged(t("costs.form.notes"), fromFile && draftOfFile?.notes !== "")}
                 <FormControl>
                   <Textarea rows={2} {...field} />
                 </FormControl>
+                {fromFile && draftOfFile?.notes !== "" && <FormDescription>{quoted ? t("fill.cost.notesQuoted") : t("fill.cost.notesDue")}</FormDescription>}
                 <FormMessage />
               </FormItem>
             )}

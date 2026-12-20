@@ -20,10 +20,11 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 
-import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
+import { InvoiceSheet, invoiceSheetFor, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
+import { useHandover } from "@/hooks/use-company-files"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useOpenFromQuery } from "@/hooks/use-open-from-query"
@@ -98,6 +99,12 @@ export function BillingShell() {
   // Back from an invoice's file lands on that invoice.
   useOpenFromQuery(invoicesQuery.isSuccess, (id) => {
     if (invoices.some((i) => i.id === id)) setSheet({ kind: "edit", invoiceId: id })
+  })
+  // A file the Costs page left for Record Invoice (Record It as an Invoice).
+  useHandover("invoice", clientsQuery.isSuccess && invoicesQuery.isSuccess, (fill) => {
+    const opened = invoiceSheetFor(fill, { clients, invoices })
+    // A credit note whose invoice is not in the app opens the plain sheet.
+    setSheet("state" in opened ? opened.state : { kind: "record", clientId: null })
   })
   const [search, setSearch] = useState("")
 

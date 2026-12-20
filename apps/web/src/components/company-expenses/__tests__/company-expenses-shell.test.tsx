@@ -4,10 +4,16 @@
  * owner's card and a loan. The maths is lib/__tests__/cash-book.test.ts; this
  * checks the figures are labelled and each dialog writes what it says.
  */
+import { readFileSync } from "node:fs"
+
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { strToU8, zipSync } from "fflate"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { handOver, newFill, takeHandover } from "@/hooks/use-company-files"
+import { parseFatturaPA } from "@/lib/fattura-pa"
 
 
 import { CompanyExpensesShell } from "../company-expenses-shell"
@@ -892,5 +898,267 @@ describe("CompanyExpensesShell", () => {
       fireEvent.click(within(dialog).getByRole("switch"))
       expect(within(dialog).queryByText(/removed when you save/)).not.toBeInTheDocument()
     })
+  })
+})
+
+describe("CompanyExpensesShell: filled in from an XML", () => {
+  const fixture = (name: string, swap: Record<string, string> = {}, as = name) => {
+    const text = Object.entries(swap).reduce((x, [from, to]) => x.replaceAll(from, to), readFileSync(`src/lib/__tests__/fixtures/fattura-pa/${name}`, "utf8"))
+    return new File([text], as, { type: "application/xml" })
+  }
+  const pointer = (name: string) => ({ path: `users/u1/company-files/${name}`, name, kind: "xml" as const, size: 3072, uploadedAt: new Date(2026, 9, 8) })
+  const newCost = async () => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
+    await screen.findByRole("dialog", { name: "New Cost" })
+  }
+  const dialog = () => screen.getByRole("dialog")
+  const drop = (file: File) => fireEvent.change(within(dialog()).getByLabelText("Choose invoice XML"), { target: { files: [file] } })
+
+  it("fills New Cost from the file on the band: supplier, document, taxable total, VAT, due date in Notes, not paid; nothing written before Add Cost", async () => {
+    await newCost()
+    drop(fixture("standard.xml"))
+    expect(await screen.findByText("Filled in from standard.xml")).toBeInTheDocument()
+    const box = within(dialog())
+    expect(box.getByLabelText("Description")).toHaveValue("Studio Esempio S.r.l.")
+    expect(box.getByLabelText("Amount Before VAT")).toHaveValue(1130)
+    expect(box.getByLabelText("VAT (€)")).toHaveValue(224.6)
+    expect(box.getByLabelText("Date")).toHaveValue("2026-09-30")
+    expect(box.getByLabelText("Document (optional)")).toHaveValue("112/2026")
+    expect(box.getByLabelText("Notes (optional)")).toHaveValue("Due 30 Oct 2026.")
+    expect(box.getAllByText("From the file")).toHaveLength(6)
+    expect(box.getByText("Not in the file, and no earlier cost of Studio Esempio S.r.l.: Other.")).toBeInTheDocument()
+    expect(upload).not.toHaveBeenCalled()
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+
+    upload.mockResolvedValue(pointer("standard.xml"))
+    fireEvent.click(box.getByRole("button", { name: "Add Cost" }))
+    await waitFor(() =>
+      expect(createCompanyExpense).toHaveBeenCalledWith("u1", {
+        description: "Studio Esempio S.r.l.", category: "other", amount: 1130, vat: 224.6, date: d("2026-09-30"), isRecurring: false,
+        recurrenceMonths: null, accountId: null, paidByOwner: false, recurringExpenseId: null, documentRef: "112/2026", project: null,
+        notes: "Due 30 Oct 2026.", collaboratorId: null, engagementId: null, forMonth: null, files: [pointer("standard.xml")],
+      }),
+    )
+    expect(upload).toHaveBeenCalledWith("u1", expect.any(File), "standard.xml")
+  })
+
+  it("opens New Cost filled when Record Invoice handed it a received invoice", async () => {
+    const file = fixture("standard.xml")
+    handOver("cost", newFill(file, parseFatturaPA(await file.text())))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CompanyExpensesShell />
+      </QueryClientProvider>,
+    )
+    const dialog_ = await screen.findByRole("dialog", { name: "New Cost" })
+    expect(within(dialog_).getByLabelText("Description")).toHaveValue("Studio Esempio S.r.l.")
+    expect(within(dialog_).getByText("Filled in from standard.xml")).toBeInTheDocument()
+  })
+
+  it("fills nothing from a file dropped under Invoice Files", async () => {
+    await newCost()
+    fireEvent.change(within(dialog()).getByLabelText("Choose invoice file"), { target: { files: [fixture("standard.xml")] } })
+    expect(await within(dialog()).findByText(/FatturaPA XML · \d+ KB · saved with the cost/)).toBeInTheDocument()
+    expect(within(dialog()).getByLabelText("Description")).toHaveValue("")
+    expect(within(dialog()).queryByText("From the file")).toBeNull()
+  })
+
+  it("takes the category of the supplier's last cost", async () => {
+    DATA.getCompanyExpenses = [...(DATA.getCompanyExpenses as CompanyExpense[]), cost({ id: "es", description: "Studio Esempio S.r.l.", category: "accountant", amount: 50 })]
+    await newCost()
+    drop(fixture("standard.xml"))
+    await screen.findByText("Filled in from standard.xml")
+    expect(within(dialog()).getByRole("combobox", { name: "Category" })).toHaveTextContent("Accountant")
+    expect(within(dialog()).getByText("Not in the file: Studio Esempio S.r.l.'s last cost was Accountant.")).toBeInTheDocument()
+  })
+
+  it.each([
+    ["a reverse charge", fixture("reverse-charge.xml"), "N6.3 in the file: VAT starts at 0, since none is paid to the supplier."],
+    ["a foreign supplier", fixture("foreign-supplier.xml"), "A supplier outside Italy (IE in the file): VAT starts at 0."],
+  ])("starts the VAT at 0 for %s, and says why", async (_, file, why) => {
+    await newCost()
+    drop(file)
+    await screen.findByText(`Filled in from ${file.name}`)
+    expect(within(dialog()).getByLabelText("VAT (€)")).toHaveValue(0)
+    expect(within(dialog()).getByText(why)).toBeInTheDocument()
+  })
+
+  it("quotes withholding and pension fund in Notes, and adds nothing to the amounts", async () => {
+    await newCost()
+    drop(fixture("withholding.xml", { "01234567890": "05544332211" }))
+    await screen.findByText("Filled in from withholding.xml")
+    expect(within(dialog()).getByLabelText("Notes (optional)")).toHaveValue(
+      "Due 31 Dec 2026. Withholding €160.00 (20%), pension fund €32.00, and stamp duty €2.00, as the file states them. The file asks for €855.04.",
+    )
+    expect(within(dialog()).getByLabelText("Amount Before VAT")).toHaveValue(832)
+    expect(within(dialog()).getByText("Quoted, never added: the amounts above stay as the file states them.")).toBeInTheDocument()
+  })
+
+  it("warns about a cost with the same document and amount, with a link to it, and still saves", async () => {
+    await newCost()
+    drop(fixture("standard.xml", { "<Numero>112/2026": "<Numero>FPR 40/26", "<ImponibileImporto>930.00": "<ImponibileImporto>11800.00" }))
+    const status = (await screen.findByText("Looks recorded already")).closest('[role="status"]')!
+    expect(status).toHaveTextContent("Looks recorded already")
+    expect(status).toHaveTextContent("A cost with document FPR 40/26 and €12,000.00 is already in Costs: Renovation, 3 Oct 2026.")
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Add Cost" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ documentRef: "FPR 40/26", amount: 12000 })))
+  })
+
+  it("opens the cost it duplicates", async () => {
+    await newCost()
+    drop(fixture("standard.xml", { "<Numero>112/2026": "<Numero>FPR 40/26", "<ImponibileImporto>930.00": "<ImponibileImporto>11800.00" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Open That Cost" }))
+    expect(await screen.findByRole("dialog", { name: "Edit Cost" })).toBeInTheDocument()
+    expect(within(dialog()).getByLabelText("Description")).toHaveValue("Renovation")
+  })
+
+  it("says an invoice the company issued is income, fills nothing, and hands it to Record Invoice", async () => {
+    DATA.getClients = [{ ...NORDWIND, vatNumber: "IT09999999991", name: "Cliente Prova S.r.l." }]
+    await newCost()
+    drop(fixture("standard.xml"))
+    expect(await screen.findByText("This is an invoice you issued")).toBeInTheDocument()
+    expect(within(dialog()).getByRole("alert")).toHaveTextContent("The company sent it to Cliente Prova S.r.l.: it is income, not a cost. Nothing was filled in.")
+    expect(within(dialog()).getByLabelText("Description")).toHaveValue("")
+    const link = within(dialog()).getByRole("link", { name: "Record It as an Invoice" })
+    expect(link).toHaveAttribute("href", "/invoices")
+    fireEvent.click(link)
+    expect(takeHandover("invoice")?.invoice.number).toBe("112/2026")
+  })
+
+  it("refuses a PDF in the viewer's words", async () => {
+    await newCost()
+    drop(new File(["%PDF"], "fattura-12.pdf"))
+    expect(await screen.findByText("fattura-12.pdf is a PDF, not a FatturaPA XML")).toBeInTheDocument()
+    expect(within(dialog()).getByText(/You can still attach the PDF under Invoice Files\./)).toBeInTheDocument()
+  })
+
+  it("Clear takes the file out and empties what it filled", async () => {
+    await newCost()
+    drop(fixture("standard.xml"))
+    await screen.findByText("Filled in from standard.xml")
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Clear" }))
+    expect(await screen.findByText("Have the supplier's XML? Drop it here to fill in the cost")).toBeInTheDocument()
+    expect(within(dialog()).getByLabelText("Description")).toHaveValue("")
+    expect(within(dialog()).queryByText("standard.xml")).toBeNull()
+  })
+})
+
+describe("CompanyExpensesShell: Import Invoices", () => {
+  const read = (name: string, swap: Record<string, string> = {}) => {
+    const text = Object.entries(swap).reduce((x, [from, to]) => x.replaceAll(from, to), readFileSync(`src/lib/__tests__/fixtures/fattura-pa/${name}`, "utf8"))
+    return strToU8(text)
+  }
+  const pointer = (name: string) => ({ path: `users/u1/company-files/${name}`, name, kind: "xml" as const, size: 3072, uploadedAt: new Date(2026, 9, 8) })
+  // Three received invoices (reverse-charge.xml is recorded already), SdI metadata, a PDF, and one the company issued.
+  const zip = () =>
+    new File(
+      [
+        zipSync({
+          "IT1_standard.xml": read("standard.xml"),
+          "IT2_reverse.xml": read("reverse-charge.xml"),
+          "IT3_foreign.xml": read("foreign-supplier.xml"),
+          "IT1_standard_metaDato.xml": strToU8("<ns2:FileMetadati/>"),
+          "IT4_issued.xml": read("withholding.xml"),
+          "scan.pdf": strToU8("%PDF-1.4"),
+        }),
+      ],
+      "fatture-dicembre-2026.zip",
+    )
+  const open = async (file: File = zip()) => {
+    DATA.getCompanyExpenses = [...(DATA.getCompanyExpenses as CompanyExpense[]), cost({ id: "mario", description: "Mario Inventato", amount: 1000, documentRef: "7", date: d("2026-08-12"), category: "legal" })]
+    DATA.getClients = [{ ...NORDWIND, vatNumber: "IT01234567890", name: "Rossi Consulting Srl" }]
+    await show()
+    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [file] } })
+    return screen.findByRole("dialog", { name: "Import Invoices" })
+  }
+  const choice = (name: string) => within(within(screen.getByRole("table")).getByRole("group", { name }))
+
+  it("lists a zip's received invoices with the duplicate on Skip, ignores the SdI metadata, and sets the rest apart", async () => {
+    const list = await open()
+    expect(within(list).getByText("5 files from fatture-dicembre-2026.zip, read in your browser. Only the costs you add are uploaded, each with its file.")).toBeInTheDocument()
+    const table = within(screen.getByRole("table"))
+    expect(table.getAllByRole("row")).toHaveLength(1 + 3)
+    expect(choice("Add or skip Studio Esempio S.r.l. 112/2026").getByRole("button", { name: "Add" })).toHaveAttribute("aria-pressed", "true")
+    expect(choice("Add or skip Acme Cloud Ltd INV-8812").getByRole("button", { name: "Add" })).toHaveAttribute("aria-pressed", "true")
+    expect(choice("Add or skip Mario Inventato 7").getByRole("button", { name: "Skip" })).toHaveAttribute("aria-pressed", "true")
+    expect(table.getByText("Recorded already: a cost with the same document and amount, 12 Aug.")).toBeInTheDocument()
+    expect(within(list).getByText("2 to add")).toBeInTheDocument()
+    expect(within(list).getByText("1 skipped")).toBeInTheDocument()
+    expect(within(list).getByText("2 can't be added here")).toBeInTheDocument()
+    expect(within(list).getByText("€1,179.00 before VAT · €224.60 VAT · added as not paid, so they show in You Owe Suppliers")).toBeInTheDocument()
+    const apart = within(within(list).getByRole("region", { name: "Not added here" }))
+    expect(apart.getByText("An invoice you issued, 31/2026 to Rossi Consulting Srl: it is income, not a cost.")).toBeInTheDocument()
+    expect(apart.getByRole("link", { name: "Record It as an Invoice" })).toHaveAttribute("href", "/invoices")
+    expect(apart.getByText("A PDF, not a FatturaPA XML: add it on its own cost with Add Cost.")).toBeInTheDocument()
+    expect(within(list).queryByText(/metaDato/)).toBeNull()
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+  })
+
+  it("adds only the rows set to Add, each with its file, as not paid", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    const list = await open()
+    fireEvent.click(within(list).getByRole("button", { name: "Add 2 Costs" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(2))
+    expect(createCompanyExpense.mock.calls.map(([, input]) => [input.description, input.documentRef, input.amount, input.vat, input.accountId, input.paidByOwner, input.files.map((f: { name: string }) => f.name)])).toEqual([
+      ["Studio Esempio S.r.l.", "112/2026", 1130, 224.6, null, false, ["IT1_standard.xml"]],
+      ["Acme Cloud Ltd", "INV-8812", 49, 0, null, false, ["IT3_foreign.xml"]],
+    ])
+    expect(await screen.findByText("2 costs added.")).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Import Invoices" })).toBeNull()
+  })
+
+  it("adds a skipped duplicate once it is set to Add, in the category picked", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    const list = await open()
+    fireEvent.click(choice("Add or skip Mario Inventato 7").getByRole("button", { name: "Add" }))
+    await pick(within(screen.getByRole("table")).getByRole("row", { name: /Mario Inventato/ }), "Category for Mario Inventato 7", "Marketing")
+    fireEvent.click(within(list).getByRole("button", { name: "Add 3 Costs" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(3))
+    expect(createCompanyExpense.mock.calls.map(([, i]) => [i.description, i.category])).toEqual([
+      ["Studio Esempio S.r.l.", "other"], ["Mario Inventato", "marketing"], ["Acme Cloud Ltd", "other"],
+    ])
+  })
+
+  it("stops at the first failure, names its file, and keeps the rows not yet added", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    createCompanyExpense.mockResolvedValueOnce({ id: "one" }).mockRejectedValueOnce(new Error("Permission denied"))
+    const list = await open()
+    fireEvent.click(within(list).getByRole("button", { name: "Add 2 Costs" }))
+    expect(await screen.findByText("IT3_foreign.xml could not be added")).toBeInTheDocument()
+    expect(createCompanyExpense).toHaveBeenCalledTimes(2)
+    const rows = within(screen.getByRole("table")).getAllByRole("row")
+    expect(rows.map((r) => r.textContent).join("|")).not.toMatch(/Studio Esempio/)
+    expect(within(screen.getByRole("dialog", { name: "Import Invoices" })).getByRole("button", { name: "Add 1 Cost" })).toBeEnabled()
+    expect(removeFile).toHaveBeenCalledWith(pointer("IT3_foreign.xml").path)
+  })
+
+  it("opens New Cost filled with a row on Edit, takes the row out once added, and Cancel returns to the list unchanged", async () => {
+    upload.mockImplementation(async (_u: string, _f: File, name: string) => pointer(name))
+    await open()
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Edit Acme Cloud Ltd INV-8812" }))
+    const cost_ = await screen.findByRole("dialog", { name: "New Cost" })
+    expect(within(cost_).getByLabelText("Description")).toHaveValue("Acme Cloud Ltd")
+    expect(screen.queryByRole("dialog", { name: "Import Invoices" })).toBeNull()
+    fireEvent.click(within(cost_).getByRole("button", { name: "Cancel" }))
+    await screen.findByRole("dialog", { name: "Import Invoices" })
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(1 + 3)
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Edit Acme Cloud Ltd INV-8812" }))
+    const again = await screen.findByRole("dialog", { name: "New Cost" })
+    fireEvent.click(within(again).getByRole("button", { name: "Add Cost" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(1))
+    const list = await screen.findByRole("dialog", { name: "Import Invoices" })
+    expect(within(within(list).getByRole("table")).getAllByRole("row")).toHaveLength(1 + 2)
+    expect(within(list).getByRole("button", { name: "Add 1 Cost" })).toBeInTheDocument()
+  })
+
+  it("says so when nothing in the files is an invoice", async () => {
+    await show()
+    fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [new File(["x"], "notes.txt")] } })
+    // A .txt is no invoice file: it is listed apart, with the viewer's words.
+    expect(await screen.findByRole("dialog", { name: "Import Invoices" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Add 0 Costs" })).toBeDisabled()
   })
 })

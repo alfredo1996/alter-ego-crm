@@ -1,9 +1,11 @@
-import { zipSync } from "fflate"
+import { strFromU8, unzipSync, zipSync } from "fflate"
 
-import { INVOICE_FILE_EXTENSION, zipName } from "@/lib/invoice-files"
+import { costDraft, duplicateCost, fileSide, InvoiceReadError, readInvoiceFile, type CostDraft, type FatturaPA } from "@/lib/fattura-pa"
+import { INVOICE_FILE_EXTENSION, INVOICE_FILE_MAX_BYTES, invoiceFileKind, zipName } from "@/lib/invoice-files"
+import { english, type Translator } from "@/lib/translate"
 
 import type { PeriodDocument } from "@/lib/invoice-files"
-import type { InvoiceFile } from "@/types"
+import type { Client, CompanyExpense, InvoiceFile } from "@/types"
 
 /** The key a document's paths go by in zipPaths. */
 export const docKey = (doc: Pick<PeriodDocument, "kind" | "id">) => `${doc.kind}:${doc.id}`
@@ -68,4 +70,71 @@ export async function zipInvoiceFiles(
     }
   }
   return { bytes: zipSync({ ...extra, ...entries }, { level: 0 }), files, missing }
+}
+
+// ── Reading invoices in the browser: files, or the cassetto fiscale's zip ───
+
+/** An SdI metadata file: a name that ends so, or (in expandInvoiceFiles) a root that is not the invoice's. */
+const METADATA = /_metaDato\.xml$/i
+const INVOICE_ROOT = /<(?:[\w.-]+:)?FatturaElettronica[\s>]/
+
+/**
+ * The files to read: each `.zip` opened into the invoices inside it (XML, signed XML, PDF), the other
+ * files as they are. Inside a zip, SdI metadata, folders and anything that is no invoice file are left
+ * out without a word. An entry over the 10 MB cap is skipped before it is inflated.
+ */
+export async function expandInvoiceFiles(files: File[]): Promise<File[]> {
+  const out: File[] = []
+  for (const file of files) {
+    if (!/\.zip$/i.test(file.name)) {
+      out.push(file)
+      continue
+    }
+    const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+      filter: (e) => invoiceFileKind(e.name) !== null && !/(^|\/)(__MACOSX\/|\.)/.test(e.name) && !METADATA.test(e.name) && e.originalSize <= INVOICE_FILE_MAX_BYTES,
+    })
+    for (const [path, data] of Object.entries(entries)) {
+      if (/\.xml$/i.test(path) && !INVOICE_ROOT.test(strFromU8(data))) continue
+      out.push(new File([data as BlobPart], path.split("/").pop() ?? path))
+    }
+  }
+  return out
+}
+
+/** One received invoice, ready to add as a cost. */
+export interface ImportRow {
+  file: File
+  invoice: FatturaPA
+  draft: CostDraft
+  /** A cost with the same document and amount, recorded already. */
+  duplicate: CompanyExpense | undefined
+}
+
+/** A file the list cannot add: an invoice the company issued, or one that cannot be read. */
+export type ImportApart =
+  | { kind: "issued"; file: File; invoice: FatturaPA; client: Client }
+  | { kind: "unreadable"; file: File; error: InvoiceReadError }
+
+/** The files sorted into the costs to review and the files left apart, each in the order given. */
+export async function readImport(
+  files: File[],
+  { clients, expenses, t = english }: { clients: Client[]; expenses: CompanyExpense[]; t?: Translator },
+): Promise<{ rows: ImportRow[]; apart: ImportApart[] }> {
+  const rows: ImportRow[] = []
+  const apart: ImportApart[] = []
+  for (const file of files) {
+    try {
+      const invoice = await readInvoiceFile(file)
+      const side = fileSide(invoice, clients)
+      if (side.side === "issued") {
+        apart.push({ kind: "issued", file, invoice, client: side.client })
+        continue
+      }
+      const draft = costDraft(invoice, { expenses, t })
+      rows.push({ file, invoice, draft, duplicate: duplicateCost(expenses, draft) })
+    } catch (err) {
+      apart.push({ kind: "unreadable", file, error: err instanceof InvoiceReadError ? err : new InvoiceReadError("could not be opened.") })
+    }
+  }
+  return { rows, apart }
 }

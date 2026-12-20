@@ -14,9 +14,10 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 
+import { readErrorText } from "@/components/company-files/read-error"
 import { downloadInvoiceFile, saveBlob, saveInvoiceFile } from "@/hooks/use-company-files"
 import { forgetOpenedFromApp, canGoBackInApp } from "@/lib/back-navigation"
-import { attachmentBlob, attachmentFileName, DOC_TYPES, InvoiceReadError, readInvoiceBytes, sumStated, type FatturaParty, type FatturaPA } from "@/lib/fattura-pa"
+import { attachmentBlob, attachmentFileName, DOC_TYPES, readInvoiceBytes, sumStated, type FatturaParty, type FatturaPA } from "@/lib/fattura-pa"
 import { formatFileSize } from "@/lib/invoice-files"
 
 
@@ -32,14 +33,6 @@ const PAYMENT_METHODS = {
 } as const
 
 const COLLECTABILITY = { I: "files.viewer.collect.I", D: "files.viewer.collect.D", S: "files.viewer.collect.S" } as const
-
-const READ_ERRORS = {
-  noXml: "files.viewer.readError.noXml",
-  notXml: "files.viewer.readError.notXml",
-  notInvoice: "files.viewer.readError.notInvoice",
-  pdf: "files.viewer.readError.pdf",
-  base64: "files.viewer.readError.base64",
-} as const
 
 const has = <T extends object>(table: T, key: string): key is Extract<keyof T, string> => Object.hasOwn(table, key)
 
@@ -128,8 +121,7 @@ export function InvoiceFileView({
   if (read.isPending) return <PageLoader />
 
   if (read.isError) {
-    const code = read.error instanceof InvoiceReadError ? read.error.code : undefined
-    const reason = code && has(READ_ERRORS, code) ? t(READ_ERRORS[code]) : read.error instanceof InvoiceReadError ? read.error.message : t("files.viewer.readError.other")
+    const reason = readErrorText(t, read.error)
     const on = back.href.startsWith("/invoices") ? "invoice" : "cost"
     return (
       <div className="min-h-screen bg-muted">
