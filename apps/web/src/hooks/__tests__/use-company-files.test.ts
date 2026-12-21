@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { draftChanges, FileUploadError, NO_FILE_CHANGE, writeWithInvoiceFiles } from "../use-company-files"
+import { clearHandover, draftChanges, FileUploadError, handOver, HANDOVER_MAX_MS, newFill, NO_FILE_CHANGE, takeHandover, writeWithInvoiceFiles } from "../use-company-files"
 
+import type { FatturaPA } from "@/lib/fattura-pa"
 import type { InvoiceFile } from "@/types"
 
 const calls: string[] = []
@@ -109,3 +110,38 @@ it("draftChanges is true for a pick or a removal, false for neither", () => {
 })
 
 
+
+describe("the hand-off between the Invoices and Costs pages", () => {
+  const fill = newFill(pick("a.xml"), { number: "1" } as FatturaPA)
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    clearHandover()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it("gives a file once, to the page it was left for", () => {
+    handOver("cost", fill)
+    expect(takeHandover("invoice")).toBeNull()
+    expect(takeHandover("cost")).toBe(fill)
+    expect(takeHandover("cost")).toBeNull()
+  })
+
+  it("drops a file nobody picked up in time: a link opened in another tab leaves one behind", () => {
+    handOver("cost", fill)
+    vi.advanceTimersByTime(HANDOVER_MAX_MS + 1)
+    expect(takeHandover("cost")).toBeNull()
+  })
+
+  it("keeps a file for one slow navigation", () => {
+    handOver("cost", fill)
+    vi.advanceTimersByTime(HANDOVER_MAX_MS - 1)
+    expect(takeHandover("cost")).toBe(fill)
+  })
+
+  it("forgets the file when clearHandover runs, which sign-out does", () => {
+    handOver("invoice", fill)
+    clearHandover()
+    expect(takeHandover("invoice")).toBeNull()
+  })
+})

@@ -29,24 +29,27 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { addMonths, format, subMonths } from "date-fns"
 import { MoreHorizontal } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch, type RefCallBack } from "react-hook-form"
 
 
+import { FillBand, FromFileTag, type BandAction } from "@/components/company-files/fill-band"
 import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
+import { readFill, refusalText } from "@/components/company-files/read-error"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { StatusBadge } from "@/components/crm/invoice-table"
 import { MoneyInput } from "@/components/money-input"
 import { useClients } from "@/hooks/use-clients"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
-import { draftChanges, FileUploadError, NO_FILE_CHANGE, useChangeFiles, writeWithInvoiceFiles, type FileDraft } from "@/hooks/use-company-files"
+import { draftChanges, FileUploadError, handOver, NO_FILE_CHANGE, newFill, useChangeFiles, writeWithInvoiceFiles, type FileDraft, type FileFill } from "@/hooks/use-company-files"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useCreateInvoice, useDeleteInvoice, useInvoices, useUpdateInvoice } from "@/hooks/use-invoices"
 import { useTimecards } from "@/hooks/use-timecards"
 import { NON_CASH } from "@/lib/cash-book"
 import { monthsFrom } from "@/lib/engagement-burndown"
 import { engagementLabel } from "@/lib/engagements"
+import { costRefusal, fileSide, invoiceDraft, type FileRefusal, type InvoiceDraft } from "@/lib/fattura-pa"
 import {
   clientBilling,
   creditsOn,
@@ -125,10 +128,43 @@ export function amountParts(months: BillingMonth[], amount: number, currentMonth
 
 /** What opens the sheet. Each new state starts a fresh form. */
 export type InvoiceSheetState =
-  | { kind: "record"; clientId: string | null; from?: string; to?: string }
+  /** `fill`: an XML the form opens filled in from (nothing is written until Save). `refused`: an XML handed over that fills nothing: the sheet opens on why. */
+  | { kind: "record"; clientId: string | null; from?: string; to?: string; fill?: FileFill; refused?: FileFill }
   | { kind: "edit"; invoiceId: string }
   /** A new credit note correcting invoiceId. */
-  | { kind: "credit"; invoiceId: string }
+  | { kind: "credit"; invoiceId: string; fill?: FileFill }
+
+/** What tells one opening of the sheet from the next: the state, with a file by its id (a File is not JSON). */
+const stateKey = (state: InvoiceSheetState) =>
+  JSON.stringify({ ...state, fill: "fill" in state ? state.fill?.id : undefined, refused: "refused" in state ? state.refused?.id : undefined })
+
+/** Why Record Invoice fills nothing from a file: what both forms turn away, a credit note whose invoice is not the customer's, or an invoice received from a client. */
+export type SheetRefusal = FileRefusal | { kind: "noOriginal" } | { kind: "received" }
+
+/**
+ * Where a read XML opens, the direction told first (the clients say which side the company is on):
+ * a file issued to a client opens a credit note on the invoice that client holds and it corrects
+ * (a TD04), or Record Invoice on that client; one whose customer is no client opens Record Invoice
+ * on none (nothing is created). Refused: several invoices in a file, a TD04 that is not the company's
+ * (a supplier's), an integration document, a TD04 whose invoice is not the customer's, and a file
+ * whose supplier is a client, which is an invoice received from them.
+ */
+export function invoiceSheetFor(
+  fill: FileFill,
+  data: { clients: Client[]; invoices: Invoice[] },
+): { state: InvoiceSheetState } | { refused: SheetRefusal } {
+  const refusal = costRefusal(fill.invoice)
+  if (refusal?.kind === "several") return { refused: refusal }
+  const side = fileSide(fill.invoice, data.clients)
+  const draft = invoiceDraft(fill.invoice, data)
+  if (side.side === "received") {
+    if (refusal) return { refused: refusal }
+    if (side.supplierIsClient) return { refused: { kind: "received" } }
+    return { state: { kind: "record", clientId: null, fill } }
+  }
+  if (draft.credit) return draft.corrects ? { state: { kind: "credit", invoiceId: draft.corrects.id, fill } } : { refused: { kind: "noOriginal" } }
+  return { state: { kind: "record", clientId: draft.client?.id ?? null, fill } }
+}
 
 /** The form as its inputs hold it. amount and vat null = following the suggestion until typed over. */
 export type InvoiceSheetValues = {
@@ -241,7 +277,7 @@ export function InvoiceSheet({
     <Sheet open={open} onOpenChange={(next) => !next && onStateChange(null)}>
       {state && (
         <SheetBody
-          key={JSON.stringify(state)}
+          key={stateKey(state)}
           userId={userId}
           state={state}
           onStateChange={onStateChange}
@@ -338,6 +374,8 @@ function opening(input: {
   customerInvoices: Invoice[]
   /** A new credit note: what its invoice still bills once earlier credit notes are off. */
   creditLeft: number
+  /** What the XML says, when the form opens from one. */
+  draft: InvoiceDraft | null
   today: string
 }): {
   values: InvoiceSheetValues
@@ -345,7 +383,7 @@ function opening(input: {
   /** The number the suggested one follows: "Next after 17/2026". */
   after: string | null
 } {
-  const { state, target, credit, base, engagements, invoices, customerInvoices, today } = input
+  const { state, target, credit, base, engagements, invoices, customerInvoices, draft, today } = input
   const clientId = input.clientId ?? ""
   if (state.kind === "edit" && target) {
     const signed = (n: number) => String(credit ? Math.abs(n) : n)
@@ -380,15 +418,15 @@ function opening(input: {
         clientId,
         from: periodMonths(target)[0],
         to: target.yearMonth,
-        number: next.number,
-        amount: input.creditLeft > 0 ? String(input.creditLeft) : "",
-        vat: null,
+        number: draft?.number ?? next.number,
+        amount: draft ? draft.net : input.creditLeft > 0 ? String(input.creditLeft) : "",
+        vat: draft ? draft.vat : null,
         dueDate: "",
         paidDate: "",
         paidAccountId: "",
       },
       due: null,
-      after: next.after,
+      after: draft ? null : next.after,
     }
   }
   const record = state.kind === "record" ? state : null
@@ -407,15 +445,16 @@ function opening(input: {
       clientId,
       from,
       to,
-      number: next.number,
-      amount: null,
-      vat: null,
-      dueDate: due?.date ?? "",
+      number: draft?.number ?? next.number,
+      amount: draft ? draft.net : null,
+      vat: draft ? draft.vat : null,
+      dueDate: draft?.dueDate || (due?.date ?? ""),
       paidDate: "",
       paidAccountId: "",
     },
-    due,
-    after: next.after,
+    // The file's own due date has no basis to name: the form says where it came from.
+    due: draft?.dueDate ? null : due,
+    after: draft ? null : next.after,
   }
 }
 
@@ -430,6 +469,17 @@ function UseLink({ value, onClick }: { value: number; onClick: () => void }) {
 }
 
 /** A run of fields under a 12px caps eyebrow over a hairline. */
+/** A field's label, with the "From the file" tag under it when the XML filled the field. */
+function FieldLabel({ fromFile, children }: { fromFile: boolean; children: ReactNode }) {
+  if (!fromFile) return <FormLabel className={LABEL}>{children}</FormLabel>
+  return (
+    <div className={cn("flex flex-col items-start gap-1", LABEL)}>
+      <FormLabel>{children}</FormLabel>
+      <FromFileTag />
+    </div>
+  )
+}
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
@@ -467,7 +517,9 @@ function InvoiceForm({
   const deleteInvoice = useDeleteInvoice(userId)
   const [confirmDelete, setConfirmDelete] = useState(false)
   // The invoice file waits here until Save: Cancel uploads nothing.
-  const [fileDraft, setFileDraft] = useState<FileDraft>(NO_FILE_CHANGE)
+  const fill = state.kind === "edit" ? undefined : state.fill
+  // An XML dropped on the band is the form's first invoice file: it is uploaded on Save, like any picked file.
+  const [fileDraft, setFileDraft] = useState<FileDraft>(() => (fill ? { picked: [fill.file], removed: [] } : NO_FILE_CHANGE))
   const [saving, setSaving] = useState(false)
 
   // The invoice as opened: a refetch or Claude's edit while the sheet is open
@@ -495,6 +547,7 @@ function InvoiceForm({
   const creditedBefore = cents(earlier.reduce((s, c) => s + Math.abs(c.amount), 0))
   const creditLeft = original ? Math.max(0, cents(Math.abs(original.amount) - creditedBefore)) : 0
 
+  const draftOfFile = useMemo(() => (fill ? invoiceDraft(fill.invoice, { clients, invoices }) : null), [fill, clients, invoices])
   const [initial] = useState(() =>
     opening({
       state,
@@ -506,6 +559,7 @@ function InvoiceForm({
       invoices,
       customerInvoices,
       creditLeft,
+      draft: draftOfFile,
       today,
     }),
   )
@@ -583,6 +637,12 @@ function InvoiceForm({
     // The duplicate number shows as soon as he leaves the field.
     mode: "onTouched",
   })
+  // A number the file fills is checked at once, not on Save.
+  useEffect(() => {
+    if (fill) void form.trigger("number")
+    // Once, for the file the form opened on: a new file opens a new form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const values: InvoiceSheetValues = { ...initial.values, ...useWatch({ control: form.control }) }
   const dirty = form.formState.isDirty || draftChanges(fileDraft)
   const { suggestion, amount, vat, vatSuggested } = resolve(values)
@@ -640,7 +700,9 @@ function InvoiceForm({
   const vatShare = suggestion.vatShare
   const rate = IVA_RATE * 100
   const vatBadge = vatShare > 0.999 ? `${rate}%` : vatShare < 0.001 ? t("invoices.sheet.vat.none") : t("invoices.sheet.vat.onPart", { rate })
-  const vatHelp = mirror
+  const vatHelp = fill
+    ? t("fill.invoice.vatHint")
+    : mirror
     ? original
       ? t("invoices.sheet.vat.mirrors", { number: original.number })
       : t("invoices.sheet.vat.follows")
@@ -663,6 +725,80 @@ function InvoiceForm({
 
   const close = () => onStateChange(null)
   const pending = createInvoice.isPending || updateInvoice.isPending || saving
+
+  /** The way to New Cost, opened on this file: a received invoice is a cost. */
+  const addAsCost = (f: FileFill): BandAction => ({ label: t("fill.addAsCost"), href: "/costs", onClick: () => handOver("cost", f) })
+
+  /** What the band says when Record Invoice turns a file away. */
+  const refusalOf = (next: FileFill, refused: SheetRefusal): { title: string; text: string; action?: BandAction } => {
+    if (refused.kind === "noOriginal") {
+      const numbers = next.invoice.relatedInvoices.map((r) => r.number).join(", ")
+      return { title: t("fill.invoice.noOriginalTitle"), text: t("fill.invoice.noOriginalText", { numbers: numbers || "—" }) }
+    }
+    if (refused.kind === "received") {
+      return { title: t("fill.invoice.receivedTitle"), text: t("fill.invoice.receivedText", { name: next.invoice.supplier.name }), action: addAsCost(next) }
+    }
+    return refusalText(t, refused, next.invoice)
+  }
+
+  // Why the last file filled nothing; a file handed over and refused opens the sheet on this.
+  const [refusal, setRefusal] = useState<{ title: string; text: string; action?: BandAction } | null>(() => {
+    if (state.kind !== "record" || !state.refused) return null
+    const opened = invoiceSheetFor(state.refused, { clients, invoices })
+    return "refused" in opened ? refusalOf(state.refused, opened.refused) : null
+  })
+
+  /** The file chosen or dropped on the band: it fills this form, or says why it cannot. */
+  async function fillFrom(file: File) {
+    setRefusal(null)
+    const read = await readFill(t, file)
+    if ("refusal" in read) return setRefusal(read.refusal)
+    const next = newFill(file, read.invoice)
+    const opened = invoiceSheetFor(next, { clients, invoices })
+    if ("state" in opened) return onStateChange(opened.state)
+    setRefusal(refusalOf(next, opened.refused))
+  }
+
+  /** Clear: the form as it opens with no file; the customer stays when it was picked, and goes when the file picked it. */
+  const clearFile = () =>
+    onStateChange(
+      state.kind === "credit"
+        ? { kind: "record", clientId: null }
+        : { kind: "record", clientId: draftOfFile?.client?.id === clientId ? null : clientId, from: state.kind === "record" ? state.from : undefined, to: state.kind === "record" ? state.to : undefined },
+    )
+
+  // The date the file gives for the invoice it corrects, not the credit note's own.
+  const relatedDate = fill && original ? fill.invoice.relatedInvoices.find((r) => r.number.trim().toLowerCase() === original.number.trim().toLowerCase())?.date : undefined
+  const originalDate = relatedDate ? formatDate(new Date(`${relatedDate}T00:00:00`), "d MMM yyyy") : ""
+  const numberTaken = draftOfFile && !credit ? invoiceNumberTaken(invoices, draftOfFile.number) : undefined
+  const filledText = !fill
+    ? ""
+    : credit
+      ? t("fill.invoice.credit", { original: original?.number ?? "", dated: originalDate ? "yes" : "no", date: originalDate })
+      : needsClient
+        ? t("fill.invoice.noMatch", { name: fill.invoice.customer.name })
+        : numberTaken
+          ? t("fill.invoice.taken", { number: numberTaken.number })
+          : t("fill.invoice.filled")
+  const band =
+    state.kind === "edit" ? null : (
+      <FillBand
+        noun="invoice"
+        disabled={pending}
+        onFile={(file) => void fillFrom(file)}
+        onClear={clearFile}
+        refusal={refusal ?? undefined}
+        filled={
+          fill
+            ? { name: fill.file.name, text: filledText, action: needsClient ? addAsCost(fill) : undefined }
+            : undefined
+        }
+      />
+    )
+  const fromFile = fill !== undefined
+  // The picker stays on a file's sheet, on the client the file names or on the one picked instead.
+  const customerFromFile = state.kind === "record" && fill !== undefined && clientId !== null && draftOfFile?.client?.id === clientId
+  const customerPicked = state.kind === "record" && fill !== undefined && clientId !== null
 
   const submit = form.handleSubmit(async (v) => {
     const { amount: a, vat: vatText } = resolve(v)
@@ -746,7 +882,7 @@ function InvoiceForm({
         ? t("invoices.sheet.recordIntro", { name })
         : t("invoices.sheet.recordIntroPick")
 
-  const customers = needsClient
+  const customers = needsClient || customerPicked
     ? clients
         .map((c) => {
           const b = clientBilling({ clientId: c.id, engagements, timecards, invoices, today })
@@ -755,6 +891,29 @@ function InvoiceForm({
         .filter((r) => r.client.isActive || r.toInvoice > 0)
         .sort((a, b) => b.toInvoice - a.toInvoice || a.client.name.localeCompare(b.client.name))
     : []
+
+  /** The customer picker: picking one re-opens the sheet on that client's suggestion, and on the file when one filled it. */
+  const customerPicker = (field: { value: string; ref: RefCallBack }, hint: string) => (
+    <div className="min-w-0 space-y-1.5">
+      <Select value={field.value} onValueChange={(id) => onStateChange({ kind: "record", clientId: id, ...(fill && { fill }) })}>
+        <FormControl>
+          <SelectTrigger ref={field.ref}>
+            <SelectValue placeholder={t("invoices.sheet.pickCustomer")} />
+          </SelectTrigger>
+        </FormControl>
+        <SelectContent>
+          {customers.map(({ client, toInvoice: amount }) => (
+            <SelectItem key={client.id} value={client.id}>
+              {client.name}
+              {amount > 0 && ` · ${t("invoices.sheet.toInvoiceSuffix", { amount: eurCents(amount) })}`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FormDescription>{hint}</FormDescription>
+      <FormMessage />
+    </div>
+  )
 
   const pickMonth = (onChange: (v: string) => void, v: string) => {
     onChange(v)
@@ -804,6 +963,7 @@ function InvoiceForm({
         {/* noValidate: every error is the form's own red line, never the browser's tooltip. */}
         <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
           <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-6 py-5">
+            {band}
             {needsClient ? (
               <FormField
                 control={form.control}
@@ -811,45 +971,42 @@ function InvoiceForm({
                 render={({ field }) => (
                   <FormItem className={ROW}>
                     <FormLabel className={LABEL}>{t("invoices.table.customer")}</FormLabel>
-                    <div className="min-w-0 space-y-1.5">
-                      <Select
-                        value={field.value}
-                        // A customer picked re-opens the sheet on its suggestion.
-                        onValueChange={(id) => onStateChange({ kind: "record", clientId: id })}
-                      >
-                        <FormControl>
-                          <SelectTrigger ref={field.ref}>
-                            <SelectValue placeholder={t("invoices.sheet.pickCustomer")} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {customers.map(({ client, toInvoice: amount }) => (
-                            <SelectItem key={client.id} value={client.id}>
-                              {client.name}
-                              {amount > 0 && ` · ${t("invoices.sheet.toInvoiceSuffix", { amount: eurCents(amount) })}`}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>{t("invoices.sheet.customersFirst")}</FormDescription>
-                      <FormMessage />
-                    </div>
+                    {customerPicker(
+                      field,
+                      fill
+                        ? t("fill.invoice.customerNone", { vat: fill.invoice.customer.vat || "—", name: fill.invoice.customer.name })
+                        : t("invoices.sheet.customersFirst"),
+                    )}
                   </FormItem>
                 )}
               />
             ) : (
               <>
                 <Group title={state.kind !== "record" ? t("invoices.sheet.customerAndPeriod") : t("invoices.table.period")}>
-                  {state.kind !== "record" && (
-                    <div className={ROW}>
-                      <p className="text-sm font-medium">{t("invoices.table.customer")}</p>
-                      <div className="min-w-0 space-y-1.5">
-                        <p className="text-sm">{name}</p>
-                        <p className="text-[0.8rem] text-muted-foreground">
-                          {t("invoices.sheet.customerFixed")}
-                        </p>
+                  {customerPicked ? (
+                    <FormField
+                      control={form.control}
+                      name="clientId"
+                      render={({ field }) => (
+                        <FormItem className={ROW}>
+                          <FieldLabel fromFile={customerFromFile}>{t("invoices.table.customer")}</FieldLabel>
+                          {customerPicker(
+                            field,
+                            customerFromFile ? t("fill.invoice.customerHint", { vat: fill.invoice.customer.vat }) : t("fill.invoice.customerPicked", { name: fill.invoice.customer.name }),
+                          )}
+                        </FormItem>
+                      )}
+                    />
+                  ) : (
+                    state.kind !== "record" && (
+                      <div className={ROW}>
+                        <p className="text-sm font-medium">{t("invoices.table.customer")}</p>
+                        <div className="min-w-0 space-y-1.5">
+                          <p className="text-sm">{name}</p>
+                          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.sheet.customerFixed")}</p>
+                        </div>
                       </div>
-                    </div>
+                    )
                   )}
 
                   <FormField
@@ -955,7 +1112,7 @@ function InvoiceForm({
                     name="number"
                     render={({ field }) => (
                       <FormItem className={ROW}>
-                        <FormLabel className={LABEL}>{credit ? t("invoices.sheet.creditNumber") : t("invoices.sheet.invoiceNumber")}</FormLabel>
+                        <FieldLabel fromFile={fromFile}>{credit ? t("invoices.sheet.creditNumber") : t("invoices.sheet.invoiceNumber")}</FieldLabel>
                         <div className="min-w-0 space-y-1.5">
                           <FormControl>
                             <Input
@@ -984,7 +1141,7 @@ function InvoiceForm({
                     name="amount"
                     render={({ field }) => (
                       <FormItem className={ROW}>
-                        <FormLabel className={LABEL}>{credit ? t("invoices.sheet.amountCredited") : t("invoices.sheet.netAmount")}</FormLabel>
+                        <FieldLabel fromFile={fromFile}>{credit ? t("invoices.sheet.amountCredited") : t("invoices.sheet.netAmount")}</FieldLabel>
                         <div className="min-w-0 space-y-1.5">
                           <FormControl>
                             <MoneyInput
@@ -1001,7 +1158,7 @@ function InvoiceForm({
                               creditHelp
                             ) : (
                               <>
-                                {t("invoices.sheet.beforeVat")}{" "}
+                                {t("invoices.sheet.beforeVat")} {fromFile && `${t("fill.invoice.netHint")} `}
                                 {parts ?? (
                                   <>
                                     {opened
@@ -1047,9 +1204,12 @@ function InvoiceForm({
                     render={({ field }) => (
                       <FormItem className={ROW}>
                         {/* self-start: a stretched grid cell would centre the label on the help text. */}
-                        <div className={cn("flex items-center gap-2 self-start", LABEL)}>
-                          <FormLabel>{t("invoices.table.vat")}</FormLabel>
-                          {!credit && <Badge variant="outline">{vatBadge}</Badge>}
+                        <div className={cn("flex flex-col items-start gap-1 self-start", LABEL)}>
+                          <div className="flex items-center gap-2">
+                            <FormLabel>{t("invoices.table.vat")}</FormLabel>
+                            {!credit && <Badge variant="outline">{vatBadge}</Badge>}
+                          </div>
+                          {fromFile && <FromFileTag />}
                         </div>
                         <div className="min-w-0 space-y-1.5">
                           <FormControl>
@@ -1101,13 +1261,15 @@ function InvoiceForm({
                         name="dueDate"
                         render={({ field }) => (
                           <FormItem className={ROW}>
-                            <FormLabel className={LABEL}>{t("invoices.sheet.dueDate")}</FormLabel>
+                            <FieldLabel fromFile={fromFile && draftOfFile?.dueDate !== ""}>{t("invoices.sheet.dueDate")}</FieldLabel>
                             <div className="min-w-0 space-y-1.5">
                               <FormControl>
                                 <Input type="date" className="w-44" {...field} />
                               </FormControl>
                               <FormDescription>
-                                {initial.due
+                                {fromFile && draftOfFile?.dueDate
+                                  ? t("fill.invoice.dueHint")
+                                  : initial.due
                                   ? t("invoices.sheet.dueBasis", {
                                       basis: t("invoices.sheet.dueTerms", {
                                         number: initial.due.terms.number,

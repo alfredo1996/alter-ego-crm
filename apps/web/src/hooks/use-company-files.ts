@@ -1,10 +1,12 @@
 "use client"
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
 
 import { getBackend } from "@/lib/backend"
 
-import type { InvoiceFile } from "@/types"
+import type { FatturaPA } from "@/lib/fattura-pa"
+import type { CompanyExpenseCategory, InvoiceFile } from "@/types"
 
 /**
  * What the slot holds until Save: the files picked (uploaded on Save), and the stored ones, by their
@@ -18,6 +20,56 @@ export interface FileDraft {
 export const NO_FILE_CHANGE: FileDraft = { picked: [], removed: [] }
 
 export const draftChanges = (draft: FileDraft) => draft.picked.length > 0 || draft.removed.length > 0
+
+/**
+ * An invoice file read, waiting to fill a form: the file (it joins the form's Invoice Files draft, so
+ * nothing is written before Save), what it says, and a category picked for it in the import list.
+ * `id` tells one fill from the next, so a form opened on another file starts again.
+ */
+export interface FileFill {
+  id: number
+  file: File
+  invoice: FatturaPA
+  category?: CompanyExpenseCategory
+}
+
+let fills = 0
+export const newFill = (file: File, invoice: FatturaPA, category?: CompanyExpenseCategory): FileFill => ({ id: ++fills, file, invoice, ...(category && { category }) })
+
+// ponytail: module memory, so a reload between the two pages drops the file; it only has to live through one in-app navigation.
+let handedOver: { to: "cost" | "invoice"; fill: FileFill; at: number } | null = null
+
+/** How long a file left for the other page waits: a new tab, or a page that never loads, leaves one nobody picks up. */
+export const HANDOVER_MAX_MS = 60_000
+
+/** Leaves a fill for the other form's page to open on (Add It as a Cost, Record It as an Invoice). */
+export function handOver(to: "cost" | "invoice", fill: FileFill): void {
+  handedOver = { to, fill, at: Date.now() }
+}
+
+/** Forgets the file left for the other page (sign-out: the next user must not open it). */
+export function clearHandover(): void {
+  handedOver = null
+}
+
+/** The fill left for `to`, once: the page that shows that form opens it. */
+export function takeHandover(to: "cost" | "invoice"): FileFill | null {
+  if (handedOver?.to !== to) return null
+  const { fill, at } = handedOver
+  handedOver = null
+  return Date.now() - at > HANDOVER_MAX_MS ? null : fill
+}
+
+/** Opens the fill another page left for this one, once, when `ready` (the data the form needs is in). */
+export function useHandover(to: "cost" | "invoice", ready: boolean, open: (fill: FileFill) => void): void {
+  const done = useRef(false)
+  useEffect(() => {
+    if (!ready || done.current) return
+    done.current = true
+    const fill = takeHandover(to)
+    if (fill) open(fill)
+  })
+}
 
 /** The upload failed: nothing was stored and the record was not written. */
 export class FileUploadError extends Error {
