@@ -234,6 +234,7 @@ export function CashBookShell() {
         accounts={accounts}
         counted={counted}
         onAddLine={setBankLine}
+        openItems={{ invoices, expenses, movements, clients, engagements }}
         contentRef={checkContent}
       />
       <CompanyExpenseFormDialog

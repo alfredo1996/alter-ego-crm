@@ -2,11 +2,12 @@ import { eur } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth } from "@alter-ego/kernel/dates"
 import { addMonths, differenceInCalendarMonths, format } from "date-fns"
 
-import { eurCents } from "@/lib/invoices"
+import { MAX_BANK_FEE, round2, supplierDocuments, type SupplierDocument } from "@/lib/cash-book"
+import { eurCents, invoiceClientId, invoiceTotal } from "@/lib/invoices"
 import { costsFor, countedWhenPaid, estimateCovered, estimateRuns, nearestPaymentMonth, priceIn } from "@/lib/projection"
 import { english, type Translator } from "@/lib/translate"
 
-import type { CompanyExpense } from "@/types"
+import type { Client, CompanyExpense, CompanyMovement, Engagement, Invoice } from "@/types"
 
 const monthName = (yearMonth: string, pattern: string) => formatDate(new Date(`${yearMonth}-01T00:00:00`), pattern)
 
@@ -101,4 +102,63 @@ export function nextPaymentsLine(draft: CompanyExpense, expenses: CompanyExpense
     now: eur(now),
     was: stored ? t("cashBook.recurring.nextWas", { was: eur(costsFor(expenses, first)) }) : "",
   })
+}
+
+/** What a bank line could be paying, with how the bank's own description backs it. */
+export type Proposal =
+  | { kind: "invoice"; invoice: Invoice; client: string; shortfall: number; named: "number" | "client" | null }
+  | { kind: "supplier"; bill: SupplierDocument; named: "reference" | "name" | null }
+  | { kind: "recurring"; estimate: CompanyExpense; net: number; vat: number; named: "name" | null }
+
+export type OpenItems = {
+  invoices: Invoice[]
+  expenses: CompanyExpense[]
+  movements: CompanyMovement[]
+  clients: Pick<Client, "id" | "name">[]
+  engagements: Pick<Engagement, "id" | "clientId">[]
+}
+
+/** Letters and digits only, lower case: "Rossi Consulting S.r.l." and "ROSSI CONSULTING SRL" read alike. */
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+const mentions = (description: string, what: string | null | undefined) => {
+  const w = squash(what ?? "")
+  return w.length > 1 && squash(description).includes(w)
+}
+
+/**
+ * The records an unmatched bank line could be paying, likeliest first, from what is still open. Money in: unpaid
+ * invoices whose total equals it or exceeds it by at most MAX_BANK_FEE (Mark Paid books the shortfall as a bank
+ * fee); money out: supplier invoices owing exactly it, and recurring costs whose amount with VAT in that month it
+ * is. Exact before short; then those the description names. `decided` says the first one stands out: it is
+ * alone, or named where the next is not. Otherwise the caller offers the list. Pure, nothing is written.
+ */
+export function proposeFor(line: { amount: number; description: string }, day: string, open: OpenItems): { proposals: Proposal[]; decided: boolean } {
+  const amount = round2(Math.abs(line.amount))
+  const found: Proposal[] = []
+  if (line.amount > 0) {
+    for (const invoice of open.invoices) {
+      const shortfall = round2(invoiceTotal(invoice) - amount)
+      if (invoice.paidDate || invoice.amount <= 0 || shortfall < 0 || shortfall > MAX_BANK_FEE) continue
+      const client = open.clients.find((c) => c.id === invoiceClientId(invoice, open.engagements))?.name ?? ""
+      const named = mentions(line.description, invoice.number) ? "number" : mentions(line.description, client) ? "client" : null
+      found.push({ kind: "invoice", invoice, client, shortfall, named })
+    }
+  } else if (line.amount < 0) {
+    for (const bill of supplierDocuments(open.expenses, open.movements).docs) {
+      if (bill.owed !== amount) continue
+      const named = mentions(line.description, bill.expense.documentRef) ? "reference" : mentions(line.description, bill.expense.description) ? "name" : null
+      found.push({ kind: "supplier", bill, named })
+    }
+    const month = day.slice(0, 7)
+    for (const estimate of open.expenses.filter((e) => e.isRecurring)) {
+      const net = priceIn(estimate, month)
+      const vat = estimate.vat ?? 0
+      if (round2(net + vat) !== amount || !estimateRuns(estimate, month) || estimateCovered(estimate, month, open.expenses)) continue
+      found.push({ kind: "recurring", estimate, net, vat, named: mentions(line.description, estimate.description) ? "name" : null })
+    }
+  }
+  const rank = (p: Proposal) => (p.kind === "invoice" && p.shortfall > 0 ? 2 : 0) + (p.named ? 0 : 1)
+  const proposals = found.sort((a, b) => rank(a) - rank(b))
+  const [first, second] = proposals
+  return { proposals, decided: first !== undefined && (second === undefined || (first.named !== null && second.named === null)) }
 }

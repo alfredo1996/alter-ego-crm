@@ -102,4 +102,48 @@ test.describe("Check Balance with a bank statement", () => {
     await expect(check).toBeFocused()
     await expect(check.getByRole("list", { name: "Added" })).toContainText("Card payment")
   })
+
+  test("Cash Book: a client's payment names its invoice, and Mark Paid settles it on the bank's day", async ({ page }) => {
+    await signIn(page)
+    await page.evaluate(async (opened) => {
+      const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend
+      if (!backend) throw new Error("window.__mockBackend is missing: the server must run the mock backend")
+      const user = await backend.auth.getCurrentUser()
+      if (!user) throw new Error("not signed in")
+      await backend.db.createCompanyAccount(user.id, { name: "Main Bank", openingBalance: 1000, openingDate: new Date(opened + "T00:00:00") })
+      const clientId = (await backend.db.createClient(user.id, { name: "Nordwind Retail S.p.A." })).id
+      await backend.db.createInvoice(user.id, { clientId, number: "41/2026", yearMonth: opened.slice(0, 7), amount: 1000, vat: 220 })
+    }, format(subMonths(last, 1), "yyyy-MM-dd"))
+    await navigateTo(page, "Cash Book", "/cash-book")
+
+    await page.getByRole("button", { name: "Check Balance" }).first().click()
+    const check = page.getByRole("dialog", { name: "Check Balance" })
+    await check.getByLabel("Bank Statement").setInputFiles(statement(1000, 2220, [[5, 1220, "BONIFICO DA NORDWIND RETAIL S.P.A. SALDO FATT. 41/2026"]]))
+    await expect(check.getByText("1 day differs")).toBeVisible()
+    await expect(check.getByText(/its number is in the bank's description/)).toBeVisible()
+
+    await check.getByRole("list", { name: `Bank lines, ${dmy(5)}` }).getByRole("button", { name: "Mark 41/2026 Paid" }).click()
+    const add = page.getByRole("dialog", { name: /Add Movement/ })
+    await expect(add.getByRole("combobox", { name: "Type" })).toHaveText("Client Invoice Payment")
+    await expect(add.getByLabel("Paid on")).toHaveValue(ymd(5))
+    await add.getByRole("button", { name: "Mark Paid" }).click()
+    await expect(add).toBeHidden()
+    await expect(check).toBeFocused()
+    await expect(check.getByText("The statement matches the Cash Book.")).toBeVisible()
+  })
+
+  test("Month End: the Bank step's Check Balance proposes the unpaid invoice a line pays", async ({ page }) => {
+    await signIn(page)
+    await seedMonthEndExample(page, "D")
+    await navigateTo(page, "Month End", "/month-end")
+    await page.getByRole("region", { name: "Bank" }).getByRole("button", { name: "Check Balance" }).click()
+    const check = page.getByRole("dialog", { name: "Check Balance" })
+    // Lumen's invoice 14 (€4,050 + €891 VAT) is the open one: the number is in the description.
+    const number = `14/${new Date().getFullYear()}`
+    await check.getByLabel("Bank Statement").setInputFiles(statement(1000, 5941, [[20, 4941, `Lumen Srl invoice ${number}`]]))
+    await check.getByRole("list", { name: `Bank lines, ${dmy(20)}` }).getByRole("button", { name: `Mark ${number} Paid` }).click()
+    const add = page.getByRole("dialog", { name: /Add Movement/ })
+    await expect(add.getByRole("combobox", { name: "Type" })).toHaveText("Client Invoice Payment")
+    await expect(add.getByLabel("Paid on")).toHaveValue(ymd(20))
+  })
 })

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { estimateFacts, nextPaymentsLine, payHint, recurringStatus } from "../cash-book-recurring"
+import { estimateFacts, nextPaymentsLine, payHint, proposeFor, recurringStatus } from "../cash-book-recurring"
 
-import type { CompanyExpense } from "@/types"
+import type { CompanyExpense, CompanyMovement, Invoice } from "@/types"
 
 const at = new Date(2026, 4, 1)
 const d = (day: string) => new Date(`${day}T00:00:00`)
@@ -137,4 +137,94 @@ describe("payHint", () => {
     ["counted when paid: the nearest payment month", { ...q, countedWhenPaid: true }, "2026-05-10", 'The Plan counts this cost instead of "Accountant" in April 2026, the payment month nearest this date.'],
     ["no date yet", q, "", 'The Plan counts this cost instead of "Accountant" in its month.'],
   ])("%s", (_n, linked, date, want) => expect(payHint(linked, date)).toBe(want))
+})
+
+describe("proposeFor", () => {
+  const inv = (o: Partial<Invoice> & Pick<Invoice, "id" | "number" | "amount" | "vat">): Invoice => ({
+    userId: "u1", clientId: "nordwind", engagementId: null, fromMonth: null, yearMonth: "2026-11", dueDate: null,
+    paidDate: null, paidAccountId: null, files: [], createdAt: at, updatedAt: at, ...o,
+  })
+  const clients = [{ id: "nordwind", name: "Nordwind Retail S.p.A." }, { id: "rossi", name: "Rossi Consulting Srl" }]
+  const base = { invoices: [] as Invoice[], expenses: [] as CompanyExpense[], movements: [] as CompanyMovement[], clients, engagements: [] }
+  const incoming = (amount: number, description = "BONIFICO") => ({ amount, description })
+  const outgoing = (amount: number, description = "ADDEBITO") => ({ amount: -amount, description })
+  const ids = (p: ReturnType<typeof proposeFor>) => p.proposals.map((x) => (x.kind === "invoice" ? x.invoice.id : x.kind === "supplier" ? x.bill.expense.id : x.estimate.id))
+
+  it("proposes the unpaid invoice whose total (net + VAT) is the amount", () => {
+    const open = { ...base, invoices: [inv({ id: "a", number: "41/2026", amount: 2500, vat: 550 }), inv({ id: "b", number: "42/2026", amount: 100, vat: 22 })] }
+    const p = proposeFor(incoming(3050), "2026-12-03", open)
+    expect(ids(p)).toEqual(["a"])
+    expect(p.proposals[0]).toMatchObject({ shortfall: 0 })
+    expect(p.decided).toBe(true)
+  })
+
+  it("ranks the invoice whose number is in the description first, and decides on it", () => {
+    const open = { ...base, invoices: [inv({ id: "a", number: "39/2026", amount: 2500, vat: 550 }), inv({ id: "b", number: "41/2026", amount: 2500, vat: 550 })] }
+    const p = proposeFor(incoming(3050, "SALDO FATT. 41/2026"), "2026-12-03", open)
+    expect(ids(p)).toEqual(["b", "a"])
+    expect(p.decided).toBe(true)
+  })
+
+  it("ranks the invoice whose client is in the description first", () => {
+    const open = { ...base, invoices: [inv({ id: "a", number: "39/2026", amount: 2500, vat: 550 }), inv({ id: "b", number: "40/2026", clientId: "rossi", amount: 2500, vat: 550 })] }
+    const p = proposeFor(incoming(3050, "BONIFICO DA ROSSI CONSULTING SRL"), "2026-12-03", open)
+    expect(ids(p)).toEqual(["b", "a"])
+    expect(p.decided).toBe(true)
+  })
+
+  it("lists two equal invoices with neither named, and decides on neither", () => {
+    const open = { ...base, invoices: [inv({ id: "a", number: "39/2026", amount: 2500, vat: 550 }), inv({ id: "b", number: "40/2026", clientId: "rossi", amount: 2500, vat: 550 })] }
+    const p = proposeFor(incoming(3050, "BONIFICO"), "2026-12-03", open)
+    expect(ids(p)).toEqual(["a", "b"])
+    expect(p.decided).toBe(false)
+  })
+
+  it("proposes an invoice up to the bank-fee limit short, with the shortfall, and not beyond it or over it", () => {
+    const open = { ...base, invoices: [inv({ id: "a", number: "38/2026", amount: 1000, vat: 220 })] }
+    const short = proposeFor(incoming(1215), "2026-12-17", open)
+    expect(ids(short)).toEqual(["a"])
+    expect(short.proposals[0]).toMatchObject({ shortfall: 5 })
+    expect(ids(proposeFor(incoming(1170), "2026-12-17", open))).toEqual(["a"]) // exactly 50 short
+    expect(ids(proposeFor(incoming(1160), "2026-12-17", open))).toEqual([]) // 60 short
+    expect(ids(proposeFor(incoming(1225), "2026-12-17", open))).toEqual([]) // over the total
+  })
+
+  it("puts an exact invoice before a short one, even when the short one is named", () => {
+    const open = { ...base, invoices: [inv({ id: "short", number: "41/2026", amount: 1000, vat: 220 }), inv({ id: "exact", number: "42/2026", amount: 1000, vat: 215 })] }
+    expect(ids(proposeFor(incoming(1215, "FATT. 41/2026"), "2026-12-17", open))).toEqual(["exact", "short"])
+  })
+
+  it("never proposes a paid invoice, a credit note, or a cost for money in", () => {
+    const open = {
+      ...base,
+      invoices: [inv({ id: "p", number: "1/2026", amount: 1000, vat: 220, paidDate: d("2026-11-30") }), inv({ id: "nc", number: "NC 1", amount: -1000, vat: -220 })],
+      expenses: [cost({ id: "bill", amount: 1000, vat: 220, documentRef: "245/A" })],
+    }
+    expect(proposeFor(incoming(1220), "2026-12-17", open).proposals).toEqual([])
+  })
+
+  it("proposes the owed supplier invoice for money out, owed = total less payments, and never an invoice", () => {
+    const bill = cost({ id: "bill", description: "Verdi Grafica Srl", amount: 1110, vat: 244.6, documentRef: "245/A" })
+    const half = { id: "pay", kind: "supplier_payment", direction: "out", amount: 500, expenseId: "bill" } as CompanyMovement
+    const open = { ...base, expenses: [bill], movements: [half], invoices: [inv({ id: "a", number: "1/2026", amount: 854.6, vat: 0 })] }
+    expect(ids(proposeFor(outgoing(854.6, "FT 245/A"), "2026-12-11", open))).toEqual(["bill"])
+    expect(proposeFor(outgoing(1354.6), "2026-12-11", open).proposals).toEqual([]) // the whole total is no longer owed
+  })
+
+  it("proposes a recurring estimate for its month amount with VAT, not on the net, not outside its months, not once paid", () => {
+    const fibre = cost({ id: "fibre", description: "Fibre Internet", amount: 30, vat: 6.6, isRecurring: true, recurrenceMonths: 1, date: d("2026-01-09"), endMonth: "2026-12" })
+    const open = { ...base, expenses: [fibre] }
+    expect(ids(proposeFor(outgoing(36.6), "2026-12-09", open))).toEqual(["fibre"])
+    expect(proposeFor(outgoing(30), "2026-12-09", open).proposals).toEqual([])
+    expect(proposeFor(outgoing(36.6), "2027-01-09", open).proposals).toEqual([])
+    expect(proposeFor(outgoing(36.6), "2025-12-09", open).proposals).toEqual([])
+    const paid = cost({ id: "p", recurringExpenseId: "fibre", amount: 30, vat: 6.6, date: d("2026-12-03") })
+    expect(proposeFor(outgoing(36.6), "2026-12-09", { ...base, expenses: [fibre, paid] }).proposals).toEqual([])
+  })
+
+  it("proposes nothing when nothing matches, and money in never a supplier or a recurring cost", () => {
+    const open = { ...base, expenses: [cost({ id: "bill", amount: 100, vat: 0, documentRef: "9" }), cost({ id: "r", amount: 100, vat: 0, isRecurring: true, recurrenceMonths: 1 })] }
+    expect(proposeFor(outgoing(2.5), "2026-12-15", open)).toEqual({ proposals: [], decided: false })
+    expect(proposeFor(incoming(100), "2026-12-15", open).proposals).toEqual([])
+  })
 })

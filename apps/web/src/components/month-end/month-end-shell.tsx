@@ -560,6 +560,7 @@ export function MonthEndShell() {
         counted={book.counted}
         day={checklist.end}
         onAddLine={setBankLine}
+        openItems={{ invoices, expenses, movements, clients, engagements }}
         contentRef={checkContent}
       />
       <MovementDialog

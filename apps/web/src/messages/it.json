@@ -929,7 +929,42 @@
       "onlyDay": "Differisce solo il giorno (non contate)",
       "slip": "{description}: banca {bank}, prima nota {book}",
       "addedList": "Aggiunte",
-      "added": "Aggiunta · {date} · {description}"
+      "added": "Aggiunta · {date} · {description}",
+      "proposal": {
+        "record": "Registra pagamento {name}",
+        "choose": "Scegli cosa paga",
+        "more": "Altre scelte per la riga di {amount} del {date}",
+        "addHint": "Qualsiasi tipo, compilato con il giorno, l'importo e la descrizione, come ora",
+        "supplierSub": "{name} · {owed} da pagare",
+        "recurringSub": "Costo ricorrente · {amount} IVA inclusa",
+        "short": "Mancano {short}: Segna come pagata li registra come commissione bancaria.",
+        "others": "{n, plural, one {Ne combacia un'altra.} other {Ne combaciano altre #.}}",
+        "several": "{n, plural, other {# registrazioni potrebbero essere questa riga e la descrizione della banca non ne nomina nessuna.}}",
+        "none": {
+          "in": "Nessuna fattura da incassare di {amount}.",
+          "out": "Nessuna fattura fornitore da pagare né costo ricorrente di {amount}."
+        },
+        "why": {
+          "invoice": "Fattura {number} a {client}, {total} IVA inclusa:",
+          "supplier": "Fattura {ref} di {name} nei Costi, Da pagare: {owed} ancora dovuti, l'intera riga.",
+          "recurring": "{name}, costo ricorrente di {net}{hasVat, select, yes { + {vat} IVA} other {}} al mese, senza pagamenti registrati a {month}.",
+          "reason": {
+            "number": "il suo numero è nella descrizione della banca.",
+            "client": "il nome del cliente è nella descrizione.",
+            "only": "è l'unica fattura da incassare che combacia."
+          }
+        },
+        "because": {
+          "number": "il numero della fattura è nella descrizione",
+          "client": "il nome del cliente è nella descrizione",
+          "total": "il totale coincide con l'importo",
+          "near": "il totale supera l'importo di {short}",
+          "reference": "il riferimento della fattura è nella descrizione",
+          "supplier": "il nome del fornitore è nella descrizione",
+          "owes": "è quanto {ref} deve ancora",
+          "recurring": "è l'importo di {name} a {month}, IVA inclusa"
+        }
+      }
     },
     "owed": {
       "unknownCustomer": "Cliente sconosciuto",
@@ -1283,7 +1318,9 @@
         "inLoan": "Soldi che presti all'azienda: te li deve restituire. Non sono ricavi.",
         "inCapital": "Capitale versato nell'azienda: né ricavo né finanziamento.",
         "inRefund": "Soldi restituiti da un fornitore: abbassano i costi."
-      }
+      },
+      "fromBankLine": "Dalla riga della banca del {date}",
+      "bankLineBand": "{description}, {amount} {direction, select, in {sul conto} other {dal conto}} {account}. Proposta perché {because}: controllala, poi {action}."
     },
     "movements": {
       "type": "Tipo",
