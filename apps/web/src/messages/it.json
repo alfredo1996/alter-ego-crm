@@ -934,7 +934,7 @@
         "record": "Registra pagamento {name}",
         "choose": "Scegli cosa paga",
         "more": "Altre scelte per la riga di {amount} del {date}",
-        "addHint": "Qualsiasi tipo, compilato con il giorno, l'importo e la descrizione, come ora",
+        "addHint": "Qualsiasi tipo, compilato con il giorno, l'importo e la descrizione",
         "supplierSub": "{name} · {owed} da pagare",
         "recurringSub": "Costo ricorrente · {amount} IVA inclusa",
         "short": "Mancano {short}: Segna come pagata li registra come commissione bancaria.",

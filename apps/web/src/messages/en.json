@@ -934,7 +934,7 @@
         "record": "Record {name} Payment",
         "choose": "Choose What It Pays",
         "more": "More choices for the {amount} line of {date}",
-        "addHint": "Any type, filled in with the day, the amount and the description, as today",
+        "addHint": "Any type, filled in with the day, the amount and the description",
         "supplierSub": "{name} · {owed} owed",
         "recurringSub": "Recurring cost · {amount} incl. VAT",
         "short": "{short} short, which Mark Paid books as a bank fee.",

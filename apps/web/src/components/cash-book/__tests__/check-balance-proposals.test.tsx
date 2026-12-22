@@ -108,7 +108,7 @@ describe("Check Balance proposals", () => {
       "Mark 41/2026 PaidNordwind Retail S.p.A. · €3,050.00 · issued 01/05/2026",
       "Mark 39/2026 PaidRossi Consulting Srl · €3,050.00 · issued 01/05/2026",
     ])
-    expect(within(menu).getByRole("menuitem")).toHaveTextContent("Add to Cash BookAny type, filled in with the day, the amount and the description, as today")
+    expect(within(menu).getByRole("menuitem")).toHaveTextContent(/^Add to Cash BookAny type, filled in with the day, the amount and the description$/)
     fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Mark 39\/2026 Paid/ }))
     expect(onAddLine.mock.calls[0][0]).toMatchObject({ pays: { type: "invoice", invoiceId: "i39" } })
   })
