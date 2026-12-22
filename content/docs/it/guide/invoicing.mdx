@@ -28,4 +28,4 @@ La fascia in cima a **Registra fattura** e **Nuovo costo** legge un XML FatturaP
 
 ## Connettore
 
-Strumenti: `list_invoices`, `get_unbilled`, `create_invoice`, `update_invoice`, `mark_invoice_paid`, `delete_invoice`, e per i file `get_file`, `attach_file`, `create_upload_url`, `complete_upload`, `remove_file`. Un file oltre circa 10 KB passa da `create_upload_url` e `complete_upload`, così l'assistente non deve scriverne i byte.
+Strumenti: `list_invoices`, `get_unbilled`, `create_invoice`, `update_invoice`, `mark_invoice_paid`, `delete_invoice`, e per i file `get_file`, `attach_file`, `create_upload_url`, `complete_upload`, `remove_file`. Un file oltre circa 10 KB passa da `create_upload_url` e `complete_upload`, così l'assistente non deve scriverne i byte. Il link apre anche una pagina, senza accesso (la chiave è il link), che mostra la riga a cui va il file e ti fa scegliere il file da solo; poi di' all'assistente che hai finito, e `complete_upload` lo aggiunge.
