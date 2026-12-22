@@ -28,4 +28,4 @@ The band at the top of **Record Invoice** and **New Cost** reads a FatturaPA XML
 
 ## Connector
 
-Tools: `list_invoices`, `get_unbilled`, `create_invoice`, `update_invoice`, `mark_invoice_paid`, `delete_invoice`, and for files `get_file`, `attach_file`, `create_upload_url`, `complete_upload`, `remove_file`. A file over about 10 KB goes through `create_upload_url` and `complete_upload`, so that the assistant does not write its bytes out.
+Tools: `list_invoices`, `get_unbilled`, `create_invoice`, `update_invoice`, `mark_invoice_paid`, `delete_invoice`, and for files `get_file`, `attach_file`, `create_upload_url`, `complete_upload`, `remove_file`. A file over about 10 KB goes through `create_upload_url` and `complete_upload`, so that the assistant does not write its bytes out. The link also opens a page, with no sign-in (the link is the key), that shows the row the file is for and lets you pick the file yourself; then tell the assistant it is done, and `complete_upload` adds it.
