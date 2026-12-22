@@ -103,6 +103,7 @@ export function MonthEndShell() {
   const loansQuery = useCompanyLoans(user?.id)
   const deadlinesQuery = useCompanyDeadlines(user?.id)
   const { data: engagements = [] } = engagementsQuery
+  const allLoaded = [invoicesQuery, expensesQuery, movementsQuery, clientsQuery, engagementsQuery].every((q) => q.isSuccess)
   const { data: clients = [] } = clientsQuery
   const { data: collaborators = [] } = useCollaborators(user?.id)
   const { data: allocations = [] } = allocationsQuery
@@ -560,7 +561,8 @@ export function MonthEndShell() {
         counted={book.counted}
         day={checklist.end}
         onAddLine={setBankLine}
-        openItems={{ invoices, expenses, movements, clients, engagements }}
+        // Only once every list has arrived: "No unpaid invoice" must not say so of a list still loading or failed.
+        openItems={allLoaded ? { invoices, expenses, movements, clients, engagements } : undefined}
         contentRef={checkContent}
       />
       <MovementDialog

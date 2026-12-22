@@ -938,7 +938,12 @@
         "supplierSub": "{name} · {owed} owed",
         "recurringSub": "Recurring cost · {amount} incl. VAT",
         "short": "{short} short, which Mark Paid books as a bank fee.",
-        "others": "{n, plural, one {One more candidate fits.} other {# more candidates fit.}}",
+        "others": {
+          "invoice": "{n, plural, one {One more unpaid invoice has the same total.} other {# more unpaid invoices have the same total.}}",
+          "supplier": "{n, plural, one {One more supplier invoice owes the same.} other {# more supplier invoices owe the same.}}",
+          "recurring": "{n, plural, one {One more recurring cost has the same amount.} other {# more recurring costs have the same amount.}}"
+        },
+        "invoiceSub": "{client} · {total} · issued {date}",
         "several": "{n, plural, other {# records could be this line, and the bank's description names none of them.}}",
         "none": {
           "in": "No unpaid invoice of {amount}.",
@@ -947,7 +952,7 @@
         "why": {
           "invoice": "Invoice {number} to {client}, {total} incl. VAT:",
           "supplier": "{name}'s invoice {ref} on Costs, Not Paid Yet: {owed} owed, the whole line.",
-          "recurring": "{name}, a recurring cost of {net}{hasVat, select, yes { + {vat} VAT} other {}} a month, with no payment recorded in {month} yet.",
+          "recurring": "{name}, a recurring cost of {net}{hasVat, select, yes { + {vat} VAT} other {}}{cadence, select, month { a month} other { every {every} months}}, with no payment recorded in {month} yet.",
           "reason": {
             "number": "its number is in the bank's description.",
             "client": "the client's name is in the description.",

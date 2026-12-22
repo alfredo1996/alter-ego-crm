@@ -44,7 +44,7 @@ const statement = (lines: [string, number, string][]) =>
 
 afterEach(cleanup)
 
-async function load(lines: [string, number, string][], items: OpenItems) {
+async function load(lines: [string, number, string][], items: OpenItems | undefined) {
   const onAddLine = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -104,12 +104,12 @@ describe("Check Balance proposals", () => {
     expect(within(lineOf("03/12/2026")).getByRole("button", { name: "Mark 41/2026 Paid" })).toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole("button", { name: "More choices for the €3,050.00 line of 03/12/2026" }), { key: "Enter" })
     const menu = await screen.findByRole("menu")
-    expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
-      "Mark 41/2026 PaidNordwind Retail S.p.A. · €3,050.00",
-      "Mark 39/2026 PaidRossi Consulting Srl · €3,050.00",
-      "Add to Cash BookAny type, filled in with the day, the amount and the description, as today",
+    expect(within(menu).getAllByRole("menuitemradio").map((i) => i.textContent)).toEqual([
+      "Mark 41/2026 PaidNordwind Retail S.p.A. · €3,050.00 · issued 01/05/2026",
+      "Mark 39/2026 PaidRossi Consulting Srl · €3,050.00 · issued 01/05/2026",
     ])
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /Mark 39\/2026 Paid/ }))
+    expect(within(menu).getByRole("menuitem")).toHaveTextContent("Add to Cash BookAny type, filled in with the day, the amount and the description, as today")
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Mark 39\/2026 Paid/ }))
     expect(onAddLine.mock.calls[0][0]).toMatchObject({ pays: { type: "invoice", invoiceId: "i39" } })
   })
 
@@ -125,7 +125,8 @@ describe("Check Balance proposals", () => {
     )
     expect(screen.getByText("2 records could be this line, and the bank's description names none of them.")).toBeInTheDocument()
     fireEvent.click(within(lineOf("03/12/2026")).getByRole("button", { name: "Choose What It Pays" }))
-    expect(await screen.findAllByRole("menuitem")).toHaveLength(3)
+    expect(await screen.findAllByRole("menuitemradio")).toHaveLength(2)
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1)
     expect(onAddLine).not.toHaveBeenCalled()
   })
 
@@ -143,5 +144,68 @@ describe("Check Balance proposals", () => {
     await load([["2026-12-17", 1215, "BONIFICO DA ROSSI CONSULTING SRL"]], open({ invoices: [invoice({ id: "i38", number: "38/2026", clientId: "rossi", amount: 1000, vat: 220 })] }))
     expect(screen.getByText(/€5\.00 short, which Mark Paid books as a bank fee\. The client's name is in the description\./)).toBeInTheDocument()
     await waitFor(() => expect(within(lineOf("17/12/2026")).getByRole("button", { name: "Mark 38/2026 Paid" })).toBeInTheDocument())
+  })
+
+  it("says nothing and keeps Add to Cash Book while the lists are not in", async () => {
+    await load([["2026-12-15", -2.5, "COMMISSIONI SU BONIFICO"]], undefined)
+    expect(screen.queryByText(/No owed supplier invoice/)).not.toBeInTheDocument()
+    expect(within(lineOf("15/12/2026")).getByRole("button", { name: "Add to Cash Book" })).toBeInTheDocument()
+  })
+
+  it("tells two equal invoices apart in the menu by the day each was issued, and says how many more share the total", async () => {
+    await load(
+      [["2026-12-03", 3050, "BONIFICO DA NORDWIND RETAIL S.P.A. SALDO FATT. 41/2026"]],
+      open({
+        invoices: [
+          invoice({ id: "i39", number: "39/2026", clientId: "rossi", amount: 2500, vat: 550, createdAt: d("2026-11-30") }),
+          invoice({ id: "i41", number: "41/2026", amount: 2500, vat: 550, createdAt: d("2026-11-28") }),
+        ],
+      }),
+    )
+    expect(screen.getByText(/One more unpaid invoice has the same total\./)).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole("button", { name: /More choices/ }), { key: "Enter" })
+    const menu = await screen.findByRole("menu")
+    expect(within(menu).getAllByRole("menuitemradio").map((i) => [i.textContent, i.getAttribute("aria-checked")])).toEqual([
+      ["Mark 41/2026 PaidNordwind Retail S.p.A. · €3,050.00 · issued 28/11/2026", "true"],
+      ["Mark 39/2026 PaidRossi Consulting Srl · €3,050.00 · issued 30/11/2026", "false"],
+    ])
+  })
+
+  it("makes the undecided button a menu button, and Escape returns to it", async () => {
+    await load(
+      [["2026-12-03", 3050, "BONIFICO"]],
+      open({ invoices: [invoice({ id: "i39", number: "39/2026", clientId: "rossi", amount: 2500, vat: 550 }), invoice({ id: "i41", number: "41/2026", amount: 2500, vat: 550 })] }),
+    )
+    const button = within(lineOf("03/12/2026")).getByRole("button", { name: "Choose What It Pays" })
+    expect(button).toHaveAttribute("aria-haspopup", "menu")
+    expect(button).toHaveAttribute("aria-expanded", "false")
+    fireEvent.click(button)
+    await screen.findByRole("menu")
+    expect(button).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getAllByRole("menuitemradio").map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "false"])
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    await waitFor(() => expect(button).toHaveFocus())
+  })
+
+  it("names the Plan month a late debit stands for, and the cadence of a quarterly cost", async () => {
+    await load(
+      [["2027-01-02", -732, "BONIFICO STUDIO"]],
+      open({ expenses: [expense({ id: "q", description: "Accountant", amount: 600, vat: 132, isRecurring: true, recurrenceMonths: 3, countedWhenPaid: true, date: d("2026-03-30") })] }),
+    )
+    expect(screen.getByText("Accountant, a recurring cost of €600.00 + €132.00 VAT every 3 months, with no payment recorded in December yet.")).toBeInTheDocument()
+  })
+
+  it("leaves a description that holds only a date, or part of a number, unnamed: the list opens, nothing is guessed", async () => {
+    const onAddLine = await load(
+      [["2026-02-16", 1220, "BONIFICO SEPA DEL 15/02/2026"]],
+      open({ invoices: [invoice({ id: "a", number: "5/2026", amount: 1000, vat: 220 }), invoice({ id: "b", number: "2/2026", clientId: "rossi", amount: 1000, vat: 220 })] }),
+    )
+    expect(screen.getByRole("button", { name: "Choose What It Pays" })).toBeInTheDocument()
+    expect(onAddLine).not.toHaveBeenCalled()
+  })
+
+  it("gives the plain Add to Cash Book button the width of the row on a phone", async () => {
+    await load([["2026-12-15", -2.5, "COMMISSIONI SU BONIFICO"]], open({}))
+    expect(within(lineOf("15/12/2026")).getByRole("button", { name: "Add to Cash Book" })).toHaveClass("max-sm:flex-1")
   })
 })

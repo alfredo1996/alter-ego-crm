@@ -938,7 +938,12 @@
         "supplierSub": "{name} · {owed} da pagare",
         "recurringSub": "Costo ricorrente · {amount} IVA inclusa",
         "short": "Mancano {short}: Segna come pagata li registra come commissione bancaria.",
-        "others": "{n, plural, one {Ne combacia un'altra.} other {Ne combaciano altre #.}}",
+        "others": {
+          "invoice": "{n, plural, one {Un'altra fattura da incassare ha lo stesso totale.} other {Altre # fatture da incassare hanno lo stesso totale.}}",
+          "supplier": "{n, plural, one {Un'altra fattura fornitore ha lo stesso importo da pagare.} other {Altre # fatture fornitore hanno lo stesso importo da pagare.}}",
+          "recurring": "{n, plural, one {Un altro costo ricorrente ha lo stesso importo.} other {Altri # costi ricorrenti hanno lo stesso importo.}}"
+        },
+        "invoiceSub": "{client} · {total} · emessa il {date}",
         "several": "{n, plural, other {# registrazioni potrebbero essere questa riga e la descrizione della banca non ne nomina nessuna.}}",
         "none": {
           "in": "Nessuna fattura da incassare di {amount}.",
@@ -947,7 +952,7 @@
         "why": {
           "invoice": "Fattura {number} a {client}, {total} IVA inclusa:",
           "supplier": "Fattura {ref} di {name} nei Costi, Da pagare: {owed} ancora dovuti, l'intera riga.",
-          "recurring": "{name}, costo ricorrente di {net}{hasVat, select, yes { + {vat} IVA} other {}} al mese, senza pagamenti registrati a {month}.",
+          "recurring": "{name}, costo ricorrente di {net}{hasVat, select, yes { + {vat} IVA} other {}}{cadence, select, month { al mese} other { ogni {every} mesi}}, senza pagamenti registrati a {month}.",
           "reason": {
             "number": "il suo numero è nella descrizione della banca.",
             "client": "il nome del cliente è nella descrizione.",

@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
   Dialog,
@@ -14,6 +14,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
@@ -22,7 +24,7 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { format } from "date-fns"
-import { Check, ChevronDown } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useId, useRef, useState, type DragEvent, type Ref } from "react"
 
@@ -458,7 +460,7 @@ function StatementDays({
 }
 
 /** The words a proposal goes by: its button, its menu line and the reason Add Movement's band gives. */
-function proposalWords(t: Translator, p: Proposal, day: string, amount: number) {
+function proposalWords(t: Translator, p: Proposal, amount: number) {
   if (p.kind === "invoice") {
     const total = invoiceTotal(p.invoice)
     const because =
@@ -471,7 +473,7 @@ function proposalWords(t: Translator, p: Proposal, day: string, amount: number) 
             : t("cashBook.check.proposal.because.total")
     return {
       label: t("monthEnd.markNumberPaid", { number: p.invoice.number }),
-      sub: `${p.client || t("invoices.unknownCustomer")} · ${eurCents(total)}`,
+      sub: t("cashBook.check.proposal.invoiceSub", { client: p.client || t("invoices.unknownCustomer"), total: eurCents(total), date: dayLabel(format(p.invoice.createdAt, "yyyy-MM-dd")) }),
       because,
       pays: { type: "invoice", invoiceId: p.invoice.id, because } satisfies BankLinePays,
     }
@@ -491,7 +493,7 @@ function proposalWords(t: Translator, p: Proposal, day: string, amount: number) 
       pays: { type: "supplier_payment", expenseId: p.bill.expense.id, because } satisfies BankLinePays,
     }
   }
-  const month = format(new Date(`${day}T00:00:00`), "MMMM")
+  const month = formatYearMonth(p.month, "MMMM")
   const because = t("cashBook.check.proposal.because.recurring", { name: p.estimate.description, month })
   return {
     label: t("cashBook.check.proposal.record", { name: p.estimate.description }),
@@ -507,12 +509,18 @@ const REASONS = {
   only: "cashBook.check.proposal.why.reason.only",
 } as const
 
+const OTHERS = {
+  invoice: "cashBook.check.proposal.others.invoice",
+  supplier: "cashBook.check.proposal.others.supplier",
+  recurring: "cashBook.check.proposal.others.recurring",
+} as const
+
 /** What sits under the button: why the first proposal, or that the list is open, or that nothing fits. */
-function whyText(t: Translator, proposals: Proposal[], decided: boolean, day: string, amount: number): string {
+function whyText(t: Translator, proposals: Proposal[], decided: boolean, amount: number): string {
   const first = proposals[0]
   if (!first) return t(amount > 0 ? "cashBook.check.proposal.none.in" : "cashBook.check.proposal.none.out", { amount: eurCents(Math.abs(amount)) })
   if (!decided) return t("cashBook.check.proposal.several", { n: proposals.length })
-  const more = proposals.length > 1 ? ` ${t("cashBook.check.proposal.others", { n: proposals.length - 1 })}` : ""
+  const more = proposals.length > 1 ? ` ${t(OTHERS[first.kind], { n: proposals.length - 1 })}` : ""
   if (first.kind === "invoice") {
     const head = t("cashBook.check.proposal.why.invoice", { number: first.invoice.number, client: first.client || t("invoices.unknownCustomer"), total: eurCents(invoiceTotal(first.invoice)) })
     const reason = t(REASONS[first.named ?? "only"])
@@ -523,7 +531,7 @@ function whyText(t: Translator, proposals: Proposal[], decided: boolean, day: st
   if (first.kind === "supplier") {
     return `${t("cashBook.check.proposal.why.supplier", { name: first.bill.expense.description, ref: first.bill.expense.documentRef ?? "", owed: eurCents(first.bill.owed) })}${more}`
   }
-  return `${t("cashBook.check.proposal.why.recurring", { name: first.estimate.description, net: eurCents(first.net), vat: eurCents(first.vat), hasVat: first.vat > 0 ? "yes" : "no", month: format(new Date(`${day}T00:00:00`), "MMMM") })}${more}`
+  return `${t("cashBook.check.proposal.why.recurring", { name: first.estimate.description, net: eurCents(first.net), vat: eurCents(first.vat), hasVat: first.vat > 0 ? "yes" : "no", cadence: (first.estimate.recurrenceMonths ?? 1) === 1 ? "month" : "other", every: first.estimate.recurrenceMonths ?? 1, month: formatYearMonth(first.month, "MMMM") })}${more}`
 }
 
 /**
@@ -545,9 +553,10 @@ function BankLineRow({
   const t = useTranslations()
   const whyId = useId()
   const [menu, setMenu] = useState(false)
+  const main = useRef<HTMLButtonElement>(null)
   const unmatched = !line.matched && onPick
   const { proposals, decided } = unmatched && openItems ? proposeFor(line, day, openItems) : { proposals: [], decided: false }
-  const words = proposals.map((p) => proposalWords(t, p, day, Math.abs(line.amount)))
+  const words = proposals.map((p) => proposalWords(t, p, Math.abs(line.amount)))
   return (
     <li className={cn("space-y-1", line.matched && "text-muted-foreground")}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -558,7 +567,7 @@ function BankLineRow({
         <span className="flex max-w-full items-center gap-2 max-sm:w-full">
           <span className="tabular-nums max-sm:mr-auto">{eurCents(line.amount)}</span>
           {unmatched && words.length === 0 && (
-            <Button type="button" size="sm" variant="outline" aria-describedby={openItems ? whyId : undefined} onClick={() => onPick()}>
+            <Button type="button" size="sm" variant="outline" className="max-sm:flex-1" aria-describedby={openItems ? whyId : undefined} onClick={() => onPick()}>
               {t("cashBook.check.add")}
             </Button>
           )}
@@ -566,11 +575,13 @@ function BankLineRow({
             <DropdownMenu open={menu} onOpenChange={setMenu}>
               <span className="inline-flex min-w-0 items-stretch max-sm:flex-1">
                 <Button
+                  ref={main}
                   type="button"
                   size="sm"
                   variant="outline"
                   className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal py-1 rounded-r-none border-r-0 bg-info-soft text-info-soft-foreground hover:bg-info-soft/70 pointer-coarse:min-h-11"
                   aria-describedby={whyId}
+                  {...(!decided && { "aria-haspopup": "menu" as const, "aria-expanded": menu })}
                   onClick={() => (decided ? onPick(words[0].pays) : setMenu(true))}
                 >
                   {decided ? words[0].label : t("cashBook.check.proposal.choose")}
@@ -587,19 +598,29 @@ function BankLineRow({
                   </Button>
                 </DropdownMenuTrigger>
               </span>
-              <DropdownMenuContent align="end" className="w-[min(24rem,calc(100vw-1.5rem))]">
-                {words.map((w, k) => (
-                  <DropdownMenuItem key={k} className="items-start gap-2 pointer-coarse:min-h-11" onSelect={() => onPick(w.pays)}>
-                    {decided && k === 0 ? <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0" /> : <span aria-hidden className="w-4 shrink-0" />}
-                    <span>
-                      <span className="block font-medium">{w.label}</span>
-                      <span className="block text-xs text-muted-foreground">{w.sub}</span>
-                    </span>
-                  </DropdownMenuItem>
-                ))}
+              <DropdownMenuContent
+                align="end"
+                className="w-[min(24rem,calc(100vw-1.5rem))]"
+                // Opened by the main button when nothing is decided: Escape goes back to it, not to the arrow.
+                onCloseAutoFocus={(e) => {
+                  if (decided) return
+                  e.preventDefault()
+                  main.current?.focus()
+                }}
+              >
+                {/* The proposal is the checked one; with no clear favourite none is. */}
+                <DropdownMenuRadioGroup value={decided ? "0" : ""}>
+                  {words.map((w, k) => (
+                    <DropdownMenuRadioItem key={k} value={String(k)} className="items-start pointer-coarse:min-h-11" onSelect={() => onPick(w.pays)}>
+                      <span>
+                        <span className="block font-medium">{w.label}</span>
+                        <span className="block text-xs text-muted-foreground">{w.sub}</span>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="items-start gap-2 pointer-coarse:min-h-11" onSelect={() => onPick()}>
-                  <span aria-hidden className="w-4 shrink-0" />
+                <DropdownMenuItem className="items-start pl-8 pointer-coarse:min-h-11" onSelect={() => onPick()}>
                   <span>
                     <span className="block font-medium">{t("cashBook.check.add")}</span>
                     <span className="block text-xs text-muted-foreground">{t("cashBook.check.proposal.addHint")}</span>
@@ -612,7 +633,7 @@ function BankLineRow({
       </div>
       {unmatched && openItems && (
         <p id={whyId} className="text-xs text-muted-foreground">
-          {whyText(t, proposals, decided, day, line.amount)}
+          {whyText(t, proposals, decided, line.amount)}
         </p>
       )}
     </li>

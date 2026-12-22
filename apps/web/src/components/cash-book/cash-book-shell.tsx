@@ -118,6 +118,7 @@ export function CashBookShell() {
   const { data: loans = [] } = loansQuery
   const { data: clients = [] } = clientsQuery
   const { data: engagements = [] } = engagementsQuery
+  const allLoaded = [invoicesQuery, expensesQuery, movementsQuery, clientsQuery, engagementsQuery].every((q) => q.isSuccess)
 
   const [today] = useState(() => isoDate(new Date()))
   // Where a link (Month End's) opens the page: a known tab, a month up to this one; anything else is ignored.
@@ -234,7 +235,8 @@ export function CashBookShell() {
         accounts={accounts}
         counted={counted}
         onAddLine={setBankLine}
-        openItems={{ invoices, expenses, movements, clients, engagements }}
+        // Only once every list has arrived: "No unpaid invoice" must not say so of a list still loading or failed.
+        openItems={allLoaded ? { invoices, expenses, movements, clients, engagements } : undefined}
         contentRef={checkContent}
       />
       <CompanyExpenseFormDialog
