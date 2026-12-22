@@ -398,6 +398,8 @@ export function MarkPaidForm({
   titleId,
   defaultPaidDate,
   defaultAccount,
+  defaultReceived,
+  settleCredits = true,
   onDone,
 }: {
   userId: string | undefined
@@ -414,6 +416,10 @@ export function MarkPaidForm({
   defaultPaidDate?: string
   /** An account id; the last one used when not given. */
   defaultAccount?: string
+  /** What arrived, when a bank line says so: typed into Amount Received. Left out, the invoice's total is expected. */
+  defaultReceived?: number
+  /** Whether the credit notes offered start ticked (the usual); false when the amount received is the invoice's total with them left open. */
+  settleCredits?: boolean
   onDone: () => void
 }) {
   const t = useTranslations()
@@ -465,9 +471,9 @@ export function MarkPaidForm({
     ),
     defaultValues: {
       paidDate: defaultPaidDate ?? today,
-      settle: credits.map((c) => c.id),
+      settle: settleCredits ? credits.map((c) => c.id) : [],
       accountId: defaultAccount ?? defaultAccountId(accounts ?? []),
-      received: null,
+      received: defaultReceived === undefined ? null : String(defaultReceived),
     },
   })
   const settle = useWatch({ control: form.control, name: "settle" })

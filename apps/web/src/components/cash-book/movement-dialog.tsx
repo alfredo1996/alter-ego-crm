@@ -38,7 +38,7 @@ import {
   round2,
   supplierDocuments,
 } from "@/lib/cash-book"
-import { payHint } from "@/lib/cash-book-recurring"
+import { invoiceFit, payHint, recurringMonth, recurringVat } from "@/lib/cash-book-recurring"
 import { categoryText, kindText } from "@/lib/cash-words"
 import { defaultCost, defaultLoan, defaultMovement, defaultTransfer, type DefaultLanguage } from "@/lib/default-description"
 import { eurCents, invoiceClientId, invoiceTotal, openCredits } from "@/lib/invoices"
@@ -98,12 +98,21 @@ export type MovementPreset =
       date: string
       description: string
       accountId: string
+      /** The record Check Balance proposed this line pays: the form opens on its type and record. Nothing is saved before the owner does. */
+      pays?: BankLinePays
     }
+
+/** What a proposed bank line pays, with the reason the band gives. */
+export type BankLinePays = { because: string } & (
+  | { type: "invoice"; invoiceId: string }
+  | { type: "supplier_payment"; expenseId: string }
+  | { type: "cost"; estimateId: string }
+)
 
 const NONE = "none"
 
 const presetKey = (p: MovementPreset) =>
-  "bankLine" in p ? `bank-${p.accountId}-${p.date}-${p.direction}-${p.amount}-${p.description}` : `pay-${"expenseId" in p ? p.expenseId : p.leaseId}`
+  "bankLine" in p ? `bank-${p.accountId}-${p.date}-${p.direction}-${p.amount}-${p.description}-${p.pays ? ("invoiceId" in p.pays ? p.pays.invoiceId : "estimateId" in p.pays ? p.pays.estimateId : p.pays.expenseId) : ""}` : `pay-${"expenseId" in p ? p.expenseId : p.leaseId}`
 
 type TypeOption = { value: TypeValue }
 // ponytail: rare reversals (VAT refund, income reversed, capital returned) stay off the list until one happens.
@@ -208,7 +217,18 @@ function typeText(t: Translator, direction: Direction, type: string): string {
   const words = typeWords(direction, type)
   return (words ? t(words.label) : null) ?? (isKind(type) ? kindText(t, type, direction) : "")
 }
-function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: string, preset: MovementPreset | null): Values {
+/** What a proposal fills in beyond the bank line's own day, account, amount and description. */
+function paysValues(pays: BankLinePays | undefined, expenses: CompanyExpense[], day: string): Partial<Values> {
+  if (!pays) return {}
+  if (pays.type === "invoice") return { invoiceId: pays.invoiceId }
+  const record = expenses.find((e) => e.id === (pays.type === "cost" ? pays.estimateId : pays.expenseId))
+  if (pays.type === "supplier_payment") {
+    return { expenseId: pays.expenseId, project: record?.project ?? "", documentRef: record?.documentRef ?? "" }
+  }
+  // The VAT of the month it stands for, at that month's price (the matching used the same).
+  return { estimateId: pays.estimateId, vat: String(record ? recurringVat(record, recurringMonth(record, day)) : 0), ...(record && { category: record.category }) }
+}
+function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: string, preset: MovementPreset | null, expenses: CompanyExpense[]): Values {
   const costFields = { category: "other" as const, vat: "0", estimateId: NONE, expenseId: "" }
   if (!m) {
     return {
@@ -216,10 +236,10 @@ function valuesOf(m: CompanyMovement | null, accounts: CompanyAccount[], today: 
       date: today, description: "", counterparty: "", project: "", documentRef: "", notes: "", ...costFields,
       ...(preset && {
         direction: preset.direction,
-        type: "bankLine" in preset ? (preset.direction === "in" ? "income" : "cost") : preset.type,
+        type: "bankLine" in preset ? (preset.pays?.type ?? (preset.direction === "in" ? "income" : "cost")) : preset.type,
         amount: String(preset.amount),
         ...("bankLine" in preset
-          ? { date: preset.date, description: preset.description, accountId: preset.accountId }
+          ? { date: preset.date, description: preset.description, accountId: preset.accountId, ...paysValues(preset.pays, expenses, preset.date) }
           : {
         project: preset.project ?? "",
         ...("expenseId" in preset
@@ -431,7 +451,7 @@ function MovementForm({
 
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: valuesOf(movement, accounts, today, preset),
+    defaultValues: valuesOf(movement, accounts, today, preset, expenses),
   })
   const values = useWatch({ control: form.control }) as Values
   const { direction, type } = values
@@ -489,10 +509,17 @@ function MovementForm({
 
   // A cost takes the one estimate it clearly pays, until a pick is made by hand.
   const picked = suggestion.picked?.id
+  // A proposal already names the one it pays.
+  const proposed = preset && "bankLine" in preset ? preset.pays : undefined
   useEffect(() => {
-    if (form.getFieldState("estimateId").isDirty) return
+    if (form.getFieldState("estimateId").isDirty || proposed?.type === "cost") return
     form.setValue("estimateId", picked ?? NONE)
-  }, [picked, form])
+  }, [picked, form, proposed])
+
+  const bankAmount = (inv: Invoice, amount: number) => {
+    const fit = invoiceFit(inv, amount, invoices, engagements)
+    return fit ? { defaultReceived: amount, settleCredits: fit.settleCredits } : {}
+  }
 
   const pickBill = (id: string) => {
     const b = bills.find((x) => x.expense.id === id)
@@ -615,6 +642,21 @@ function MovementForm({
           {t(editing ? "cashBook.movement.editDescription" : "cashBook.movement.addDescription")}
         </DialogDescription>
       </DialogHeader>
+      {proposed && preset && "bankLine" in preset && (
+        <div role="status" className="rounded-md border border-info/50 bg-info-soft px-3 py-2 text-sm text-info-soft-foreground">
+          <p className="font-semibold">{t("cashBook.movement.fromBankLine", { date: dayLabel(preset.date) })}</p>
+          <p>
+            {t("cashBook.movement.bankLineBand", {
+              description: preset.description,
+              amount: eurCents(preset.amount),
+              direction: preset.direction,
+              account: accountLabel(preset.accountId),
+              because: proposed.because,
+              action: t(proposed.type === "invoice" ? "invoices.markPaid" : "cashBook.movement.save"),
+            })}
+          </p>
+        </div>
+      )}
       <Form {...form}>
         <form noValidate className="space-y-4" onSubmit={save(false)}>
           <div role="group" aria-label={t("cashBook.movement.direction")} className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
@@ -1034,7 +1076,8 @@ function MovementForm({
                   <Button type="button" variant="outline" className={cn(!editing && "max-sm:hidden")} onClick={onClose}>
                     {t("kit.cancel")}
                   </Button>
-                  {!editing && (
+                  {/* A proposal is one line paying one record: nothing to add after it. */}
+                  {!editing && !proposed && (
                     <Button type="button" variant="outline" disabled={pending} onClick={save(true)}>
                       {t("cashBook.movement.saveAnother")}
                     </Button>
@@ -1059,6 +1102,8 @@ function MovementForm({
             credits={openCredits(invoice, invoices, engagements)}
             accounts={accounts}
             titleId={markPaidTitle}
+            // A bank line's own day and account, whichever invoice is picked; its amount only for one it fits.
+            {...(preset && "bankLine" in preset ? { defaultPaidDate: preset.date, defaultAccount: preset.accountId, ...bankAmount(invoice, preset.amount) } : {})}
             onDone={onClose}
           />
         </div>

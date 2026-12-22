@@ -1,6 +1,6 @@
 "use client"
 
-import { isoDate } from "@alter-ego/kernel/dates"
+import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
   Dialog,
@@ -10,21 +10,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@alter-ego/ui/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@alter-ego/ui/ui/dropdown-menu"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
+import { format } from "date-fns"
+import { ChevronDown } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useRef, useState, type DragEvent, type Ref } from "react"
+import { useId, useRef, useState, type DragEvent, type Ref } from "react"
 
 import { useUpdateCompanyAccount } from "@/hooks/use-company-accounts"
 import { parseCamt053, StatementError, type BankStatement } from "@/lib/bank-statement"
 import { checkAgainst, compareStatement, dayLabel, round2, rowsSinceCheck, statementCheck } from "@/lib/cash-book"
+import { proposeFor, type OpenItems, type Proposal } from "@/lib/cash-book-recurring"
 import { checkDetailText, sinceText, statementText } from "@/lib/cash-words"
-import { eurCents } from "@/lib/invoices"
+import { eurCents, invoiceTotal } from "@/lib/invoices"
 
-
-import type { MovementPreset } from "@/components/cash-book/movement-dialog"
+import type { BankLinePays, MovementPreset } from "@/components/cash-book/movement-dialog"
 import type { CashRow, StatementCheck, StatementComparison } from "@/lib/cash-book"
 import type { Translator } from "@/lib/translate"
 import type { CompanyAccount } from "@/types"
@@ -56,6 +67,7 @@ export function CheckBalanceDialog({
   counted,
   day,
   onAddLine,
+  openItems,
   contentRef,
 }: {
   userId: string | undefined
@@ -70,6 +82,8 @@ export function CheckBalanceDialog({
   day?: string
   /** Add to Cash Book on a bank line: the caller opens Add Movement over this dialog, which keeps the statement. */
   onAddLine?: (preset: MovementPreset) => void
+  /** What is still open: each unmatched bank line names the invoice or cost it likely pays. Without it, every line just says Add to Cash Book. */
+  openItems?: OpenItems
   /** The dialog itself: Add Movement, closed over it, hands focus back here. */
   contentRef?: Ref<HTMLDivElement>
 }) {
@@ -83,7 +97,7 @@ export function CheckBalanceDialog({
         onDragOver={(e: DragEvent) => e.preventDefault()}
         onDrop={(e: DragEvent) => e.preventDefault()}
       >
-        {open && <CheckForm userId={userId} accounts={accounts} counted={counted} day={day} onAddLine={onAddLine} onClose={() => onOpenChange(false)} />}
+        {open && <CheckForm userId={userId} accounts={accounts} counted={counted} day={day} onAddLine={onAddLine} openItems={openItems} onClose={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   )
@@ -95,6 +109,7 @@ function CheckForm({
   counted,
   day,
   onAddLine,
+  openItems,
   onClose,
 }: {
   userId: string | undefined
@@ -102,6 +117,7 @@ function CheckForm({
   counted: CashRow[]
   day: string | undefined
   onAddLine: ((preset: MovementPreset) => void) | undefined
+  openItems: OpenItems | undefined
   onClose: () => void
 }) {
   const t = useTranslations()
@@ -276,9 +292,10 @@ function CheckForm({
                   comparison={comparison}
                   statement={statement}
                   sent={sent}
+                  openItems={openItems}
                   onAdd={
                     onAddLine &&
-                    ((line, lineDay, index, openNow) => {
+                    ((line, lineDay, index, openNow, pays) => {
                       setSent((s) => ({ ...s, [`${a.id}|${index}`]: openNow }))
                       onAddLine({
                         direction: line.amount > 0 ? "in" : "out",
@@ -287,6 +304,7 @@ function CheckForm({
                         date: lineDay,
                         description: line.description,
                         accountId: a.id,
+                        ...(pays && { pays }),
                       })
                     })
                   }
@@ -350,13 +368,15 @@ function StatementDays({
   comparison,
   statement,
   sent,
+  openItems,
   onAdd,
 }: {
   accountId: string
   comparison: StatementComparison
   statement: BankStatement
   sent: Record<string, number>
-  onAdd: ((line: { amount: number; description: string }, day: string, index: number, openNow: number) => void) | undefined
+  openItems: OpenItems | undefined
+  onAdd: ((line: { amount: number; description: string }, day: string, index: number, openNow: number, pays?: BankLinePays) => void) | undefined
 }) {
   const t = useTranslations()
   const { opening, days, onlyDayDiffers, count } = comparison
@@ -386,20 +406,13 @@ function StatementDays({
           </h4>
           <ul className="space-y-1" aria-label={t("cashBook.check.bankLines", { date: dayLabel(d.day) })}>
             {d.bankLines.map((l, i) => (
-              <li key={i} className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-1", l.matched && "text-muted-foreground")}>
-                <span className="min-w-0 flex-1 basis-48 break-words">
-                  {t("cashBook.check.bankLine", { description: l.description })}
-                  {l.matched && ` ${t("cashBook.check.matched")}`}
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="tabular-nums">{eurCents(l.amount)}</span>
-                  {!l.matched && onAdd && (
-                    <Button type="button" size="sm" variant="outline" onClick={() => onAdd(l, d.day, indexOf(d.day, i), open.get(sig({ ...l, day: d.day })) ?? 0)}>
-                      {t("cashBook.check.add")}
-                    </Button>
-                  )}
-                </span>
-              </li>
+              <BankLineRow
+                key={i}
+                line={l}
+                day={d.day}
+                openItems={openItems}
+                onPick={onAdd && ((pays) => onAdd(l, d.day, indexOf(d.day, i), open.get(sig({ ...l, day: d.day })) ?? 0, pays))}
+              />
             ))}
           </ul>
           <ul className="space-y-1" aria-label={t("cashBook.check.bookRows", { date: dayLabel(d.day) })}>
@@ -443,5 +456,186 @@ function StatementDays({
         </ul>
       )}
     </div>
+  )
+}
+
+/** The words a proposal goes by: its button, its menu line and the reason Add Movement's band gives. */
+function proposalWords(t: Translator, p: Proposal, amount: number) {
+  if (p.kind === "invoice") {
+    const total = invoiceTotal(p.invoice)
+    const because =
+      p.named === "number"
+        ? t("cashBook.check.proposal.because.number")
+        : p.named === "client"
+          ? t("cashBook.check.proposal.because.client")
+          : p.shortfall > 0
+            ? t("cashBook.check.proposal.because.near", { short: eurCents(p.shortfall) })
+            : t("cashBook.check.proposal.because.total")
+    return {
+      label: t("monthEnd.markNumberPaid", { number: p.invoice.number }),
+      sub: t("cashBook.check.proposal.invoiceSub", { client: p.client || t("invoices.unknownCustomer"), total: eurCents(total), date: dayLabel(format(p.invoice.createdAt, "yyyy-MM-dd")) }),
+      because,
+      pays: { type: "invoice", invoiceId: p.invoice.id, because } satisfies BankLinePays,
+    }
+  }
+  if (p.kind === "supplier") {
+    const ref = p.bill.expense.documentRef ?? p.bill.expense.description
+    const because =
+      p.named === "reference"
+        ? t("cashBook.check.proposal.because.reference")
+        : p.named === "name"
+          ? t("cashBook.check.proposal.because.supplier")
+          : t("cashBook.check.proposal.because.owes", { ref })
+    return {
+      label: t("cashBook.owed.suppliers.payNamed", { ref }),
+      sub: t("cashBook.check.proposal.supplierSub", { name: p.bill.expense.description, owed: eurCents(p.bill.owed) }),
+      because,
+      pays: { type: "supplier_payment", expenseId: p.bill.expense.id, because } satisfies BankLinePays,
+    }
+  }
+  const month = formatYearMonth(p.month, "MMMM")
+  const because = t("cashBook.check.proposal.because.recurring", { name: p.estimate.description, month })
+  return {
+    label: t("cashBook.check.proposal.record", { name: p.estimate.description }),
+    sub: t("cashBook.check.proposal.recurringSub", { amount: eurCents(amount) }),
+    because,
+    pays: { type: "cost", estimateId: p.estimate.id, because } satisfies BankLinePays,
+  }
+}
+
+const REASONS = {
+  number: "cashBook.check.proposal.why.reason.number",
+  client: "cashBook.check.proposal.why.reason.client",
+  only: "cashBook.check.proposal.why.reason.only",
+} as const
+
+const OTHERS = {
+  invoice: "cashBook.check.proposal.others.invoice",
+  supplier: "cashBook.check.proposal.others.supplier",
+  recurring: "cashBook.check.proposal.others.recurring",
+} as const
+
+/** What sits under the button: why the first proposal, or that the list is open, or that nothing fits. */
+function whyText(t: Translator, proposals: Proposal[], decided: boolean, amount: number): string {
+  const first = proposals[0]
+  if (!first) return t(amount > 0 ? "cashBook.check.proposal.none.in" : "cashBook.check.proposal.none.out", { amount: eurCents(Math.abs(amount)) })
+  if (!decided) return t("cashBook.check.proposal.several", { n: proposals.length })
+  const more = proposals.length > 1 ? ` ${t(OTHERS[first.kind], { n: proposals.length - 1 })}` : ""
+  if (first.kind === "invoice") {
+    const head = t("cashBook.check.proposal.why.invoice", { number: first.invoice.number, client: first.client || t("invoices.unknownCustomer"), total: eurCents(invoiceTotal(first.invoice)) })
+    const reason = t(REASONS[first.named ?? "only"])
+    // After a shortfall the reason is a sentence of its own.
+    const rest = first.shortfall > 0 ? `${t("cashBook.check.proposal.short", { short: eurCents(first.shortfall) })} ${reason.charAt(0).toUpperCase()}${reason.slice(1)}` : reason
+    return `${head} ${rest}${more}`
+  }
+  if (first.kind === "supplier") {
+    return `${t("cashBook.check.proposal.why.supplier", { name: first.bill.expense.description, ref: first.bill.expense.documentRef ?? "", owed: eurCents(first.bill.owed) })}${more}`
+  }
+  return `${t("cashBook.check.proposal.why.recurring", { name: first.estimate.description, net: eurCents(first.net), vat: eurCents(first.vat), hasVat: first.vat > 0 ? "yes" : "no", cadence: (first.estimate.recurrenceMonths ?? 1) === 1 ? "month" : "other", every: first.estimate.recurrenceMonths ?? 1, month: formatYearMonth(first.month, "MMMM") })}${more}`
+}
+
+/**
+ * One unmatched bank line: Add to Cash Book as before when nothing fits, else a button naming the likeliest
+ * record (or, when two fit equally, one that opens the list) with the other candidates under the arrow.
+ * Picking writes nothing: it opens Add Movement set to that record.
+ */
+function BankLineRow({
+  line,
+  day,
+  openItems,
+  onPick,
+}: {
+  line: { amount: number; description: string; matched: boolean }
+  day: string
+  openItems: OpenItems | undefined
+  onPick: ((pays?: BankLinePays) => void) | undefined
+}) {
+  const t = useTranslations()
+  const whyId = useId()
+  const [menu, setMenu] = useState(false)
+  const main = useRef<HTMLButtonElement>(null)
+  const unmatched = !line.matched && onPick
+  const { proposals, decided } = unmatched && openItems ? proposeFor(line, day, openItems) : { proposals: [], decided: false }
+  const words = proposals.map((p) => proposalWords(t, p, Math.abs(line.amount)))
+  return (
+    <li className={cn("space-y-1", line.matched && "text-muted-foreground")}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 basis-48 break-words">
+          {t("cashBook.check.bankLine", { description: line.description })}
+          {line.matched && ` ${t("cashBook.check.matched")}`}
+        </span>
+        <span className="flex max-w-full items-center gap-2 max-sm:w-full">
+          <span className="tabular-nums max-sm:mr-auto">{eurCents(line.amount)}</span>
+          {unmatched && words.length === 0 && (
+            <Button type="button" size="sm" variant="outline" className="max-sm:flex-1" aria-describedby={openItems ? whyId : undefined} onClick={() => onPick()}>
+              {t("cashBook.check.add")}
+            </Button>
+          )}
+          {unmatched && words.length > 0 && (
+            <DropdownMenu open={menu} onOpenChange={setMenu}>
+              <span className="inline-flex min-w-0 items-stretch max-sm:flex-1">
+                <Button
+                  ref={main}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-auto min-h-8 min-w-0 flex-1 whitespace-normal py-1 rounded-r-none border-r-0 bg-info-soft text-info-soft-foreground hover:bg-info-soft/70 pointer-coarse:min-h-11"
+                  aria-describedby={whyId}
+                  {...(!decided && { "aria-haspopup": "menu" as const, "aria-expanded": menu })}
+                  onClick={() => (decided ? onPick(words[0].pays) : setMenu(true))}
+                >
+                  {decided ? words[0].label : t("cashBook.check.proposal.choose")}
+                </Button>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="rounded-l-none bg-info-soft px-2 text-info-soft-foreground hover:bg-info-soft/70 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    aria-label={t("cashBook.check.proposal.more", { amount: eurCents(line.amount), date: dayLabel(day) })}
+                  >
+                    <ChevronDown aria-hidden className="h-3.5 w-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </span>
+              <DropdownMenuContent
+                align="end"
+                className="w-[min(24rem,calc(100vw-1.5rem))]"
+                // Opened by the main button when nothing is decided: Escape goes back to it, not to the arrow.
+                onCloseAutoFocus={(e) => {
+                  if (decided) return
+                  e.preventDefault()
+                  main.current?.focus()
+                }}
+              >
+                {/* The proposal is the checked one; with no clear favourite none is. */}
+                <DropdownMenuRadioGroup value={decided ? "0" : ""}>
+                  {words.map((w, k) => (
+                    <DropdownMenuRadioItem key={k} value={String(k)} className="items-start pointer-coarse:min-h-11" onSelect={() => onPick(w.pays)}>
+                      <span>
+                        <span className="block font-medium">{w.label}</span>
+                        <span className="block text-xs text-muted-foreground">{w.sub}</span>
+                      </span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="items-start pl-8 pointer-coarse:min-h-11" onSelect={() => onPick()}>
+                  <span>
+                    <span className="block font-medium">{t("cashBook.check.add")}</span>
+                    <span className="block text-xs text-muted-foreground">{t("cashBook.check.proposal.addHint")}</span>
+                  </span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </span>
+      </div>
+      {unmatched && openItems && (
+        <p id={whyId} className="text-xs text-muted-foreground">
+          {whyText(t, proposals, decided, line.amount)}
+        </p>
+      )}
+    </li>
   )
 }

@@ -929,7 +929,47 @@
       "onlyDay": "Only the day differs (not counted)",
       "slip": "{description}: bank {bank}, Cash Book {book}",
       "addedList": "Added",
-      "added": "Added · {date} · {description}"
+      "added": "Added · {date} · {description}",
+      "proposal": {
+        "record": "Record {name} Payment",
+        "choose": "Choose What It Pays",
+        "more": "More choices for the {amount} line of {date}",
+        "addHint": "Any type, filled in with the day, the amount and the description",
+        "supplierSub": "{name} · {owed} owed",
+        "recurringSub": "Recurring cost · {amount} incl. VAT",
+        "short": "{short} short, which Mark Paid books as a bank fee.",
+        "others": {
+          "invoice": "{n, plural, one {One more unpaid invoice has the same total.} other {# more unpaid invoices have the same total.}}",
+          "supplier": "{n, plural, one {One more supplier invoice owes the same.} other {# more supplier invoices owe the same.}}",
+          "recurring": "{n, plural, one {One more recurring cost has the same amount.} other {# more recurring costs have the same amount.}}"
+        },
+        "invoiceSub": "{client} · {total} · issued {date}",
+        "several": "{n, plural, other {# records could be this line, and the bank's description names none of them.}}",
+        "none": {
+          "in": "No unpaid invoice of {amount}.",
+          "out": "No owed supplier invoice or recurring cost of {amount}."
+        },
+        "why": {
+          "invoice": "Invoice {number} to {client}, {total} incl. VAT:",
+          "supplier": "{name}'s invoice {ref} on Costs, Not Paid Yet: {owed} owed, the whole line.",
+          "recurring": "{name}, a recurring cost of {net}{hasVat, select, yes { + {vat} VAT} other {}}{cadence, select, month { a month} other { every {every} months}}, with no payment recorded in {month} yet.",
+          "reason": {
+            "number": "its number is in the bank's description.",
+            "client": "the client's name is in the description.",
+            "only": "it is the only unpaid invoice that fits."
+          }
+        },
+        "because": {
+          "number": "the invoice's number is in the description",
+          "client": "the client's name is in the description",
+          "total": "its total is the amount",
+          "near": "its total is {short} more than the amount",
+          "reference": "the invoice's reference is in the description",
+          "supplier": "the supplier's name is in the description",
+          "owes": "it is what {ref} still owes",
+          "recurring": "it is {name}'s amount in {month}, VAT included"
+        }
+      }
     },
     "owed": {
       "unknownCustomer": "Unknown customer",
@@ -1283,7 +1323,9 @@
         "inLoan": "Money you lend the company: it owes it back to you. Not income.",
         "inCapital": "Capital paid into the company: neither income nor a loan.",
         "inRefund": "Money a supplier gave back: it lowers the costs."
-      }
+      },
+      "fromBankLine": "From the bank line of {date}",
+      "bankLineBand": "{description}, {amount} {direction, select, in {into} other {out of}} {account}. Proposed because {because}: check it, then {action}."
     },
     "movements": {
       "type": "Type",
