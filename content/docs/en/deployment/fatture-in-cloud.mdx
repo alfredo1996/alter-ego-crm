@@ -1,0 +1,31 @@
+---
+title: Fatture in Cloud
+description: Connect the app to Fatture in Cloud with a manual token.
+---
+
+The connection is optional and belongs to the Accounting plugin. It uses one manual token, the owner's, kept as a secret of the deployment. The token never reaches the browser or the database.
+
+## Create the Token
+
+1. In Fatture in Cloud, open **Settings → Connected Applications** and create a private application with a manual token.
+2. Give it these three scopes:
+   - `issued_documents.invoices:a`
+   - `entity.clients:r`
+   - `settings:r`
+3. Copy the token. It doesn't expire; you can revoke it in the same place.
+
+## Add the Secret
+
+```bash
+firebase apphosting:secrets:set FIC_ACCESS_TOKEN --project YOUR_PROJECT_ID
+```
+
+Then uncomment the `FIC_ACCESS_TOKEN` entry in `apps/web/apphosting.yaml`. Do it in this order: a rollout that names a secret that doesn't exist fails.
+
+If the token sees several companies, uncomment `FIC_COMPANY_ID` too and set it to the id of the company that invoices.
+
+Outside App Hosting, set `FIC_ACCESS_TOKEN` (and `FIC_COMPANY_ID`) as environment variables of the server.
+
+## Redeploy and Check
+
+Redeploy, then open **Settings → Data**. The **Fatture in Cloud** row shows **Connected** with the company's name; **Check Connection** asks again. If the token is revoked, the row says it was refused.

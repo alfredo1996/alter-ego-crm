@@ -1,0 +1,31 @@
+---
+title: Fatture in Cloud
+description: Collega l'app a Fatture in Cloud con un token manuale.
+---
+
+Il collegamento è facoltativo e fa parte del plugin Contabilità. Usa un solo token manuale, quello del titolare, conservato come secret del deployment. Il token non arriva mai al browser né al database.
+
+## Crea il token
+
+1. In Fatture in Cloud apri **Impostazioni → Applicazioni collegate** e crea un'applicazione privata con un token manuale.
+2. Assegnale questi tre scope:
+   - `issued_documents.invoices:a`
+   - `entity.clients:r`
+   - `settings:r`
+3. Copia il token. Non scade; puoi revocarlo dallo stesso posto.
+
+## Aggiungi il secret
+
+```bash
+firebase apphosting:secrets:set FIC_ACCESS_TOKEN --project YOUR_PROJECT_ID
+```
+
+Poi togli il commento alla voce `FIC_ACCESS_TOKEN` in `apps/web/apphosting.yaml`. L'ordine conta: un rollout che nomina un secret inesistente fallisce.
+
+Se il token vede più aziende, togli il commento anche a `FIC_COMPANY_ID` e impostalo sull'id dell'azienda che fattura.
+
+Fuori da App Hosting, imposta `FIC_ACCESS_TOKEN` (e `FIC_COMPANY_ID`) come variabili d'ambiente del server.
+
+## Ripeti il deploy e controlla
+
+Ripeti il deploy, poi apri **Impostazioni → Dati**. La riga **Fatture in Cloud** mostra **Collegato** con il nome dell'azienda; **Verifica connessione** controlla di nuovo. Se il token è stato revocato, la riga dice che è stato rifiutato.

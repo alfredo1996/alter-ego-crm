@@ -59,10 +59,10 @@ jobs:
         run: |
           count=$(find out -name index.html | wc -l)
           echo "$count pages"
-          # 52 MDX files across two languages (16 of them Personal Finance's), plus three more pages the export writes: /index.html, /404 and /_not-found.
+          # 54 MDX files across two languages (16 of them Personal Finance's), plus three more pages the export writes: /index.html, /404 and /_not-found.
           # Change this when a page is added or removed.
-          if [ "$count" -ne 55 ]; then
-            echo "::error::Expected 55 pages, found $count"
+          if [ "$count" -ne 57 ]; then
+            echo "::error::Expected 57 pages, found $count"
             exit 1
           fi
 

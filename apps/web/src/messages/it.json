@@ -124,6 +124,26 @@
       "dialogDescription": "Ogni app collegata perde l'accesso subito. Potrai collegarle di nuovo più tardi.",
       "disconnect": "Scollega",
       "disconnecting": "Scollegamento..."
+    },
+    "fic": {
+      "title": "Fatture in Cloud",
+      "hint": "Invia le fatture dall'app a Fatture in Cloud e rilegge cosa ne dice lo SDI.",
+      "connected": "Collegato",
+      "notSetUp": "Non configurato",
+      "tokenRefused": "Token rifiutato",
+      "notConnected": "Non collegato",
+      "checked": "Verificato {ago}. Le fatture vanno nelle fatture elettroniche di questa azienda.",
+      "check": "Verifica connessione",
+      "checking": "Verifica in corso...",
+      "setUpHint": "Crea un token manuale in Fatture in Cloud (Impostazioni, Applicazioni collegate) e aggiungilo al deployment come secret <code>FIC_ACCESS_TOKEN</code>. Poi ripeti il deploy.",
+      "guide": "Guida alla configurazione nella documentazione",
+      "refusedToken": "Fatture in Cloud ha rifiutato il token: può essere stato revocato o copiato male. Crea un nuovo token manuale, aggiorna il secret <code>FIC_ACCESS_TOKEN</code> e ripeti il deploy.",
+      "refusedScope": "Fatture in Cloud ha rifiutato il token: manca lo scope <code>{scope}</code>. Crea un nuovo token con quello scope, aggiorna il secret <code>FIC_ACCESS_TOKEN</code> e ripeti il deploy.",
+      "refusedForbidden": "Fatture in Cloud ha rifiutato la richiesta: {message}",
+      "severalCompanies": "Il token vede più aziende. Imposta <code>FIC_COMPANY_ID</code> su quella da usare, poi ripeti il deploy.",
+      "unknownCompany": "Il token non vede l'azienda indicata in <code>FIC_COMPANY_ID</code>. Controlla l'id, poi ripeti il deploy.",
+      "noCompany": "Il token non vede nessuna azienda. Crea un nuovo token manuale dall'account dell'azienda e ripeti il deploy.",
+      "unreachable": "Impossibile raggiungere Fatture in Cloud. Riprova tra qualche minuto."
     }
   },
   "modules": {

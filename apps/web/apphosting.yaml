@@ -43,6 +43,19 @@ env:
   # - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
   #   value: your-site-key
 
+  # ─── Fatture in Cloud (optional) ───────────────────────────────────────────
+  # The manual token of the company that invoices, read on the server only. Unset, Settings shows it as
+  # not set up. Uncomment only once the secret exists: a rollout that names a missing secret fails.
+  # FIC_COMPANY_ID is needed only when the token sees several companies.
+  # - variable: FIC_ACCESS_TOKEN
+  #   secret: FIC_ACCESS_TOKEN
+  #   availability:
+  #     - RUNTIME
+  # - variable: FIC_COMPANY_ID
+  #   value: "12345"
+  #   availability:
+  #     - RUNTIME
+
   # ─── Firebase config (sensitive — stored in Secret Manager) ────────────────
   - variable: NEXT_PUBLIC_FIREBASE_API_KEY
     secret: FIREBASE_API_KEY
