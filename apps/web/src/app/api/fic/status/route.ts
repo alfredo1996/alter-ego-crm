@@ -1,4 +1,4 @@
-import { FicRateLimitError, FicRefusedError, ficCompany, ficToken } from "@/lib/fic/client"
+import { FicRateLimitError, FicRefusedError, ficCheck, ficToken } from "@/lib/fic/client"
 import { getAdminAuth } from "@/lib/firebase-admin-client"
 import { isOwner } from "@/lib/owner-uid"
 import { isModuleOn } from "@/modules"
@@ -29,7 +29,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!ficToken()) return reply({ state: "not_set_up" })
 
   try {
-    return reply({ state: "connected", company: (await ficCompany()).name })
+    return reply({ state: "connected", company: (await ficCheck()).name })
   } catch (error) {
     if (error instanceof FicRefusedError) {
       const { reason, scope, message } = error

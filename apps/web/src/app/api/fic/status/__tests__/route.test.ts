@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { GET } from "../route"
@@ -58,8 +59,18 @@ describe("GET /api/fic/status", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  const connected = (probe: () => Response) =>
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/user/companies") ? Response.json({ data: { companies: [{ id: 11, name: "Lumen Data S.r.l." }] } }) : probe(),
+    )
+
+  it("answers refused, naming the scope, when a test read is refused", async () => {
+    connected(() => new Response("{}", { status: 403 }))
+    expect((await get()).body).toMatchObject({ state: "refused", reason: "scope", scope: "entity.clients:r" })
+  })
+
   it("answers connected with the company's name", async () => {
-    companies(200, { data: { companies: [{ id: 11, name: "Lumen Data S.r.l." }] } })
+    connected(() => Response.json({ data: [] }))
     expect((await get()).body).toEqual({ state: "connected", company: "Lumen Data S.r.l." })
   })
 
