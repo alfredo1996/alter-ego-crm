@@ -89,5 +89,7 @@ free monthly allowance, after which it bills or refuses (see Google's reCAPTCHA 
 
 - **MCP server:** set `MCP_PUBLIC_ORIGIN` in `apphosting.yaml` to the canonical public
   origin. It is also the OAuth issuer, so it must match the URL the connector uses.
+- **Fatture in Cloud (optional):** the secret `FIC_ACCESS_TOKEN`, and `FIC_COMPANY_ID` when the token sees several
+  companies. See [the setup page](../content/docs/en/deployment/fatture-in-cloud.mdx).
 - **Custom domain:** `firebase apphosting:domains` or the console.
 - **Local and self-hosted:** see [SELF-HOSTING.md](SELF-HOSTING.md).

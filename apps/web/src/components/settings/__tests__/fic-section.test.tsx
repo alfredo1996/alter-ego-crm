@@ -1,17 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FicSection } from "../fic-section"
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "id-token" }) }))
 
 const fetchMock = vi.fn()
-const answer = (body: unknown, status = 200) => fetchMock.mockImplementation(async () => new Response(JSON.stringify(body), { status }))
+const answer = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  fetchMock.mockImplementation(async () => new Response(JSON.stringify(body), { status, headers }))
 
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal("fetch", fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 function show() {
@@ -68,12 +73,41 @@ describe("FicSection", () => {
     expect(screen.queryByText("Connected")).toBeNull()
   })
 
-  it.each([429, 502])("says Fatture in Cloud can't be reached when the route answers %i", async (status) => {
-    answer({ error: "unreachable" }, status)
+  const unreachable = "Couldn't reach Fatture in Cloud. Try again in a few minutes."
+  const limited = "Fatture in Cloud is limiting requests. Try again"
+  it.each<[number, Record<string, string>, unknown, string]>([
+    [401, {}, { error: "unauthorized" }, "Your sign-in couldn't be verified. Sign out and sign in again."],
+    [403, {}, { error: "forbidden" }, "Only the owner can check this connection."],
+    [429, { "Retry-After": "90" }, { error: "rate_limited" }, `${limited} in 2 minutes.`],
+    [429, { "Retry-After": "30" }, { error: "rate_limited" }, `${limited} in 1 minute.`],
+    [429, {}, { error: "rate_limited" }, `${limited} in a few minutes.`],
+    [502, {}, { error: "unreachable" }, unreachable],
+    // An answer of a shape the row doesn't know is a failed check, not an empty refusal.
+    [200, {}, { state: "refused", reason: "moon_phase" }, unreachable],
+  ])("says why the check failed: %i %o", async (status, headers, body, sentence) => {
+    answer(body, status, headers)
     show()
 
-    expect(await screen.findByText("Couldn't reach Fatture in Cloud. Try again in a few minutes.")).toBeInTheDocument()
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
     expect(check()).toBeEnabled()
     expect(screen.queryByText("Not set up")).toBeNull()
+    expect(screen.queryByText("Token refused")).toBeNull()
+    expect(screen.queryByText("Not connected")).toBeNull()
+  })
+
+  it("keeps the time since the check current, and stops counting once gone", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    answer({ state: "connected", company: "Lumen Data S.r.l." })
+    const { unmount } = show()
+    await screen.findByText("Connected")
+
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000))
+    expect(text()).toContain("Checked 5 minutes ago.")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    const clear = vi.spyOn(globalThis, "clearInterval")
+    unmount()
+    expect(clear).toHaveBeenCalled()
+    clear.mockRestore()
   })
 })

@@ -3,8 +3,17 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useAuth } from "@/hooks/use-auth"
+import { ficStatusSchema, type FicStatus } from "@/types/fic"
 
-import type { FicStatus } from "@/types/fic"
+/** The status route's own refusal to answer: its HTTP status and, on a 429, `Retry-After` in seconds. */
+export class FicAskError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfter: number | null,
+  ) {
+    super(`fic status ${status}`)
+  }
+}
 
 /** The Fatture in Cloud connection, asked of the server. A failed ask is an error, never a state. */
 export function useFicStatus() {
@@ -14,8 +23,8 @@ export function useFicStatus() {
     queryFn: async (): Promise<FicStatus> => {
       const idToken = await getIdToken()
       const res = await fetch("/api/fic/status", { headers: { authorization: `Bearer ${idToken}` } })
-      if (!res.ok) throw new Error(`fic status ${res.status}`)
-      return (await res.json()) as FicStatus
+      if (!res.ok) throw new FicAskError(res.status, Number(res.headers.get("retry-after")) || null)
+      return ficStatusSchema.parse(await res.json())
     },
     // One try, and none on focus: every ask is a call against Fatture in Cloud's quota.
     retry: false,

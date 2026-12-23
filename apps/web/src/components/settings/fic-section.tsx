@@ -3,13 +3,14 @@
 import { dateLocale } from "@alter-ego/kernel/dates"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
-import { formatDistanceToNow } from "date-fns"
+import { formatDistance } from "date-fns"
 import { Check } from "lucide-react"
 import Link from "next/link"
 import { useLocale, useTranslations } from "next-intl"
+import { useEffect, useState } from "react"
 
 import { SettingsRow } from "@/components/settings/settings-section"
-import { useFicStatus } from "@/hooks/use-fic-status"
+import { FicAskError, useFicStatus } from "@/hooks/use-fic-status"
 
 import type { FicRefusal } from "@/types/fic"
 import type { ReactNode } from "react"
@@ -29,7 +30,13 @@ const code = (chunks: ReactNode) => <code className="rounded-md border bg-muted 
 export function FicSection() {
   const t = useTranslations()
   const locale = useLocale()
-  const { data, isError, isFetching, dataUpdatedAt, refetch } = useFicStatus()
+  const { data, error, isFetching, dataUpdatedAt, refetch } = useFicStatus()
+  // "Checked … ago" ages while the page stays open.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
 
   const guide = (
     <Link href={`/${locale === "it" ? "it" : "en"}/docs/deployment/fatture-in-cloud`} className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4 sm:min-h-0">
@@ -43,10 +50,20 @@ export function FicSection() {
   )
 
   let state: ReactNode
-  if (isError) {
+  if (error) {
+    const status = error instanceof FicAskError ? error.status : null
+    const minutes = error instanceof FicAskError && error.retryAfter ? Math.ceil(error.retryAfter / 60) : 0
     state = (
       <>
-        <p className="text-sm">{t("settings.fic.unreachable")}</p>
+        <p className="text-sm">
+          {status === 401
+            ? t("settings.fic.signInUnverified")
+            : status === 403
+              ? t("settings.fic.ownerOnly")
+              : status === 429
+                ? t("settings.fic.rateLimited", { minutes })
+                : t("settings.fic.unreachable")}
+        </p>
         {checkButton}
       </>
     )
@@ -71,7 +88,7 @@ export function FicSection() {
           <span className="text-[15px] font-medium break-words">{data.company}</span>
         </div>
         <p className="text-[13px] text-muted-foreground">
-          {t("settings.fic.checked", { ago: formatDistanceToNow(dataUpdatedAt, { addSuffix: true, locale: dateLocale() }) })}
+          {t("settings.fic.checked", { ago: formatDistance(dataUpdatedAt, Math.max(now, dataUpdatedAt), { addSuffix: true, locale: dateLocale() }) })}
         </p>
         {checkButton}
       </>

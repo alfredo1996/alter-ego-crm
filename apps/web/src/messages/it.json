@@ -89,7 +89,7 @@
     },
     "data": {
       "title": "Dati",
-      "description": "Lascia che i tuoi strumenti leggano i tuoi dati."
+      "description": "Chiavi API, connettori e i servizi con cui l'app comunica."
     },
     "apiKeys": {
       "title": "Chiavi API",
@@ -143,7 +143,10 @@
       "severalCompanies": "Il token vede più aziende. Imposta <code>FIC_COMPANY_ID</code> su quella da usare, poi ripeti il deploy.",
       "unknownCompany": "Il token non vede l'azienda indicata in <code>FIC_COMPANY_ID</code>. Controlla l'id, poi ripeti il deploy.",
       "noCompany": "Il token non vede nessuna azienda. Crea un nuovo token manuale dall'account dell'azienda e ripeti il deploy.",
-      "unreachable": "Impossibile raggiungere Fatture in Cloud. Riprova tra qualche minuto."
+      "unreachable": "Impossibile raggiungere Fatture in Cloud. Riprova tra qualche minuto.",
+      "signInUnverified": "Non è stato possibile verificare il tuo accesso. Esci e accedi di nuovo.",
+      "ownerOnly": "Solo il titolare può controllare questo collegamento.",
+      "rateLimited": "Fatture in Cloud sta limitando le richieste. Riprova {minutes, plural, =0 {tra qualche minuto} one {tra # minuto} other {tra # minuti}}."
     }
   },
   "modules": {
