@@ -138,7 +138,7 @@
       "setUpHint": "Create a manual token in Fatture in Cloud (Settings, Connected Applications) and add it to the deployment as the secret <code>FIC_ACCESS_TOKEN</code>. Then redeploy.",
       "guide": "Setup guide in the docs",
       "refusedToken": "Fatture in Cloud refused the token: it may have been revoked or mistyped. Create a new manual token, update the secret <code>FIC_ACCESS_TOKEN</code> and redeploy.",
-      "refusedScope": "Fatture in Cloud refused the token: it is missing the scope <code>{scope}</code>. Create a new token with that scope, update the secret <code>FIC_ACCESS_TOKEN</code> and redeploy.",
+      "refusedScope": "Fatture in Cloud refused the token: it is missing the scope <code>{scope}</code>. Add it to the app in Fatture in Cloud (Settings, Connected Applications, Manage), then check again.",
       "refusedForbidden": "Fatture in Cloud refused the request: {message}",
       "severalCompanies": "The token sees several companies. Set <code>FIC_COMPANY_ID</code> to the one to use, then redeploy.",
       "unknownCompany": "The token doesn't see the company set in <code>FIC_COMPANY_ID</code>. Check the id, then redeploy.",

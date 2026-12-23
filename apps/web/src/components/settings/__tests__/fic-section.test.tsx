@@ -58,7 +58,7 @@ describe("FicSection", () => {
 
   it.each([
     [{ reason: "token" }, "Token refused", "it may have been revoked or mistyped"],
-    [{ reason: "scope", scope: "settings:r" }, "Token refused", "it is missing the scope settings:r."],
+    [{ reason: "scope", scope: "settings:r" }, "Token refused", "it is missing the scope settings:r. Add it to the app in Fatture in Cloud (Settings, Connected Applications, Manage), then check again."],
     [{ reason: "forbidden", message: "License expired." }, "Token refused", "Fatture in Cloud refused the request: License expired."],
     [{ reason: "several_companies" }, "Not connected", "The token sees several companies. Set FIC_COMPANY_ID"],
     [{ reason: "unknown_company" }, "Not connected", "doesn't see the company set in FIC_COMPANY_ID"],
