@@ -1815,11 +1815,17 @@ describe("update_invoice", () => {
     expect(await stored("U-9")).toMatchObject({ fromMonth: null, yearMonth: "2026-06" })
   })
 
+  // Held by an invoice of U-9's own year: the rule holds within one.
   it("refuses a number another invoice holds", async () => {
-    const { isError, payload } = await callTool("update_invoice", { invoice: "U-9", number: "2026/14" })
-    expect(isError).toBe(true)
-    expect(String(payload.error)).toMatch(/an invoice numbered "2026\/14" already exists/i)
-    expect(await stored("U-9")).toBeDefined()
+    const holder = await admin.createInvoice(userId, { clientId: acmeId, number: "U-10", yearMonth: "2026-05", amount: 100, vat: 22 })
+    try {
+      const { isError, payload } = await callTool("update_invoice", { invoice: "U-9", number: "U-10" })
+      expect(isError).toBe(true)
+      expect(String(payload.error)).toMatch(/an invoice numbered "U-10" already exists/i)
+      expect(await stored("U-9")).toBeDefined()
+    } finally {
+      await getAdminFirestore().collection("users").doc(userId).collection("invoices").doc(holder.id).delete()
+    }
   })
 
   it("marks an invoice unpaid with paidDate null, so a wrong stamp can be undone", async () => {
