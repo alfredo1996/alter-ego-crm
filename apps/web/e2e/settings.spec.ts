@@ -122,3 +122,20 @@ test.describe("Settings", () => {
     await expect(page.getByText(/no accounts yet/i)).toBeVisible()
   })
 })
+
+// The mock server has no FIC_ACCESS_TOKEN, and its sign-in has no ID token a server could verify: the route's
+// answer is stubbed here (the route has its own tests). Stubbed before sign-in, since Settings asks as it opens.
+test.describe("Settings, Fatture in Cloud", () => {
+  test("shows it as not set up, with the setup guide", async ({ page }) => {
+    await page.route("**/api/fic/status", (route) => route.fulfill({ json: { state: "not_set_up" } }))
+    await signIn(page)
+    await navigateTo(page, "Settings", "/settings")
+
+    const main = page.getByRole("main")
+    await expect(main.getByText("Not set up")).toBeVisible()
+    await expect(main.getByText("FIC_ACCESS_TOKEN")).toBeVisible()
+    await main.getByRole("link", { name: "Setup guide in the docs" }).click()
+    await expect(page).toHaveURL(/\/en\/docs\/deployment\/fatture-in-cloud$/)
+    await expect(page.getByRole("heading", { level: 1, name: "Fatture in Cloud" })).toBeVisible()
+  })
+})

@@ -13,6 +13,7 @@ vi.mock("@/hooks/use-auth", () => ({
 }))
 vi.mock("@/components/settings/api-keys-section", () => ({ ApiKeysSection: () => null }))
 vi.mock("@/components/settings/connectors-section", () => ({ ConnectorsSection: () => null }))
+vi.mock("@/components/settings/fic-section", () => ({ FicSection: () => null }))
 vi.mock("@alter-ego/finance/settings", () => ({ FinancePreferenceRows: () => null, FinanceSettings: () => null }))
 
 function page() {

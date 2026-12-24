@@ -89,7 +89,7 @@
     },
     "data": {
       "title": "Data",
-      "description": "Let your own tools read your data."
+      "description": "API keys, connectors and the services the app talks to."
     },
     "apiKeys": {
       "title": "API Keys",
@@ -124,6 +124,29 @@
       "dialogDescription": "Every connected app loses access at once. You can connect them again later.",
       "disconnect": "Disconnect",
       "disconnecting": "Disconnecting..."
+    },
+    "fic": {
+      "title": "Fatture in Cloud",
+      "hint": "Sends invoices from the app to Fatture in Cloud, and reads back what SDI says about them.",
+      "connected": "Connected",
+      "notSetUp": "Not set up",
+      "tokenRefused": "Token refused",
+      "notConnected": "Not connected",
+      "checked": "Checked {ago}. Invoices go to this company's e-invoices.",
+      "check": "Check Connection",
+      "checking": "Checking...",
+      "setUpHint": "Create a manual token in Fatture in Cloud (Settings, Connected Applications) and add it to the deployment as the secret <code>FIC_ACCESS_TOKEN</code>. Then redeploy.",
+      "guide": "Setup guide in the docs",
+      "refusedToken": "Fatture in Cloud refused the token: it may have been revoked or mistyped. Create a new manual token, update the secret <code>FIC_ACCESS_TOKEN</code> and redeploy.",
+      "refusedScope": "Fatture in Cloud refused the token: it is missing the scope <code>{scope}</code>. Add it to the app in Fatture in Cloud (Settings, Connected Applications, Manage), then check again.",
+      "refusedForbidden": "Fatture in Cloud refused the request: {message}",
+      "severalCompanies": "The token sees several companies. Set <code>FIC_COMPANY_ID</code> to the one to use, then redeploy.",
+      "unknownCompany": "The token doesn't see the company set in <code>FIC_COMPANY_ID</code>. Check the id, then redeploy.",
+      "noCompany": "The token sees no company. Create a new manual token from the company's account and redeploy.",
+      "unreachable": "Couldn't reach Fatture in Cloud. Try again in a few minutes.",
+      "signInUnverified": "Your sign-in couldn't be verified. Sign out and sign in again.",
+      "ownerOnly": "Only the owner can check this connection.",
+      "rateLimited": "Fatture in Cloud is limiting requests. Try again {minutes, plural, =0 {in a few minutes} one {in # minute} other {in # minutes}}."
     }
   },
   "modules": {

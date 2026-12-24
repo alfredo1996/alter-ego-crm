@@ -1,0 +1,46 @@
+---
+title: Fatture in Cloud
+description: Connect the app to Fatture in Cloud with a manual token.
+---
+
+The connection is optional and belongs to the Accounting plugin. It uses one manual token, the owner's, kept as a secret of the deployment. The token never reaches the browser or the database.
+
+## Create the Token
+
+Fatture in Cloud needs an app first, then a token for that app.
+
+First, create the app:
+
+1. In Fatture in Cloud, open **Settings → Developer** (Impostazioni → Sviluppatore) and click **New app** ("Nuova app").
+2. Fill in what it asks for and leave the app private. Add your own e-mail to the users who can use it ("E-mail degli utenti che possono utilizzare l'applicazione"), or its calls are refused.
+3. Note the app's **Client ID**.
+
+Then connect it and take the token:
+
+1. Open **Settings → Connected Applications** (Impostazioni → Applicazioni collegate) and connect a new application ("Collega una nuova applicazione") with that Client ID.
+2. Pick the company that invoices.
+3. Give it these three permissions:
+   - `issued_documents.invoices:a`
+   - `entity.clients:r`
+   - `settings:r`
+4. Copy the token. It doesn't expire; you can revoke it in the same place.
+
+If a permission is missing later, change it there (**Manage**, then **Edit** next to the permissions): the token stays the same. A user who isn't the company's administrator also needs the matching permissions under **Settings → Users and Permissions**.
+
+## Add the Secret
+
+```bash
+firebase apphosting:secrets:set FIC_ACCESS_TOKEN --project YOUR_PROJECT_ID
+```
+
+Then uncomment the `FIC_ACCESS_TOKEN` entry in `apps/web/apphosting.yaml`. Do it in this order: a rollout that names a secret that doesn't exist fails.
+
+If the token sees several companies, uncomment `FIC_COMPANY_ID` too and set it to the id of the company that invoices.
+
+Outside App Hosting, set `FIC_ACCESS_TOKEN` (and `FIC_COMPANY_ID`) as environment variables of the server.
+
+## Redeploy and Check
+
+Redeploy, then open **Settings → Data**. The **Fatture in Cloud** row shows **Connected** with the company's name; **Check Connection** asks again. If the token is revoked, the row says it was refused.
+
+The check also reads one client, one invoice and the VAT types, so a token missing a read permission is refused and the row names the permission. It can't test writing without creating something: `issued_documents.invoices:a` is only checked when you first create an invoice in Fatture in Cloud from the app.

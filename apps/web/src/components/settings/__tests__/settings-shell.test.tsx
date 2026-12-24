@@ -13,12 +13,14 @@ vi.mock("@/hooks/use-auth", () => ({
 vi.mock("@alter-ego/ui/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock("@/components/settings/api-keys-section", () => ({ ApiKeysSection: () => null }))
 vi.mock("@/components/settings/connectors-section", () => ({ ConnectorsSection: () => null }))
+vi.mock("@/components/settings/fic-section", () => ({ FicSection: () => <div>Fatture in Cloud row</div> }))
 
 // Whether Personal Finance is listed is the one thing each case sets; every other plugin follows the default.
 const finance = vi.hoisted(() => ({ on: false }))
+const accounting = vi.hoisted(() => ({ on: true }))
 vi.mock("@/modules", async (orig) => {
   const mod = await orig<typeof Modules>()
-  return { ...mod, isModuleOn: (id: Parameters<typeof mod.isModuleOn>[0]) => (id === "finance" ? finance.on : mod.isModuleOn(id)) }
+  return { ...mod, isModuleOn: (id: Parameters<typeof mod.isModuleOn>[0]) => (id === "finance" ? finance.on : id === "accounting" ? accounting.on : mod.isModuleOn(id)) }
 })
 // The package's own sections need its host, a query client and a backend; their own tests cover them.
 vi.mock("@alter-ego/finance/settings", () => ({
@@ -43,6 +45,13 @@ describe("SettingsShell", () => {
   beforeEach(() => {
     useSettingsStore.setState({ theme: "system" })
     finance.on = false
+    accounting.on = true
+  })
+
+  it.each([true, false])("shows the Fatture in Cloud row only with Accounting on (%s)", (on) => {
+    accounting.on = on
+    render(<SettingsShell />)
+    expect(screen.queryByText("Fatture in Cloud row") !== null).toBe(on)
   })
 
   it("offers the theme alone under Preferences: nothing reads a currency, a locale or an AI mode", () => {

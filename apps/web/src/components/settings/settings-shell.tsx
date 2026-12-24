@@ -17,6 +17,7 @@ import { useState } from "react"
 
 import { ApiKeysSection } from "@/components/settings/api-keys-section"
 import { ConnectorsSection } from "@/components/settings/connectors-section"
+import { FicSection } from "@/components/settings/fic-section"
 import { ModulesSection } from "@/components/settings/modules-section"
 import { SettingsRow, SettingsSection } from "@/components/settings/settings-section"
 import { useAuth } from "@/hooks/use-auth"
@@ -103,6 +104,7 @@ export function SettingsShell() {
     <>
       <ApiKeysSection userId={user?.id} />
       <ConnectorsSection />
+      {isModuleOn("accounting") && <FicSection />}
     </>
   )
 

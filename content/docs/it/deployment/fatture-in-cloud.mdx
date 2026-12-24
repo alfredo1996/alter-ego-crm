@@ -1,0 +1,46 @@
+---
+title: Fatture in Cloud
+description: Collega l'app a Fatture in Cloud con un token manuale.
+---
+
+Il collegamento è facoltativo e fa parte del plugin Contabilità. Usa un solo token manuale, quello del titolare, conservato come secret del deployment. Il token non arriva mai al browser né al database.
+
+## Crea il token
+
+In Fatture in Cloud serve prima un'applicazione, poi un token per quell'applicazione.
+
+Per prima cosa crea l'applicazione:
+
+1. In Fatture in Cloud apri **Impostazioni → Sviluppatore** e premi **Nuova app**.
+2. Compila quello che chiede e lascia l'app privata. Aggiungi la tua e-mail in "E-mail degli utenti che possono utilizzare l'applicazione", altrimenti le sue chiamate vengono rifiutate.
+3. Annota il **Client ID** dell'app.
+
+Poi collegala e prendi il token:
+
+1. Apri **Impostazioni → Applicazioni collegate** e scegli **Collega una nuova applicazione** con quel Client ID.
+2. Scegli l'azienda che fattura.
+3. Assegnale questi tre permessi:
+   - `issued_documents.invoices:a`
+   - `entity.clients:r`
+   - `settings:r`
+4. Copia il token. Non scade; puoi revocarlo dallo stesso posto.
+
+Se in seguito manca un permesso, modificalo lì (**Gestisci**, poi **Modifica** accanto ai permessi): il token resta lo stesso. Un utente che non è amministratore dell'azienda deve avere i permessi corrispondenti anche in **Impostazioni → Utenti e Permessi**.
+
+## Aggiungi il secret
+
+```bash
+firebase apphosting:secrets:set FIC_ACCESS_TOKEN --project YOUR_PROJECT_ID
+```
+
+Poi togli il commento alla voce `FIC_ACCESS_TOKEN` in `apps/web/apphosting.yaml`. L'ordine conta: un rollout che nomina un secret inesistente fallisce.
+
+Se il token vede più aziende, togli il commento anche a `FIC_COMPANY_ID` e impostalo sull'id dell'azienda che fattura.
+
+Fuori da App Hosting, imposta `FIC_ACCESS_TOKEN` (e `FIC_COMPANY_ID`) come variabili d'ambiente del server.
+
+## Ripeti il deploy e controlla
+
+Ripeti il deploy, poi apri **Impostazioni → Dati**. La riga **Fatture in Cloud** mostra **Collegato** con il nome dell'azienda; **Verifica connessione** controlla di nuovo. Se il token è stato revocato, la riga dice che è stato rifiutato.
+
+La verifica legge anche un cliente, una fattura e le aliquote IVA: un token a cui manca un permesso di lettura viene rifiutato e la riga dice quale. La scrittura non si può provare senza creare qualcosa: `issued_documents.invoices:a` viene verificato solo quando crei per la prima volta dall'app una fattura in Fatture in Cloud.

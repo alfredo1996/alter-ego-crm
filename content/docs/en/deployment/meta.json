@@ -1,4 +1,4 @@
 {
   "title": "Deployment",
-  "pages": ["firebase-setup"]
+  "pages": ["firebase-setup", "fatture-in-cloud"]
 }
