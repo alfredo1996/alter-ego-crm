@@ -107,6 +107,10 @@ vi.mock("@/lib/backend", () => ({
   }),
 }))
 
+// The Fatture in Cloud block asks for an ID token; its own tests are invoice-sheet-fic.test.tsx.
+vi.mock("@/hooks/use-fic-status", () => ({ useFicStatus: () => ({ data: { state: "not_set_up" } }) }))
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "id-token" }) }))
+
 // Date only: fake timers would stall TanStack and findBy.
 beforeAll(() => vi.setSystemTime(new Date(2026, 9, 1, 12)))
 afterAll(() => vi.useRealTimers())

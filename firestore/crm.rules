@@ -459,7 +459,7 @@
       match /invoices/{invoiceId} {
         function invoiceKeys() {
           return ['userId', 'clientId', 'engagementId', 'number', 'fromMonth', 'yearMonth', 'amount', 'vat', 'dueDate',
-                  'paidDate', 'paidAccountId', 'file', 'files', 'createdAt', 'updatedAt'];
+                  'paidDate', 'paidAccountId', 'file', 'files', 'fic', 'createdAt', 'updatedAt'];
         }
         function invoiceRequired() {
           return ['userId', 'number', 'yearMonth', 'amount', 'vat'];
@@ -482,11 +482,14 @@
             && isStamped(d);
         }
         allow read, delete: if isOwner(userId);
+        // `fic`, the Fatture in Cloud link, is written by the server only (the Admin SDK skips these rules).
         allow create: if isOwner(userId)
           && isClosedCreate(userId, invoiceKeys(), invoiceRequired())
+          && !('fic' in incoming())
           && validInvoiceDoc(incoming());
         allow update: if isOwner(userId)
           && isClosedUpdate(userId, invoiceKeys(), invoiceRequired())
+          && !incoming().diff(resource.data).affectedKeys().hasAny(['fic'])
           && validInvoiceDoc(incoming());
       }
 

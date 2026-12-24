@@ -464,6 +464,21 @@ describe("task validation", () => {
 })
 
 describe("invoice validation", () => {
+  it("leaves the Fatture in Cloud link to the server", async () => {
+    const fic = { documentId: 901, createdAt: new Date(), sentAt: null }
+    await expect(setDoc(mine("invoices"), clientInvoice({ fic }))).rejects.toThrow()
+    await expect(setDoc(mine("invoices"), clientInvoice({ fic: null }))).rejects.toThrow()
+    const invoice = mine("invoices")
+    await setDoc(invoice, clientInvoice())
+    await expect(updateDoc(invoice, { fic })).rejects.toThrow()
+
+    await getAdminFirestore().doc(invoice.path).update({ fic })
+    await expect(updateDoc(invoice, { fic: { ...fic, sentAt: new Date() } })).rejects.toThrow()
+    await expect(updateDoc(invoice, { fic: null })).rejects.toThrow()
+    await expect(updateDoc(invoice, { fic: deleteField() })).rejects.toThrow()
+    // The rest of a linked invoice still saves.
+    await updateDoc(invoice, { paidDate: new Date() })
+  })
   it("accepts a valid invoice", async () => {
     await setDoc(mine("invoices"), validInvoice())
   })

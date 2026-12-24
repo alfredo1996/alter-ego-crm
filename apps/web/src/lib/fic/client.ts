@@ -10,6 +10,9 @@ import type { FicRefusal } from "@/types/fic"
 const BASE_URL = "https://api-v2.fattureincloud.it"
 
 export class FicError extends Error {
+  /** Each problem a refused write or a failed e-invoice check listed, the token cut out. */
+  details: string[] = []
+
   constructor(
     message: string,
     /** The HTTP status, null when no answer came back. */
@@ -77,10 +80,27 @@ export async function ficFetch<T>(path: string, schema: z.ZodType<T>, init: Requ
     throw new FicError("Fatture in Cloud can't be reached")
   }
 
-  if (!res.ok) throw failure(res, body, token)
+  if (!res.ok) {
+    const error = failure(res, body, token)
+    error.details = problems(body).map((m) => m.replaceAll(token, "[token]"))
+    throw error
+  }
   const parsed = schema.safeParse(body)
   if (!parsed.success) throw new FicError("Fatture in Cloud answered in an unexpected shape", res.status)
   return parsed.data
+}
+
+// A failed check or write lists its problems as `error.validation_result` (strings, or field → messages) or `extra.errors`.
+const listed = z.object({
+  error: z.object({ validation_result: z.unknown() }).partial().optional().catch(undefined),
+  extra: z.object({ errors: z.unknown() }).partial().optional().catch(undefined),
+})
+
+function problems(body: unknown): string[] {
+  const { data } = listed.safeParse(body)
+  const strings = (value: unknown): string[] =>
+    typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(strings) : []
+  return [...strings(data?.error?.validation_result), ...strings(data?.extra?.errors)]
 }
 
 function failure(res: Response, body: unknown, token: string): FicError {

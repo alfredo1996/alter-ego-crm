@@ -4,6 +4,7 @@ import type {
   User,
   ApiKey,
   CompanyExpense,
+  InvoiceFic,
   InvoiceFile,
   CreateCompanyExpenseInput,
   UpdateCompanyExpenseInput,
@@ -343,4 +344,9 @@ export interface CrmServerAdapter {
     userId: string,
     input: { invoiceId: string; paidDate: Date; paidAccountId: string; fee?: number },
   ): Promise<{ invoice: Invoice; fee: CompanyExpense | null }>
+  /**
+   * The only write of an invoice's Fatture in Cloud link (null clears it). `number` is the one
+   * Fatture in Cloud gave at creation, written onto the invoice in the same write.
+   */
+  setInvoiceFic(userId: string, invoiceId: string, fic: InvoiceFic | null, number?: string): Promise<Invoice>
 }

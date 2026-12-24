@@ -7,7 +7,7 @@ import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
 import { invoiceClientId } from "@/lib/invoices"
 import { INVOICE_FILES_MAX } from "@/types/schemas"
 
-import type { DatabaseAdapter, FilesAdapter, UploadRecord, UploadsAdapter } from "../types"
+import type { CrmServerAdapter, DatabaseAdapter, FilesAdapter, UploadRecord, UploadsAdapter } from "../types"
 import type { CreateCompanyMovementInput, CreateJournalEntryInput, InvoiceFile } from "@/types"
 
 export interface ContractSetup {
@@ -2576,6 +2576,34 @@ export function describeUploadsContract(name: string, uploads: () => UploadsAdap
       await uploads().deleteUpload(r.id)
       await expect(uploads().deleteUpload(r.id)).resolves.toBeUndefined()
       expect(await uploads().getUpload(r.id)).toBeNull()
+    })
+  })
+}
+
+/** The Fatture in Cloud link is written by the server only, so the mock and the Admin SDK run this one. */
+export function describeInvoiceFicContract(
+  name: string,
+  server: () => Pick<DatabaseAdapter, "createInvoice" | "getInvoices" | "updateInvoice"> & Pick<CrmServerAdapter, "setInvoiceFic">,
+) {
+  describe(`${name} — the Fatture in Cloud link`, () => {
+    it("stores the link with the number given at creation, keeps both through an edit, and clears the link", async () => {
+      const userId = "fic-user"
+      const made = await server().createInvoice(userId, { clientId: "c1", number: "14/2026", yearMonth: "2026-12", amount: 100, vat: 22 })
+      const read = async () => (await server().getInvoices(userId)).find((i) => i.id === made.id)
+      expect((await read())?.fic ?? null).toBeNull()
+
+      const fic = { documentId: 901, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: null }
+      expect(await server().setInvoiceFic(userId, made.id, fic, "14")).toMatchObject({ number: "14", fic })
+      await server().updateInvoice(userId, made.id, { paidDate: new Date("2027-01-20T00:00:00.000Z") })
+      expect(await read()).toMatchObject({ number: "14", fic })
+
+      const sent = { ...fic, sentAt: new Date("2026-12-31T11:00:00.000Z") }
+      await server().setInvoiceFic(userId, made.id, sent)
+      expect(await read()).toMatchObject({ number: "14", fic: sent })
+
+      await server().setInvoiceFic(userId, made.id, null)
+      expect((await read())?.fic ?? null).toBeNull()
+      await expect(server().setInvoiceFic(userId, "missing", fic)).rejects.toThrow()
     })
   })
 }

@@ -1,0 +1,430 @@
+"use client"
+
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
+import { Button } from "@alter-ego/ui/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
+import { Input } from "@alter-ego/ui/ui/input"
+import { Label } from "@alter-ego/ui/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
+import { toast } from "@alter-ego/ui/use-toast"
+import { AlertCircle, AlertTriangle, Check } from "lucide-react"
+import Link from "next/link"
+import { useTranslations } from "next-intl"
+import { useState, type ReactNode } from "react"
+
+import { useFicCreate, useFicDocument, useFicOptions, useFicSend, FicCallError } from "@/hooks/use-fic-invoice"
+import { useFicStatus } from "@/hooks/use-fic-status"
+import { invoiceLines, matchVatType } from "@/lib/fic/invoice"
+import { eurCents, invoiceTotal, type ClientBilling } from "@/lib/invoices"
+
+import type { Client, Invoice } from "@/types"
+import type { FicCreated, FicOptions, FicVatMismatch } from "@/types/fic"
+
+/** The last method and account picked, on this device. */
+const PAYMENT_KEY = "fic.payment"
+
+const day = (d: Date) => formatDate(d, "d MMM yyyy")
+
+/** What a failed call says, in the dialog or under the block. */
+function FicProblem({ error }: { error: Error }) {
+  const t = useTranslations()
+  const body = error instanceof FicCallError ? error.body : null
+  const code = (chunks: ReactNode) => <code className="font-mono text-xs">{chunks}</code>
+  let text: ReactNode
+  if (body?.error === "refused") text = body.scope ? t.rich("settings.fic.refusedScope", { scope: body.scope, code }) : body.message
+  else if (body?.error === "fic") text = body.messages?.map((m) => <span key={m} className="block">{m}</span>)
+  else if (body?.error === "rate_limited") text = t("invoices.fic.errors.rateLimited")
+  else if (body?.error === "unreachable") text = t("invoices.fic.errors.unreachable")
+  else if (body?.error === "maybe_created") text = t("invoices.fic.errors.maybeCreated")
+  else if (body?.error === "already_created") text = t("invoices.fic.errors.alreadyCreated")
+  else if (body?.error === "already_sent") text = t("invoices.fic.errors.alreadySent")
+  else text = t("invoices.fic.errors.generic")
+  return <p role="alert" className="text-sm text-destructive">{text}</p>
+}
+
+function OpenLink({ url }: { url: string | null | undefined }) {
+  const t = useTranslations()
+  if (!url) return null
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4 sm:min-h-0">
+      {t("invoices.fic.open")}
+    </a>
+  )
+}
+
+function Mismatch({ value }: { value: NonNullable<FicVatMismatch> }) {
+  const t = useTranslations()
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {t("invoices.fic.mismatch", { recorded: eurCents(value.recorded), fic: value.fic === null ? t("invoices.fic.noVat") : eurCents(value.fic) })}
+    </p>
+  )
+}
+
+type Props = {
+  /** The stored invoice, not a credit note. */
+  invoice: Invoice
+  client: Client | null
+  /** A contract as the lines name it. */
+  contractName: (engagementId: string) => string
+  /** The customer's months with the hours per contract, for the lines. */
+  billing: ClientBilling
+  /** The sheet holds unsaved edits, which Fatture in Cloud would not get. */
+  dirty: boolean
+}
+
+/** Where the invoice stands with Fatture in Cloud and SDI, and the dialog that moves it on. */
+export function FicBlock(props: Props) {
+  const { invoice, dirty } = props
+  const t = useTranslations()
+  const fic = invoice.fic ?? null
+  const status = useFicStatus()
+  const connected = status.data?.state === "connected"
+  const document = useFicDocument(invoice.id, connected && fic !== null)
+  const [dialog, setDialog] = useState<"review" | "confirm" | null>(null)
+  const linked = fic && document.data?.state === "linked" ? document.data : null
+
+  const button = (step: "review" | "confirm", label: string) => (
+    <Button type="button" size="lg" className="self-start" disabled={dirty} onClick={() => setDialog(step)}>
+      {label}
+    </Button>
+  )
+
+  let body: ReactNode
+  if (fic?.sentAt) {
+    body = (
+      <>
+        <p className="text-sm">{t("invoices.fic.sentOn", { date: day(fic.sentAt) })}</p>
+        <OpenLink url={linked?.url} />
+      </>
+    )
+  } else if (status.error) {
+    body = <p className="text-sm text-muted-foreground">{t("invoices.fic.errors.unreachable")}</p>
+  } else if (!status.data) {
+    body = <p className="text-sm text-muted-foreground">{t("settings.fic.checking")}</p>
+  } else if (!connected) {
+    body = (
+      <>
+        <p className="text-sm">{t("invoices.fic.notConnected")}</p>
+        <Link href="/settings" className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4 sm:min-h-0">
+          {t("invoices.fic.settings")}
+        </Link>
+      </>
+    )
+  } else if (fic) {
+    body = (
+      <>
+        <p className="text-sm">{t("invoices.fic.created")}</p>
+        {document.error && <FicProblem error={document.error} />}
+        {linked?.vatMismatch && <Mismatch value={linked.vatMismatch} />}
+        {linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))}
+        <OpenLink url={linked?.url} />
+      </>
+    )
+  } else {
+    body = (
+      <>
+        <p className="text-sm">{t("invoices.fic.notSent")}</p>
+        {button("review", t("invoices.fic.send"))}
+      </>
+    )
+  }
+
+  return (
+    <section aria-label={t("invoices.fic.title")} className="flex flex-col gap-3">
+      <h3 className="border-b border-hairline pb-2 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+        {t("invoices.fic.title")}
+      </h3>
+      {body}
+      {dirty && !fic?.sentAt && connected && <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.saveFirst")}</p>}
+      {dialog && <SendDialog {...props} step={dialog} onClose={() => setDialog(null)} />}
+    </section>
+  )
+}
+
+/** The review, then the created-and-checked step; `confirm` opens straight on the send of a created one. */
+function SendDialog({ invoice, client, contractName, billing, step, onClose }: Props & { step: "review" | "confirm"; onClose: () => void }) {
+  const t = useTranslations()
+  const create = useFicCreate(invoice.id)
+  const send = useFicSend(invoice.id)
+  const [created, setCreated] = useState<Extract<FicCreated, { state: "created" }> & { rate: number } | null>(null)
+  const missing = create.data?.state === "client_missing" ? create.data : null
+  const sendable = created ? created.checks.passed && !created.vatMismatch : step === "confirm"
+  const summary = step === "confirm" || created !== null
+  const total = eurCents(invoiceTotal(invoice))
+
+  const sendNow = () =>
+    send.mutate(undefined, {
+      onSuccess: (result) => {
+        if (result.state !== "sent") return
+        toast({ title: t("invoices.fic.sentToast", { number: invoice.number }) })
+        onClose()
+      },
+    })
+
+  const row = (label: string, value: string) => (
+    <div className="grid gap-1 sm:grid-cols-[7rem_1fr] sm:gap-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  )
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent size="xl" className="max-h-[92dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t("invoices.fic.send")}</DialogTitle>
+          <DialogDescription>
+            {summary ? t("invoices.fic.createdIntro") : missing ? t("invoices.fic.missingIntro") : t("invoices.fic.reviewIntro")}
+          </DialogDescription>
+        </DialogHeader>
+
+        {summary ? (
+          <div className="flex flex-col gap-4 text-sm">
+            {created && (
+              <div className="flex gap-2">
+                {sendable ? <Check aria-hidden className="size-4 shrink-0" /> : <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />}
+                <div className="flex flex-col gap-1">
+                  <p className="font-medium">
+                    {t(!created.checks.passed ? "invoices.fic.failed" : created.vatMismatch ? "invoices.fic.createdMismatch" : "invoices.fic.passed", { number: created.number })}
+                  </p>
+                  {created.checks.messages.map((m) => (
+                    <p key={m} className="text-destructive">{m}</p>
+                  ))}
+                  {created.vatMismatch && <Mismatch value={created.vatMismatch} />}
+                  <OpenLink url={created.url} />
+                </div>
+              </div>
+            )}
+            <dl className="flex flex-col gap-2">
+              {row(t("invoices.fic.customer"), [client?.name, client?.vatNumber].filter(Boolean).join(" · "))}
+              {row(t("invoices.fic.numberRow"), created ? t("invoices.fic.numberGiven", { number: created.number }) : invoice.number)}
+              {row(
+                t("invoices.fic.total"),
+                invoice.dueDate
+                  ? t("invoices.fic.totalDue", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat), date: day(invoice.dueDate) })
+                  : t("invoices.fic.totalLine", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat) }),
+              )}
+            </dl>
+            {sendable && (
+              <>
+                <p className="flex gap-2">
+                  <AlertTriangle aria-hidden className="size-4 shrink-0" />
+                  {t("invoices.fic.warning")}
+                </p>
+                {send.error && <FicProblem error={send.error} />}
+                {send.data?.state === "failed" && send.data.messages.map((m) => <p key={m} role="alert" className="text-destructive">{m}</p>)}
+                {send.data?.state === "vat_mismatch" && send.data.vatMismatch && <Mismatch value={send.data.vatMismatch} />}
+                {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError")}</p>}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>
+                  <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("invoices.fic.notNow")}</Button>
+                  <Button type="button" size="lg" disabled={send.isPending} onClick={sendNow}>
+                    {send.isPending ? t("invoices.fic.sending") : t("invoices.fic.sendSdi")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
+          <Review
+            invoice={invoice}
+            contractName={contractName}
+            billing={billing}
+            missing={missing}
+            pending={create.isPending}
+            error={create.error}
+            onRetry={() => create.reset()}
+            onClose={onClose}
+            onCreate={(body, rate) =>
+              create.mutate(body, { onSuccess: (result) => result.state === "created" && setCreated({ ...result, rate }) })
+            }
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type ReviewProps = Pick<Props, "invoice" | "contractName" | "billing"> & {
+  missing: Extract<FicOptions, { state: "client_missing" }> | null
+  pending: boolean
+  error: Error | null
+  onRetry: () => void
+  onClose: () => void
+  onCreate: (body: Parameters<ReturnType<typeof useFicCreate>["mutate"]>[0], rate: number) => void
+}
+
+function Review(props: ReviewProps) {
+  const t = useTranslations()
+  const options = useFicOptions(props.invoice.id)
+  const retry = () => {
+    props.onRetry()
+    void options.refetch()
+  }
+  const missing = props.missing ?? (options.data?.state === "client_missing" ? options.data : null)
+
+  if (missing && !options.isFetching) {
+    return (
+      <>
+        <div role="alert" className="flex gap-2 text-sm">
+          <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">{t("invoices.fic.missingTitle", { name: missing.name })}</p>
+            <p>
+              {missing.vatNumber
+                ? t("invoices.fic.missing", { vat: missing.vatNumber })
+                : t("invoices.fic.noVatNumber", { name: missing.name })}
+            </p>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="lg" onClick={props.onClose}>{t("kit.cancel")}</Button>
+          <Button type="button" size="lg" onClick={retry}>{t("invoices.fic.tryAgain")}</Button>
+        </div>
+      </>
+    )
+  }
+  if (options.data?.state !== "ready" || options.isFetching) {
+    return options.error && !options.isFetching ? (
+      <>
+        <FicProblem error={options.error} />
+        <Button type="button" size="lg" className="self-end" onClick={retry}>{t("invoices.fic.tryAgain")}</Button>
+      </>
+    ) : (
+      <p className="text-sm text-muted-foreground">{t("invoices.fic.loading")}</p>
+    )
+  }
+  return <ReviewForm {...props} options={options.data} />
+}
+
+function ReviewForm({ invoice, contractName, billing, pending, error, onClose, onCreate, options }: ReviewProps & { options: Extract<FicOptions, { state: "ready" }> }) {
+  const t = useTranslations()
+  const { client, vatTypes, methods, accounts } = options
+
+  const [lines, setLines] = useState(() =>
+    invoiceLines(invoice, billing, {
+      all: (period) => t("invoices.fic.lineAll", { period }),
+      contract: (period, id) => t("invoices.fic.lineContract", { period, contract: contractName(id) }),
+    }),
+  )
+  const [date, setDate] = useState(() => isoDate(new Date()))
+  const matched = matchVatType(invoice, vatTypes)
+  const [vatType, setVatType] = useState(() => String(matched?.id ?? ""))
+
+  // One entry per method and account, as the mockup lists them.
+  const payments = methods.flatMap((m) =>
+    accounts.length === 0
+      ? [{ value: `${m.id}:`, label: m.name }]
+      : accounts.map((a) => ({ value: `${m.id}:${a.id}`, label: t("invoices.fic.paymentTo", { method: m.name, account: a.name }) })),
+  )
+  const [payment, setPayment] = useState(() => {
+    const last = localStorage.getItem(PAYMENT_KEY)
+    if (payments.some((p) => p.value === last)) return last!
+    const method = methods.find((m) => m.isDefault) ?? methods[0]
+    const preferred = `${method?.id}:${method?.defaultAccountId ?? accounts[0]?.id ?? ""}`
+    return payments.some((p) => p.value === preferred) ? preferred : ""
+  })
+  const [incomplete, setIncomplete] = useState(false)
+
+  const submit = () => {
+    const [method, account] = payment.split(":")
+    if (!date || !vatType || !payment || lines.some((l) => !l.name.trim())) return setIncomplete(true)
+    setIncomplete(false)
+    localStorage.setItem(PAYMENT_KEY, payment)
+    onCreate(
+      { date, lines, vatTypeId: Number(vatType), paymentMethodId: Number(method), paymentAccountId: account ? Number(account) : null },
+      vatTypes.find((v) => String(v.id) === vatType)?.value ?? 0,
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex gap-2">
+        <Check aria-hidden className="size-4 shrink-0" />
+        <div>
+          <p className="font-medium">{client.name}</p>
+          <p className="text-muted-foreground">{t("invoices.fic.found", { vat: client.vatNumber })}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <p className="font-medium">{t("invoices.fic.number")}</p>
+          <p className="flex min-h-11 items-center">{t("invoices.fic.assigned")}</p>
+          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.numberHint", { number: invoice.number })}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="fic-date">{t("invoices.fic.date")}</Label>
+          <Input id="fic-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.dateHint")}</p>
+        </div>
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1.5 font-medium">{t("invoices.fic.lines")}</legend>
+        {lines.map((line, k) => (
+          <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <Input
+              aria-label={t("invoices.fic.line", { n: k + 1 })}
+              value={line.name}
+              maxLength={1000}
+              onChange={(e) => setLines(lines.map((l, i) => (i === k ? { ...l, name: e.target.value } : l)))}
+            />
+            <span className="text-right tabular-nums">{eurCents(line.net)}</span>
+          </div>
+        ))}
+        <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.linesHint")}</p>
+      </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Label htmlFor="fic-vat">{t("invoices.fic.vat")}</Label>
+          <Select value={vatType} onValueChange={setVatType}>
+            <SelectTrigger id="fic-vat"><SelectValue placeholder={t("invoices.fic.vatPick")} /></SelectTrigger>
+            <SelectContent>
+              {vatTypes.map((v) => (
+                <SelectItem key={v.id} value={String(v.id)}>
+                  {[`${v.value}%`, v.description].filter(Boolean).join(" · ")}
+                  {v.eiType ? ` (N${v.eiType})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[0.8rem] text-muted-foreground">{matched
+              ? t("invoices.fic.vatMatched", { amount: eurCents(invoice.vat), rate: matched.value })
+              : t("invoices.fic.vatHint", { amount: eurCents(invoice.vat) })}</p>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Label htmlFor="fic-payment">{t("invoices.fic.payment")}</Label>
+          <Select value={payment} onValueChange={setPayment}>
+            <SelectTrigger id="fic-payment"><SelectValue placeholder={t("invoices.fic.paymentPick")} /></SelectTrigger>
+            <SelectContent>
+              {payments.map((p) => (
+                <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[0.8rem] text-muted-foreground">
+            {invoice.dueDate ? t("invoices.fic.due", { date: day(invoice.dueDate) }) : t("invoices.fic.dueNone")}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex justify-between gap-4 font-semibold">
+        <span>{t("invoices.fic.total")}</span>
+        <span className="tabular-nums">{eurCents(invoiceTotal(invoice))}</span>
+      </div>
+
+      {incomplete && <p role="alert" className="text-destructive">{t("invoices.fic.incomplete")}</p>}
+      {error && <FicProblem error={error} />}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint")}</p>
+        <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.cancel")}</Button>
+        <Button type="button" size="lg" disabled={pending} onClick={submit}>
+          {pending ? t("invoices.fic.creating") : t("invoices.fic.create")}
+        </Button>
+      </div>
+    </div>
+  )
+}

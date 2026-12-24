@@ -1,0 +1,98 @@
+/** The invoice side of the Fatture in Cloud API. Server only, like `client.ts`. */
+import { vatKey } from "@/lib/fattura-pa"
+import { FicError, FicRefusedError, ficFetch } from "@/lib/fic/client"
+import { z } from "@/lib/zod"
+
+import type { FicVatType } from "@/types/fic"
+
+const text = z.string().nullish()
+const list = <T>(item: z.ZodType<T>) => z.object({ data: z.array(item) })
+
+const WRITE_SCOPE = "issued_documents.invoices:a"
+
+// What the document's `entity` takes from the client: Fatture in Cloud doesn't fill it in itself.
+const ficClient = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  vat_number: text,
+  tax_code: text,
+  address_street: text,
+  address_postal_code: text,
+  address_city: text,
+  address_province: text,
+  address_extra: text,
+  country: text,
+  certified_email: text,
+  ei_code: text,
+})
+
+/** The client whose VAT number is `vatNumber`, country prefix or not; null when there is none. */
+export async function ficClientByVat(companyId: number, vatNumber: string | null) {
+  const key = vatKey(vatNumber ?? "")
+  const raw = (vatNumber ?? "").replace(/\s+/g, "").toUpperCase()
+  // It goes into a quoted filter value.
+  if (!/^[A-Z0-9]+$/.test(raw) || !key) return null
+  const q = [...new Set([key, raw, `IT${key}`])].map((v) => `vat_number = '${v}'`).join(" or ")
+  const query = new URLSearchParams({ fieldset: "detailed", q })
+  const { data } = await ficFetch(`/c/${companyId}/entities/clients?${query}`, list(ficClient))
+  return data.find((c) => vatKey(c.vat_number ?? "") === key) ?? null
+}
+
+const vatType = z.object({ id: z.number().int(), value: z.number().nullish(), description: text, ei_type: text, is_disabled: z.boolean().nullish() })
+const method = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  is_default: z.boolean().nullish(),
+  default_payment_account: z.object({ id: z.number().int().nullish() }).nullish(),
+  ei_payment_method: text,
+  bank_iban: text,
+  bank_name: text,
+  bank_beneficiary: text,
+})
+const account = z.object({ id: z.number().int(), name: z.string() })
+
+export async function ficVatTypes(companyId: number): Promise<FicVatType[]> {
+  const { data } = await ficFetch(`/c/${companyId}/info/vat_types?fieldset=detailed`, list(vatType))
+  return data.flatMap((v) =>
+    v.value == null || v.is_disabled ? [] : [{ id: v.id, value: v.value, description: v.description ?? null, eiType: v.ei_type || null }],
+  )
+}
+
+export const ficPaymentMethods = async (companyId: number) =>
+  (await ficFetch(`/c/${companyId}/info/payment_methods?fieldset=detailed`, list(method))).data
+
+export const ficPaymentAccounts = async (companyId: number) =>
+  (await ficFetch(`/c/${companyId}/info/payment_accounts`, list(account))).data
+
+const issued = z.object({
+  data: z.object({ id: z.number().int(), number: z.number().int(), numeration: text, amount_vat: z.number().nullish(), url: text }),
+})
+
+export async function ficCreateDocument(companyId: number, body: unknown) {
+  try {
+    return (await ficFetch(`/c/${companyId}/issued_documents`, issued, post(body))).data
+  } catch (error) {
+    // The first write: the only place a token without the write scope shows.
+    if (error instanceof FicRefusedError && error.status === 403) {
+      throw new FicRefusedError(error.message, "scope", WRITE_SCOPE, error.status, error.apiMessage)
+    }
+    throw error
+  }
+}
+
+/** The document, or null when it is gone from Fatture in Cloud. */
+export async function ficDocument(companyId: number, documentId: number) {
+  try {
+    return (await ficFetch(`/c/${companyId}/issued_documents/${documentId}?fieldset=detailed`, issued)).data
+  } catch (error) {
+    if (error instanceof FicError && error.status === 404) return null
+    throw error
+  }
+}
+
+/** The e-invoice to SDI; a dry run does every check and sends nothing. */
+export async function ficSendEInvoice(companyId: number, documentId: number, dryRun: boolean): Promise<void> {
+  await ficFetch(`/c/${companyId}/issued_documents/${documentId}/e_invoice/send`, z.unknown(), post({ data: {}, options: { dry_run: dryRun } }))
+}
+
+const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })

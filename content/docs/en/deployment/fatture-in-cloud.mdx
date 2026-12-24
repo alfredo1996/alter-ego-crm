@@ -44,3 +44,15 @@ Outside App Hosting, set `FIC_ACCESS_TOKEN` (and `FIC_COMPANY_ID`) as environmen
 Redeploy, then open **Settings → Data**. The **Fatture in Cloud** row shows **Connected** with the company's name; **Check Connection** asks again. If the token is revoked, the row says it was refused.
 
 The check also reads one client, one invoice and the VAT types, so a token missing a read permission is refused and the row names the permission. It can't test writing without creating something: `issued_documents.invoices:a` is only checked when you first create an invoice in Fatture in Cloud from the app.
+
+## Send an Invoice
+
+Open an invoice (not a credit note) and look for **Fatture in Cloud** in its sheet.
+
+1. **Send to Fatture in Cloud** opens a review: the customer found there by VAT number, the date, one line per contract, the VAT type and the payment. Nothing is written yet.
+2. **Create in Fatture in Cloud** creates the e-invoice and runs its checks without sending it. Fatture in Cloud gives the number, and the app writes it onto the invoice.
+3. **Send to SDI** sends it. It can't be withdrawn: a mistake is fixed with a credit note.
+
+The customer must already be a client in Fatture in Cloud, with the same VAT number and its address and SDI code or PEC: the app never creates one. If stamp duty or a withholding applies, add it in Fatture in Cloud before sending.
+
+While the document exists there, the invoice's months, number, net and VAT are changed in Fatture in Cloud, not in the app. If you delete the document there, the app drops the link the next time you open the invoice. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.

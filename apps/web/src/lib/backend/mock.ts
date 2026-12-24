@@ -1287,6 +1287,14 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
 
   // ponytail: sequential, the fee first: a fee refused (or already booked) leaves
   // the invoice unpaid, which is what the Admin batch guarantees.
+  async setInvoiceFic(userId, invoiceId, fic, number) {
+    const i = invoices.get(invoiceId)
+    if (!i || i.userId !== userId) throw new Error("Invoice not found")
+    const invoice = { ...i, fic, ...(number !== undefined && { number }), updatedAt: new Date() }
+    invoices.set(invoiceId, invoice)
+    return invoice
+  },
+
   async settleInvoicePayment(userId, input) {
     const i = invoices.get(input.invoiceId)
     if (!i || i.userId !== userId) throw new Error("Invoice not found")

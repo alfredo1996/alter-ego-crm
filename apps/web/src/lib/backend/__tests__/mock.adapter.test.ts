@@ -1,5 +1,7 @@
 import { createMockAdapter, __resetMockState, __seedLegacyInvoice, __seedLegacyTask } from "../mock"
-import { describeAdapterContract } from "./adapter-contract"
+import { describeAdapterContract, describeInvoiceFicContract } from "./adapter-contract"
+
+import type { CrmServerAdapter, DatabaseAdapter } from "../types"
 
 describeAdapterContract("mock", async () => {
   __resetMockState()
@@ -15,3 +17,6 @@ describeAdapterContract("mock", async () => {
     },
   }
 })
+
+// The mock db holds the server-only halves too; BackendAdapter types it as the client's.
+describeInvoiceFicContract("mock", () => createMockAdapter().db as DatabaseAdapter & CrmServerAdapter)

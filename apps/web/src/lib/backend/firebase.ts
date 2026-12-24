@@ -538,6 +538,8 @@ function mapInvoice(d:DocumentData & { id: string }): Invoice {
     // Absent on documents written before the cash book.
     paidAccountId: (d.paidAccountId as string | null | undefined) ?? null,
     files: mapFiles(d),
+    // Written by the server only; read here.
+    fic: d.fic ? { documentId: Number(d.fic.documentId), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
