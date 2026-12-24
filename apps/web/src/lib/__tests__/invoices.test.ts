@@ -1001,6 +1001,12 @@ describe("invoiceNumberTaken", () => {
     expect(invoiceNumberTaken(history, "18/2026", "a")).toBeUndefined()
     expect(invoiceNumberTaken(history, "19/2026")).toBeUndefined()
   })
+
+  // Numbering restarts every year, and Fatture in Cloud gives bare numbers back.
+  it("compares within the invoice's year when one is given", () => {
+    expect(invoiceNumberTaken(history, "18/2026", undefined, "2026")?.id).toBe("a")
+    expect(invoiceNumberTaken(history, "18/2026", undefined, "2027")).toBeUndefined()
+  })
 })
 
 describe("invoiceStatus", () => {

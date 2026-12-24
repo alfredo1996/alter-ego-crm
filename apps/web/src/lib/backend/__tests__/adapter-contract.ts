@@ -2592,7 +2592,7 @@ export function describeInvoiceFicContract(
       const read = async () => (await server().getInvoices(userId)).find((i) => i.id === made.id)
       expect((await read())?.fic ?? null).toBeNull()
 
-      const fic = { documentId: 901, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: null }
+      const fic = { documentId: 901, companyId: 1, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: null }
       expect(await server().setInvoiceFic(userId, made.id, fic, "14")).toMatchObject({ number: "14", fic })
       await server().updateInvoice(userId, made.id, { paidDate: new Date("2027-01-20T00:00:00.000Z") })
       expect(await read()).toMatchObject({ number: "14", fic })

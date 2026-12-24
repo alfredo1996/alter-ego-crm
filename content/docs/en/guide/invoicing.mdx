@@ -12,7 +12,7 @@ description: Invoices and credit notes, what is still to invoice, invoice files 
 - An invoice bills the **client**, not a contract: one invoice a month covers the hours of all the client's contracts, closed ones included.
 - The period is the **accrual month** (the month the days were worked), which is not necessarily the issue month. An invoice may cover several months, at most 12.
 - The amount is the net amount, a positive number. The VAT field starts at a suggestion, the standard 22% rate on the VAT-liable share of the net amount, and a **Use** link brings the suggestion back if you change it. Enter the VAT actually charged, or 0 for reverse charge or exempt.
-- A number already used is refused. The due date is optional: left empty, the invoice never shows as overdue. A number of at most 50 characters.
+- A number already used by another invoice of the same year is refused. The due date is optional: left empty, the invoice never shows as overdue. A number of at most 50 characters.
 - To cancel or reduce an invoice, open it and choose **Issue Credit Note**: a credit note carries its own number and the amount credited, and subtracts.
 - **Mark Paid** stamps the cash date, which can be earlier than today; **Mark Unpaid** removes it and takes the payment off the Cash Book (the bank fee booked with it stays on Costs).
 

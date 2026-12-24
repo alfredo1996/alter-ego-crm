@@ -497,6 +497,8 @@ export interface Invoice {
 
 export interface InvoiceFic {
   documentId: number
+  /** The Fatture in Cloud company it was created in; absent = the connected one. */
+  companyId?: number
   createdAt: Date
   /** When it was sent to SDI; null = created, not sent. */
   sentAt: Date | null

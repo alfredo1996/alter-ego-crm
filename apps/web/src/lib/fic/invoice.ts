@@ -100,5 +100,8 @@ export function toIssuedDocument(input: {
         },
       ],
     },
+    // The recorded total can be a cent or more off the document's own, which would refuse the create:
+    // the instalment follows the document, and `vatMismatch` then holds the send.
+    options: { fix_payments: true },
   }
 }

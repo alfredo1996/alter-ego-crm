@@ -616,8 +616,9 @@ function InvoiceForm({
           if (problem) issue("from", t(`invoices.sheet.errors.period.${problem}`))
 
           const number = v.number.trim()
-          // A number Fatture in Cloud gave is not the owner's to change, so never his to fix.
-          const taken = number && !locked ? invoiceNumberTaken(invoices, number, opened?.id) : undefined
+          // Only a number being set: one already stored never blocks a save of something else.
+          const changed = !locked && number !== opened?.number.trim()
+          const taken = number && changed ? invoiceNumberTaken(invoices, number, opened?.id, v.to.slice(0, 4)) : undefined
           if (!number) issue("number", t("invoices.sheet.errors.numberEmpty"))
           else if (number.length > 50) issue("number", t("invoices.sheet.errors.numberLong"))
           else if (taken) {
@@ -786,7 +787,7 @@ function InvoiceForm({
   // The date the file gives for the invoice it corrects, not the credit note's own.
   const relatedDate = fill && original ? fill.invoice.relatedInvoices.find((r) => r.number.trim().toLowerCase() === original.number.trim().toLowerCase())?.date : undefined
   const originalDate = relatedDate ? formatDate(new Date(`${relatedDate}T00:00:00`), "d MMM yyyy") : ""
-  const numberTaken = draftOfFile && !credit ? invoiceNumberTaken(invoices, draftOfFile.number) : undefined
+  const numberTaken = draftOfFile && !credit ? invoiceNumberTaken(invoices, draftOfFile.number, undefined, values.to.slice(0, 4)) : undefined
   const filledText = !fill
     ? ""
     : credit
@@ -1428,9 +1429,11 @@ function InvoiceForm({
                       {t("invoices.sheet.issueCredit")}
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                    {t("invoices.sheet.delete", { kind })}
-                  </DropdownMenuItem>
+                  {!locked && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+                      {t("invoices.sheet.delete", { kind })}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

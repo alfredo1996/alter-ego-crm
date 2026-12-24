@@ -6,6 +6,8 @@ import { invoiceClientId } from "@/lib/invoices"
 import { isOwner } from "@/lib/owner-uid"
 import { isModuleOn } from "@/modules"
 
+import type { InvoiceFic } from "@/types"
+
 export const ficReply = (body: object, status = 200, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } })
 
@@ -65,6 +67,14 @@ export async function ficInvoice(userId: string, invoiceId: string) {
   const clientId = invoiceClientId(invoice, engagements)
   return { invoice, client: clients.find((c) => c.id === clientId) ?? null }
 }
+
+/** The answer that stops a review: no client there has the VAT number, or more than one does. */
+export function clientStop(matches: { name: string }[], name: string, vatNumber: string | null) {
+  return { state: "client_missing" as const, name, vatNumber, ...(matches.length > 1 && { duplicates: matches.map((m) => m.name) }) }
+}
+
+/** Whether the link names a company that is not the connected one. */
+export const otherCompany = (fic: InvoiceFic, companyId: number) => fic.companyId !== undefined && fic.companyId !== companyId
 
 /** The recorded VAT against Fatture in Cloud's, when they differ by more than a cent or it gave none. */
 export function vatMismatch(recorded: number, fic: number | null | undefined) {

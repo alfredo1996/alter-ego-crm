@@ -478,6 +478,26 @@ describe("invoice validation", () => {
     await expect(updateDoc(invoice, { fic: deleteField() })).rejects.toThrow()
     // The rest of a linked invoice still saves.
     await updateDoc(invoice, { paidDate: new Date() })
+    await updateDoc(invoice, { dueDate: new Date(), paidDate: null })
+  })
+  it.each([
+    ["clientId", "another"],
+    ["engagementId", "another"],
+    ["number", "15"],
+    ["fromMonth", "2026-01"],
+    ["yearMonth", "2026-01"],
+    ["amount", 1],
+    ["vat", 1],
+  ])("refuses a new %s, and a delete, while the invoice is in Fatture in Cloud", async (key, value) => {
+    const invoice = mine("invoices")
+    await setDoc(invoice, clientInvoice())
+    await getAdminFirestore().doc(invoice.path).update({ fic: { documentId: 901, createdAt: new Date(), sentAt: null } })
+    await expect(updateDoc(invoice, { [key]: value })).rejects.toThrow()
+    await expect(deleteDoc(invoice)).rejects.toThrow()
+    // Without the link both go through.
+    await getAdminFirestore().doc(invoice.path).update({ fic: null })
+    if (key !== "engagementId") await updateDoc(invoice, { [key]: value })
+    await deleteDoc(invoice)
   })
   it("accepts a valid invoice", async () => {
     await setDoc(mine("invoices"), validInvoice())

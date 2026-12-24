@@ -53,6 +53,12 @@ Open an invoice (not a credit note) and look for **Fatture in Cloud** in its she
 2. **Create in Fatture in Cloud** creates the e-invoice and runs its checks without sending it. Fatture in Cloud gives the number, and the app writes it onto the invoice.
 3. **Send to SDI** sends it. It can't be withdrawn: a mistake is fixed with a credit note.
 
-The customer must already be a client in Fatture in Cloud, with the same VAT number and its address and SDI code or PEC: the app never creates one. If stamp duty or a withholding applies, add it in Fatture in Cloud before sending.
+The customer must already be a client in Fatture in Cloud, with the same VAT number and its address and SDI code or PEC: the app never creates one. If two clients there carry that VAT number, the app names them and stops until you merge them. If stamp duty or a withholding applies, add it in Fatture in Cloud before sending. With no due date on the invoice, the single instalment is due on the invoice date.
 
-While the document exists there, the invoice's months, number, net and VAT are changed in Fatture in Cloud, not in the app. If you delete the document there, the app drops the link the next time you open the invoice. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.
+Once created, the sheet has two links. **View PDF** opens the document's PDF, through a temporary link read each time you open the sheet. **Open Fatture in Cloud** opens the web app; look there for the document number shown under the links.
+
+## What Is Locked
+
+While the document exists there, the invoice's customer, months, number, net and VAT are changed in Fatture in Cloud, not in the app, and the invoice can't be deleted, nor can its client. The same holds over the connector: `update_invoice` and `delete_invoice` refuse. Paid status stays editable. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.
+
+If you delete the document there, the app drops the link the next time you open the invoice. It only does so while the company it was created in is the one connected: with another company connected, the sheet says so and leaves the invoice as it is.

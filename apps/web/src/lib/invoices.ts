@@ -734,14 +734,17 @@ export function invoiceSuggestions(billing: ClientBilling): InvoiceSuggestion[] 
 /**
  * The invoice already holding `number`, trimmed and case-insensitive, `exceptId`
  * aside. The one duplicate rule: the sheet's form and MCP create/update_invoice.
+ * `year` ("2027") keeps it to that year's invoices: numbering restarts each one.
+ * An invoice records no issue date, so its year is that of the month it bills.
  */
-export function invoiceNumberTaken<T extends Pick<Invoice, "id" | "number">>(
+export function invoiceNumberTaken<T extends Pick<Invoice, "id" | "number"> & { yearMonth?: string }>(
   invoices: T[],
   number: string,
   exceptId?: string,
+  year?: string,
 ): T | undefined {
   const key = number.trim().toLowerCase()
-  return invoices.find((i) => i.id !== exceptId && i.number.trim().toLowerCase() === key)
+  return invoices.find((i) => i.id !== exceptId && i.number.trim().toLowerCase() === key && (!year || i.yearMonth?.startsWith(year)))
 }
 
 const YEAR = "\u0000y"

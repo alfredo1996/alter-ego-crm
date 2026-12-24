@@ -43,6 +43,10 @@ export const BILL_HAS_PAYMENTS =
 export const CLIENT_HAS_CASH =
   "This client has invoices paid into a company account, so deleting it would change your Cash Book balances. To delete it anyway, mark those invoices unpaid first."
 
+/** deleteClient refuses while one of its invoices is in Fatture in Cloud: the document would outlive it there. */
+export const CLIENT_HAS_FIC =
+  "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client."
+
 /**
  * The paidAccountId of an invoice closed against its credit note with no money
  * moving ("Offset, No Bank Payment"). Never a cash row, never chased: unlike

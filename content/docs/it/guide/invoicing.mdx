@@ -12,7 +12,7 @@ description: Fatture e note di credito, cosa resta da fatturare, i file delle fa
 - Una fattura intesta il **cliente**, non un contratto: una fattura al mese copre le ore di tutti i contratti del cliente, anche chiusi.
 - Il periodo è il **mese di competenza** (il mese in cui sono state lavorate le giornate), che non coincide per forza con il mese di emissione. Una fattura può coprire più mesi, al massimo 12.
 - L'importo è il netto, un numero positivo. Il campo IVA parte da un suggerimento, l'aliquota ordinaria del 22% sulla quota soggetta a IVA dell'importo netto, e un link **Use** lo riporta se lo cambi. Inserisci l'IVA effettivamente addebitata, o 0 per reverse charge o esente.
-- Un numero già usato è rifiutato. La scadenza è facoltativa: vuota, la fattura non risulta mai in ritardo. Il numero è al massimo di 50 caratteri.
+- Un numero già usato da un'altra fattura dello stesso anno è rifiutato. La scadenza è facoltativa: vuota, la fattura non risulta mai in ritardo. Il numero è al massimo di 50 caratteri.
 - Per annullare o ridurre una fattura, aprila e scegli **Issue Credit Note**: la nota di credito ha il suo numero e l'importo stornato, e sottrae.
 - **Mark Paid** imposta la data di incasso, che può essere anche precedente a oggi; **Mark Unpaid** la toglie e toglie l'incasso dalla Cash Book (la commissione bancaria registrata con essa resta nei Costs).
 

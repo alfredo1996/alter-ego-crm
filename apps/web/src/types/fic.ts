@@ -15,7 +15,7 @@ export type FicStatus = z.infer<typeof ficStatusSchema>
 const vatType = z.object({ id: z.number().int(), value: z.number(), description: z.string().nullable(), eiType: z.string().nullable() })
 export type FicVatType = z.infer<typeof vatType>
 
-const clientMissing = z.object({ state: z.literal("client_missing"), name: z.string(), vatNumber: z.string().nullable() })
+const clientMissing = z.object({ state: z.literal("client_missing"), name: z.string(), vatNumber: z.string().nullable(), duplicates: z.array(z.string()).optional() })
 
 /** `GET /api/fic/options?invoice=`: the customer found by VAT number, and what the review lists. */
 export const ficOptionsSchema = z.discriminatedUnion("state", [
@@ -31,7 +31,7 @@ export const ficOptionsSchema = z.discriminatedUnion("state", [
 export type FicOptions = z.infer<typeof ficOptionsSchema>
 
 const date = z.string().transform((s) => new Date(s))
-const link = z.object({ documentId: z.number().int(), createdAt: date, sentAt: date.nullable() })
+const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable() })
 
 /** The VAT recorded in the app and the one Fatture in Cloud computed (null: it gave none), when they differ. */
 const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
@@ -51,16 +51,22 @@ export const ficCreateSchema = z.discriminatedUnion("state", [
 ])
 export type FicCreated = z.infer<typeof ficCreateSchema>
 
+/** The invoice was created in a Fatture in Cloud company that is not the connected one: nothing is read or written there. */
+const otherCompany = z.object({ state: z.literal("other_company") })
+
 /** `GET /api/fic/invoices/:id`: the document behind the link, `gone` when it was deleted there (the link is cleared). */
 export const ficDocumentSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("gone") }),
   z.object({ state: z.literal("linked"), url: z.string().nullable(), vatMismatch }),
+  otherCompany,
 ])
 export type FicDocument = z.infer<typeof ficDocumentSchema>
 
 /** `POST /api/fic/invoices/:id/send`. */
 export const ficSendSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("sent"), fic: link }),
+  // `saved: false`: SDI has it, but the app couldn't record that.
+  z.object({ state: z.literal("sent"), fic: link, saved: z.boolean().optional() }),
+  otherCompany,
   z.object({ state: z.literal("failed"), messages: z.array(z.string()) }),
   z.object({ state: z.literal("vat_mismatch"), vatMismatch }),
   z.object({ state: z.literal("gone") }),

@@ -26,19 +26,19 @@ const ficClient = z.object({
   ei_code: text,
 })
 
-/** The client whose VAT number is `vatNumber`, country prefix or not; null when there is none. */
-export async function ficClientByVat(companyId: number, vatNumber: string | null) {
+/** The clients whose VAT number is `vatNumber`, country prefix or not. */
+export async function ficClientsByVat(companyId: number, vatNumber: string | null) {
   const key = vatKey(vatNumber ?? "")
   const raw = (vatNumber ?? "").replace(/\s+/g, "").toUpperCase()
   // It goes into a quoted filter value.
-  if (!/^[A-Z0-9]+$/.test(raw) || !key) return null
+  if (!/^[A-Z0-9]+$/.test(raw) || !key) return []
   const q = [...new Set([key, raw, `IT${key}`])].map((v) => `vat_number = '${v}'`).join(" or ")
   const query = new URLSearchParams({ fieldset: "detailed", q })
   const { data } = await ficFetch(`/c/${companyId}/entities/clients?${query}`, list(ficClient))
-  return data.find((c) => vatKey(c.vat_number ?? "") === key) ?? null
+  return data.filter((c) => vatKey(c.vat_number ?? "") === key)
 }
 
-const vatType = z.object({ id: z.number().int(), value: z.number().nullish(), description: text, ei_type: text, is_disabled: z.boolean().nullish() })
+const vatType = z.object({ id: z.number().int(), value: z.number().nullish(), description: text, ei_type: text, is_disabled: z.boolean().nullish(), e_invoice: z.boolean().nullish() })
 const method = z.object({
   id: z.number().int(),
   name: z.string(),
@@ -54,7 +54,7 @@ const account = z.object({ id: z.number().int(), name: z.string() })
 export async function ficVatTypes(companyId: number): Promise<FicVatType[]> {
   const { data } = await ficFetch(`/c/${companyId}/info/vat_types?fieldset=detailed`, list(vatType))
   return data.flatMap((v) =>
-    v.value == null || v.is_disabled ? [] : [{ id: v.id, value: v.value, description: v.description ?? null, eiType: v.ei_type || null }],
+    v.value == null || v.is_disabled || v.e_invoice === false ? [] : [{ id: v.id, value: v.value, description: v.description ?? null, eiType: v.ei_type || null }],
   )
 }
 

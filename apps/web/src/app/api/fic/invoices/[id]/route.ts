@@ -1,7 +1,7 @@
 import { getServerDb } from "@/lib/backend/server-db"
 import { ficCompany } from "@/lib/fic/client"
 import { ficDocument } from "@/lib/fic/documents"
-import { ficCaller, ficFailure, ficInvoice, ficReply, vatMismatch } from "@/lib/fic/route"
+import { ficCaller, ficFailure, ficInvoice, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
 
 export const runtime = "nodejs"
 
@@ -13,7 +13,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const found = await ficInvoice(userId, (await params).id)
     if (!found?.invoice.fic) return ficReply({ error: "not_found" }, 404)
     const { invoice } = found
-    const document = await ficDocument((await ficCompany()).id, invoice.fic!.documentId)
+    const { id: companyId } = await ficCompany()
+    // Another company's "not found" says nothing about this document: the link stays.
+    if (otherCompany(invoice.fic!, companyId)) return ficReply({ state: "other_company" })
+    const document = await ficDocument(companyId, invoice.fic!.documentId)
     if (!document) {
       await getServerDb().setInvoiceFic(userId, invoice.id, null)
       return ficReply({ state: "gone" })

@@ -42,13 +42,27 @@ function FicProblem({ error }: { error: Error }) {
   return <p role="alert" className="text-sm text-destructive">{text}</p>
 }
 
-function OpenLink({ url }: { url: string | null | undefined }) {
+/** The web app: Fatture in Cloud documents no address for one document's page. */
+const FIC_WEB = "https://secure.fattureincloud.it/"
+const LINK = "inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 sm:min-h-0"
+
+/** The PDF (a temporary link, read fresh with the sheet) and the web app, with the number to look for there. */
+function DocumentLinks({ url, number }: { url: string | null | undefined; number: string }) {
   const t = useTranslations()
-  if (!url) return null
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4 sm:min-h-0">
-      {t("invoices.fic.open")}
-    </a>
+    <div className="flex flex-col">
+      <div className="flex flex-wrap gap-x-4">
+        {url && (
+          <a href={url} target="_blank" rel="noreferrer" className={LINK}>
+            {t("invoices.fic.viewPdf")}
+          </a>
+        )}
+        <a href={FIC_WEB} target="_blank" rel="noreferrer" className={LINK}>
+          {t("invoices.fic.open")}
+        </a>
+      </div>
+      <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.lookFor", { number })}</p>
+    </div>
   )
 }
 
@@ -83,6 +97,8 @@ export function FicBlock(props: Props) {
   const document = useFicDocument(invoice.id, connected && fic !== null)
   const [dialog, setDialog] = useState<"review" | "confirm" | null>(null)
   const linked = fic && document.data?.state === "linked" ? document.data : null
+  const elsewhere = document.data?.state === "other_company"
+  const otherCompany = <p className="text-sm">{t("invoices.fic.otherCompany")}</p>
 
   const button = (step: "review" | "confirm", label: string) => (
     <Button type="button" size="lg" className="self-start" disabled={dirty} onClick={() => setDialog(step)}>
@@ -95,7 +111,8 @@ export function FicBlock(props: Props) {
     body = (
       <>
         <p className="text-sm">{t("invoices.fic.sentOn", { date: day(fic.sentAt) })}</p>
-        <OpenLink url={linked?.url} />
+        {elsewhere && otherCompany}
+        <DocumentLinks url={linked?.url} number={invoice.number} />
       </>
     )
   } else if (status.error) {
@@ -115,10 +132,11 @@ export function FicBlock(props: Props) {
     body = (
       <>
         <p className="text-sm">{t("invoices.fic.created")}</p>
+        {elsewhere && otherCompany}
         {document.error && <FicProblem error={document.error} />}
         {linked?.vatMismatch && <Mismatch value={linked.vatMismatch} />}
         {linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))}
-        <OpenLink url={linked?.url} />
+        <DocumentLinks url={linked?.url} number={invoice.number} />
       </>
     )
   } else {
@@ -147,16 +165,19 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
   const t = useTranslations()
   const create = useFicCreate(invoice.id)
   const send = useFicSend(invoice.id)
-  const [created, setCreated] = useState<Extract<FicCreated, { state: "created" }> & { rate: number } | null>(null)
+  const [created, setCreated] = useState<Extract<FicCreated, { state: "created" }> & { rate: number; date: string } | null>(null)
   const missing = create.data?.state === "client_missing" ? create.data : null
   const sendable = created ? created.checks.passed && !created.vatMismatch : step === "confirm"
   const summary = step === "confirm" || created !== null
   const total = eurCents(invoiceTotal(invoice))
+  // With no due date recorded, the instalment of the one just created falls on its own date.
+  const due = invoice.dueDate ?? (created ? new Date(`${created.date}T00:00:00`) : null)
+  const unsaved = send.data?.state === "sent" && send.data.saved === false
 
   const sendNow = () =>
     send.mutate(undefined, {
       onSuccess: (result) => {
-        if (result.state !== "sent") return
+        if (result.state !== "sent" || result.saved === false) return
         toast({ title: t("invoices.fic.sentToast", { number: invoice.number }) })
         onClose()
       },
@@ -192,7 +213,7 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
                     <p key={m} className="text-destructive">{m}</p>
                   ))}
                   {created.vatMismatch && <Mismatch value={created.vatMismatch} />}
-                  <OpenLink url={created.url} />
+                  <DocumentLinks url={created.url} number={created.number} />
                 </div>
               </div>
             )}
@@ -201,12 +222,13 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
               {row(t("invoices.fic.numberRow"), created ? t("invoices.fic.numberGiven", { number: created.number }) : invoice.number)}
               {row(
                 t("invoices.fic.total"),
-                invoice.dueDate
-                  ? t("invoices.fic.totalDue", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat), date: day(invoice.dueDate) })
+                due
+                  ? t("invoices.fic.totalDue", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat), date: day(due) })
                   : t("invoices.fic.totalLine", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat) }),
               )}
             </dl>
-            {sendable && (
+            {unsaved && <p role="alert" className="text-destructive">{t("invoices.fic.sentUnsaved")}</p>}
+            {sendable && !unsaved && (
               <>
                 <p className="flex gap-2">
                   <AlertTriangle aria-hidden className="size-4 shrink-0" />
@@ -215,6 +237,7 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
                 {send.error && <FicProblem error={send.error} />}
                 {send.data?.state === "failed" && send.data.messages.map((m) => <p key={m} role="alert" className="text-destructive">{m}</p>)}
                 {send.data?.state === "vat_mismatch" && send.data.vatMismatch && <Mismatch value={send.data.vatMismatch} />}
+                {send.data?.state === "other_company" && <p role="alert" className="text-destructive">{t("invoices.fic.otherCompany")}</p>}
                 {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError")}</p>}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>
@@ -237,7 +260,7 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
             onRetry={() => create.reset()}
             onClose={onClose}
             onCreate={(body, rate) =>
-              create.mutate(body, { onSuccess: (result) => result.state === "created" && setCreated({ ...result, rate }) })
+              create.mutate(body, { onSuccess: (result) => result.state === "created" && setCreated({ ...result, rate, date: body.date }) })
             }
           />
         )}
@@ -270,11 +293,13 @@ function Review(props: ReviewProps) {
         <div role="alert" className="flex gap-2 text-sm">
           <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />
           <div className="flex flex-col gap-1">
-            <p className="font-medium">{t("invoices.fic.missingTitle", { name: missing.name })}</p>
+            <p className="font-medium">{t(missing.duplicates ? "invoices.fic.duplicateTitle" : "invoices.fic.missingTitle", { name: missing.name })}</p>
             <p>
-              {missing.vatNumber
-                ? t("invoices.fic.missing", { vat: missing.vatNumber })
-                : t("invoices.fic.noVatNumber", { name: missing.name })}
+              {missing.duplicates
+                ? t("invoices.fic.duplicate", { names: missing.duplicates.join(", "), vat: missing.vatNumber ?? "" })
+                : missing.vatNumber
+                  ? t("invoices.fic.missing", { vat: missing.vatNumber })
+                  : t("invoices.fic.noVatNumber", { name: missing.name })}
             </p>
           </div>
         </div>
@@ -406,7 +431,7 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
             </SelectContent>
           </Select>
           <p className="text-[0.8rem] text-muted-foreground">
-            {invoice.dueDate ? t("invoices.fic.due", { date: day(invoice.dueDate) }) : t("invoices.fic.dueNone")}
+            {invoice.dueDate ? t("invoices.fic.due", { date: day(invoice.dueDate) }) : t("invoices.fic.dueNone", { date: date ? day(new Date(`${date}T00:00:00`)) : "" })}
           </p>
         </div>
       </div>

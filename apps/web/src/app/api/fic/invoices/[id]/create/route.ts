@@ -2,9 +2,9 @@ import { isoDateInRome } from "@alter-ego/kernel/dates"
 
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRefusedError, ficCompany } from "@/lib/fic/client"
-import { ficClientByVat, ficCreateDocument, ficPaymentMethods, ficSendEInvoice } from "@/lib/fic/documents"
+import { ficClientsByVat, ficCreateDocument, ficPaymentMethods, ficSendEInvoice } from "@/lib/fic/documents"
 import { printedNumber, toIssuedDocument } from "@/lib/fic/invoice"
-import { ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, vatMismatch } from "@/lib/fic/route"
+import { clientStop, ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, vatMismatch } from "@/lib/fic/route"
 import { ficCreateBodySchema } from "@/types/fic"
 
 export const runtime = "nodejs"
@@ -29,8 +29,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (net !== Math.round(invoice.amount * 100)) return ficReply({ error: "invalid" }, 400)
 
     const { id: companyId } = await ficCompany()
-    const ficClient = await ficClientByVat(companyId, client?.vatNumber ?? null)
-    if (!ficClient) return ficReply({ state: "client_missing", name: client?.name ?? "", vatNumber: client?.vatNumber ?? null })
+    const matches = await ficClientsByVat(companyId, client?.vatNumber ?? null)
+    if (matches.length !== 1) return ficReply(clientStop(matches, client?.name ?? "", client?.vatNumber ?? null))
+    const [ficClient] = matches
     const method = (await ficPaymentMethods(companyId)).find((m) => m.id === review.paymentMethodId)
     if (!method) return ficReply({ error: "invalid" }, 400)
 
@@ -58,9 +59,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       throw error
     }
 
-    const fic = { documentId: document.id, createdAt: new Date(), sentAt: null }
+    const fic = { documentId: document.id, companyId, createdAt: new Date(), sentAt: null }
     const number = printedNumber(document)
-    await getServerDb().setInvoiceFic(userId, invoice.id, fic, number)
+    try {
+      await getServerDb().setInvoiceFic(userId, invoice.id, fic, number)
+    } catch (error) {
+      // The document exists but nothing says so here: a plain failure would invite a second one.
+      console.error("[fic] link not stored", error instanceof Error ? error.name : typeof error)
+      return ficReply({ error: "maybe_created", documentId: document.id, number }, 502)
+    }
 
     let checks: { passed: boolean; messages: string[] } = { passed: true, messages: [] }
     try {

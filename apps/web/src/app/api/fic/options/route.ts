@@ -1,6 +1,6 @@
 import { ficCompany } from "@/lib/fic/client"
-import { ficClientByVat, ficPaymentAccounts, ficPaymentMethods, ficVatTypes } from "@/lib/fic/documents"
-import { ficCaller, ficFailure, ficInvoice, ficReply } from "@/lib/fic/route"
+import { ficClientsByVat, ficPaymentAccounts, ficPaymentMethods, ficVatTypes } from "@/lib/fic/documents"
+import { clientStop, ficCaller, ficFailure, ficInvoice, ficReply } from "@/lib/fic/route"
 
 import type { FicOptions } from "@/types/fic"
 
@@ -16,8 +16,9 @@ export async function GET(request: Request): Promise<Response> {
     const name = found.client?.name ?? ""
     const vatNumber = found.client?.vatNumber ?? null
     const { id } = await ficCompany()
-    const client = await ficClientByVat(id, vatNumber)
-    if (!client) return ficReply({ state: "client_missing", name, vatNumber } satisfies FicOptions)
+    const matches = await ficClientsByVat(id, vatNumber)
+    if (matches.length !== 1) return ficReply(clientStop(matches, name, vatNumber) satisfies FicOptions)
+    const [client] = matches
 
     const [vatTypes, methods, accounts] = await Promise.all([ficVatTypes(id), ficPaymentMethods(id), ficPaymentAccounts(id)])
     return ficReply({

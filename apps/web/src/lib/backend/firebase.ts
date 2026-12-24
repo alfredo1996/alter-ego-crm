@@ -38,7 +38,7 @@ import { deleteObject, getBytes, ref as storageRef, uploadBytes } from "firebase
 
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, COLLABORATOR_HAS_DAYS, timecardId } from "@/lib/assignments"
 import { readCapacityDoc } from "@/lib/capacity"
-import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
+import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
 import { byActiveThenName } from "@/lib/collaborators"
 import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
 import { normalizeAmendments } from "@/lib/engagements"
@@ -539,7 +539,7 @@ function mapInvoice(d:DocumentData & { id: string }): Invoice {
     paidAccountId: (d.paidAccountId as string | null | undefined) ?? null,
     files: mapFiles(d),
     // Written by the server only; read here.
-    fic: d.fic ? { documentId: Number(d.fic.documentId), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
+    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -1102,6 +1102,8 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       ) {
         throw new Error(CLIENT_HAS_CASH)
       }
+      // The rules refuse deleting a linked invoice: say so before anything else is deleted.
+      if (invoiceDocs.some((d) => d.data().fic)) throw new Error(CLIENT_HAS_FIC)
 
       // Timecards, verbali and solutions first and chunked: a year of them must never
       // push the batch past 500 and make the client undeletable. Before the batch, so

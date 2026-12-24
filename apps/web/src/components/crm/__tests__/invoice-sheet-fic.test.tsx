@@ -1,7 +1,7 @@
 /** The invoice sheet's Fatture in Cloud block: the review, the missing-client stop, the created step, the locked fields. */
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { InvoiceSheet } from "../invoice-sheet"
@@ -55,10 +55,11 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-async function open(over: Partial<Invoice> = {}) {
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
+async function open(over: Partial<Invoice> = {}, client = newClient()) {
   data.getInvoices = [{ ...invoice, ...over }]
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
       <Toaster />
     </QueryClientProvider>,
@@ -114,7 +115,9 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const review = await dialog()
     await click("Create in Fatture in Cloud", review)
     expect(await within(review).findByText("CAP missing")).toBeInTheDocument()
-    expect(within(review).getByRole("link", { name: "Open in Fatture in Cloud" })).toHaveAttribute("href", "https://fic.test/d")
+    expect(within(review).getByRole("link", { name: "View PDF" })).toHaveAttribute("href", "https://fic.test/d")
+    expect(within(review).getByRole("link", { name: "Open Fatture in Cloud" })).toHaveAttribute("href", "https://secure.fattureincloud.it/")
+    expect(within(review).getByText("Look for number 14 there.")).toBeInTheDocument()
     expect(within(review).queryByRole("button", { name: "Send to SDI" })).toBeNull()
   })
 
@@ -127,6 +130,60 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     for (const name of ["From", "To"]) expect(within(sheet).getByRole("combobox", { name })).toBeDisabled()
     expect(within(sheet).getByLabelText("Due date")).toBeEnabled()
     expect(within(sheet).getAllByText("In Fatture in Cloud: change it there.")).toHaveLength(2)
+  })
+
+  it("links a created invoice's PDF and the web app, and offers no Delete", async () => {
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } })
+    expect(await within(block).findByRole("link", { name: "View PDF" })).toHaveAttribute("href", "https://fic.test/d")
+    expect(within(block).getByRole("link", { name: "Open Fatture in Cloud" })).toHaveAttribute("href", "https://secure.fattureincloud.it/")
+    expect(within(block).getByText("Look for number 14 there.")).toBeInTheDocument()
+    fireEvent.pointerDown(within(screen.getByRole("dialog")).getByRole("button", { name: "More actions" }), { button: 0, ctrlKey: false })
+    expect(await screen.findByRole("menuitem", { name: "Issue Credit Note" })).toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: /Delete/ })).toBeNull()
+  })
+
+  it("says the invoice is another company's and offers no create", async () => {
+    answers.i1 = { state: "other_company" }
+    const block = await open({ fic: { documentId: 901, companyId: 2, createdAt: at, sentAt: null } })
+    expect(await within(block).findByText(/created in another Fatture in Cloud company/)).toBeInTheDocument()
+    expect(within(block).queryByRole("button")).toBeNull()
+  })
+
+  it("names the clients that share the VAT number and offers no create", async () => {
+    answers.options = { state: "client_missing", name: "Nordwind Retail", vatNumber: "IT01234567890", duplicates: ["Nordwind", "Nordwind Srl"] }
+    await click("Send to Fatture in Cloud", await open())
+    const stop = await dialog()
+    expect(await within(stop).findByRole("alert")).toHaveTextContent("Nordwind, Nordwind Srl have VAT number IT01234567890. Merge them in Fatture in Cloud, then try again.")
+    expect(within(stop).queryByRole("button", { name: "Create in Fatture in Cloud" })).toBeNull()
+  })
+
+  it("says when the instalment falls with no due date recorded", async () => {
+    await click("Send to Fatture in Cloud", await open({ dueDate: null }))
+    const review = await dialog()
+    fireEvent.change(await within(review).findByLabelText("Invoice date"), { target: { value: "2026-12-31" } })
+    expect(within(review).getByText(/due on the invoice date, 31 Dec 2026/)).toBeInTheDocument()
+    await click("Create in Fatture in Cloud", review)
+    expect(await within(review).findByText("€6,100.00 incl. VAT 22% · due 31 Dec 2026")).toBeInTheDocument()
+  })
+
+  it("says a send it couldn't record was sent, and offers no second one", async () => {
+    answers.send = { state: "sent", saved: false, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } }
+    await click("Send to Fatture in Cloud", await open())
+    const review = await dialog()
+    await click("Create in Fatture in Cloud", review)
+    await click("Send to SDI", review)
+    expect(await within(review).findByRole("alert")).toHaveTextContent("Sent to SDI, but the app couldn't record it. Reload the page.")
+    expect(screen.queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it("asks for the connection once across sheets opened in a row", async () => {
+    const client = newClient()
+    // Older than the app's own minute of freshness.
+    client.setQueryDefaults(["fic-status"], { staleTime: 0 })
+    await within(await open({}, client)).findByRole("button", { name: "Send to Fatture in Cloud" })
+    cleanup()
+    await within(await open({}, client)).findByRole("button", { name: "Send to Fatture in Cloud" })
+    expect(calls.filter((c) => c.includes("/status"))).toHaveLength(1)
   })
 
   it("shows both VATs and offers no send when they differ", async () => {

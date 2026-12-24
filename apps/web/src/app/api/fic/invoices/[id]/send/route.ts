@@ -1,7 +1,7 @@
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficCompany } from "@/lib/fic/client"
 import { ficDocument, ficSendEInvoice } from "@/lib/fic/documents"
-import { ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, vatMismatch } from "@/lib/fic/route"
+import { ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
 
 export const runtime = "nodejs"
 
@@ -17,6 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (invoice.fic.sentAt) return ficReply({ error: "already_sent" }, 409)
 
     const { id: companyId } = await ficCompany()
+    if (otherCompany(invoice.fic, companyId)) return ficReply({ state: "other_company" })
     const document = await ficDocument(companyId, invoice.fic.documentId)
     if (!document) {
       await getServerDb().setInvoiceFic(userId, invoice.id, null)
@@ -35,7 +36,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       throw error
     }
     const fic = { ...invoice.fic, sentAt: new Date() }
-    await getServerDb().setInvoiceFic(userId, invoice.id, fic)
+    try {
+      await getServerDb().setInvoiceFic(userId, invoice.id, fic)
+    } catch (error) {
+      // SDI has it: say so, rather than leave Send offered on an error.
+      console.error("[fic] send not stored", error instanceof Error ? error.name : typeof error)
+      return ficReply({ state: "sent", fic, saved: false })
+    }
     return ficReply({ state: "sent", fic })
   } catch (error) {
     return ficFailure(error)

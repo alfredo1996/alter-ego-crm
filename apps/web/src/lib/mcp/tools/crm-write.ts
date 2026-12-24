@@ -2253,7 +2253,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       audited(ctx, "create_invoice", input, async (userId) => {
         const [clients, invoices] = await Promise.all([db().getClients(userId), db().getInvoices(userId)])
         const number = input.number.trim()
-        const duplicate = invoiceNumberTaken(invoices, number)
+        const duplicate = invoiceNumberTaken(invoices, number, undefined, normalizeMonth(input.yearMonth).slice(0, 4))
         if (duplicate) {
           throw new ToolInputError(
             `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before recording it again.`
@@ -2450,7 +2450,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "in each ended month, the current month and later evenly. amount is the net «imponibile» and vat is stored apart: " +
         "it never follows amount, so a corrected total needs both. paidDate null marks it unpaid and takes its payment " +
         "off the Cash Book (the bank fee booked with it stays on Costs: the preview names it). The client never changes: " +
-        "record it again for another client. The preview says what To invoice and Unpaid become for the customer, and " +
+        "record it again for another client. One created in Fatture in Cloud keeps its number, months, net and VAT. The preview says what To invoice and Unpaid become for the customer, and " +
         "the balance of the company account it was paid into. " +
         CONFIRM_RULE,
       inputSchema: z.object({
@@ -2481,7 +2481,8 @@ export function registerCrmWriteTools(server: McpServer): void {
           const [b, timecards] = await Promise.all([loadBook(userId), db().getTimecards(userId)])
           const invoice = resolveInvoice(b.invoices, query)
           const { number } = input
-          const duplicate = number !== undefined && invoiceNumberTaken(b.invoices, number, invoice.id)
+          const year = (input.yearMonth ? normalizeMonth(input.yearMonth) : invoice.yearMonth).slice(0, 4)
+          const duplicate = number !== undefined && number !== invoice.number.trim() && invoiceNumberTaken(b.invoices, number, invoice.id, year)
           if (duplicate) {
             throw new ToolInputError(
               `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before renumbering.`
@@ -2508,6 +2509,10 @@ export function registerCrmWriteTools(server: McpServer): void {
             ...(input.paidDate === null && invoice.paidAccountId !== null ? { paidAccountId: null } : {}),
           }
           const updated: Invoice = { ...invoice, ...set }
+          const locked = ["number", "fromMonth", "yearMonth", "amount", "vat"] as const
+          if (invoice.fic && locked.some((k) => updated[k] !== invoice[k])) {
+            throw new ToolInputError(`Invoice ${invoice.number}'s months, number, net and VAT are locked. In Fatture in Cloud: change it there.`)
+          }
           const invoices = b.invoices.map((i) => (i.id === invoice.id ? updated : i))
           const today = isoDate(new Date())
           const clientId = invoiceClientId(invoice, b.engagements)
@@ -2558,7 +2563,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Deletes a company invoice or credit note recorded by mistake, by number or id: «cancella la fattura " +
         "18/2026». The app's copy only: the paper in the e-invoicing software stays, and a real invoice issued wrong is " +
-        "corrected with a credit note, not deleted. A paid one takes its payment off the Cash Book with it: to keep the " +
+        "corrected with a credit note, not deleted. One created in Fatture in Cloud can't be deleted. A paid one takes its payment off the Cash Book with it: to keep the " +
         "invoice and take only the payment off, update_invoice paidDate null. The preview says what To invoice and " +
         "Unpaid become for the customer, the company (SRL) account balance when it was paid into one, the credit notes " +
         "on the same months (they stay), and the bank fee booked with its payment, which stays on Costs as on the web " +
@@ -2577,6 +2582,9 @@ export function registerCrmWriteTools(server: McpServer): void {
         async (userId) => {
           const [b, timecards] = await Promise.all([loadBook(userId), db().getTimecards(userId)])
           const invoice = resolveInvoice(b.invoices, input.invoice)
+          if (invoice.fic) {
+            throw new ToolInputError(`Invoice ${invoice.number} can't be deleted. In Fatture in Cloud: change it there.`)
+          }
           const credit = invoice.amount < 0
           const noun = credit ? "credit note" : "invoice"
           const clientId = invoiceClientId(invoice, b.engagements)

@@ -94,9 +94,10 @@ export function useFicSend(invoiceId: string) {
     mutationFn: () => call(`/api/fic/invoices/${invoiceId}/send`, ficSendSchema, {}),
     meta: { silent: true },
     onSuccess: (result) => {
+      // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
       if (result.state === "sent") patch(invoiceId, { fic: result.fic })
       if (result.state === "gone") patch(invoiceId, { fic: null })
-      if (result.state === "vat_mismatch") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
+      if (result.state === "vat_mismatch" || result.state === "other_company") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
     },
   })
 }
