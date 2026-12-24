@@ -81,7 +81,7 @@ describe("toIssuedDocument", () => {
     })
     expect(data).toEqual({
       type: "invoice",
-      entity: { id: 54, name: "Lumen Srl", vat_number: "01234567890", ei_code: "ABC1234" },
+      entity: { id: 54, name: "Lumen Srl", vat_number: "01234567890", ei_code: "ABC1234", e_invoice: true },
       date: "2026-12-31",
       e_invoice: true,
       ei_data: { payment_method: "MP05", bank_iban: "IT00SYNTHETIC" },

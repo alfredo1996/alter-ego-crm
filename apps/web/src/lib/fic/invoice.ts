@@ -84,7 +84,8 @@ export function toIssuedDocument(input: {
   return {
     data: {
       type: "invoice",
-      entity: input.client,
+      // Fatture in Cloud wants the customer marked for e-invoicing too.
+      entity: { ...input.client, e_invoice: true },
       date: input.date,
       e_invoice: true,
       ei_data: { ...(method.ei_payment_method && { payment_method: method.ei_payment_method }), ...bank },
