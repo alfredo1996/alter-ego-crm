@@ -57,6 +57,18 @@ The customer must already be a client in Fatture in Cloud, with the same VAT num
 
 Once created, the sheet has two links. **View PDF** opens the document's PDF, through a temporary link read each time you open the sheet. **Open Fatture in Cloud** opens the web app; look there for the document number shown under the links.
 
+## What SDI Said
+
+Opening **Invoices**, or the sheet of a sent invoice, reads from Fatture in Cloud what SDI said about each invoice sent from here, and keeps it on the invoice. Under each invoice's paid status a label says it in words:
+
+- **SDI · Waiting for SDI**, **SDI · Sent** with the date it was sent from here, or **SDI · Not delivered: in the customer's cassetto fiscale**.
+- **Rejected by SDI · fix it in Fatture in Cloud**: the sheet shows SDI's code and reason. Correct the invoice there and send it again there; the label follows.
+- **SDI · Accepted by the customer**, **SDI · Rejected by the customer · fix it in Fatture in Cloud** or **SDI · No answer from the customer · ask them**.
+- **SDI · Error · send it again from Fatture in Cloud** or **SDI · Invoice missing · check it in Fatture in Cloud**.
+- **Not sent** for one created there but not sent, and **Recorded by hand, not sent from here** for the others.
+
+One that is not delivered or accepted is not read again, a sent one is read again until 15 days after it was sent, and one read in the last 5 minutes is skipped. One opening reads at most 40 invoices: the one whose sheet is open, then the most recently sent. When Fatture in Cloud can't be reached, the last status stays and a line says how old it is. SDI's answer never changes whether the invoice is paid: that stays **Mark Paid** and **Check Balance**.
+
 ## What Is Locked
 
 While the document exists there, the invoice's customer, months, number, net and VAT are changed in Fatture in Cloud, not in the app, and the invoice can't be deleted, nor can its client. The same holds over the connector: `update_invoice` and `delete_invoice` refuse. Paid status stays editable. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.

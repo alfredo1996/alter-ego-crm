@@ -476,6 +476,10 @@ describe("invoice validation", () => {
     await expect(updateDoc(invoice, { fic: { ...fic, sentAt: new Date() } })).rejects.toThrow()
     await expect(updateDoc(invoice, { fic: null })).rejects.toThrow()
     await expect(updateDoc(invoice, { fic: deleteField() })).rejects.toThrow()
+    // What SDI said is the server's too.
+    const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: new Date() }
+    await expect(updateDoc(invoice, { "fic.sdi": sdi })).rejects.toThrow()
+    await getAdminFirestore().doc(invoice.path).update({ "fic.sdi": sdi })
     // The rest of a linked invoice still saves.
     await updateDoc(invoice, { paidDate: new Date() })
     await updateDoc(invoice, { dueDate: new Date(), paidDate: null })

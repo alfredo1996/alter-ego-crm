@@ -20,12 +20,14 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 
+import { SdiReadLine } from "@/components/crm/fic-sdi"
 import { InvoiceSheet, invoiceSheetFor, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useHandover } from "@/hooks/use-company-files"
 import { useEngagements } from "@/hooks/use-engagements"
+import { useFicRefresh } from "@/hooks/use-fic-invoice"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useOpenFromQuery } from "@/hooks/use-open-from-query"
 import { useTimecards } from "@/hooks/use-timecards"
@@ -107,6 +109,7 @@ export function BillingShell() {
     setSheet("state" in opened ? opened.state : { kind: "record", clientId: null, refused: fill })
   })
   const [search, setSearch] = useState("")
+  const sdiRefresh = useFicRefresh(invoices.some((i) => i.fic?.sentAt))
 
   // Hours after today are scheduled: they count from their day on.
   const today = isoDate(new Date())
@@ -233,6 +236,7 @@ export function BillingShell() {
             </>
           }
         />
+        {scopedInvoices.some((i) => i.fic?.sentAt) && <SdiReadLine refresh={sdiRefresh} invoices={scopedInvoices} />}
         {scopedInvoices.length === 0 ? (
           <EmptyPrompt variant="inline" title={t("invoices.empty")} />
         ) : (
@@ -265,6 +269,7 @@ export function BillingShell() {
               invoices={scopedInvoices}
               engagements={engagements}
               customers={clients}
+              sdi={scopedInvoices.some((i) => i.fic)}
               firstMonth={firstMonth}
               onOpen={(invoiceId) => setSheet({ kind: "edit", invoiceId })}
               tab={IN_TAB[tab]}
