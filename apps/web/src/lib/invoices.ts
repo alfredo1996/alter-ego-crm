@@ -362,6 +362,17 @@ export function clientBilling(input: {
   }
 }
 
+/**
+ * What is left to invoice of the month being worked: its logged value less what its invoices
+ * cover, never below 0. covered: an invoice is on the month and leaves nothing, so none is offered.
+ * The month is still "so far": thisMonth stays the logged value.
+ */
+export function monthInProgress(billing: ClientBilling, currentMonth: string): { left: number; covered: boolean } {
+  const month = billing.months.find((m) => m.yearMonth === currentMonth)
+  const left = Math.max(0, month?.left ?? 0)
+  return { left, covered: left === 0 && month?.left != null && month.invoices.length > 0 }
+}
+
 // ─── Amendment effects: what an amendment changes, before it is saved ───────
 
 export type AmendmentEffects = {

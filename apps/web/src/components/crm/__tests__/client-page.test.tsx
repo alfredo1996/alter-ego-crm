@@ -255,6 +255,61 @@ const monthRow = (label: string) =>
 /** A figure's value: its label's next sibling (StatCard). */
 const figure = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).nextElementSibling
 
+describe("ClientPage billing, the month in progress", () => {
+  const saved = { timecards: DATA.getTimecards, invoices: DATA.getInvoices }
+  afterEach(() => {
+    DATA.getTimecards = saved.timecards
+    DATA.getInvoices = saved.invoices
+  })
+  /** Acme with August invoiced and 8 h (€500) logged in September, plus these September invoices. */
+  const september = (...invoices: Record<string, unknown>[]) => {
+    DATA.getTimecards = [...(saved.timecards as unknown[]), hours("e1", "2026-09-10", 8)]
+    DATA.getInvoices = [
+      ...(saved.invoices as unknown[]),
+      invoice({ id: "a8", clientId: "c1", number: "18/2026", yearMonth: "2026-08", amount: 1500, vat: 330 }),
+      ...invoices,
+    ]
+  }
+  const sep = (amount: number, paidDate: Date | null = null) =>
+    invoice({ id: "a9", clientId: "c1", number: "19/2026", yearMonth: "2026-09", amount, vat: amount * 0.22, paidDate })
+
+  it.each([
+    ["unpaid", null],
+    ["paid", new Date(2026, 8, 12)],
+  ])("offers nothing once the month is invoiced, %s", async (_, paidDate) => {
+    september(sep(500, paidDate))
+    await renderPage("c1", "Acme")
+    expect(figure("Next invoice")).toHaveTextContent(/^—$/)
+    expect(figure("Next invoice")?.nextElementSibling).toHaveTextContent(/^September is all invoiced$/)
+    expect(card("ready")).toHaveTextContent("Ready to invoice this monthSeptember is all invoicedSeptember 2026 · 8 h")
+    expect(card("ready")).not.toHaveTextContent("€500.00")
+    expect(within(card("ready")).queryByRole("button", { name: "Create Invoice" })).toBeNull()
+  })
+
+  it("offers only what a part invoice leaves", async () => {
+    september(sep(200))
+    await renderPage("c1", "Acme")
+    expect(figure("Next invoice")).toHaveTextContent(/^€300\.00$/)
+    expect(card("ready")).toHaveTextContent("Ready to invoice this month€300.00September 2026 · 8 h")
+    expect(within(card("ready")).getByRole("button", { name: "Create Invoice" })).toBeInTheDocument()
+  })
+
+  it("opens Create Invoice on the month in progress with its hours, the amount left to type", async () => {
+    september()
+    await renderPage("c1", "Acme")
+    fireEvent.click(within(card("ready")).getByRole("button", { name: "Create Invoice" }))
+    const sheet = await screen.findByRole("dialog", { name: "Record Invoice" })
+    expect(within(sheet).getByRole("combobox", { name: "From" })).toHaveTextContent("Sep 2026")
+    expect(within(sheet).getByRole("combobox", { name: "To" })).toHaveTextContent("Sep 2026")
+    const net = within(sheet).getByLabelText("Net amount")
+    expect(net).toHaveValue(null)
+    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 8 h logged so far.")
+    expect(sheet).not.toHaveTextContent("Not yet invoiced")
+    fireEvent.change(net, { target: { value: "500" } })
+    expect(sheet).not.toHaveTextContent("more than the hours")
+  })
+})
+
 describe("ClientPage billing", () => {
   it("shows what the logged hours leave to invoice, in the figures, the Ready card and the month", async () => {
     await renderPage("c1", "Acme")
@@ -510,8 +565,8 @@ describe("ClientPage", () => {
     await renderPage("c4", "Delta")
     const items = within(card("meetings")).getAllByRole("listitem")
     expect(items.map((i) => i.textContent)).toEqual([
-      "2026-09-09 10:00Weekly status: graph load on trackGreenStore hierarchy imported.Graph",
-      "2026-08-25Duplicate SKUsAt RiskAbout the client",
+      "9 Sep 2026, 10:00Weekly status: graph load on trackGreenStore hierarchy imported.Graph",
+      "25 Aug 2026Duplicate SKUsAt RiskAbout the client",
     ])
     fireEvent.click(within(items[1]).getByRole("button", { name: "Edit meeting of 25 Aug" }))
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
@@ -640,7 +695,7 @@ describe("ClientPage with a collaborator on a contract", () => {
   it("rolls the margin up on the client's line", async () => {
     await renderPage("c4", "Delta")
     expect(screen.getByText("Q3 margin 86%", { selector: "span.font-medium" }).parentElement).toHaveTextContent(
-      "Q3 margin 86% · €7,640.00 on €8,840.00 billed",
+      "Q3 margin 86% · €7,640.00 on €8,840.00 revenue",
     )
   })
 
@@ -683,7 +738,7 @@ describe("ClientPage margin with the collaborators out of the simple case", () =
     await renderPage("c2", "Beta")
     // Quarterly (the one with Giulia) makes €16,000 and €14,800 margin; Retainer, with nobody on it, adds €7,000 of both.
     expect(screen.getByText("Q3 margin 95%", { selector: "span.font-medium" }).parentElement).toHaveTextContent(
-      "Q3 margin 95% · €21,800.00 on €23,000.00 billed",
+      "Q3 margin 95% · €21,800.00 on €23,000.00 revenue",
     )
     expect(within(card("contracts")).getAllByRole("table", { name: "Margin, Q3 2026" })).toHaveLength(1)
   })
