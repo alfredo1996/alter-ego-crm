@@ -25,7 +25,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^app\/\(viewer\)\/(costs|invoices)\//, "accounting"],
   [/^lib\/mcp\/tools\/invoice-files\.ts$/, "accounting"],
   // The invoice screens that sit in the Consulting folder today.
-  [/^components\/crm\/(billing-shell|fic-block|invoice-sheet|invoice-table)\.tsx$/, "accounting"],
+  [/^components\/crm\/(billing-shell|fic-block|fic-sdi|invoice-sheet|invoice-table)\.tsx$/, "accounting"],
   [/^components\/(crm|plan|projections|deadlines)\//, "consulting"],
   [/^components\/(cash-book|company-expenses|company-files|month-end)\//, "accounting"],
   [/^components\/rent\//, "rent"],
