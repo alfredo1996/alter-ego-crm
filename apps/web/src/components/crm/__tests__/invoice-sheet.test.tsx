@@ -10,15 +10,15 @@ import { readFileSync } from "node:fs"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { NextIntlClientProvider } from "next-intl"
 import { useState } from "react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 
+import { LocaleProvider } from "@/components/locale-provider"
 import { takeHandover } from "@/hooks/use-company-files"
 import { newFill } from "@/hooks/use-company-files"
 import { parseFatturaPA } from "@/lib/fattura-pa"
-import itMessages from "@/messages/it.json"
+import { useSettingsStore } from "@/stores/settings-store"
 
 import {
   amountParts,
@@ -116,6 +116,7 @@ vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "
 // Date only: fake timers would stall TanStack and findBy.
 beforeAll(() => vi.setSystemTime(new Date(2026, 9, 1, 12)))
 afterAll(() => vi.useRealTimers())
+afterEach(() => useSettingsStore.setState({ language: "en" }))
 beforeEach(() => {
   createInvoice.mockReset().mockResolvedValue({ id: "new1" })
   createClient.mockReset()
@@ -144,7 +145,8 @@ async function open(initial: InvoiceSheetState, name: string, locale: "en" | "it
       <Harness initial={initial} />
     </QueryClientProvider>
   )
-  render(locale === "en" ? sheet : <NextIntlClientProvider locale="it" messages={itMessages}>{sheet}</NextIntlClientProvider>)
+  useSettingsStore.setState({ language: locale })
+  render(<LocaleProvider>{sheet}</LocaleProvider>)
   return screen.findByRole("dialog", { name })
 }
 
@@ -333,21 +335,26 @@ describe("InvoiceSheet: Edit", () => {
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith("u1", "i17"))
   })
 
-  // creditsOn matches by customer and month: 14/2026 (July) has NC 2/2026, and NC 4/2026 when added.
+  // creditsOn matches by customer and month, paid or not: 14/2026 (July) has NC 2/2026, and the paid NC 4/2026 when added.
+  // NC 5/2026 (another month) and NC 6/2026 (another customer) are not on it.
   const EN = { sheet: "Invoice 14/2026", more: "More actions", del: "Delete Invoice", title: "Delete Invoice 14/2026?" }
   const IT = { sheet: "Fattura 14/2026", more: "Altre azioni", del: "Elimina fattura", title: "Eliminare la fattura 14/2026?" }
   const BODY_EN = "This removes the app's copy only; the invoice in your invoicing software is untouched. To invoice for Lumon Limited goes from €14,000.00 to €14,000.00."
-  const BODY_IT = "Rimuove solo la copia nell'app; la fattura nel tuo software di fatturazione non viene toccata. Da fatturare per Lumon Limited passa da €14,000.00 a €14,000.00."
+  const BODY_IT = "Rimuove solo la copia nell'app; la fattura nel tuo software di fatturazione non viene toccata. Da fatturare per Lumon Limited passa da 14.000,00\u00a0€ a 14.000,00\u00a0€."
   it.each([
     ["en", 0, EN, BODY_EN],
     ["en", 1, EN, `${BODY_EN} Credit note NC 2/2026 on the same months stays: with this invoice gone it lowers what Lumon Limited owes on its own. Delete it too if it only corrected this invoice.`],
     ["en", 2, EN, `${BODY_EN} Credit notes NC 2/2026, NC 4/2026 on the same months stay: with this invoice gone they lower what Lumon Limited owes on their own. Delete them too if they only corrected this invoice.`],
     ["it", 0, IT, BODY_IT],
-    ["it", 1, IT, `${BODY_IT} La nota di credito NC 2/2026 sugli stessi mesi resta: senza questa fattura riduce da sola quanto Lumon Limited deve. Elimina anche quella se correggeva solo questa fattura.`],
-    ["it", 2, IT, `${BODY_IT} Le note di credito NC 2/2026, NC 4/2026 sugli stessi mesi restano: senza questa fattura riducono da sole quanto Lumon Limited deve. Elimina anche quelle se correggevano solo questa fattura.`],
+    ["it", 1, IT, `${BODY_IT} La nota di credito NC 2/2026 degli stessi mesi resta: senza questa fattura riduce da sola quanto Lumon Limited deve. Elimina anche quella se correggeva solo questa fattura.`],
+    ["it", 2, IT, `${BODY_IT} Le note di credito NC 2/2026, NC 4/2026 degli stessi mesi restano: senza questa fattura riducono da sole quanto Lumon Limited deve. Elimina anche quelle se correggevano solo questa fattura.`],
   ] as const)("%s: the delete confirm names %i credit notes on the invoice and still deletes it", async (locale, count, l, text) => {
-    const nc4 = invoice({ id: "nc4", number: "NC 4/2026", yearMonth: "2026-07", amount: -300, vat: 0 })
-    const all = ORIGINAL_INVOICES as Invoice[]
+    const nc4 = invoice({ id: "nc4", number: "NC 4/2026", yearMonth: "2026-07", amount: -300, vat: 0, paidDate: new Date(2026, 7, 25) })
+    const others = [
+      invoice({ id: "nc5", number: "NC 5/2026", yearMonth: "2026-06", amount: -100, vat: 0 }),
+      invoice({ id: "nc6", number: "NC 6/2026", clientId: "c2", yearMonth: "2026-07", amount: -100, vat: 0 }),
+    ]
+    const all = [...(ORIGINAL_INVOICES as Invoice[]), ...others]
     DATA.getInvoices = count === 0 ? all.filter((i) => i.id !== "nc2") : count === 2 ? [...all, nc4] : all
     try {
       const sheet = await open({ kind: "edit", invoiceId: "i14" }, l.sheet, locale)

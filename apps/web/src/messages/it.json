@@ -708,7 +708,7 @@
       "deleteTitle": "{kind, select, credit {Eliminare la nota di credito {number}?} other {Eliminare la fattura {number}?}}",
       "deleteBody": "{kind, select, credit {Rimuove solo la copia nell'app; la nota di credito nel tuo software di fatturazione non viene toccata.} other {Rimuove solo la copia nell'app; la fattura nel tuo software di fatturazione non viene toccata.}}",
       "deleteEffect": "Da fatturare per {name} passa da {from} a {to}.",
-      "deleteCredits": "{count, plural, one {La nota di credito {numbers} sugli stessi mesi resta: senza questa fattura riduce da sola quanto {name} deve. Elimina anche quella se correggeva solo questa fattura.} other {Le note di credito {numbers} sugli stessi mesi restano: senza questa fattura riducono da sole quanto {name} deve. Elimina anche quelle se correggevano solo questa fattura.}}"
+      "deleteCredits": "{count, plural, one {La nota di credito {numbers} degli stessi mesi resta: senza questa fattura riduce da sola quanto {name} deve. Elimina anche quella se correggeva solo questa fattura.} other {Le note di credito {numbers} degli stessi mesi restano: senza questa fattura riducono da sole quanto {name} deve. Elimina anche quelle se correggevano solo questa fattura.}}"
     }
   },
   "files": {
