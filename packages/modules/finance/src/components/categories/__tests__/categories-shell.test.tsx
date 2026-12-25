@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { showIn } from "../../../__tests__/helpers/language"
+import { clearMockFinance, mockFinance } from "../../../adapter-mock"
+import { CategoriesShell } from "../categories-shell"
+
+vi.mock("../../../host", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useAuth: () => ({ user: { id: "u1" } }),
+  getBackend: () => ({ db: mockFinance }),
+}))
+
+beforeEach(() => {
+  localStorage.clear()
+  clearMockFinance()
+  vi.restoreAllMocks()
+})
+afterEach(cleanup)
+
+describe("CategoriesShell, names", () => {
+  it.each([
+    ["a new one repeating a name", " pet care ", 0],
+    ["a new one with its own name", "Boats", 1],
+  ])("%s", async (_, name, created) => {
+    await mockFinance.createCategory("u1", { name: "Pet Care", group: "other", icon: "HelpCircle", color: "#6b7280" })
+    const create = vi.spyOn(mockFinance, "createCategory")
+    showIn("en", <CategoriesShell />)
+    fireEvent.click(await screen.findByRole("button", { name: "New Category" }))
+    const dialog = screen.getByRole("dialog")
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: name } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Category" }))
+    if (created) await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    else expect(await within(dialog).findByText("A category with this name already exists")).toBeInTheDocument()
+    expect(create).toHaveBeenCalledTimes(created)
+  })
+
+  it("saves one that already shares its name with another, when the name is left as it was", async () => {
+    const pet = { name: "Pet Care", group: "other" as const, icon: "HelpCircle", color: "#6b7280" }
+    await mockFinance.createCategory("u1", pet)
+    await mockFinance.createCategory("u1", pet)
+    const update = vi.spyOn(mockFinance, "updateCategory")
+    showIn("en", <CategoriesShell />)
+    fireEvent.keyDown((await screen.findAllByRole("button", { name: "Actions for Pet Care" }))[0]!, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+  })
+})

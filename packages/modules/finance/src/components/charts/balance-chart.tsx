@@ -1,7 +1,7 @@
 "use client"
 
 import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
-import { differenceInDays } from "date-fns"
+import { differenceInDays, eachMonthOfInterval } from "date-fns"
 import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
@@ -139,9 +139,13 @@ function computeXTicks(points: Point[], maxTicks: number): { date: Date; label: 
     fmt = "MMM ''yy"
     stepDays = 90
   } else if (totalDays >= 90) {
-    // 3-12 months → monthly
-    fmt = "MMM"
-    stepDays = 30
+    // 3-12 months → the first of each calendar month: 30-day steps name a month twice and skip another.
+    const months = eachMonthOfInterval({ start: first, end: last }).filter(
+      // Not the start itself, nor one so close to the end that its label would be cut.
+      (d) => d > first && last.getTime() - d.getTime() > 9 * 86400000,
+    )
+    const every = Math.ceil(months.length / maxTicks)
+    return months.filter((_, i) => i % every === 0).map((date) => ({ date, label: fmtDate(date, "MMM") }))
   } else if (totalDays >= 30) {
     // 1-3 months → bi-weekly
     fmt = "MMM d"
@@ -386,7 +390,7 @@ function BalanceChartInner({
           const x = toX(tick.date)
           return (
             <text
-              key={tick.label}
+              key={tick.date.getTime()}
               x={x}
               y={totalH - 4}
               textAnchor="middle"

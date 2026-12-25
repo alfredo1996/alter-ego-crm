@@ -52,6 +52,18 @@ describe("BalanceChart", () => {
     )
   })
 
+  it("names each calendar month once on the axis, from 1 September to 25 December", () => {
+    const { container } = render(
+      <BalanceChart
+        transactions={[tx("t1", new Date(2026, 8, 1), "income", 500), tx("t2", new Date(2026, 11, 25), "expense", 100)]}
+        currentBalance={400}
+        accountId="a1"
+      />,
+    )
+    const months = [...container.querySelectorAll("svg text")].map((n) => n.textContent).filter((s) => /^[A-Z][a-z]{2}$/.test(s!))
+    expect(months).toEqual(["Oct", "Nov", "Dec"])
+  })
+
   it("changes its name with the data", () => {
     const { unmount } = render(<BalanceChart transactions={halfYear} currentBalance={2450} accountId="a1" />)
     const first = screen.getByRole("img").getAttribute("aria-label")
