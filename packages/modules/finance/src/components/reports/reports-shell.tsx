@@ -4,7 +4,7 @@ import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
-import { isThisMonth, isToday, isWithinInterval } from "date-fns"
+import { isThisMonth, isWithinInterval } from "date-fns"
 import { Repeat, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -145,9 +145,10 @@ export function ReportsShell() {
   const topExpenses = data?.topExpenses ?? []
   // Today's point is the accounts as they are now, the Dashboard's figure: the day's snapshot may be hours old.
   const live = accounts?.filter((a) => !a.isArchived) ?? []
+  // Appended last, so the card's one-per-month reading takes it over that snapshot.
   const worthHistory = netWorthHistory ?? []
-  const worth = live.length
-    ? [...worthHistory.filter((s) => !isToday(s.date)), { id: "today", userId: user!.id, date: new Date(), ...netWorthTotals(live) }]
+  const worth = accounts?.length
+    ? [...worthHistory, { id: "today", userId: user!.id, date: new Date(), ...netWorthTotals(live) }]
     : worthHistory
   // Budget spending is always the running period's, so another period shows no budgets.
   const range = analysisPeriodToDateRange(period)

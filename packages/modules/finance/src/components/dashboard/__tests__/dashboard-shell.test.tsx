@@ -183,11 +183,12 @@ describe("DashboardShell, bills past their date", () => {
 
     render(<QueryClientProvider client={client}><RecurringShell /></QueryClientProvider>)
     await screen.findByRole("heading", { name: "Recurring Transactions" })
+    expect((await screen.findAllByText(format(addMonths(due, 1), "d MMM"), { exact: false })).length).toBeGreaterThan(0)
     expect(generate).toHaveBeenCalledTimes(1)
     expect((await mockFinance.getTransactions("u1")).data).toHaveLength(1)
   })
 
-  it("posts once when a second page mounts while the first is still posting", async () => {
+  it("guards the shared run: a second page mounting while the first posts does not post again", async () => {
     const generate = vi.spyOn(mockFinance, "generateDue")
     renderShell()
     render(<QueryClientProvider client={new QueryClient()}><RecurringShell /></QueryClientProvider>)

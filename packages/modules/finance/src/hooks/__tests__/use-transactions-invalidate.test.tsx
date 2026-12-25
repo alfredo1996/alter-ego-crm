@@ -1,14 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, renderHook } from "@testing-library/react"
+import { act, renderHook, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { useGenerateDue } from "../use-recurring"
 import { useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from "../use-transactions"
 
 import type { ReactNode } from "react"
 
 vi.mock("../../host", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getBackend: () => ({ db: { createTransaction: vi.fn(), updateTransaction: vi.fn(), deleteTransaction: vi.fn() } }),
+  getBackend: () => ({ db: { createTransaction: vi.fn(), updateTransaction: vi.fn(), deleteTransaction: vi.fn(), generateDue: vi.fn(async () => [{ id: "t" }]) } }),
 }))
 
 describe("one transaction written", () => {
@@ -24,5 +25,18 @@ describe("one transaction written", () => {
     })
     await act(() => (result.current.mutateAsync as (v: unknown) => Promise<unknown>)(variables))
     expect(client.getQueryState(["reports", "u1", "month"])?.isInvalidated).toBe(true)
+  })
+})
+
+describe("due bills posted", () => {
+  it("leaves the cached rules, transactions, accounts, Dashboard and Reports stale", async () => {
+    localStorage.clear()
+    const client = new QueryClient()
+    const keys = ["recurring", "transactions", "accounts", "dashboard", "reports"]
+    for (const key of keys) client.setQueryData([key, "u1"], {})
+    renderHook(() => useGenerateDue("u1"), {
+      wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    })
+    await waitFor(() => expect(keys.filter((key) => !client.getQueryState([key, "u1"])?.isInvalidated)).toEqual([]))
   })
 })

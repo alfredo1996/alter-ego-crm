@@ -130,22 +130,17 @@ function computeXTicks(points: Point[], maxTicks: number): { date: Date; label: 
   let fmt: string
   let stepDays: number
 
-  if (totalDays >= 730) {
-    // 2+ years → yearly ticks
-    fmt = "yyyy"
-    stepDays = 365
-  } else if (totalDays >= 365) {
-    // 1-2 years → quarterly
-    fmt = "MMM ''yy"
-    stepDays = 90
-  } else if (totalDays >= 90) {
-    // 3-12 months → the first of each calendar month: 30-day steps name a month twice and skip another.
-    const months = eachMonthOfInterval({ start: first, end: last }).filter(
+  // 3 months and up: ticks on calendar boundaries, as fixed day steps name a month or a year twice and skip another.
+  if (totalDays >= 90) {
+    // Every month, every quarter from one year, every year from two.
+    const step = totalDays >= 730 ? 12 : totalDays >= 365 ? 3 : 1
+    const starts = eachMonthOfInterval({ start: first, end: last }).filter(
       // Not the start itself, nor one so close to the end that its label would be cut.
-      (d) => d > first && last.getTime() - d.getTime() > 9 * 86400000,
+      (d) => d.getMonth() % step === 0 && d > first && differenceInDays(last, d) > Math.max(9, totalDays * 0.03),
     )
-    const every = Math.ceil(months.length / maxTicks)
-    return months.filter((_, i) => i % every === 0).map((date) => ({ date, label: fmtDate(date, "MMM") }))
+    const every = Math.ceil(starts.length / maxTicks)
+    const format = step === 12 ? "yyyy" : step === 3 ? "MMM ''yy" : "MMM"
+    return starts.filter((_, i) => i % every === 0).map((date) => ({ date, label: fmtDate(date, format) }))
   } else if (totalDays >= 30) {
     // 1-3 months → bi-weekly
     fmt = "MMM d"

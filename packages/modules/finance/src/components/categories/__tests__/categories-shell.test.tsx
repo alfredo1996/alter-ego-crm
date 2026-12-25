@@ -35,6 +35,22 @@ describe("CategoriesShell, names", () => {
     expect(create).toHaveBeenCalledTimes(created)
   })
 
+  // A built-in one is stored in English and shown in the app's language: both names are taken.
+  it.each([
+    ["en", "stored and shown", "groceries", "New Category", "Name", "Create Category", "A category with this name already exists"],
+    ["it", "shown", "Spesa alimentare", "Nuova categoria", "Nome", "Crea categoria", "Esiste già una categoria con questo nome"],
+    ["it", "stored", "Groceries", "Nuova categoria", "Nome", "Crea categoria", "Esiste già una categoria con questo nome"],
+  ] as const)("in %s refuses a built-in one's %s name", async (lang, _, name, open, field, submit, error) => {
+    const create = vi.spyOn(mockFinance, "createCategory")
+    showIn(lang, <CategoriesShell />)
+    fireEvent.click(await screen.findByRole("button", { name: open }))
+    const dialog = screen.getByRole("dialog")
+    fireEvent.change(within(dialog).getByRole("textbox", { name: field }), { target: { value: name } })
+    fireEvent.click(within(dialog).getByRole("button", { name: submit }))
+    expect(await within(dialog).findByText(error)).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
   it("saves one that already shares its name with another, when the name is left as it was", async () => {
     const pet = { name: "Pet Care", group: "other" as const, icon: "HelpCircle", color: "#6b7280" }
     await mockFinance.createCategory("u1", pet)

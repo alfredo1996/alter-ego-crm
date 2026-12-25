@@ -12,13 +12,13 @@ type Catalog = { [key: string]: string | Catalog }
 const values = (c: Catalog): string[] => Object.values(c).flatMap((v) => (typeof v === "string" ? [v] : values(v)))
 
 /** Every text node of the page, and the words its elements carry in their attributes. Runs in the page. */
-function textRuns(): string[] {
+function textRuns(chartText?: string): string[] {
   const runs: string[] = []
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (["SCRIPT", "STYLE"].includes(node.parentElement?.tagName ?? "")) continue
     const text = node.textContent?.replace(/\s+/g, " ").trim()
-    if (text) runs.push(text)
+    if (text && !(chartText && node.parentElement?.closest("svg") && new RegExp(chartText).test(text))) runs.push(text)
   }
   for (const el of document.body.querySelectorAll("*")) {
     for (const attr of ["aria-label", "placeholder", "title", "alt"]) {
@@ -139,8 +139,9 @@ export function isClean(run: string, own: string[] = []): boolean {
 /**
  * The text of the page that is not Italian. `own` is what the test itself created (a client, a deal): data, never
  * translated, taken out of a run before it is read. Longest first, so a whole name goes before its surname.
+ * A text inside an <svg> that matches `chartText` is not read.
  */
-export async function englishLeft(page: Page, own: string[] = []): Promise<string[]> {
-  const runs = [...new Set(await page.evaluate(textRuns))]
+export async function englishLeft(page: Page, own: string[] = [], chartText?: RegExp): Promise<string[]> {
+  const runs = [...new Set(await page.evaluate(textRuns, chartText?.source))]
   return runs.filter((run) => !isClean(run, own))
 }
