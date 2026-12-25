@@ -40,7 +40,8 @@ interface Props {
   /** Where a year's Cost Centres figures live. */
   costCentresHref: (year: number) => string
   /** A payment row of a month: the app opens its cash book's movement. */
-  onOpenPayment: (movementId: string) => void
+  /** `cell` is the month button the payment was reached from, for focus to return to. */
+  onOpenPayment: (movementId: string, cell: HTMLElement) => void
   /**
    * End Tenancy with a deposit held: the app opens its cash book's Add Movement for giving it back,
    * filled in from this. Called after the lease's new end is saved.
@@ -97,7 +98,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
   const [tenantDialog, setTenantDialog] = useState<TenantDialogState>(null)
   const [renewing, setRenewing] = useState<Lease | null>(null)
   const [ending, setEnding] = useState<Lease | null>(null)
-  const [opened, setOpened] = useState<Picked | null>(null)
+  const [opened, setOpened] = useState<(Picked & { button: HTMLElement }) | null>(null)
   const [paying, setPaying] = useState<Picked | null>(null)
 
   const waiting = pageState([rent.tenants, rent.leases])
@@ -224,7 +225,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         groups.map((g, i) => {
           const f = figures(year, g.property)
           const hidden = g.grid.hiddenBefore
-          const shared = { grid: g.grid, year, today, nameOf: rowName, notSetOf, onCell: (r: GridRow, m: string) => setOpened(pick(r, m)), onLease: (r: GridRow) => setLeaseDialog({ lease: r.lease }) }
+          const shared = { grid: g.grid, year, today, nameOf: rowName, notSetOf, onCell: (r: GridRow, m: string, button: HTMLElement) => setOpened({ ...pick(r, m), button }), onLease: (r: GridRow) => setLeaseDialog({ lease: r.lease }) }
           return (
             <section key={g.property} aria-labelledby={`house-${i}`} className="overflow-hidden rounded-xl border">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b px-5 py-4">
@@ -338,7 +339,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
           onSaveAgreed={(agreedMonths) => rent.updateLease.mutateAsync({ id: openedLease.id, input: { agreedMonths } })}
           onOpenPayment={(id) => {
             setOpened(null)
-            onOpenPayment(id)
+            onOpenPayment(id, opened.button)
           }}
           onRecordPayment={() => {
             setPaying(opened)

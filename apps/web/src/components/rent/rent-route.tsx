@@ -3,7 +3,7 @@
 import { RentPage, type DepositReturn } from "@alter-ego/rent/page"
 import { PageLoader } from "@alter-ego/ui/page/page-state"
 import { useQueryClient } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { MovementDialog, type MovementPreset } from "@/components/cash-book/movement-dialog"
 import { useAuth } from "@/hooks/use-auth"
@@ -40,6 +40,8 @@ export function RentRoute() {
 
   // A payment row of a month, open in the cash book's own editor: edit, delete, add the invoice number.
   const [payment, setPayment] = useState<CompanyMovement | null>(null)
+  // The month cell it was opened from: its own row goes with the month dialog, so focus returns there.
+  const paymentCell = useRef<HTMLElement | null>(null)
 
   const data = useMemo(
     () => ({ invoices: invoices.data ?? [], expenses: expenses.data ?? [], loans: loans.data ?? [], movements: movements.data ?? [] }),
@@ -59,8 +61,14 @@ export function RentRoute() {
       figures={(year, property) => costCentreTotals(data, `${year}-01-01`, `${year}-12-31`).centres.find((c) => c.name === property) ?? null}
       // Cash Book opens on a month no later than this one, so only a past year needs naming.
       costCentresHref={(year) => `/cash-book?tab=centres&period=year${year < new Date().getFullYear() ? `&month=${year}-12` : ""}`}
-      onOpenPayment={(id) => setPayment(data.movements.find((m) => m.id === id) ?? null)}
-      onReturnDeposit={returnDeposit}
+      onOpenPayment={(id, cell) => {
+        paymentCell.current = cell
+        setPayment(data.movements.find((m) => m.id === id) ?? null)
+      }}
+      onReturnDeposit={(b) => {
+        paymentCell.current = null
+        returnDeposit(b)
+      }}
       onCashBookChanged={() => {
         void queryClient.invalidateQueries({ queryKey: ["companyMovements"] })
         void queryClient.invalidateQueries({ queryKey: ["companyExpenses"] })
@@ -75,6 +83,11 @@ export function RentRoute() {
         setPayment(null)
       }}
       movement={payment}
+      onCloseAutoFocus={(event) => {
+        if (!paymentCell.current?.isConnected) return
+        event.preventDefault()
+        paymentCell.current.focus()
+      }}
       preset={giveBack}
       accounts={accounts.data ?? []}
       movements={data.movements}

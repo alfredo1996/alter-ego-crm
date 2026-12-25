@@ -189,10 +189,10 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
           {text("startDate", t("lease.start"), { type: "date" })}
           {text("endDate", t("lease.end"), { type: "date" })}
         </div>
-        {/* Always mounted, so a screen reader hears the words arrive. */}
-        <p role="status" className="text-sm text-info-soft-foreground empty:hidden">
-          {sharingNames.length > 0 && t("lease.roomTaken", { names: sharingNames.join(", ") })}
-        </p>
+        {/* Always rendered, so a screen reader hears the words arrive. Empty, its margin collapses into the one above. */}
+        <div role="status">
+          {sharingNames.length > 0 && <p className="text-sm text-info-soft-foreground">{t("lease.roomTaken", { names: sharingNames.join(", ") })}</p>}
+        </div>
         {text("paidBy", t("lease.paidBy"), { hint: t("lease.paidByHint"), placeholder: t("lease.paidByPlaceholder") })}
 
         {lease && (

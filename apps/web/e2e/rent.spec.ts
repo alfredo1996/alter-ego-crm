@@ -259,6 +259,7 @@ test.describe("Rent: who paid", () => {
     await expect(page.getByText(`€500 recorded for ${tenant}, ${month} ${year}.`, { exact: true })).toBeVisible()
 
     // The row in the month opens the Cash Book's editor, where the invoice number is added.
+    const cell = block.getByRole("button", { name: new RegExp(`^${tenant}, ${month}:`) })
     await block.getByRole("button", { name: `${tenant}, ${month}: paid, not invoiced` }).click()
     await page.getByRole("dialog", { name: `${month} ${year}` }).getByRole("button", { name: /No invoice number/ }).click()
     const movement = page.getByRole("dialog", { name: "Edit Movement" })
@@ -267,6 +268,7 @@ test.describe("Rent: who paid", () => {
     await movement.getByRole("button", { name: "Save", exact: true }).click()
     await expect(movement).toBeHidden()
     await expect(block.getByRole("button", { name: `${tenant}, ${month}: paid`, exact: true })).toBeVisible()
+    await expect(cell).toBeFocused()
 
     // Cost Centres opens inside the app, on the year, and Back returns to Rent.
     await block.getByRole("link", { name: "Cost Centres" }).click()
@@ -274,6 +276,16 @@ test.describe("Rent: who paid", () => {
     await expect(page.getByRole("heading", { name: house })).toBeVisible()
     await page.goBack()
     await expect(page.getByRole("region", { name: house })).toBeVisible()
+
+    // A past year is named in the link, or Cash Book opens on this one.
+    await block.getByRole("button", { name: `Edit lease of ${tenant}` }).click()
+    const edit = page.getByRole("dialog", { name: "Edit Lease" })
+    await edit.getByLabel("Start").fill(`${year - 1}-01-01`)
+    await edit.getByRole("button", { name: "Save" }).click()
+    await expect(edit).toBeHidden()
+    await page.getByRole("button", { name: "Previous Year" }).click()
+    await block.getByRole("link", { name: "Cost Centres" }).click()
+    await expect(page.getByRole("button", { name: `Year ${year - 1}`, pressed: true })).toBeVisible()
   })
 
   test("a rent row entered in the Cash Book counts on the grid for the month it covers", async ({ page }) => {

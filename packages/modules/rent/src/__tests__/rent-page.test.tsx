@@ -17,6 +17,7 @@ let savedCosts: RentCostInput[]
 let changed: number
 let returned: DepositReturn[]
 let openedPayments: string[]
+let openers: HTMLElement[]
 
 const toasts = vi.hoisted(() => [] as unknown[])
 vi.mock("@alter-ego/ui/use-toast", () => ({ toast: (x: unknown) => void toasts.push(x) }))
@@ -49,7 +50,10 @@ const show = (o: { movements?: RentMovement[]; costs?: RentCost[]; failMovement?
         accounts={[{ id: "a1", name: "Bank One" }]}
         figures={(_year, property) => (property === "Via Aurora 7" ? { income: 8400, costs: 104800, result: -96400 } : null)}
         costCentresHref={(year) => `/cash-book?year=${year}`}
-        onOpenPayment={(id) => void openedPayments.push(id)}
+        onOpenPayment={(id, opener) => {
+          openedPayments.push(id)
+          openers.push(opener)
+        }}
         onReturnDeposit={(b) => void returned.push(b)}
         onCashBookChanged={() => void changed++}
         today={o.today ?? "2026-10-15"}
@@ -67,6 +71,7 @@ beforeEach(() => {
   changed = 0
   returned = []
   openedPayments = []
+  openers = []
   toasts.length = 0
 })
 afterEach(() => {
@@ -126,7 +131,10 @@ describe("the Rent page", () => {
     fireEvent.change(within(dialog).getByLabelText("Rent a Month"), { target: { value: "500" } })
     fireEvent.change(within(dialog).getByLabelText("Start"), { target: { value: start } })
     fireEvent.change(within(dialog).getByLabelText("End"), { target: { value: end } })
-    expect(within(dialog).queryByRole("status")?.textContent || null).toBe(who && `Already let to ${who} in these dates. You can still save.`)
+    // The region is rendered while empty too, or a screen reader meets it together with its words and says nothing.
+    const status = within(dialog).getByRole("status")
+    expect(status).not.toHaveClass("empty:hidden")
+    expect(status.textContent || null).toBe(who && `Already let to ${who} in these dates. You can still save.`)
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(await db.getLeases(U)).toHaveLength(2)
@@ -512,10 +520,13 @@ describe("the Rent page", () => {
     it("opens a payment's movement from its row in the month, and closes the month", async () => {
       const l = await marco()
       show({ movements: [paid(l.id, "2026-09", "rent", 950), paid(l.id, "2026-09", "contribution", 150, null)] })
-      fireEvent.click(await cell("September"))
+      const opener = await cell("September")
+      fireEvent.click(opener)
       const month = await screen.findByRole("dialog", { name: "September 2026" })
       fireEvent.click(within(month).getByRole("button", { name: /Contribution.*No invoice number.*€150/ }))
       expect(openedPayments).toEqual(["m-2026-09-contribution"])
+      // The month cell, so the app can put focus back there once the payment is closed.
+      expect(openers).toEqual([opener])
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     })
 
