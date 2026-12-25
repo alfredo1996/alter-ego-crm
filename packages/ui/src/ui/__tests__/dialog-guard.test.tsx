@@ -3,10 +3,14 @@ import * as React from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogTitle } from "../alert-dialog"
+import { Calendar } from "../calendar"
+import { Command, CommandInput, CommandItem, CommandList } from "../command"
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "../dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select"
 import { Sheet, SheetContent, SheetTitle } from "../sheet"
+import { Switch } from "../switch"
 
 // Radix listens for an outside press a tick after the layer mounts.
 const tick = () => act(() => new Promise<void>((done) => setTimeout(done, 0)))
@@ -67,6 +71,34 @@ describe("DialogContent edits", () => {
     fireEvent.click(screen.getByRole("button", { name: "New" }))
     esc()
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  // None of these fires an input or change event on a field of the form.
+  it.each([
+    ["a switch", <Switch key="s" aria-label="Recurring" />, () => fireEvent.click(screen.getByRole("switch"))],
+    ["a calendar day", <Calendar key="c" mode="single" defaultMonth={new Date(2026, 11, 1)} />, () => fireEvent.click(screen.getByRole("button", { name: /December 15/ }))],
+    [
+      "Enter in a combobox's search",
+      <Command key="k">
+        <CommandInput aria-label="Search" />
+        <CommandList>
+          <CommandItem>Acme</CommandItem>
+        </CommandList>
+      </Command>,
+      () => fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" }),
+    ],
+    ["a removal marked data-edit", <button key="r" type="button" data-edit>Remove</button>, () => fireEvent.click(screen.getByRole("button", { name: "Remove" }))],
+    [
+      "a dropped file",
+      <div key="d">Drop here</div>,
+      () => fireEvent.drop(screen.getByText("Drop here"), { dataTransfer: { files: [new File(["x"], "a.xml")] } }),
+    ],
+  ])("counts %s", async (_, field, edit) => {
+    show(<Form>{field}</Form>)
+    edit()
+    esc()
+    await pressOutside()
+    expect(screen.getByRole("dialog")).toBeInTheDocument()
   })
 
   it("counts a value chosen in a Select, whose list is outside the dialog's DOM", async () => {
@@ -194,6 +226,34 @@ describe("closing gives focus back", () => {
   it.each(Object.keys(openers) as (keyof typeof openers)[])("to the button that opened a %s", async (kind) => {
     const opener = await openAndEscape(kind)
     await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it("to the menu's button, when a menu item opened it", async () => {
+    function Menu() {
+      const [open, set] = React.useState(false)
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => set(true)}>Edit</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {openers.dialog({ open, set })}
+        </>
+      )
+    }
+    render(<Menu />)
+    const trigger = screen.getByRole("button", { name: "Actions" })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    await tick()
+    screen.getByRole("menuitem", { name: "Edit" }).focus()
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    await tick()
+    esc()
+    await tick()
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it("unless the caller chose its own target", async () => {

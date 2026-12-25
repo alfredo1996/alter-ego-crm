@@ -53,9 +53,10 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
-// A choice that fires no input or change event: an option, a switch, a pressed chip, a calendar day.
+// A choice that fires no input or change event: an option, a switch, a pressed chip, a calendar day,
+// and any plain button that changes the form marks itself `data-edit` (a removal).
 const PICKS =
-  '[role="option"],[role="radio"],[role="checkbox"],[role="switch"],[role="gridcell"],[role="menuitemradio"],[role="menuitemcheckbox"],[aria-pressed]'
+  '[role="option"],[role="radio"],[role="checkbox"],[role="switch"],[role="gridcell"],[role="menuitemradio"],[role="menuitemcheckbox"],[aria-pressed],[data-edit]'
 
 type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> &
   VariantProps<typeof dialogContentVariants>
@@ -92,6 +93,11 @@ const GuardedContent = React.forwardRef<
       onClickCapture={(e) => { onPick(e); props.onClickCapture?.(e) }}
       // A Select picks on pointer up or on a key, not on a click.
       onPointerUpCapture={(e) => { onPick(e); props.onPointerUpCapture?.(e) }}
+      // A dropped file fills or attaches without an input or change event.
+      onDropCapture={(e) => {
+        if (e.dataTransfer.files.length > 0) edited.current = true
+        props.onDropCapture?.(e)
+      }}
       onKeyDownCapture={(e) => {
         // In a combobox's search field (cmdk), Enter chooses the highlighted row.
         if (e.key === "Enter" && (e.target as Element).matches("[cmdk-input]")) edited.current = true

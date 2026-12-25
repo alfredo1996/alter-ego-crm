@@ -158,6 +158,7 @@ export function CategoryFormDialog({
                             borderColor: field.value === color ? "currentColor" : "transparent",
                           }}
                           aria-label={t("categories.form.pickColor", { color })}
+                          aria-pressed={field.value === color}
                         />
                       ))}
                     </div>
