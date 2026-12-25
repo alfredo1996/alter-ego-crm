@@ -7,6 +7,7 @@ import { DataTableCard } from "@alter-ego/ui/page/data-table-card";
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt";
 import { SectionHeader } from "@alter-ego/ui/page/section-header";
 import { Input } from "@alter-ego/ui/ui/input";
+import { toast } from "@alter-ego/ui/use-toast";
 import { cn } from "@alter-ego/ui/utils";
 import { useTranslations } from "next-intl";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
@@ -35,6 +36,15 @@ export const CELL_BOX = "h-10 w-18 pointer-coarse:h-11"
 
 /** The Time off cell holds the number and, under it, the reason the connector set: one box open or closed. */
 const TIME_OFF_BOX = "h-12 w-18 pointer-coarse:h-12"
+
+/**
+ * A number field holding text that is no number ("-", "7-3") reads as "", which would
+ * clear the stored value: says why and answers true, so the edit is dropped instead.
+ */
+function refused(input: HTMLInputElement, why: string) {
+  if (input.validity.badInput) toast({ title: why, variant: "destructive" })
+  return input.validity.badInput
+}
 
 /** The Contract column stays while the months scroll: opaque, with an edge shadow where they pass under. */
 const STICKY_EDGE = "sticky left-0 z-10 shadow-[1px_0_0_var(--color-border)]"
@@ -154,6 +164,7 @@ function AssignmentCell({
     const next = Math.min(31, Number(text) / inContractUnit(1, unitOf(source)))
     if (Number.isFinite(next) && next >= 0 && next !== days) onSet(next)
   }
+  const finishDraft = (input: HTMLInputElement) => (refused(input, t("plan.grid.timeOffBad")) ? setDraft(null) : commitDraft())
   if (draft !== null) {
     return (
       <Input
@@ -164,9 +175,9 @@ function AssignmentCell({
         step="0.5"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commitDraft}
+        onBlur={(e) => finishDraft(e.currentTarget)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") commitDraft()
+          if (e.key === "Enter") finishDraft(e.currentTarget)
           if (e.key === "Escape") setDraft(null)
         }}
         className={cn(CELL_BOX, "px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none")}
@@ -287,6 +298,26 @@ export function PlanGrid({
     setEditing(null)
     setDraft("")
     setTyping(null)
+  }
+
+  function cancelEdit() {
+    setEditing(null)
+    setDraft("")
+  }
+
+  function finishCell(input: HTMLInputElement, source: RevenueSource, yearMonth: string) {
+    if (refused(input, t("plan.grid.timeOffBad"))) cancelEdit()
+    else commit(source, yearMonth)
+  }
+
+  function cancelTimeOff() {
+    setOffEditing(null)
+    setOffDraft("")
+  }
+
+  function finishTimeOff(input: HTMLInputElement, yearMonth: string) {
+    if (refused(input, t("plan.grid.timeOffBad"))) cancelTimeOff()
+    else commitTimeOff(yearMonth, offDraft)
   }
 
   /** The line under a contract's name: what is left after the days spent and planned, and how those split, counting the month being typed. */
@@ -727,13 +758,10 @@ export function PlanGrid({
                               step="0.5"
                               value={draft}
                               onChange={(e) => setDraft(e.target.value)}
-                              onBlur={() => commit(source, ym)}
+                              onBlur={(e) => finishCell(e.currentTarget, source, ym)}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") commit(source, ym)
-                                if (e.key === "Escape") {
-                                  setEditing(null)
-                                  setDraft("")
-                                }
+                                if (e.key === "Enter") finishCell(e.currentTarget, source, ym)
+                                if (e.key === "Escape") cancelEdit()
                               }}
                               className={cn(CELL_BOX, "px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none")}
                             />
@@ -866,13 +894,10 @@ export function PlanGrid({
                               aria-label={t("plan.grid.timeOffInput", { month })}
                               value={offDraft}
                               onChange={(e) => setOffDraft(e.target.value)}
-                              onBlur={() => commitTimeOff(ym, offDraft)}
+                              onBlur={(e) => finishTimeOff(e.currentTarget, ym)}
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") commitTimeOff(ym, offDraft)
-                                if (e.key === "Escape") {
-                                  setOffEditing(null)
-                                  setOffDraft("")
-                                }
+                                if (e.key === "Enter") finishTimeOff(e.currentTarget, ym)
+                                if (e.key === "Escape") cancelTimeOff()
                               }}
                               className={cn(TIME_OFF_BOX, "px-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none")}
                             />

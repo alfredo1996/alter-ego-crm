@@ -81,13 +81,19 @@ export function useApplyHours(userId: string | undefined) {
   const using = useRef(false)
   // The last write's Undo, for a button that outlives the toast (the Edit Plan sheet's footer).
   const [undo, setUndo] = useState<(() => void) | null>(null)
+  // Writes that are not this hook's: one made while a write here is in flight leaves it no Undo in the footer either.
+  const others = useRef(0)
+  function clearUndo() {
+    others.current++
+    setUndo(null)
+  }
   type Done = { engagementId: string; yearMonth: string; days: number | null }
-  function finish(done: Done[], title: string) {
+  function finish(done: Done[], title: string, since: number) {
     const putBack = () => {
       setUndo(null)
       done.forEach((w) => setMonthDays.mutate(w))
     }
-    setUndo(() => putBack)
+    if (since === others.current) setUndo(() => putBack)
     toast({
       title,
       action: (
@@ -100,6 +106,7 @@ export function useApplyHours(userId: string | undefined) {
   async function apply(writes: { engagementId: string; yearMonth: string; days: number }[], title: string): Promise<boolean> {
     if (using.current) return false
     using.current = true
+    const since = others.current
     const done: Done[] = []
     try {
       for (const w of writes) done.push({ ...w, days: await setMonthDays.mutateAsync(w) })
@@ -108,16 +115,17 @@ export function useApplyHours(userId: string | undefined) {
     } finally {
       using.current = false
     }
-    finish(done, title)
+    finish(done, title, since)
     return true
   }
   /** One typed cell: written like any month (null takes the row away), with the same toast and Undo. Writes are serial, so none is dropped. */
   async function change(write: Done, title: string) {
+    const since = others.current
     try {
-      finish([{ ...write, days: await setMonthDays.mutateAsync(write) }], title)
+      finish([{ ...write, days: await setMonthDays.mutateAsync(write) }], title, since)
     } catch {
       // The app-wide "Change not saved" toast says why.
     }
   }
-  return { apply, change, undo, setMonthDays }
+  return { apply, change, undo, clearUndo, setMonthDays }
 }

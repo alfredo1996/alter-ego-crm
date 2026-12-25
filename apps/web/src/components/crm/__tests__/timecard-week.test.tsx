@@ -121,6 +121,19 @@ describe("what is left on a contract", () => {
     expect(row).toHaveTextContent("13 spent · 87 planned")
   })
 
+  it("leaves refused hours out of spent", async () => {
+    // 10 h: 8 h saved on Monday, so 8 more on Tuesday are refused.
+    DATA.getEngagements = [{ ...contract("e1", "Platform", null), unit: "hour", contractedDays: 1.25 }]
+    DATA.getTimecards = [timecard("e1", "2026-09-14", 8, null)]
+    renderGrid()
+    const row = await screen.findByRole("rowheader", { name: /Platform/ })
+    const tuesday = await hours("Platform", "Tuesday 15 Sep")
+    fireEvent.change(tuesday, { target: { value: "8" } })
+    expect(tuesday).toHaveAttribute("aria-invalid", "true")
+    expect(row).toHaveTextContent("8 spent")
+    expect(row).not.toHaveTextContent("16 spent")
+  })
+
   it("reads a contract with no budget as no cap", async () => {
     renderGrid()
     expect(await screen.findByRole("rowheader", { name: /Platform/ })).toHaveTextContent("No cap · 1.25 d worked")

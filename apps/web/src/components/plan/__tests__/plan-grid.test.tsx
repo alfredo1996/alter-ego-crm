@@ -14,6 +14,9 @@ import { PlanGrid } from "../plan-grid"
 
 import type { Allocation, Assignment, Client, Engagement } from "@/types"
 
+const toast = vi.hoisted(() => vi.fn())
+vi.mock("@alter-ego/ui/use-toast", () => ({ toast }))
+
 const contract = (id: string, clientId: string, name: string, startMonth: string) =>
   ({
     id, userId: "u1", clientId, name, opportunityId: null, dailyRate: 500, vatApplicable: true, contractedDays: null,
@@ -720,5 +723,49 @@ describe("PlanGrid with a collaborator on a contract", () => {
       render(<PlanGrid {...props} capacity={[cap("2026-10", 22, "vacation", 0)]} />)
       expect(cell("Acme · Platform", 2)).toHaveTextContent("Use 1 d")
     })
+  })
+})
+
+// A number field holding text that is no number reports "" with badInput: that must not read as "cleared".
+describe("a plan field holding no number", () => {
+  const onSet = vi.fn()
+  const day = (yearMonth: string) => ({ yearMonth, daysOff: 2, reason: null, note: null, availableDays: 20, allocatedDays: 0, remaining: 20, overbooked: false })
+  const fields = [
+    ["a contract cell", /^Acme · Platform, October 2026:/],
+    ["a collaborator cell", /^of which Giulia Neri .*, October 2026:/],
+    ["the Time off cell", /^Time off, October 2026/],
+  ] as const
+
+  it.each(fields.flatMap(([what, name]) => [[what, "blur", name], [what, "Enter", name]] as const))("%s keeps its value on %s, writes nothing and says why", (_what, how, name) => {
+    toast.mockClear()
+    onSet.mockClear()
+    render(
+      <PlanGrid
+        rows={rows}
+        cells={planCells(engagements, [], "2026-10")}
+        allocations={[{ id: "al1", userId: "u1", engagementId: "e1", yearMonth: "2026-10", days: 7 } as Allocation]}
+        hours={monthHours([], "2026-10-15")}
+        timecards={[]}
+        months={["2026-10"]}
+        today="2026-10-15"
+        pending={false}
+        onSet={onSet}
+        onUse={vi.fn()}
+        assignments={[{ name: "Giulia Neri", assignment: { id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e1", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: { "2026-10": 5 }, createdAt: new Date(), updatedAt: new Date() } }]}
+        onSetAssignment={onSet}
+        capacity={[day("2026-10")]}
+        onSetTimeOff={onSet}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name }))
+    const input = screen.getByRole("spinbutton")
+    fireEvent.change(input, { target: { value: "" } })
+    Object.defineProperty(input, "validity", { value: { badInput: true } })
+    if (how === "blur") fireEvent.blur(input)
+    else fireEvent.keyDown(input, { key: "Enter" })
+    expect(onSet).not.toHaveBeenCalled()
+    expect(screen.queryByRole("spinbutton")).toBeNull()
+    expect(screen.getByRole("button", { name })).toBeInTheDocument()
+    expect(toast).toHaveBeenCalledWith({ title: "Type a number of days, like 2 or 2.5.", variant: "destructive" })
   })
 })

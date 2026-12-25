@@ -274,6 +274,38 @@ it("the sheet's Undo puts the last cell change back, from the keyboard", async (
   expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
 })
 
+// Undo belongs to the contract cell's write: after another write it would revert the older edit, so it goes.
+const undoFor = async () => {
+  const { sheet, input } = await openCell()
+  fireEvent.change(input, { target: { value: "20" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  return sheet
+}
+
+it.each([
+  ["a collaborator's days", () => new RegExp(`^of which Giulia Neri .*, ${at(1)}:`)],
+  ["time off", () => new RegExp(`^Time off, ${at(1)}`)],
+])("the sheet's Undo is gone after %s change", async (_what, name) => {
+  const sheet = await undoFor()
+  await within(sheet).findByRole("button", { name: "Undo" })
+  fireEvent.click(within(sheet).getByRole("button", { name: name() }))
+  fireEvent.change(within(sheet).getByRole("spinbutton"), { target: { value: "1" } })
+  fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
+  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+})
+
+it("a contract cell's write that lands after a collaborator's change offers no Undo", async () => {
+  let release = () => {}
+  hold.set("createAllocation", new Promise<void>((resolve) => (release = resolve)))
+  const sheet = await undoFor()
+  fireEvent.click(within(sheet).getByRole("button", { name: new RegExp(`^of which Giulia Neri .*, ${at(1)}:`) }))
+  fireEvent.change(within(sheet).getByRole("spinbutton"), { target: { value: "1" } })
+  fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
+  release()
+  await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX + 5000)))
+  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+})
+
 // ─── Rent (#85): its own line, from the leases' signed dates ─────────────────
 const day = (n: number, d = "01") => `${ym(n)}-${d}`
 // Rent 500 + 100 contribution = 600 a month, from last month to three months ahead: it runs in the shown months 0, 1, 2 and 3.
