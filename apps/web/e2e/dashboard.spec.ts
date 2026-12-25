@@ -84,4 +84,34 @@ test.describe("Dashboard", () => {
     await expect(card.locator('a[href^="/accounts/"]')).toHaveCount(6)
     await expect(card.getByRole("button", { name: "New Account" })).toHaveCount(0)
   })
+
+  test("a split saves only when it adds up, and the categories add up to the month's total", async ({ page }) => {
+    await page.getByRole("button", { name: "Add Your First Account" }).click()
+    await page.getByLabel("Name").fill(uniqueName("SplitAccount"))
+    await page.getByRole("button", { name: /create account/i }).click()
+
+    await page.getByRole("button", { name: "New Transaction" }).click()
+    const dialog = page.getByRole("dialog", { name: "New Transaction" })
+    await dialog.getByLabel("Description").fill(uniqueName("Split Market"))
+    await dialog.getByLabel("Amount").fill("90")
+    await dialog.getByRole("button", { name: "Split", exact: true }).click()
+
+    const addRow = async (category: string) => {
+      await dialog.getByRole("button", { name: "Add Split" }).click()
+      await dialog.getByRole("combobox").filter({ hasText: "Select category..." }).click()
+      await page.getByRole("option", { name: category, exact: true }).click()
+    }
+    await addRow("Groceries")
+    await dialog.getByPlaceholder("0.00").nth(1).fill("30")
+    await dialog.getByRole("button", { name: "Add Transaction" }).click()
+    await expect(dialog.getByRole("alert")).toHaveText("The splits must add up to the amount.")
+
+    // The second row opens on what is left, 60.
+    await addRow("Rent")
+    await dialog.getByRole("button", { name: "Add Transaction" }).click()
+    await expect(dialog).not.toBeVisible()
+
+    await expect(page.getByRole("img", { name: /Spending by category in .*90\.00 in all/ })).toBeVisible()
+    await expect(page.getByText("This month out").locator("..")).toContainText("90.00")
+  })
 })

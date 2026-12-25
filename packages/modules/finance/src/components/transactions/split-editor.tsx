@@ -16,6 +16,8 @@ interface SplitEditorProps {
   totalAmount: number
   onChange: (splits: TransactionSplit[]) => void
   categories: Category[]
+  /** Why the last save was refused. */
+  error?: string | null
 }
 
 let splitIdCounter = 0
@@ -28,6 +30,7 @@ export function SplitEditor({
   totalAmount,
   onChange,
   categories,
+  error,
 }: SplitEditorProps) {
   const t = useTranslations("finance")
   const allocated = splits.reduce((sum, s) => sum + s.amount, 0)
@@ -125,6 +128,12 @@ export function SplitEditor({
         <Plus className="mr-1.5 h-3.5 w-3.5" />
         {t("transactions.splitEditor.add")}
       </Button>
+
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   )
 }
