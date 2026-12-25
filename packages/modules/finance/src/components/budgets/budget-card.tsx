@@ -11,11 +11,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
+import { endOfMonth, endOfYear } from "date-fns"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useId } from "react"
 
-import { getBudgetStatus } from "../../lib/budgets"
+import { getBudgetStatus, periodStartFor } from "../../lib/budgets"
+import { transactionsHref } from "../../lib/transactions-href"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { BudgetWithSpending, Category, Currency } from "../../types"
@@ -54,6 +57,13 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
   const showCategory = !category || category.name.trim().toLowerCase() !== budget.name.trim().toLowerCase()
   const state = budgetState(budget)
   const used = Math.round(budget.percentage)
+  // What `spent` adds up: the running period's expenses, of its category or of all.
+  const now = new Date()
+  const href = transactionsHref({
+    categoryId: budget.categoryId ?? undefined,
+    type: "expense",
+    range: { from: periodStartFor(budget, now), to: budget.period === "yearly" ? endOfYear(now) : endOfMonth(now) },
+  })
 
   return (
     <Card role="article" aria-labelledby={id} className="flex flex-col gap-3.5 p-5 sm:p-[22px]">
@@ -95,8 +105,11 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
           </DropdownMenu>
         </span>
       </div>
-      <h2 id={id} className="truncate text-[19px] font-semibold tracking-tight">
-        {budget.name}
+      <h2 id={id} className="text-[19px] font-semibold tracking-tight">
+        {/* A 44px target on touch that adds no height. */}
+        <Link href={href} className="block truncate rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">
+          {budget.name}
+        </Link>
       </h2>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
         <span className="text-2xl font-semibold leading-tight tracking-tight">{format(budget.spent, budget.currency)}</span>

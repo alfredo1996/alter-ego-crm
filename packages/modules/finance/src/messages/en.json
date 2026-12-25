@@ -405,6 +405,7 @@
       "transfers": "Transfers",
       "match": "<n>{count}</n> of <n>{total}</n> match",
       "dateRange": "{from} to {to}",
+      "splitsLeftOut": "Split purchases are not listed under a category.",
       "removeDates": "Remove filter: Dates {range}",
       "dates": "Dates · {range}",
       "clearAll": "Clear All",

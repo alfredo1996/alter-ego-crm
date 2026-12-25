@@ -274,6 +274,8 @@ export function ReportsShell() {
           return { ...c, categoryName: category ? nameOf(category) : c.categoryName === "Uncategorized" ? t("common.uncategorized") : c.categoryName }
         })}
         period={periodLabel(period, t)}
+        range={range}
+        accountIds={filters.accountIds}
         format={format}
       />
 
@@ -283,7 +285,8 @@ export function ReportsShell() {
         accounts={accounts ?? []}
         format={format}
         period={periodLabel(period, t)}
-        range={analysisPeriodToDateRange(period)}
+        range={range}
+        filters={filters}
         totalExpenses={expenses}
       />
 

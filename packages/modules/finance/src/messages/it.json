@@ -405,6 +405,7 @@
       "transfers": "Trasferimenti",
       "match": "<n>{count}</n> su <n>{total}</n> corrispondono",
       "dateRange": "{from} – {to}",
+      "splitsLeftOut": "Le spese suddivise non compaiono per categoria.",
       "removeDates": "Rimuovi filtro: Date {range}",
       "dates": "Date · {range}",
       "clearAll": "Cancella tutto",
