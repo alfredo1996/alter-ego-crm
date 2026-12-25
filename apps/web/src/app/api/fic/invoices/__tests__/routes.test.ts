@@ -6,6 +6,7 @@ import { __resetMockState } from "@/lib/backend/mock"
 import { getServerDb } from "@/lib/backend/server-db"
 
 import { GET as options } from "../../options/route"
+import { POST as refresh } from "../../refresh/route"
 import { POST as create } from "../[id]/create/route"
 import { GET as read } from "../[id]/route"
 import { POST as send } from "../[id]/send/route"
@@ -22,6 +23,9 @@ const fic = {
   createStatus: null as null | [number, unknown],
   gone: false,
   companyId: 1,
+  eiStatus: "sent",
+  reads: [] as string[],
+  limited: false,
   posts: [] as { path: string; body: { data: Record<string, unknown>; options?: { dry_run?: boolean; fix_payments?: boolean } } }[],
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -50,6 +54,12 @@ async function ficApi(input: string, init: RequestInit = {}): Promise<Response> 
   if (path === "info/vat_types") return json({ data: [{ id: 0, value: 22, description: "", ei_type: null }, { id: 5, value: 4, is_disabled: true }, { id: 6, value: 10, e_invoice: false }] })
   if (path === "info/payment_methods") return json({ data: [{ id: 4, name: "Bank transfer", is_default: true, ei_payment_method: "MP05", default_payment_account: { id: 7 } }] })
   if (path === "info/payment_accounts") return json({ data: [{ id: 7, name: "Main Account" }] })
+  if (path === "issued_documents/901/e_invoice/error_reason") return json({ data: { reason: "Invalid VAT number", code: "00305", date: "2026-12-16" } })
+  if (path === "issued_documents/901" && searchParams.get("fields") === "ei_status") {
+    fic.reads.push(path)
+    if (fic.limited) return new Response("{}", { status: 429, headers: { "retry-after": "120" } })
+    return fic.gone ? json({ error: { message: "Not found" } }, 404) : json({ data: { id: 901, ei_status: fic.eiStatus } })
+  }
   if (path === "issued_documents/901") return fic.gone ? json({ error: { message: "Not found" } }, 404) : json(document())
   throw new Error(`unexpected ${input}`)
 }
@@ -60,7 +70,7 @@ const db = () => getBackend().db
 
 beforeEach(async () => {
   __resetMockState()
-  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [] })
+  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false })
   verifyIdToken.mockReset().mockResolvedValue({ uid: userId })
   vi.stubGlobal("fetch", vi.fn(ficApi))
   vi.stubEnv("FIC_ACCESS_TOKEN", "a/synthetic-token")
@@ -92,8 +102,9 @@ describe("the Fatture in Cloud invoice routes", () => {
       await create(request(review), params(invoiceId)),
       await send(request({}), params(invoiceId)),
       await read(request(), params(invoiceId)),
+      await refresh(request({})),
     ]
-    expect(answers.map((r) => r.status)).toEqual([403, 403, 403, 403])
+    expect(answers.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -231,6 +242,48 @@ describe("the Fatture in Cloud invoice routes", () => {
   it("refuse a credit note", async () => {
     const credit = await db().createInvoice(userId, { clientId: "c", number: "NC1", yearMonth: "2026-12", amount: -100, vat: -22 })
     expect((await doCreate({ ...review, lines: [{ name: "x", net: -100 }] }, credit.id)).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("POST /api/fic/refresh", () => {
+  const link = { documentId: 901, companyId: 1, createdAt: new Date("2026-12-20T10:00:00.000Z"), sentAt: new Date("2026-12-20T11:00:00.000Z") }
+  const doRefresh = () => refresh(request({}))
+  const sent = (over = {}) => getServerDb().setInvoiceFic(userId, invoiceId, { ...link, ...over })
+  const before = { status: "pending", reason: null, code: null, date: null, checkedAt: new Date("2026-12-20T12:00:00.000Z") }
+
+  it("stores what SDI said of a discarded one, with the status, code, reason and date", async () => {
+    await sent()
+    fic.eiStatus = "discarded"
+    const res = await answer(await doRefresh())
+    const sdi = { status: "discarded", reason: "Invalid VAT number", code: "00305", date: "2026-12-16" }
+    expect(res).toMatchObject({ status: 200, invoices: [{ id: invoiceId, fic: { documentId: 901, sdi } }] })
+    expect((await stored()).fic).toMatchObject({ ...link, sdi })
+    expect((await stored()).fic?.sdi?.checkedAt).toBeInstanceOf(Date)
+  })
+  it("answers 429 with Retry-After and overwrites nothing", async () => {
+    await sent({ sdi: before })
+    fic.limited = true
+    const res = await doRefresh()
+    expect([res.status, res.headers.get("retry-after")]).toEqual([429, "120"])
+    expect((await stored()).fic?.sdi).toEqual(before)
+  })
+  it("clears the link of a document that is gone", async () => {
+    await sent()
+    fic.gone = true
+    expect(await answer(await doRefresh())).toEqual({ status: 200, invoices: [{ id: invoiceId, fic: null }] })
+    expect((await stored()).fic).toBeNull()
+  })
+  it("leaves another company's document alone", async () => {
+    await sent({ companyId: 2 })
+    fic.gone = true
+    expect(await answer(await doRefresh())).toEqual({ status: 200, invoices: [] })
+    expect(fic.reads).toEqual([])
+    expect((await stored()).fic).toMatchObject({ companyId: 2 })
+  })
+  it("calls nothing when no invoice is sent", async () => {
+    await sent({ sentAt: null })
+    expect(await answer(await doRefresh())).toEqual({ status: 200, invoices: [] })
     expect(fetch).not.toHaveBeenCalled()
   })
 })

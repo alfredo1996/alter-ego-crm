@@ -597,8 +597,15 @@ test.describe("Client billing", () => {
 test.describe("Invoice to Fatture in Cloud", () => {
   test("is created there, then sent to SDI", async ({ page }) => {
     const link = { documentId: 901, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
+    let invoiceId = ""
+    let rejected = false
     await page.route("**/api/fic/**", (route) => {
       const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith("/refresh")) {
+        const sdi = { status: "discarded", reason: "The customer's VAT number is not valid", code: "00305", date: "2026-12-16", checkedAt: "2026-12-31T12:00:00.000Z" }
+        const invoices = rejected ? [{ id: invoiceId, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", sdi } }] : []
+        return route.fulfill({ json: { invoices } })
+      }
       if (pathname.endsWith("/status")) return route.fulfill({ json: { state: "connected", company: "Lumen Data" } })
       if (pathname.endsWith("/options")) {
         return route.fulfill({
@@ -612,6 +619,7 @@ test.describe("Invoice to Fatture in Cloud", () => {
         })
       }
       if (pathname.endsWith("/create")) {
+        invoiceId = pathname.split("/").at(-2)!
         return route.fulfill({ json: { state: "created", fic: link, number: "F14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null } })
       }
       if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } } })
@@ -647,6 +655,22 @@ test.describe("Invoice to Fatture in Cloud", () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByRole("dialog", { name: "Invoice F14" }).getByRole("region", { name: "Fatture in Cloud" })).toContainText(/Sent to SDI on /)
     await expect(page.getByRole("link", { name: "Open Fatture in Cloud" })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+
+    // SDI rejects it: the sheet asks again as it opens, and the list says so.
+    const opened = page.getByRole("dialog", { name: "Invoice F14" })
+    await opened.getByRole("button", { name: "Close" }).click()
+    await expect(opened).toBeHidden()
+    await expect(invoiceRow(page, "F14").getByText("SDI · Waiting for SDI").filter({ visible: true })).toBeVisible()
+    rejected = true
+    await invoiceRow(page, "F14").getByRole("button", { name: "F14", exact: true }).click()
+    const block = opened.getByRole("region", { name: "Fatture in Cloud" })
+    await expect(block.getByText("Code 00305: The customer's VAT number is not valid")).toBeVisible()
+    await expect(block.getByRole("link", { name: "Open in Fatture in Cloud" })).toBeVisible()
+    expect(await opened.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await opened.getByRole("button", { name: "Close" }).click()
+    await expect(invoiceRow(page, "F14").getByText("Rejected by SDI · fix it in Fatture in Cloud").filter({ visible: true })).toBeVisible()
+    await expect(page.getByText(/SDI status from Fatture in Cloud, read when this page opened/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   })
 })

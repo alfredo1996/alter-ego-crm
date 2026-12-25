@@ -539,7 +539,7 @@ function mapInvoice(d:DocumentData & { id: string }): Invoice {
     paidAccountId: (d.paidAccountId as string | null | undefined) ?? null,
     files: mapFiles(d),
     // Written by the server only; read here.
-    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
+    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null, ...(d.fic.sdi && { sdi: { ...d.fic.sdi, checkedAt: toDate(d.fic.sdi.checkedAt) } }) } : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }

@@ -348,6 +348,30 @@
     "untagged": "Senza centro"
   },
   "invoices": {
+    "sdi": {
+      "status": {
+        "waiting": "In attesa dello SDI",
+        "delivered": "Consegnata",
+        "notDelivered": "Non consegnata: nel cassetto fiscale del cliente",
+        "rejected": "Scartata dallo SDI · correggila in Fatture in Cloud",
+        "error": "Errore",
+        "missing": "Fattura mancante",
+        "notSent": "Non inviata",
+        "accepted": "Accettata dal cliente",
+        "customerRejected": "Rifiutata dal cliente",
+        "noResponse": "Nessuna risposta dal cliente",
+        "unknown": "Stato sconosciuto"
+      },
+      "chip": "SDI · {status}",
+      "byHand": "Registrata a mano, non inviata da qui",
+      "readAt": "Stato SDI da Fatture in Cloud, letto all'apertura di questa pagina · {ago}",
+      "unreachable": "Fatture in Cloud non raggiungibile: ecco lo stato del {time}",
+      "unreachableNever": "Fatture in Cloud non raggiungibile.",
+      "rejectedTitle": "Scartata dallo SDI",
+      "codeReason": "Codice {code}: {reason}",
+      "rejectedHint": "Correggila in Fatture in Cloud e inviala di nuovo da lì. Lo stato qui si aggiorna da solo; la fattura resta da pagare.",
+      "openThere": "Apri in Fatture in Cloud"
+    },
     "fic": {
       "title": "Fatture in Cloud",
       "notSent": "Non ancora inviata. Inviala per creare lì la fattura elettronica, controllarla e passarla allo SDI.",

@@ -57,6 +57,17 @@ The customer must already be a client in Fatture in Cloud, with the same VAT num
 
 Once created, the sheet has two links. **View PDF** opens the document's PDF, through a temporary link read each time you open the sheet. **Open Fatture in Cloud** opens the web app; look there for the document number shown under the links.
 
+## What SDI Said
+
+Opening **Invoices**, or the sheet of a sent invoice, reads from Fatture in Cloud what SDI said about each invoice sent from here, and keeps it on the invoice. Under each invoice's paid status a label says it in words:
+
+- **SDI · Waiting for SDI**, **SDI · Delivered** or **SDI · Not delivered: in the customer's cassetto fiscale**.
+- **Rejected by SDI · fix it in Fatture in Cloud**: the sheet shows SDI's code and reason. Correct the invoice there and send it again there; the label follows.
+- What the customer answered (accepted, rejected, no response), or an error.
+- **Not sent** for one created there but not sent, and **Recorded by hand, not sent from here** for the others.
+
+One that is delivered, not delivered or accepted is not read again, and one read in the last 5 minutes is skipped. One opening reads at most 40 invoices, the most recently sent first. When Fatture in Cloud can't be reached, the last status stays and a line says how old it is. SDI's answer never changes whether the invoice is paid: that stays **Mark Paid** and **Check Balance**.
+
 ## What Is Locked
 
 While the document exists there, the invoice's customer, months, number, net and VAT are changed in Fatture in Cloud, not in the app, and the invoice can't be deleted, nor can its client. The same holds over the connector: `update_invoice` and `delete_invoice` refuse. Paid status stays editable. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.

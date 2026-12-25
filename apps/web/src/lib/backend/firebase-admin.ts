@@ -608,7 +608,7 @@ function mapInvoice(d: DocumentData & { id: string }): Invoice {
     // Absent on documents written before the cash book.
     paidAccountId: (d.paidAccountId as string | null | undefined) ?? null,
     files: mapFiles(d),
-    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
+    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null, ...(d.fic.sdi && { sdi: { ...d.fic.sdi, checkedAt: toDate(d.fic.sdi.checkedAt) } }) } : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -984,7 +984,7 @@ export async function setInvoiceFic(userId: string, invoiceId: string, fic: Invo
   const ref = userDoc(userId, "invoices", invoiceId)
   // `update` fails on a missing document.
   await ref.update({
-    fic: fic && { documentId: fic.documentId, ...(fic.companyId !== undefined && { companyId: fic.companyId }), createdAt: Timestamp.fromDate(fic.createdAt), sentAt: fic.sentAt ? Timestamp.fromDate(fic.sentAt) : null },
+    fic: fic && { documentId: fic.documentId, ...(fic.companyId !== undefined && { companyId: fic.companyId }), createdAt: Timestamp.fromDate(fic.createdAt), sentAt: fic.sentAt ? Timestamp.fromDate(fic.sentAt) : null, ...(fic.sdi && { sdi: { ...fic.sdi, checkedAt: Timestamp.fromDate(fic.sdi.checkedAt) } }) },
     ...(number !== undefined && { number }),
     updatedAt: now(),
   })

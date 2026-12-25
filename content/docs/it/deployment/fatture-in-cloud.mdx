@@ -57,6 +57,17 @@ Il cliente deve già esistere in Fatture in Cloud, con la stessa partita IVA, l'
 
 Dopo la creazione il pannello ha due collegamenti. **Vedi PDF** apre il PDF del documento, con un link temporaneo letto ogni volta che apri il pannello. **Apri Fatture in Cloud** apre l'applicazione web; lì cerca il numero del documento indicato sotto i collegamenti.
 
+## Cosa ha detto lo SDI
+
+Aprendo **Fatture**, o il pannello di una fattura inviata, l'app legge da Fatture in Cloud cosa ha detto lo SDI di ogni fattura inviata da qui, e lo conserva sulla fattura. Sotto lo stato di pagamento di ogni fattura un'etichetta lo dice a parole:
+
+- **SDI · In attesa dello SDI**, **SDI · Consegnata** o **SDI · Non consegnata: nel cassetto fiscale del cliente**.
+- **Scartata dallo SDI · correggila in Fatture in Cloud**: il pannello mostra il codice e il motivo dello SDI. Correggi la fattura lì e inviala di nuovo da lì; l'etichetta si aggiorna.
+- La risposta del cliente (accettata, rifiutata, nessuna risposta), oppure un errore.
+- **Non inviata** per una creata lì ma non inviata, e **Registrata a mano, non inviata da qui** per le altre.
+
+Una consegnata, non consegnata o accettata non viene riletta, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture, a partire dalle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
+
 ## Cosa è bloccato
 
 Finché il documento esiste lì, cliente, mesi, numero, imponibile e IVA della fattura si modificano in Fatture in Cloud, non nell'app, e la fattura non si può eliminare, e nemmeno il suo cliente. Vale anche per il connettore: `update_invoice` e `delete_invoice` rifiutano. Lo stato di pagamento resta modificabile. Se l'IVA calcolata da Fatture in Cloud differisce di più di un centesimo da quella registrata, l'app le mostra entrambe e non propone l'invio.

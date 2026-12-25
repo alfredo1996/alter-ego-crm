@@ -5,7 +5,7 @@ import { useCallback } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
 import { z } from "@/lib/zod"
-import { ficCreateSchema, ficDocumentSchema, ficOptionsSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
+import { ficCreateSchema, ficDocumentSchema, ficOptionsSchema, ficRefreshSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
 
 import type { Invoice, InvoiceFic } from "@/types"
 
@@ -67,6 +67,34 @@ export function useFicDocument(invoiceId: string, enabled: boolean) {
     },
     enabled,
     ...ONCE,
+  })
+}
+
+/**
+ * What SDI says of the sent invoices, asked as Invoices or a sent one's sheet opens (the server skips those
+ * read in the last 5 minutes) and written onto the invoices on screen.
+ */
+export function useFicRefresh(enabled: boolean) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  const queryClient = useQueryClient()
+  return useQuery({
+    queryKey: ["fic-refresh"],
+    queryFn: async () => {
+      try {
+        const result = await call("/api/fic/refresh", ficRefreshSchema, {})
+        for (const { id, fic } of result.invoices) patch(id, { fic })
+        return result
+      } catch (error) {
+        // The ones read before it failed are stored.
+        void queryClient.invalidateQueries({ queryKey: ["invoices"] })
+        throw error
+      }
+    },
+    enabled,
+    ...ONCE,
+    // A sheet opening over the page asks again, whatever the app's freshness.
+    staleTime: 0,
   })
 }
 

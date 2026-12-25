@@ -348,6 +348,30 @@
     "untagged": "Untagged"
   },
   "invoices": {
+    "sdi": {
+      "status": {
+        "waiting": "Waiting for SDI",
+        "delivered": "Delivered",
+        "notDelivered": "Not delivered: in the customer's cassetto fiscale",
+        "rejected": "Rejected by SDI · fix it in Fatture in Cloud",
+        "error": "Error",
+        "missing": "Invoice missing",
+        "notSent": "Not sent",
+        "accepted": "Accepted by the customer",
+        "customerRejected": "Rejected by the customer",
+        "noResponse": "No response from the customer",
+        "unknown": "Unknown status"
+      },
+      "chip": "SDI · {status}",
+      "byHand": "Recorded by hand, not sent from here",
+      "readAt": "SDI status from Fatture in Cloud, read when this page opened · {ago}",
+      "unreachable": "Couldn't reach Fatture in Cloud: showing the status of {time}",
+      "unreachableNever": "Couldn't reach Fatture in Cloud.",
+      "rejectedTitle": "Rejected by SDI",
+      "codeReason": "Code {code}: {reason}",
+      "rejectedHint": "Correct it in Fatture in Cloud and send it again there. The status here follows by itself; the invoice still counts as unpaid.",
+      "openThere": "Open in Fatture in Cloud"
+    },
     "fic": {
       "title": "Fatture in Cloud",
       "notSent": "Not sent yet. Send it to create the e-invoice there, check it and pass it to SDI.",

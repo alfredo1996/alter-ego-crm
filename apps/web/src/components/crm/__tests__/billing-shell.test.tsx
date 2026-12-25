@@ -8,7 +8,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { BillingShell } from "../billing-shell"
 
@@ -104,7 +104,7 @@ const DATA: Record<string, unknown> = {
   ],
 }
 
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" }, getIdToken: async () => "id-token" }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
     db: new Proxy(
@@ -124,8 +124,8 @@ beforeEach(() => {
   replace.mockClear()
 })
 
-function renderShell() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderShell(queries: { staleTime?: number } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, ...queries } } })
   return render(
     <QueryClientProvider client={client}>
       <BillingShell />
@@ -278,5 +278,89 @@ describe("BillingShell for the company", () => {
     } finally {
       Object.assign(DATA, saved)
     }
+  })
+})
+
+describe("BillingShell: what SDI said", () => {
+  const read = (status: string, checkedAt = new Date(2026, 8, 10, 9, 0)) => ({ status, reason: null, code: null, date: null, checkedAt })
+  const linked = (sdi?: ReturnType<typeof read>) => ({ documentId: 901, createdAt: at, sentAt: at, sdi })
+  const invoice = (number: string, fic: object | null) => ({
+    id: number, userId: "u1", clientId: "c3", engagementId: null, number, yearMonth: "2026-08", amount: 100, vat: 22,
+    dueDate: null, paidDate: null, fic, createdAt: at, updatedAt: at,
+  })
+  const original = DATA.getInvoices
+  const fetched = vi.fn()
+  let refreshed: () => Response
+  beforeEach(() => {
+    fetched.mockReset().mockImplementation(async () => refreshed())
+    refreshed = () => new Response(JSON.stringify({ invoices: [] }))
+    vi.stubGlobal("fetch", fetched)
+  })
+  afterEach(() => {
+    DATA.getInvoices = original
+    vi.unstubAllGlobals()
+  })
+
+  async function chipOf(number: string, words: string) {
+    const row = (await within(card("invoices")).findByRole("button", { name: number })).closest("tr")!
+    // One for the phone's row, one for the Status column.
+    return (await within(row).findAllByText(words))[0]
+  }
+
+  it("shows each sent invoice's chip in its tone, and when it was read", async () => {
+    DATA.getInvoices = [
+      invoice("1", null),
+      invoice("2", { documentId: 901, createdAt: at, sentAt: null }),
+      invoice("3", linked()),
+      invoice("4", linked(read("sent"))),
+      invoice("5", linked(read("discarded"))),
+    ]
+    renderShell()
+    await screen.findByRole("heading", { name: "Invoices", level: 1 })
+    expect(await chipOf("1", "Recorded by hand, not sent from here")).toHaveClass("bg-muted")
+    expect(await chipOf("2", "Not sent")).toHaveClass("bg-muted")
+    expect(await chipOf("3", "SDI · Waiting for SDI")).toHaveClass("bg-info-soft")
+    expect(await chipOf("4", "SDI · Delivered")).toHaveClass("bg-success-soft")
+    expect(await chipOf("5", "Rejected by SDI · fix it in Fatture in Cloud")).toHaveClass("bg-danger-soft")
+    expect(await screen.findByText("SDI status from Fatture in Cloud, read when this page opened · less than a minute ago")).toBeInTheDocument()
+    expect(fetched).toHaveBeenCalledExactlyOnceWith("/api/fic/refresh", { method: "POST", body: "{}", headers: { authorization: "Bearer id-token" } })
+  })
+
+  it("puts what the refresh read on the row", async () => {
+    DATA.getInvoices = [invoice("3", linked())]
+    const fic = { documentId: 901, createdAt: at, sentAt: at, sdi: read("discarded") }
+    refreshed = () => new Response(JSON.stringify({ invoices: [{ id: "3", fic }] }))
+    renderShell()
+    await screen.findByRole("heading", { name: "Invoices", level: 1 })
+    expect(await chipOf("3", "Rejected by SDI · fix it in Fatture in Cloud")).toBeInTheDocument()
+  })
+
+  it("asks again as a sent invoice's sheet opens over the page", async () => {
+    DATA.getInvoices = [invoice("3", linked())]
+    // As the app's own client: fresh for a minute.
+    renderShell({ staleTime: 60_000 })
+    await screen.findByRole("heading", { name: "Invoices", level: 1 })
+    await screen.findByText(/read when this page opened/)
+    const refreshes = () => fetched.mock.calls.filter(([url]) => url === "/api/fic/refresh").length
+    expect(refreshes()).toBe(1)
+    fireEvent.click(within(card("invoices")).getByRole("button", { name: "3" }))
+    await vi.waitFor(() => expect(refreshes()).toBe(2))
+  })
+
+  it("keeps the last status and says so when Fatture in Cloud can't be reached", async () => {
+    DATA.getInvoices = [invoice("4", linked(read("pending")))]
+    refreshed = () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429 })
+    renderShell()
+    await screen.findByRole("heading", { name: "Invoices", level: 1 })
+    expect(await screen.findByText("Couldn't reach Fatture in Cloud: showing the status of 10 Sep, 09:00")).toBeInTheDocument()
+    expect(await chipOf("4", "SDI · Waiting for SDI")).toBeInTheDocument()
+    expect(screen.queryByText(/read when this page opened/)).toBeNull()
+  })
+
+  it("says nothing about SDI and asks nothing when no invoice is in Fatture in Cloud", async () => {
+    renderShell()
+    await screen.findByRole("heading", { name: "Invoices", level: 1 })
+    expect(screen.queryByText(/SDI|Recorded by hand/)).toBeNull()
+    expect(fetched).not.toHaveBeenCalled()
   })
 })

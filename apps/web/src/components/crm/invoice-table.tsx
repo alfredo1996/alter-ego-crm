@@ -28,6 +28,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
 
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
+import { SdiChip } from "@/components/crm/fic-sdi"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { useCreateCompanyExpense, useDeleteCompanyExpense } from "@/hooks/use-company-expenses"
 import { useUpdateInvoice } from "@/hooks/use-invoices"
@@ -99,6 +100,7 @@ export function InvoiceTable({
   invoices,
   engagements,
   customers,
+  sdi,
   firstMonth,
   onOpen,
   tab,
@@ -111,6 +113,8 @@ export function InvoiceTable({
   engagements: Pick<Engagement, "id" | "clientId">[]
   /** Given on /invoices: adds the Customer column. */
   customers?: Pick<Client, "id" | "name">[]
+  /** On /invoices once one is in Fatture in Cloud: each row says where it stands with SDI. */
+  sdi?: boolean
   /** Paid invoices of earlier months fold behind "Show N older invoices", like the chart. */
   firstMonth: string
   onOpen: (invoiceId: string) => void
@@ -202,6 +206,7 @@ export function InvoiceTable({
                     {customers && <span className="min-w-0 truncate text-[13.5px] text-subtle-foreground">{customerName(invoice)}</span>}
                     <StatusBadge status={status} className="shrink-0 whitespace-nowrap" />
                   </div>
+                  {sdi && <SdiChip invoice={invoice} className="mt-1.5 sm:hidden" />}
                 </th>
                 {customers && <TableCell className="hidden sm:table-cell">{customerName(invoice)}</TableCell>}
                 <TableCell className="hidden whitespace-nowrap sm:table-cell">{period}</TableCell>
@@ -209,7 +214,10 @@ export function InvoiceTable({
                 <TableCell className={cn("hidden lg:table-cell", MONEY)}>{eurCents(invoice.vat)}</TableCell>
                 <TableCell className={cn("hidden sm:table-cell", MONEY)}>{eurCents(invoiceTotal(invoice))}</TableCell>
                 <TableCell className="hidden sm:table-cell">
-                  <StatusBadge status={status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <StatusBadge status={status} />
+                    {sdi && <SdiChip invoice={invoice} />}
+                  </div>
                 </TableCell>
                 {/* Across the row on a phone; nothing to show for a paid one. */}
                 <TableCell className="text-right max-sm:block max-sm:p-0 max-sm:empty:hidden">
