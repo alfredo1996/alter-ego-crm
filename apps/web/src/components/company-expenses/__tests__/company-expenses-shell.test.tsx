@@ -342,6 +342,29 @@ describe("CompanyExpensesShell", () => {
     await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ documentRef: null })))
   })
 
+  it.each([
+    ["cost", "Delete Fridge", "deleteCompanyExpense", "Deleted: Fridge."],
+    ["loan", /^Delete .*Shareholder loan/, "deleteCompanyLoan", "Deleted: Shareholder loan."],
+  ])("says so after deleting a %s", async (_, button, method, said) => {
+    WRITES[method] = vi.fn().mockResolvedValue(undefined)
+    await show()
+    fireEvent.click(screen.getAllByRole("button", { name: button })[0])
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }))
+    expect(await screen.findByText(said)).toBeInTheDocument()
+    delete WRITES[method]
+  })
+
+  it("opens a cost from its table row, and not from the row's bin", async () => {
+    await show()
+    const row = within(screen.getByRole("table")).getByText("Fridge").closest("tr")!
+    fireEvent.click(within(row).getByRole("button", { name: "Delete Fridge" }))
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
+    expect(screen.queryByRole("dialog", { name: "Edit Cost" })).not.toBeInTheDocument()
+    fireEvent.click(within(row).getByText("Fridge"))
+    const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
+    expect(within(dialog).getByLabelText("Description")).toHaveValue("Fridge")
+  })
+
   it("never links a refund to a recurring cost", async () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))

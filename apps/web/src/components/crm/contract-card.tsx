@@ -459,13 +459,15 @@ interface ContractCardProps {
   /** Only a contract with a collaborator on it: this quarter's margin and who used what. */
   margin?: ContractMargin
   actions: ContractActions
+  /** With hours logged, Delete closes it instead: the menu says so. */
+  hasHours?: boolean
 }
 
 /**
  * A contract (Client.dc): its name with its light, the days line, the days bar, and this month
  * against the plan. Log Time and Amend Contract in sight; Edit and Delete behind More.
  */
-export function ContractCard({ engagement, burn, health, usage, progress, margin, actions }: ContractCardProps) {
+export function ContractCard({ engagement, burn, health, usage, progress, margin, hasHours, actions }: ContractCardProps) {
   const t = useTranslations()
   const titleId = useId()
   const more = useRef<HTMLButtonElement>(null)
@@ -546,7 +548,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
                 <Pencil aria-hidden /> {t("contractCard.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => actions.ask("delete", engagement, more.current)}>
-                <Trash2 aria-hidden /> {t("contractCard.deleteContract")}
+                <Trash2 aria-hidden /> {t(hasHours && engagement.isActive ? "contractCard.close" : "contractCard.deleteContract")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

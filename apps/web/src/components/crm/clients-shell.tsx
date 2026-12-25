@@ -36,7 +36,7 @@ import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
-import { eurCents, invoiceClientId, isInvoiceOverdue, outstanding } from "@/lib/invoices"
+import { clientDeletionBlock, eurCents, invoiceClientId, isInvoiceOverdue, outstanding } from "@/lib/invoices"
 import { sortMeetings } from "@/lib/meetings"
 import { closestToSigning, isOpen } from "@/lib/opportunities"
 import { taskClientId } from "@/lib/tasks"
@@ -51,6 +51,21 @@ const HORIZON_MONTHS = 36
 const ALL = "all"
 const STATUSES = ["active", "prospect", "inactive"] as const
 
+
+/** Said before the delete is asked for: why it will be refused, and the invoices that refuse it. */
+export function ClientDeletionRefusal({ block }: { block: NonNullable<ReturnType<typeof clientDeletionBlock>> }) {
+  const t = useTranslations("clients.delete")
+  return (
+    <>
+      {t(block.reason === "cash" ? "hasCash" : "hasFic")}
+      {block.invoices.map((i) => (
+        <Link key={i.id} href={`/invoices?open=${i.id}`} className="mr-3 inline-flex items-center text-foreground underline underline-offset-4 pointer-coarse:min-h-11">
+          {t("invoice", { number: i.number })}
+        </Link>
+      ))}
+    </>
+  )
+}
 
 /**
  * Deleting a client takes its contracts, opportunities, allocations, tasks,
@@ -182,6 +197,7 @@ export function ClientsShell() {
 
   const invoicesOf = (id: string) => invoices.filter((i) => invoiceClientId(i, engagements) === id)
   const openTasks = tasks.filter((task) => !task.isDone)
+  const refused = deletingClient ? clientDeletionBlock(invoicesOf(deletingClient.id)) : null
   // The line on top counts the whole book; the search and the tabs narrow the cards only.
   const active = engagements.filter((e) => e.isActive)
   // Summed per client, as each card's Unpaid: a credit note nets within its own client.
@@ -377,7 +393,9 @@ export function ClientsShell() {
         onCloseAutoFocus={restoreFocus}
         title={t("clients.delete.title")}
         description={
-          deletingClient
+          refused ? (
+            <ClientDeletionRefusal block={refused} />
+          ) : deletingClient
             ? describeClientDeletion(
                 t,
                 deletingClient.name,
@@ -391,11 +409,14 @@ export function ClientsShell() {
             : ""
         }
         isPending={deleteClient.isPending}
-        onConfirm={() => {
-          if (deletingClient) {
-            deleteClient.mutate(deletingClient.id, { onSuccess: () => setDeletingClient(null) })
-          }
-        }}
+        cancelLabel={refused ? t("amend.ok") : undefined}
+        onConfirm={
+          refused
+            ? undefined
+            : () => {
+                if (deletingClient) deleteClient.mutate(deletingClient.id, { onSuccess: () => setDeletingClient(null) })
+              }
+        }
       />
     </div>
   )

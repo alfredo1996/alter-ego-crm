@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useSettingsStore } from "@/stores/settings-store"
@@ -7,6 +7,8 @@ import { SettingsShell } from "../settings-shell"
 
 import type * as Modules from "@/modules"
 
+const updateProfile = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock("@/lib/backend", () => ({ getBackend: () => ({ auth: { updateProfile } }) }))
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "u1", email: "a@example.com", displayName: "Dana" }, loading: false, refreshUser: vi.fn() }),
 }))
@@ -70,6 +72,19 @@ describe("SettingsShell", () => {
       expect(within(index).getByRole("link", { name })).toBeInTheDocument()
     }
     expect(within(index).getByRole("link", { name: "Plugins" })).toHaveAttribute("href", "#modules")
+  })
+
+  it("saves a display name trimmed, and never a blank one", async () => {
+    render(<SettingsShell />)
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    const name = screen.getByLabelText("Display Name")
+    for (const blank of ["", "   "]) {
+      fireEvent.change(name, { target: { value: blank } })
+      expect(screen.getByRole("button", { name: "Save Changes" })).toBeDisabled()
+    }
+    fireEvent.change(name, { target: { value: "  Dana Rossi " } })
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ displayName: "Dana Rossi", email: "a@example.com" }))
   })
 
   it("has no company switch: the company side is the only product", () => {

@@ -2640,7 +2640,10 @@
       "tasks": "{n, plural, one {# attività} other {# attività}}",
       "meetings": "{n, plural, one {# incontro} other {# incontri}}",
       "invoices": "{n, plural, one {# fattura} other {# fatture}}",
-      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}"
+      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}",
+      "hasCash": "Questo cliente ha fatture incassate su un conto aziendale, quindi non si può eliminare: cambierebbero i saldi della Prima nota. Prima segna come non pagate queste fatture: ",
+      "hasFic": "Questo cliente ha fatture in Fatture in Cloud, quindi non si può eliminare. Elimina lì quei documenti, apri qui una volta ogni fattura, poi elimina il cliente: ",
+      "invoice": "Fattura {number}"
     },
     "card": {
       "more": "Altre azioni per {name}",
@@ -2688,7 +2691,8 @@
       "contact": "Referente",
       "contactPlaceholder": "es. Maria Rossi",
       "phone": "Telefono",
-      "create": "Crea cliente"
+      "create": "Crea cliente",
+      "active": "Attivo"
     }
   },
   "contracts": {
@@ -3226,7 +3230,9 @@
     },
     "delete": {
       "title": "Elimina collaboratore",
-      "description": "\"{name}\" viene eliminato e il suo compenso fisso esce dal piano."
+      "description": "\"{name}\" viene eliminato e il suo compenso fisso esce dal piano.",
+      "hasDays": "“{name}” ha giornate registrate, quindi non si può eliminare.{active, select, yes { Impostalo come Inattivo.} other { È già Inattivo.}}",
+      "makeInactive": "Rendi inattivo"
     },
     "type": {
       "freelancer": "Freelance",

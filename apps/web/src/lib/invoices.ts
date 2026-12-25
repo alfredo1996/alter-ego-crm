@@ -10,6 +10,7 @@ import {
   setDate,
 } from "date-fns"
 
+import { NON_CASH } from "@/lib/cash-book"
 import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractUnit, countIn, hoursToDays, inContractUnit, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
@@ -41,6 +42,17 @@ export const invoiceClientId: (
  * reuse `eur` from the kernel (whole euros). Hours × rate can carry cents too.
  */
 export { eurCents } from "@alter-ego/kernel/currency"
+
+/**
+ * Why deleteClient will refuse a client with these invoices, and which of them do it: money on a
+ * company account (CLIENT_HAS_CASH) first, then Fatture in Cloud (CLIENT_HAS_FIC). null = it goes through.
+ */
+export function clientDeletionBlock(invoices: readonly Invoice[]): { reason: "cash" | "fic"; invoices: Invoice[] } | null {
+  const cash = invoices.filter((i) => i.paidDate && i.paidAccountId && i.paidAccountId !== NON_CASH)
+  if (cash.length) return { reason: "cash", invoices: cash }
+  const fic = invoices.filter((i) => i.fic)
+  return fic.length ? { reason: "fic", invoices: fic } : null
+}
 
 /**
  * What the client actually owes: imponibile plus the VAT as charged.

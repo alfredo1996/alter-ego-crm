@@ -433,7 +433,10 @@ export function CompanyExpensesShell() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
-              if (deleteTarget) deleteExpense.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })
+              if (deleteTarget) deleteExpense.mutate(deleteTarget.id, { onSuccess: () => {
+                setDeleteTarget(null)
+                toast({ title: t("costs.loan.deleted", { name: deleteTarget.description }) })
+              } })
             }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -450,7 +453,10 @@ export function CompanyExpensesShell() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
-              if (deleteLoanTarget) deleteLoan.mutate(deleteLoanTarget.id, { onSuccess: () => setDeleteLoanTarget(null) })
+              if (deleteLoanTarget) deleteLoan.mutate(deleteLoanTarget.id, { onSuccess: () => {
+                setDeleteLoanTarget(null)
+                toast({ title: t("costs.loan.deleted", { name: deleteLoanTarget.description }) })
+              } })
             }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

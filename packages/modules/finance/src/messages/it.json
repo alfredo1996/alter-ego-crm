@@ -69,10 +69,10 @@
         "description": "Porta i tuoi dati con te, o lascia che i tuoi strumenti li leggano.",
         "backup": "Backup",
         "backupHint": "Un file JSON con conti, transazioni, budget, obiettivi, tag e regole.",
-        "export": "Esporta tutti i dati (JSON)",
+        "export": "Esporta i dati di finanza personale (JSON)",
         "preparing": "Preparazione…",
         "downloaded": "Backup scaricato",
-        "downloadedHint": "Un'esportazione JSON completa dei tuoi dati è stata salvata.",
+        "downloadedHint": "I tuoi dati di finanza personale sono stati salvati in JSON.",
         "exportFailed": "Esportazione non riuscita"
       },
       "danger": {

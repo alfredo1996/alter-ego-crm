@@ -2640,7 +2640,10 @@
       "tasks": "{n, plural, one {# task} other {# tasks}}",
       "meetings": "{n, plural, one {# meeting} other {# meetings}}",
       "invoices": "{n, plural, one {# invoice} other {# invoices}}",
-      "solutions": "{n, plural, one {# solution} other {# solutions}}"
+      "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "hasCash": "This client has invoices paid into a company account, so it can't be deleted: your Cash Book balances would change. Mark these invoices unpaid first: ",
+      "hasFic": "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client: ",
+      "invoice": "Invoice {number}"
     },
     "card": {
       "more": "More actions for {name}",
@@ -2688,7 +2691,8 @@
       "contact": "Contact person",
       "contactPlaceholder": "e.g. Maria Rossi",
       "phone": "Phone",
-      "create": "Create Client"
+      "create": "Create Client",
+      "active": "Active"
     }
   },
   "contracts": {
@@ -3226,7 +3230,9 @@
     },
     "delete": {
       "title": "Delete Collaborator",
-      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan."
+      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan.",
+      "hasDays": "“{name}” has days logged, so they can't be deleted.{active, select, yes { Make them Inactive instead.} other { They are already Inactive.}}",
+      "makeInactive": "Make Inactive"
     },
     "type": {
       "freelancer": "Freelancer",

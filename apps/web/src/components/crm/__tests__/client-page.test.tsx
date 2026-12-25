@@ -549,6 +549,38 @@ describe("ClientPage", () => {
   })
 })
 
+describe("ClientPage, deleting a client with money in the accounts", () => {
+  const before = DATA.getInvoices
+  afterEach(() => void (DATA.getInvoices = before))
+
+  it("says up front that it cannot, links the paid invoice and offers no Delete", async () => {
+    DATA.getInvoices = [invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: at, paidAccountId: "main" })]
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(confirm).toHaveTextContent(/invoices paid into a company account/)
+    expect(within(confirm).getByRole("link", { name: "Invoice 7/2026" })).toHaveAttribute("href", "/invoices?open=i1")
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+  })
+})
+
+describe("ClientPage, the contract's More menu", () => {
+  it.each([
+    ["hours logged", "c4", "Delta", "Graph", "Close Contract", "Delete Contract"],
+    ["no hours", "c1", "Acme", "Audit", "Delete Contract", "Close Contract"],
+  ])("names the last item for a contract with %s", async (_, id, client, contractName, shown, hidden) => {
+    await renderPage(id, client)
+    const more = screen.getByRole("button", { name: `More actions for ${contractName}` })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    expect(await screen.findByRole("menuitem", { name: shown })).toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: hidden })).not.toBeInTheDocument()
+  })
+})
+
 describe("ClientPage summaries", () => {
   const titles = (id: string) => within(card(id)).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)
 

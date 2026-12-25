@@ -88,7 +88,7 @@ async function renderPage() {
 const button = (name: string) => screen.getByRole("button", { name, hidden: true })
 const more = () => button("More actions for Migration")
 /** Edit Contract and Delete Contract: the card's More menu, opened from the keyboard as Radix allows in jsdom. */
-async function menu(item: "Edit Contract" | "Delete Contract") {
+async function menu(item: "Edit Contract" | "Delete Contract" | "Close Contract") {
   more().focus()
   fireEvent.keyDown(more(), { key: "Enter" })
   fireEvent.click(await screen.findByRole("menuitem", { name: item }))
@@ -189,7 +189,7 @@ describe("Close Contract", () => {
   it("refuses a close that ends before an amendment, and names the fix", async () => {
     contract.amendments = [amendment(nextMonth)]
     await renderPage()
-    await menu("Delete Contract")
+    await menu("Close Contract")
     const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
     expect(dialog).toHaveTextContent(
       `The end moves before the ${format(addMonths(now, 1), "MMM yyyy")} amendment: it would never apply. Remove it with Amend Contract first.`,
@@ -203,7 +203,7 @@ describe("Close Contract", () => {
   ])("closes on today with %s", async (_label, amendments) => {
     contract.amendments = amendments
     await renderPage()
-    await menu("Delete Contract")
+    await menu("Close Contract")
     const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
     expect(dialog).not.toHaveTextContent("would never apply")
     fireEvent.click(within(dialog).getByRole("button", { name: "Close Contract" }))

@@ -36,7 +36,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { InvoicedChart, invoicedMonths } from "@/components/crm/billing-shell"
 import { CLIENT_STATUS, clientStatus } from "@/components/crm/client-card"
 import { ClientFormDialog } from "@/components/crm/client-form-dialog"
-import { describeClientDeletion } from "@/components/crm/clients-shell"
+import { ClientDeletionRefusal, describeClientDeletion } from "@/components/crm/clients-shell"
 import { ContractCard, useContractActions } from "@/components/crm/contract-card"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
@@ -64,6 +64,7 @@ import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burn
 import { contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
+  clientDeletionBlock,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -213,6 +214,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
   const clientInvoices = invoices.filter((i) => invoiceClientId(i, engagements) === client.id)
   const owed = outstanding(clientInvoices)
+  const refused = clientDeletionBlock(clientInvoices)
   const overdue = clientInvoices.filter((i) => isInvoiceOverdue(i)).length
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
@@ -494,6 +496,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
               {active.length === 0 && !showClosedContracts && <EmptyPrompt variant="inline" title={t("clientPage.noActive")} />}
               {(showClosedContracts ? own : active).map((engagement) => (
                 <ContractCard
+                  hasHours={timecards.some((c) => c.engagementId === engagement.id && c.hours > 0)}
                   key={engagement.id}
                   engagement={engagement}
                   burn={burnDownById.get(engagement.id)}
@@ -710,7 +713,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={t("clients.delete.title")}
-        description={describeClientDeletion(
+        description={refused ? <ClientDeletionRefusal block={refused} /> : describeClientDeletion(
           t,
           client.name,
           own.length,
@@ -725,7 +728,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
           e.preventDefault()
           moreButton.current?.focus()
         }}
-        onConfirm={() => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
+        cancelLabel={refused ? t("amend.ok") : undefined}
+        onConfirm={refused ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
       />
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">

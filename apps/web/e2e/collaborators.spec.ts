@@ -34,6 +34,8 @@ test.describe("Collaborators", () => {
     await dialog.getByRole("button", { name: "Save Change" }).click()
     await expect(dialog.getByText(`From ${format(addMonths(now, 1), "MMM yyyy")}`)).toBeVisible()
     await dialog.getByRole("button", { name: "Create Collaborator" }).click()
+    // It stays open on the new record, for On Contracts.
+    await page.getByRole("dialog", { name: "Edit Collaborator" }).getByRole("button", { name: "Cancel" }).click()
 
     const card = page.getByRole("article", { name })
     await expect(card).toContainText("Company")
