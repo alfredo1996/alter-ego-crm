@@ -992,7 +992,7 @@ function CellNote({
                 "lg:absolute lg:-right-1.5 lg:-top-1.5 lg:h-4 lg:w-4",
                 !note && !open && "lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
                 // No hover title on touch: nothing dead to tap until there are hours. Invisible, so the inputs stay in line.
-                !note && !refused && stored === 0 && "max-lg:invisible",
+                blocked !== null && !refused && "max-lg:invisible",
               )}
             >
               {note ? (

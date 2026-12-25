@@ -140,7 +140,7 @@ describe("a cell's note", () => {
     ["a day with no hours and no note", "Platform", "Wednesday 16 Sep", true],
     ["a day with hours", "Platform", "Tuesday 15 Sep", false],
     ["a day with a note", "Platform", "Monday 14 Sep", false],
-    ["a day with a refused reason to read", "Ended", "Wednesday 16 Sep", false],
+    ["an empty day with a refused reason", "Ended", "Thursday 17 Sep", false],
   ])("below lg, the note button of %s is gone: %s, %s → %s", async (_case, contractName, day, gone) => {
     renderGrid()
     expect((await note(contractName, day)).classList.contains("max-lg:invisible")).toBe(gone)
