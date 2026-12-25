@@ -4,7 +4,7 @@
  * checks the grid shows it and hands Use the right writes. The flow end to end,
  * Undo included, is in e2e/hours.spec.ts.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toRevenueSources } from "@/lib/engagement-burndown"
@@ -767,8 +767,8 @@ describe("a plan field holding no number of days", () => {
   }
   /** What the browser reports for text such as "7-3": no value, and badInput. */
   const typeNoNumber = (input: HTMLElement) => {
-    Object.defineProperty(input, "validity", { value: { badInput: true } })
-    fireEvent.change(input, { target: { value: "" } })
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } })
+    fireEvent.input(input, { target: { value: "" } })
   }
   const typeNegative = (input: HTMLElement) => fireEvent.change(input, { target: { value: "-3" } })
 
@@ -797,6 +797,22 @@ describe("a plan field holding no number of days", () => {
     expect(before).toContain("planned")
     typeNoNumber(input)
     expect(line()).toBe(before)
+  })
+
+  // Emptying a field that already reads "" changes no value: the browser sends input, React no onChange.
+  it("counts the default in the contract's line once the text that is no number is deleted", () => {
+    const list = [{ ...engagements[0], contractedDays: 1000 }]
+    const line = (input: HTMLElement) => within(input.closest("tr")!).getByRole("rowheader").textContent
+    const emptied = open(contractCell, list)
+    fireEvent.input(emptied, { target: { value: "" } })
+    const cleared = line(emptied)
+    cleanup()
+    const input = open(contractCell, list)
+    expect(line(input)).not.toBe(cleared)
+    typeNoNumber(input)
+    Object.defineProperty(input, "validity", { value: { badInput: false } })
+    fireEvent.input(input, { target: { value: "" } })
+    expect(line(input)).toBe(cleared)
   })
 
   it.each([

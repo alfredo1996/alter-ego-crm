@@ -769,10 +769,9 @@ export function PlanGrid({
                               max={31 * inContractUnit(1, unitOf(source))}
                               step="0.5"
                               value={draft}
-                              onChange={(e) => {
-                                setDraft(e.target.value)
-                                setDraftBad(e.target.validity.badInput)
-                              }}
+                              onChange={(e) => setDraft(e.target.value)}
+                              // Not onChange: deleting a lone "-" leaves the value "", so only input fires.
+                              onInput={(e) => setDraftBad(e.currentTarget.validity.badInput)}
                               onBlur={(e) => finishCell(e.currentTarget, source, ym)}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") finishCell(e.currentTarget, source, ym)
