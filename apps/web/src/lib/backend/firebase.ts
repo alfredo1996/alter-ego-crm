@@ -44,6 +44,7 @@ import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, storedFiles } from "@/lib/invoice-files"
+import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   assignmentFields,
@@ -1162,7 +1163,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
         nextActionNote: input.nextActionNote ?? null,
         notes: input.notes ?? null,
         lostReason: null,
-        closedAt: null,
+        closedAt: isOpen(input) ? null : now(),
         engagementId: null,
         createdAt: now(),
         updatedAt: now(),

@@ -24,7 +24,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@alter-ego/ui/ui/table"
 import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarDays, format } from "date-fns"
-import { MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-react"
+import { FilePlus2, MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -150,6 +150,10 @@ export function PipelineShell() {
   const clientName = new Map(clients.map((c) => [c.id, c.name]))
   const nameOf = (o: Opportunity) => clientName.get(o.clientId) ?? "—"
   const contractOf = (o: Opportunity) => engagements.find((e) => e.id === o.engagementId)
+  /** A deal saved as Won with no contract: the same prefilled dialog the card's Won button opens. */
+  const offerContract = (o: Opportunity) => {
+    if (o.stage === "won" && !contractOf(o)) setConverting(o)
+  }
 
   // The figures are the whole pipeline's; the search, the client and the tabs narrow the deals below.
   const openDeals = opportunities.filter(isOpen)
@@ -403,6 +407,10 @@ export function PipelineShell() {
                       deals={listedClosed}
                       clientName={nameOf}
                       contractOf={contractOf}
+                      onCreateContract={(o, from) => {
+                        opener.current = from
+                        setConverting(o)
+                      }}
                       onEdit={edit}
                       onDelete={remove}
                     />
@@ -435,10 +443,20 @@ export function PipelineShell() {
             const closedAt = nowClosed ? (editing.closedAt ?? new Date()) : null
             updateOpportunity.mutate(
               { id: editing.id, input: { ...values, closedAt } },
-              { onSuccess: () => setFormOpen(false) },
+              {
+                onSuccess: () => {
+                  setFormOpen(false)
+                  offerContract({ ...editing, ...values, closedAt } as Opportunity)
+                },
+              },
             )
           } else {
-            createOpportunity.mutate(values, { onSuccess: () => setFormOpen(false) })
+            createOpportunity.mutate(values, {
+              onSuccess: (created) => {
+                setFormOpen(false)
+                offerContract(created as Opportunity)
+              },
+            })
           }
         }}
       />
@@ -458,8 +476,9 @@ export function PipelineShell() {
                 dailyRate: converting.dailyRate,
                 vatApplicable: converting.vatApplicable,
                 defaultDaysPerMonth: converting.estimatedDaysPerMonth,
+                // A deal with no days has no budget to prefill: empty, never 0.
                 contractedDays:
-                  converting.estimatedDaysPerMonth * converting.estimatedDurationMonths,
+                  converting.estimatedDaysPerMonth * converting.estimatedDurationMonths || null,
                 ...conversionTerm(converting, format(new Date(), "yyyy-MM")),
               }
             : null
@@ -478,7 +497,7 @@ export function PipelineShell() {
                 input: {
                   stage: "won",
                   probability: 100,
-                  closedAt: new Date(),
+                  closedAt: opportunity.closedAt ?? new Date(),
                   engagementId: engagement.id,
                 },
               })
@@ -508,8 +527,20 @@ export function PipelineShell() {
 /** Opens a dialog, saying which button it came from: focus goes back there. */
 type Opens = (from: HTMLElement | null) => void
 
-/** A deal's Edit and Delete, behind one button named for the deal. */
-function DealMenu({ title, onEdit, onDelete, className }: { title: string; onEdit: Opens; onDelete: Opens; className?: string }) {
+/** A deal's Edit and Delete (and Create Contract, where one is missing), behind one button named for the deal. */
+function DealMenu({
+  title,
+  onCreateContract,
+  onEdit,
+  onDelete,
+  className,
+}: {
+  title: string
+  onCreateContract?: Opens
+  onEdit: Opens
+  onDelete: Opens
+  className?: string
+}) {
   const t = useTranslations("pipeline.menu")
   const trigger = useRef<HTMLButtonElement>(null)
   return (
@@ -520,6 +551,11 @@ function DealMenu({ title, onEdit, onDelete, className }: { title: string; onEdi
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onCreateContract && (
+          <DropdownMenuItem onSelect={() => onCreateContract(trigger.current)}>
+            <FilePlus2 aria-hidden /> {t("createContract")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => onEdit(trigger.current)}>
           <Pencil aria-hidden /> {t("edit")}
         </DropdownMenuItem>
@@ -615,6 +651,7 @@ interface ClosedDealsProps {
   deals: Opportunity[]
   clientName: (o: Opportunity) => string
   contractOf: (o: Opportunity) => Engagement | undefined
+  onCreateContract: (o: Opportunity, from: HTMLElement | null) => void
   onEdit: (o: Opportunity, from: HTMLElement | null) => void
   onDelete: (o: Opportunity, from: HTMLElement | null) => void
 }
@@ -624,8 +661,10 @@ interface ClosedDealsProps {
  * is narrower than the table until then). One is display:none at each width, so a screen
  * reader meets each deal once.
  */
-function ClosedDeals({ deals, clientName, contractOf, onEdit, onDelete }: ClosedDealsProps) {
+function ClosedDeals({ deals, clientName, contractOf, onCreateContract, onEdit, onDelete }: ClosedDealsProps) {
   const t = useTranslations()
+  const createFor = (o: Opportunity) =>
+    o.stage === "won" && !contractOf(o) ? (from: HTMLElement | null) => onCreateContract(o, from) : undefined
   const closedOn = (o: Opportunity) => (o.closedAt ? formatDate(o.closedAt, "d MMM yyyy") : "—")
   const note = (o: Opportunity, lower = false) => {
     if (o.stage === "lost") return o.lostReason || null
@@ -678,7 +717,7 @@ function ClosedDeals({ deals, clientName, contractOf, onEdit, onDelete }: Closed
               <TableCell className="whitespace-nowrap text-subtle-foreground">{closedOn(o)}</TableCell>
               <TableCell className="text-subtle-foreground">{note(o) ?? "—"}</TableCell>
               <TableCell className="text-right">
-                <DealMenu title={o.title} onEdit={(from) => onEdit(o, from)} onDelete={(from) => onDelete(o, from)} className="-mr-2 size-9 pointer-coarse:size-11" />
+                <DealMenu title={o.title} onCreateContract={createFor(o)} onEdit={(from) => onEdit(o, from)} onDelete={(from) => onDelete(o, from)} className="-mr-2 size-9 pointer-coarse:size-11" />
               </TableCell>
             </TableRow>
           ))}
@@ -709,7 +748,7 @@ function ClosedDeals({ deals, clientName, contractOf, onEdit, onDelete }: Closed
                   {why && <> · {why}</>}
                 </span>
               </div>
-              <DealMenu title={o.title} onEdit={(from) => onEdit(o, from)} onDelete={(from) => onDelete(o, from)} className="-mt-2.5" />
+              <DealMenu title={o.title} onCreateContract={createFor(o)} onEdit={(from) => onEdit(o, from)} onDelete={(from) => onDelete(o, from)} className="-mt-2.5" />
             </li>
           )
         })}

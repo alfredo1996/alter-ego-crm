@@ -51,7 +51,14 @@ const DEALS = [
 ]
 const DATA: Record<string, unknown> = {}
 vi.mock("@/lib/backend", () => ({
-  getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
+  getBackend: () => ({
+    db: new Proxy({}, {
+      get: (_db, method) => (...args: unknown[]) => {
+        const data = DATA[String(method)]
+        return Promise.resolve(typeof data === "function" ? data(...args) : (data ?? []))
+      },
+    }),
+  }),
 }))
 
 beforeEach(() => {
@@ -218,5 +225,92 @@ describe("the closed deals on the All tab", () => {
     await show()
     expect(rows()).toHaveLength(2 + extra.length)
     expect(screen.queryByRole("button", { name: /View All Closed/ })).toBeNull()
+  })
+})
+
+describe("winning a deal", () => {
+  const writes: Record<string, unknown>[] = []
+  beforeEach(() => {
+    writes.length = 0
+    DATA.updateOpportunity = (_user: string, id: string, input: Partial<Opportunity>) => {
+      writes.push(input)
+      return { ...(DATA.getOpportunities as Opportunity[]).find((o) => o.id === id), ...input }
+    }
+    DATA.createOpportunity = (_user: string, input: Opportunity) => ({ ...input, id: "new", engagementId: null, closedAt: at })
+    DATA.createEngagement = (_user: string, input: object) => ({ ...input, id: "e9" })
+  })
+
+  const contractDialog = () => screen.findByRole("dialog", { name: "Create Contract" })
+
+  /** Saves the open opportunity form, having chosen Won. */
+  async function saveAsWon(button: string) {
+    const form = await screen.findByRole("dialog")
+    // happy-dom fails a whole-euro rate against step 0.01 (floating point) and blocks the submit.
+    form.querySelector("form")!.noValidate = true
+    fireEvent.keyDown(within(form).getByRole("combobox", { name: "Stage" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: "Won" }))
+    fireEvent.click(within(form).getByRole("button", { name: button }))
+  }
+
+  async function menu(title: string) {
+    fireEvent.keyDown(screen.getAllByRole("button", { name: `More actions for ${title}` })[0], { key: "Enter" })
+    await screen.findByRole("menuitem", { name: "Edit Opportunity" })
+  }
+
+  it("opens the prefilled Create Contract when the form saves a deal as Won", async () => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Store Analytics Phase 2" }))
+    await saveAsWon("Save")
+    const dialog = await contractDialog()
+    expect(within(dialog).getByLabelText("Day rate")).toHaveValue(540)
+  })
+
+  it("opens it for a deal created as Won", async () => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Opportunity" }))
+    const form = await screen.findByRole("dialog", { name: "New Opportunity" })
+    fireEvent.click(within(form).getByRole("combobox", { name: "Client" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Lumen Srl" }))
+    fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Signed on the spot" } })
+    await saveAsWon("Create Opportunity")
+    await contractDialog()
+  })
+
+  it("does not open it for a deal already tied to a contract", async () => {
+    await show()
+    const closed = screen.getByRole("region", { name: "Closed" })
+    fireEvent.click(within(within(closed).getByRole("table")).getByRole("button", { name: "Product Graph" }))
+    const form = await screen.findByRole("dialog", { name: "Edit Opportunity" })
+    form.querySelector("form")!.noValidate = true
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(writes).toHaveLength(1)
+  })
+
+  it("offers Create Contract on a Won deal with none, keeping the day it closed", async () => {
+    const closedAt = new Date(2026, 4, 2)
+    DATA.getOpportunities = [
+      ...DEALS,
+      deal({ id: "o7", clientId: "c2", title: "Orphan Win", stage: "won", probability: 100, closedAt }),
+    ]
+    await show()
+    await menu("Product Graph")
+    expect(screen.queryByRole("menuitem", { name: "Create Contract" })).toBeNull()
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+
+    await menu("Orphan Win")
+    fireEvent.click(screen.getByRole("menuitem", { name: "Create Contract" }))
+    const dialog = await contractDialog()
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
+    await waitFor(() => expect(writes).toEqual([{ stage: "won", probability: 100, closedAt, engagementId: "e9" }]))
+  })
+
+  it("prefills no contracted days for a deal with none a month, not 0", async () => {
+    DATA.getOpportunities = [deal({ id: "o8", clientId: "c2", title: "Unsized", stage: "lead", probability: 20, estimatedDaysPerMonth: 0 })]
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Won" }))
+    expect(within(await contractDialog()).getByLabelText("Contracted days")).toHaveValue(null)
   })
 })
