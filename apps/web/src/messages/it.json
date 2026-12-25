@@ -351,15 +351,15 @@
     "sdi": {
       "status": {
         "waiting": "In attesa dello SDI",
-        "delivered": "Consegnata",
+        "sent": "Inviata {date}",
         "notDelivered": "Non consegnata: nel cassetto fiscale del cliente",
         "rejected": "Scartata dallo SDI · correggila in Fatture in Cloud",
-        "error": "Errore",
-        "missing": "Fattura mancante",
+        "error": "Errore · inviala di nuovo da Fatture in Cloud",
+        "missing": "Fattura mancante · controllala in Fatture in Cloud",
         "notSent": "Non inviata",
         "accepted": "Accettata dal cliente",
-        "customerRejected": "Rifiutata dal cliente",
-        "noResponse": "Nessuna risposta dal cliente",
+        "customerRejected": "Rifiutata dal cliente · correggila in Fatture in Cloud",
+        "noResponse": "Nessuna risposta dal cliente · chiedi al cliente",
         "unknown": "Stato sconosciuto"
       },
       "chip": "SDI · {status}",

@@ -106,7 +106,8 @@ describe("firebase — a linked invoice through the client adapter", () => {
     const { db } = createFirebaseAdapter()
     const client = await db.createClient(user.uid, { name: "Nordwind" })
     const { id } = await db.createInvoice(user.uid, { clientId: client.id, number: "14/2026", yearMonth: "2026-12", amount: 100, vat: 22 })
-    const fic = { documentId: 901, companyId: 1, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: new Date("2026-12-31T11:00:00.000Z") }
+    const sdi = { status: "discarded", reason: "Invalid VAT number", code: "00305", date: "2026-12-31", checkedAt: new Date("2026-12-31T12:00:00.000Z") }
+    const fic = { documentId: 901, companyId: 1, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: new Date("2026-12-31T11:00:00.000Z"), sdi }
     await setInvoiceFic(user.uid, id, fic, "14")
 
     const read = async () => (await db.getInvoices(user.uid)).find((i) => i.id === id)

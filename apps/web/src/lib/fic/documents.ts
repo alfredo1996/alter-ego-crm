@@ -104,14 +104,18 @@ export async function ficEiStatus(companyId: number, documentId: number) {
 
 const rejection = z.object({ data: z.object({ reason: text, code: text, date: text }) })
 
+/** A failure that is one document's: an answer that is neither the quota, a refusal nor Fatture in Cloud down. */
+export const ficAboutOne = (error: unknown) =>
+  error instanceof FicError && !(error instanceof FicRateLimitError) && !(error instanceof FicRefusedError) && error.status !== null && error.status < 500
+
 /** Why SDI rejected it. Nulls when Fatture in Cloud has no reason to give: the status is worth storing all the same. */
 export async function ficRejection(companyId: number, documentId: number) {
   try {
     const { reason, code, date } = (await ficFetch(`/c/${companyId}/issued_documents/${documentId}/e_invoice/error_reason`, rejection)).data
-    return { reason: reason ?? null, code: code ?? null, date: date ?? null }
+    // A `date-time` there; the day is all that is kept and shown.
+    return { reason: reason ?? null, code: code ?? null, date: date?.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null }
   } catch (error) {
-    const none = error instanceof FicError && !(error instanceof FicRateLimitError) && !(error instanceof FicRefusedError) && error.status !== null && error.status < 500
-    if (!none) throw error
+    if (!ficAboutOne(error)) throw error
     return { reason: null, code: null, date: null }
   }
 }

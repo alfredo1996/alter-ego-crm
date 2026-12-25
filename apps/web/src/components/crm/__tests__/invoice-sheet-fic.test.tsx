@@ -210,13 +210,14 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     expect(within(block).getByRole("link", { name: "Open in Fatture in Cloud" })).toHaveAttribute("href", "https://secure.fattureincloud.it/")
     expect(within(block).getByText("Look for number 14 there.")).toBeInTheDocument()
     await vi.waitFor(() => expect(calls).toContain("POST /api/fic/refresh"))
+    expect(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/fic/refresh")?.[1]?.body).toBe('{"invoiceId":"i1"}')
   })
 
   it("shows a sent one's status, and the last one when the refresh fails", async () => {
     answers.refresh = undefined
     const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: at }
     const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, sdi } })
-    expect(within(block).getByText("SDI · Delivered")).toBeInTheDocument()
+    expect(within(block).getByText("SDI · Sent 31 Dec")).toBeInTheDocument()
     expect(await within(block).findByText("Couldn't reach Fatture in Cloud: showing the status of 31 Dec, 00:00")).toBeInTheDocument()
   })
 

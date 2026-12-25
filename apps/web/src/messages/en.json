@@ -351,15 +351,15 @@
     "sdi": {
       "status": {
         "waiting": "Waiting for SDI",
-        "delivered": "Delivered",
+        "sent": "Sent {date}",
         "notDelivered": "Not delivered: in the customer's cassetto fiscale",
         "rejected": "Rejected by SDI · fix it in Fatture in Cloud",
-        "error": "Error",
-        "missing": "Invoice missing",
+        "error": "Error · send it again from Fatture in Cloud",
+        "missing": "Invoice missing · check it in Fatture in Cloud",
         "notSent": "Not sent",
         "accepted": "Accepted by the customer",
-        "customerRejected": "Rejected by the customer",
-        "noResponse": "No response from the customer",
+        "customerRejected": "Rejected by the customer · fix it in Fatture in Cloud",
+        "noResponse": "No answer from the customer · ask them",
         "unknown": "Unknown status"
       },
       "chip": "SDI · {status}",

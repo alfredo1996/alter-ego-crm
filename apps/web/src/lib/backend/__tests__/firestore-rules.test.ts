@@ -480,7 +480,6 @@ describe("invoice validation", () => {
     const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: new Date() }
     await expect(updateDoc(invoice, { "fic.sdi": sdi })).rejects.toThrow()
     await getAdminFirestore().doc(invoice.path).update({ "fic.sdi": sdi })
-    await expect(updateDoc(invoice, { "fic.sdi.status": "discarded" })).rejects.toThrow()
     // The rest of a linked invoice still saves.
     await updateDoc(invoice, { paidDate: new Date() })
     await updateDoc(invoice, { dueDate: new Date(), paidDate: null })

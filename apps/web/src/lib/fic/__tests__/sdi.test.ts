@@ -8,24 +8,24 @@ import it_ from "@/messages/it.json"
 import type { Invoice, InvoiceFic } from "@/types"
 
 const say = (locale: "en" | "it", status: string) =>
-  (createTranslator({ locale, messages: locale === "en" ? en : it_ }) as unknown as (key: string) => string)(sdiLabel(status).key)
+  (createTranslator({ locale, messages: locale === "en" ? en : it_ }) as unknown as (key: string, values: { date: string }) => string)(sdiLabel(status).key, { date: "30 Nov" })
 
 describe("sdiLabel", () => {
   it.each([
     ["attempt", "Waiting for SDI", "In attesa dello SDI", "info", false],
-    ["missing", "Invoice missing", "Fattura mancante", "danger", false],
+    ["missing", "Invoice missing · check it in Fatture in Cloud", "Fattura mancante · controllala in Fatture in Cloud", "danger", false],
     ["not_sent", "Not sent", "Non inviata", "neutral", false],
-    ["sent", "Delivered", "Consegnata", "success", true],
+    ["sent", "Sent 30 Nov", "Inviata 30 Nov", "success", false],
     ["pending", "Waiting for SDI", "In attesa dello SDI", "info", false],
     ["processing", "Waiting for SDI", "In attesa dello SDI", "info", false],
-    ["error", "Error", "Errore", "danger", false],
+    ["error", "Error · send it again from Fatture in Cloud", "Errore · inviala di nuovo da Fatture in Cloud", "danger", false],
     ["discarded", "Rejected by SDI · fix it in Fatture in Cloud", "Scartata dallo SDI · correggila in Fatture in Cloud", "danger", false],
     ["not_delivered", "Not delivered: in the customer's cassetto fiscale", "Non consegnata: nel cassetto fiscale del cliente", "info", true],
     ["accepted", "Accepted by the customer", "Accettata dal cliente", "success", true],
-    ["rejected", "Rejected by the customer", "Rifiutata dal cliente", "danger", false],
-    ["no_response", "No response from the customer", "Nessuna risposta dal cliente", "info", false],
+    ["rejected", "Rejected by the customer · fix it in Fatture in Cloud", "Rifiutata dal cliente · correggila in Fatture in Cloud", "danger", false],
+    ["no_response", "No answer from the customer · ask them", "Nessuna risposta dal cliente · chiedi al cliente", "info", false],
     ["manual_accepted", "Accepted by the customer", "Accettata dal cliente", "success", true],
-    ["manual_rejected", "Rejected by the customer", "Rifiutata dal cliente", "danger", true],
+    ["manual_rejected", "Rejected by the customer · fix it in Fatture in Cloud", "Rifiutata dal cliente · correggila in Fatture in Cloud", "danger", true],
     ["brand_new", "Unknown status", "Stato sconosciuto", "neutral", false],
     // A name every object has is still unknown.
     ["toString", "Unknown status", "Stato sconosciuto", "neutral", false],
@@ -51,10 +51,25 @@ describe("sdiToRead", () => {
         invoice("never-read"),
         invoice("just-read", checked("pending", 2)),
         invoice("read-before", checked("pending", 6)),
-        invoice("delivered", checked("sent", 600)),
+        invoice("delivered", checked("not_delivered", 600)),
         invoice("discarded", checked("discarded", 6)),
       ]),
     ).toEqual(["never-read", "read-before", "discarded"])
+  })
+  it("reads a `sent` one again until 15 days after it was sent", () => {
+    const days = 15 * 24 * 60
+    expect(
+      ids([
+        invoice("inside", { sentAt: ago(days - 1), ...checked("sent", 6) }),
+        invoice("over", { sentAt: ago(days), ...checked("sent", 6) }),
+        invoice("never-read", { sentAt: ago(days) }),
+        invoice("waiting", { sentAt: ago(days), ...checked("pending", 6) }),
+      ]),
+    ).toEqual(["inside", "never-read", "waiting"])
+  })
+  it("reads the one asked for first, past the 40", () => {
+    const fifty = Array.from({ length: 50 }, (_, n) => invoice(`i${n}`, { sentAt: ago(1000 - n) }))
+    expect(sdiToRead(fifty, now, 1, "i0").map((i) => i.id).slice(0, 3)).toEqual(["i0", "i49", "i48"])
   })
   it("reads at most the 40 sent most recently", () => {
     const fifty = Array.from({ length: 50 }, (_, n) => invoice(`i${n}`, { sentAt: ago(1000 - n) }))

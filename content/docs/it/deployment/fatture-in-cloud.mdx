@@ -61,12 +61,13 @@ Dopo la creazione il pannello ha due collegamenti. **Vedi PDF** apre il PDF del 
 
 Aprendo **Fatture**, o il pannello di una fattura inviata, l'app legge da Fatture in Cloud cosa ha detto lo SDI di ogni fattura inviata da qui, e lo conserva sulla fattura. Sotto lo stato di pagamento di ogni fattura un'etichetta lo dice a parole:
 
-- **SDI · In attesa dello SDI**, **SDI · Consegnata** o **SDI · Non consegnata: nel cassetto fiscale del cliente**.
+- **SDI · In attesa dello SDI**, **SDI · Inviata** con la data in cui è stata inviata da qui, o **SDI · Non consegnata: nel cassetto fiscale del cliente**.
 - **Scartata dallo SDI · correggila in Fatture in Cloud**: il pannello mostra il codice e il motivo dello SDI. Correggi la fattura lì e inviala di nuovo da lì; l'etichetta si aggiorna.
-- La risposta del cliente (accettata, rifiutata, nessuna risposta), oppure un errore.
+- **SDI · Accettata dal cliente**, **SDI · Rifiutata dal cliente · correggila in Fatture in Cloud** o **SDI · Nessuna risposta dal cliente · chiedi al cliente**.
+- **SDI · Errore · inviala di nuovo da Fatture in Cloud** o **SDI · Fattura mancante · controllala in Fatture in Cloud**.
 - **Non inviata** per una creata lì ma non inviata, e **Registrata a mano, non inviata da qui** per le altre.
 
-Una consegnata, non consegnata o accettata non viene riletta, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture, a partire dalle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
+Una non consegnata o accettata non viene riletta, una inviata viene riletta fino a 15 giorni dopo l'invio, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture: quella con il pannello aperto, poi quelle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
 
 ## Cosa è bloccato
 

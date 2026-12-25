@@ -7,10 +7,11 @@
  * search and the Customer filter narrow the table.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { BillingShell } from "../billing-shell"
+import { SdiReadLine } from "../fic-sdi"
 
 const url = vi.hoisted(() => {
   const subs = new Set<() => void>()
@@ -320,7 +321,7 @@ describe("BillingShell: what SDI said", () => {
     expect(await chipOf("1", "Recorded by hand, not sent from here")).toHaveClass("bg-muted")
     expect(await chipOf("2", "Not sent")).toHaveClass("bg-muted")
     expect(await chipOf("3", "SDI · Waiting for SDI")).toHaveClass("bg-info-soft")
-    expect(await chipOf("4", "SDI · Delivered")).toHaveClass("bg-success-soft")
+    expect(await chipOf("4", "SDI · Sent 1 Sep")).toHaveClass("bg-success-soft")
     expect(await chipOf("5", "Rejected by SDI · fix it in Fatture in Cloud")).toHaveClass("bg-danger-soft")
     expect(await screen.findByText("SDI status from Fatture in Cloud, read when this page opened · less than a minute ago")).toBeInTheDocument()
     expect(fetched).toHaveBeenCalledExactlyOnceWith("/api/fic/refresh", { method: "POST", body: "{}", headers: { authorization: "Bearer id-token" } })
@@ -355,6 +356,37 @@ describe("BillingShell: what SDI said", () => {
     expect(await screen.findByText("Couldn't reach Fatture in Cloud: showing the status of 10 Sep, 09:00")).toBeInTheDocument()
     expect(await chipOf("4", "SDI · Waiting for SDI")).toBeInTheDocument()
     expect(screen.queryByText(/read when this page opened/)).toBeNull()
+  })
+
+  it("waits out Retry-After before asking again, and keeps saying it couldn't reach it", async () => {
+    DATA.getInvoices = [invoice("4", linked(read("pending")))]
+    refreshed = () => new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "retry-after": "120" } })
+    renderShell()
+    await screen.findByText(/Couldn't reach Fatture in Cloud/)
+    const refreshes = () => fetched.mock.calls.filter(([url]) => url === "/api/fic/refresh").length
+    const openSheet = async () => {
+      fireEvent.click(within(card("invoices")).getByRole("button", { name: "4" }))
+      const sheet = await screen.findByRole("dialog")
+      expect(await within(sheet).findByText(/Couldn't reach Fatture in Cloud/)).toBeInTheDocument()
+      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+    }
+    await openSheet()
+    expect(refreshes()).toBe(1)
+    vi.setSystemTime(Date.now() + 121_000)
+    fireEvent.click(within(card("invoices")).getByRole("button", { name: "4" }))
+    await vi.waitFor(() => expect(refreshes()).toBe(2))
+    vi.setSystemTime(new Date(2026, 8, 15))
+  })
+
+  it("keeps the time since the read current", () => {
+    vi.useFakeTimers({ now: new Date(2026, 8, 15, 9, 0) })
+    const { unmount } = render(<SdiReadLine refresh={{ error: null, dataUpdatedAt: Date.now() }} invoices={[]} />)
+    expect(screen.getByRole("status")).toHaveTextContent("less than a minute ago")
+    act(() => void vi.advanceTimersByTime(5 * 60_000))
+    expect(screen.getByRole("status")).toHaveTextContent("5 minutes ago")
+    unmount()
+    vi.useRealTimers()
+    vi.setSystemTime(new Date(2026, 8, 15))
   })
 
   it("says nothing about SDI and asks nothing when no invoice is in Fatture in Cloud", async () => {

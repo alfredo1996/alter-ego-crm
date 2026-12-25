@@ -98,7 +98,7 @@ export function FicBlock(props: Props) {
   const status = useFicStatus()
   const connected = status.data?.state === "connected"
   const document = useFicDocument(invoice.id, connected && fic !== null)
-  const refresh = useFicRefresh(!!fic?.sentAt)
+  const refresh = useFicRefresh(!!fic?.sentAt, invoice.id)
   const rejected = !!fic?.sentAt && fic.sdi?.status === "discarded"
   const [dialog, setDialog] = useState<"review" | "confirm" | null>(null)
   const linked = fic && document.data?.state === "linked" ? document.data : null

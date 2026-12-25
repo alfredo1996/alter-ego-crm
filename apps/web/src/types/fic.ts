@@ -74,6 +74,9 @@ export const ficSendSchema = z.discriminatedUnion("state", [
 ])
 export type FicSent = z.infer<typeof ficSendSchema>
 
+/** What the page sends it: the invoice whose sheet is open, to be read first. */
+export const ficRefreshBodySchema = z.object({ invoiceId: z.string().optional() })
+
 /** `POST /api/fic/refresh`: the invoices it wrote, as they are now linked (null: the document is gone). */
 export const ficRefreshSchema = z.object({ invoices: z.array(z.object({ id: z.string(), fic: link.nullable() })) })
 

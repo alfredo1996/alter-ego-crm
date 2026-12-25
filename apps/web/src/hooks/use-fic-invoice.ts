@@ -1,6 +1,6 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
@@ -14,7 +14,11 @@ export type FicFailure = z.infer<typeof failure>
 
 /** A route's refusal, as it said it; `error` is "unreachable" when nothing readable came back. */
 export class FicCallError extends Error {
-  constructor(readonly body: FicFailure) {
+  constructor(
+    readonly body: FicFailure,
+    /** Seconds, from `Retry-After`; 0 when it named none. */
+    readonly retryAfter = 0,
+  ) {
     super(`fic ${body.error}`)
   }
 }
@@ -29,7 +33,7 @@ function useFicCall() {
         ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
       })
       const json: unknown = await res.json().catch(() => null)
-      if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: "unreachable" })
+      if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: "unreachable" }, Number(res.headers.get("retry-after")) || 0)
       return schema.parse(json)
     },
     [getIdToken],
@@ -70,22 +74,27 @@ export function useFicDocument(invoiceId: string, enabled: boolean) {
   })
 }
 
+/** Until when Fatture in Cloud asked to be left alone. */
+const heldUntil = new WeakMap<QueryClient, number>()
+
 /**
  * What SDI says of the sent invoices, asked as Invoices or a sent one's sheet opens (the server skips those
- * read in the last 5 minutes) and written onto the invoices on screen.
+ * read in the last 5 minutes) and written onto the invoices on screen. A sheet names its invoice, to be read first.
  */
-export function useFicRefresh(enabled: boolean) {
+export function useFicRefresh(enabled: boolean, invoiceId?: string) {
   const call = useFicCall()
   const patch = usePatchInvoice()
   const queryClient = useQueryClient()
   return useQuery({
-    queryKey: ["fic-refresh"],
+    queryKey: ["fic-refresh", invoiceId ?? null],
     queryFn: async () => {
+      if (Date.now() < (heldUntil.get(queryClient) ?? 0)) throw new FicCallError({ error: "rate_limited" })
       try {
-        const result = await call("/api/fic/refresh", ficRefreshSchema, {})
+        const result = await call("/api/fic/refresh", ficRefreshSchema, { invoiceId })
         for (const { id, fic } of result.invoices) patch(id, { fic })
         return result
       } catch (error) {
+        if (error instanceof FicCallError && error.retryAfter) heldUntil.set(queryClient, Date.now() + error.retryAfter * 1000)
         // The ones read before it failed are stored.
         void queryClient.invalidateQueries({ queryKey: ["invoices"] })
         throw error

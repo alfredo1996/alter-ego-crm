@@ -8,7 +8,7 @@ type Tone = "success" | "info" | "danger" | "neutral"
 // Written out, so the catalog check sees each key used.
 const WORDS = {
   waiting: "invoices.sdi.status.waiting",
-  delivered: "invoices.sdi.status.delivered",
+  sent: "invoices.sdi.status.sent",
   notDelivered: "invoices.sdi.status.notDelivered",
   rejected: "invoices.sdi.status.rejected",
   error: "invoices.sdi.status.error",
@@ -22,12 +22,14 @@ const WORDS = {
 
 // `final`: SDI and the customer have said all they will, so it is not read again. The table marks none; these are
 // its outcomes with nothing left to do. A `rejected` one "must be corrected", so like `discarded` it may be sent
-// again; `no_response` may still be answered; the rest are on their way or ask for a new try.
+// again; `no_response` may still be answered; the rest are on their way or ask for a new try. `sent` says only
+// "The invoice was sent", so a discard or an answer may still follow: it is read for SENT_FOR_MS.
+// ponytail: it reads "Sent", not "Delivered", until a real invoice shows what Fatture in Cloud does.
 const STATUS: Record<string, [keyof typeof WORDS, Tone, final?: true]> = {
   attempt: ["waiting", "info"],
   pending: ["waiting", "info"],
   processing: ["waiting", "info"],
-  sent: ["delivered", "success", true],
+  sent: ["sent", "success"],
   not_delivered: ["notDelivered", "info", true],
   discarded: ["rejected", "danger"],
   error: ["error", "danger"],
@@ -52,15 +54,22 @@ export function sdiLabel(status: string) {
 }
 
 const FRESH_MS = 5 * 60 * 1000
+/** How long after it was sent a `sent` one is read again. */
+const SENT_FOR_MS = 15 * 24 * 60 * 60 * 1000
 const MOST = 40
 
-/** The sent invoices to ask about: still able to change, not just read, in the connected company, newest first. */
-export function sdiToRead(invoices: Invoice[], now: Date, companyId: number): Invoice[] {
+/**
+ * The sent invoices to ask about: still able to change, not just read, in the connected company (any, when none
+ * is given), `first` ahead of the rest and then the newest.
+ */
+export function sdiToRead(invoices: Invoice[], now: Date, companyId?: number, first?: string): Invoice[] {
   return invoices
     .filter(({ fic }) => {
-      if (!fic?.sentAt || (fic.companyId !== undefined && fic.companyId !== companyId)) return false
-      return !fic.sdi || (!sdiLabel(fic.sdi.status).final && now.getTime() - fic.sdi.checkedAt.getTime() >= FRESH_MS)
+      if (!fic?.sentAt || (companyId !== undefined && fic.companyId !== undefined && fic.companyId !== companyId)) return false
+      if (!fic.sdi) return true
+      if (sdiLabel(fic.sdi.status).final || (fic.sdi.status === "sent" && now.getTime() - fic.sentAt.getTime() >= SENT_FOR_MS)) return false
+      return now.getTime() - fic.sdi.checkedAt.getTime() >= FRESH_MS
     })
-    .sort((a, b) => b.fic!.sentAt!.getTime() - a.fic!.sentAt!.getTime())
+    .sort((a, b) => Number(b.id === first) - Number(a.id === first) || b.fic!.sentAt!.getTime() - a.fic!.sentAt!.getTime())
     .slice(0, MOST)
 }

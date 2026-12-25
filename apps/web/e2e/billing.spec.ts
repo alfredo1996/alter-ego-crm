@@ -602,8 +602,9 @@ test.describe("Invoice to Fatture in Cloud", () => {
     await page.route("**/api/fic/**", (route) => {
       const { pathname } = new URL(route.request().url())
       if (pathname.endsWith("/refresh")) {
-        const sdi = { status: "discarded", reason: "The customer's VAT number is not valid", code: "00305", date: "2026-12-16", checkedAt: "2026-12-31T12:00:00.000Z" }
-        const invoices = rejected ? [{ id: invoiceId, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", sdi } }] : []
+        const why = rejected ? { status: "discarded", reason: "The customer's VAT number is not valid", code: "00305", date: "2026-12-16" } : { status: "sent", reason: null, code: null, date: null }
+        const sdi = { ...why, checkedAt: "2026-12-31T12:00:00.000Z" }
+        const invoices = invoiceId ? [{ id: invoiceId, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", sdi } }] : []
         return route.fulfill({ json: { invoices } })
       }
       if (pathname.endsWith("/status")) return route.fulfill({ json: { state: "connected", company: "Lumen Data" } })
@@ -661,7 +662,7 @@ test.describe("Invoice to Fatture in Cloud", () => {
     const opened = page.getByRole("dialog", { name: "Invoice F14" })
     await opened.getByRole("button", { name: "Close" }).click()
     await expect(opened).toBeHidden()
-    await expect(invoiceRow(page, "F14").getByText("SDI · Waiting for SDI").filter({ visible: true })).toBeVisible()
+    await expect(invoiceRow(page, "F14").getByText(/^SDI · Sent 31 Dec/).filter({ visible: true })).toBeVisible()
     rejected = true
     await invoiceRow(page, "F14").getByRole("button", { name: "F14", exact: true }).click()
     const block = opened.getByRole("region", { name: "Fatture in Cloud" })
