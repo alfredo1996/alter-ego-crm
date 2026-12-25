@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { NextIntlClientProvider } from "next-intl"
 import { useState } from "react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -17,6 +18,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { takeHandover } from "@/hooks/use-company-files"
 import { newFill } from "@/hooks/use-company-files"
 import { parseFatturaPA } from "@/lib/fattura-pa"
+import itMessages from "@/messages/it.json"
 
 import {
   amountParts,
@@ -135,21 +137,22 @@ function Harness({ initial }: { initial: InvoiceSheetState }) {
   )
 }
 
-async function open(initial: InvoiceSheetState, name: string) {
+async function open(initial: InvoiceSheetState, name: string, locale: "en" | "it" = "en") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
+  const sheet = (
     <QueryClientProvider client={queryClient}>
       <Harness initial={initial} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  render(locale === "en" ? sheet : <NextIntlClientProvider locale="it" messages={itMessages}>{sheet}</NextIntlClientProvider>)
   return screen.findByRole("dialog", { name })
 }
 
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 
 /** Delete and Issue Credit Note: the sheet's More menu, opened from the keyboard as Radix allows in jsdom. */
-async function menu(sheet: HTMLElement, item: string) {
-  const more = within(sheet).getByRole("button", { name: "More actions" })
+async function menu(sheet: HTMLElement, item: string, label = "More actions") {
+  const more = within(sheet).getByRole("button", { name: label })
   more.focus()
   fireEvent.keyDown(more, { key: "Enter" })
   fireEvent.click(await screen.findByRole("menuitem", { name: item }))
@@ -328,6 +331,34 @@ describe("InvoiceSheet: Edit", () => {
     expect(deleteInvoice).not.toHaveBeenCalled()
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete Invoice" }))
     await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith("u1", "i17"))
+  })
+
+  // creditsOn matches by customer and month: 14/2026 (July) has NC 2/2026, and NC 4/2026 when added.
+  const EN = { sheet: "Invoice 14/2026", more: "More actions", del: "Delete Invoice", title: "Delete Invoice 14/2026?" }
+  const IT = { sheet: "Fattura 14/2026", more: "Altre azioni", del: "Elimina fattura", title: "Eliminare la fattura 14/2026?" }
+  const BODY_EN = "This removes the app's copy only; the invoice in your invoicing software is untouched. To invoice for Lumon Limited goes from €14,000.00 to €14,000.00."
+  const BODY_IT = "Rimuove solo la copia nell'app; la fattura nel tuo software di fatturazione non viene toccata. Da fatturare per Lumon Limited passa da €14,000.00 a €14,000.00."
+  it.each([
+    ["en", 0, EN, BODY_EN],
+    ["en", 1, EN, `${BODY_EN} Credit note NC 2/2026 on the same months stays: with this invoice gone it lowers what Lumon Limited owes on its own. Delete it too if it only corrected this invoice.`],
+    ["en", 2, EN, `${BODY_EN} Credit notes NC 2/2026, NC 4/2026 on the same months stay: with this invoice gone they lower what Lumon Limited owes on their own. Delete them too if they only corrected this invoice.`],
+    ["it", 0, IT, BODY_IT],
+    ["it", 1, IT, `${BODY_IT} La nota di credito NC 2/2026 sugli stessi mesi resta: senza questa fattura riduce da sola quanto Lumon Limited deve. Elimina anche quella se correggeva solo questa fattura.`],
+    ["it", 2, IT, `${BODY_IT} Le note di credito NC 2/2026, NC 4/2026 sugli stessi mesi restano: senza questa fattura riducono da sole quanto Lumon Limited deve. Elimina anche quelle se correggevano solo questa fattura.`],
+  ] as const)("%s: the delete confirm names %i credit notes on the invoice and still deletes it", async (locale, count, l, text) => {
+    const nc4 = invoice({ id: "nc4", number: "NC 4/2026", yearMonth: "2026-07", amount: -300, vat: 0 })
+    const all = ORIGINAL_INVOICES as Invoice[]
+    DATA.getInvoices = count === 0 ? all.filter((i) => i.id !== "nc2") : count === 2 ? [...all, nc4] : all
+    try {
+      const sheet = await open({ kind: "edit", invoiceId: "i14" }, l.sheet, locale)
+      await menu(sheet, l.del, l.more)
+      const confirm = await screen.findByRole("alertdialog", { name: l.title })
+      expect(confirm).toHaveAccessibleDescription(text)
+      fireEvent.click(within(confirm).getByRole("button", { name: l.del }))
+      await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith("u1", "i14"))
+    } finally {
+      DATA.getInvoices = ORIGINAL_INVOICES
+    }
   })
 
   it("turns into a credit note for the invoice on Issue Credit Note", async () => {

@@ -707,7 +707,8 @@
       "recordCredit": "Record Credit Note",
       "deleteTitle": "{kind, select, credit {Delete Credit Note {number}?} other {Delete Invoice {number}?}}",
       "deleteBody": "{kind, select, credit {This removes the app's copy only; the credit note in your invoicing software is untouched.} other {This removes the app's copy only; the invoice in your invoicing software is untouched.}}",
-      "deleteEffect": "To invoice for {name} goes from {from} to {to}."
+      "deleteEffect": "To invoice for {name} goes from {from} to {to}.",
+      "deleteCredits": "{count, plural, one {Credit note {numbers} on the same months stays: with this invoice gone it lowers what {name} owes on its own. Delete it too if it only corrected this invoice.} other {Credit notes {numbers} on the same months stay: with this invoice gone they lower what {name} owes on their own. Delete them too if they only corrected this invoice.}}"
     }
   },
   "files": {

@@ -550,6 +550,8 @@ function InvoiceForm({
   const earlier = original ? creditsOn(original, invoices, engagements) : []
   const creditedBefore = cents(earlier.reduce((s, c) => s + Math.abs(c.amount), 0))
   const creditLeft = original ? Math.max(0, cents(Math.abs(original.amount) - creditedBefore)) : 0
+  // They stay when the opened invoice is deleted, so its confirm names them.
+  const orphaned = opened ? creditsOn(opened, invoices, engagements) : []
 
   const draftOfFile = useMemo(() => (fill ? invoiceDraft(fill.invoice, { clients, invoices }) : null), [fill, clients, invoices])
   const [initial] = useState(() =>
@@ -1466,6 +1468,10 @@ function InvoiceForm({
           description={`${t("invoices.sheet.deleteBody", { kind })}${
             current.toInvoice !== null
               ? ` ${t("invoices.sheet.deleteEffect", { name, from: eurCents(toInvoice(current)), to: eurCents(toInvoice(base)) })}`
+              : ""
+          }${
+            orphaned.length
+              ? ` ${t("invoices.sheet.deleteCredits", { name, numbers: orphaned.map((c) => c.number).join(", "), count: orphaned.length })}`
               : ""
           }`}
           confirmLabel={t("invoices.sheet.delete", { kind })}
