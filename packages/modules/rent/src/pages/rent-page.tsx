@@ -6,6 +6,7 @@ import { pageState } from "@alter-ego/ui/page/page-state"
 import { Button } from "@alter-ego/ui/ui/button"
 import { differenceInCalendarMonths, format, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState, useSyncExternalStore } from "react"
 
@@ -36,8 +37,10 @@ interface Props {
   accounts: { id: string; name: string }[]
   /** A house's income, costs and result for a year: the Cost Centres figures. */
   figures: (year: number, property: string) => Figures | null
-  /** Where the Cost Centres figures live. */
-  costCentresHref: string
+  /** Where a year's Cost Centres figures live. */
+  costCentresHref: (year: number) => string
+  /** A payment row of a month: the app opens its cash book's movement. */
+  onOpenPayment: (movementId: string) => void
   /**
    * End Tenancy with a deposit held: the app opens its cash book's Add Movement for giving it back,
    * filled in from this. Called after the lease's new end is saved.
@@ -83,14 +86,14 @@ const pill = "inline-flex items-center gap-1 rounded-[10px] border p-[3px]"
 const pillValue = "rounded-[7px] bg-foreground px-3.5 py-1.5 text-sm font-medium tabular-nums text-background"
 
 /** The Rent page: who paid each month, by property, and the leases behind it. The app hands it the database, the user and the cash book's rows. */
-export function RentPage({ db, userId, movements, costs, accounts, figures, costCentresHref, onReturnDeposit, onCashBookChanged, today = format(new Date(), "yyyy-MM-dd") }: Props) {
+export function RentPage({ db, userId, movements, costs, accounts, figures, costCentresHref, onOpenPayment, onReturnDeposit, onCashBookChanged, today = format(new Date(), "yyyy-MM-dd") }: Props) {
   const t = useTranslations("rent")
   const { roomsText } = wordsOf(t)
   const rent = useRent(db, userId)
   const phone = useIsPhone()
   const [month, setMonth] = useState(() => monthOf(today))
   const year = Number(month.slice(0, 4))
-  const [leaseDialog, setLeaseDialog] = useState<{ lease: Lease | null } | null>(null)
+  const [leaseDialog, setLeaseDialog] = useState<{ lease: Lease | null; tenantId?: string } | null>(null)
   const [tenantDialog, setTenantDialog] = useState<TenantDialogState>(null)
   const [renewing, setRenewing] = useState<Lease | null>(null)
   const [ending, setEnding] = useState<Lease | null>(null)
@@ -240,9 +243,9 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
                     ) : (
                       <>{t.rich("page.house.figures", { year, income: money(f.income), costs: money(f.costs), result: money(f.result), b: bold })} </>
                     ))}
-                  <a href={costCentresHref} className="underline underline-offset-2">
+                  <Link href={costCentresHref(year)} className="underline underline-offset-2">
                     {t("page.house.costCentres")}
-                  </a>
+                  </Link>
                 </p>
               </div>
               {phone ? <MonthList {...shared} month={month} /> : <GridTable {...shared} />}
@@ -261,7 +264,9 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         open={!!leaseDialog}
         onOpenChange={(open) => !open && setLeaseDialog(null)}
         lease={leaseDialog?.lease ?? null}
+        tenantId={leaseDialog?.tenantId}
         tenants={tenants}
+        leases={leases}
         properties={houses}
         onSubmit={(input) =>
           leaseDialog?.lease
@@ -287,7 +292,10 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         onSubmit={async (input) => {
           if (tenantDialog?.tenant) return rent.updateTenant.mutateAsync({ id: tenantDialog.tenant.id, input })
           const created = await rent.createTenant.mutateAsync(input)
-          tenantDialog?.picked?.(created.id)
+          // Opened from New Lease it picks the tenant there; from the header the lease is the next step,
+          // and the only place a tenant without one shows.
+          if (tenantDialog?.picked) tenantDialog.picked(created.id)
+          else setLeaseDialog({ lease: null, tenantId: created.id })
         }}
       />
       {renewing && (
@@ -328,6 +336,10 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
           month={opened.month}
           cell={cellFor(opened, openedLease)}
           onSaveAgreed={(agreedMonths) => rent.updateLease.mutateAsync({ id: openedLease.id, input: { agreedMonths } })}
+          onOpenPayment={(id) => {
+            setOpened(null)
+            onOpenPayment(id)
+          }}
           onRecordPayment={() => {
             setPaying(opened)
             setOpened(null)

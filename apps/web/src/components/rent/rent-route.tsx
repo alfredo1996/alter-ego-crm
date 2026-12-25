@@ -17,6 +17,8 @@ import { useInvoices } from "@/hooks/use-invoices"
 import { getBackend } from "@/lib/backend"
 import { costCentreTotals } from "@/lib/cash-book"
 
+import type { CompanyMovement } from "@/types"
+
 /**
  * The one place the app meets the Rent module: it hands over the database and the user, and the
  * cash book's rows as plain data (they belong to Books). The package declares the fields it reads.
@@ -36,6 +38,9 @@ export function RentRoute() {
   const returnDeposit = (b: DepositReturn) =>
     setGiveBack({ direction: "out", type: "deposit_held", leaseId: b.leaseId, amount: b.amount, date: b.date, accountId: b.accountId, counterparty: b.counterparty, project: b.property })
 
+  // A payment row of a month, open in the cash book's own editor: edit, delete, add the invoice number.
+  const [payment, setPayment] = useState<CompanyMovement | null>(null)
+
   const data = useMemo(
     () => ({ invoices: invoices.data ?? [], expenses: expenses.data ?? [], loans: loans.data ?? [], movements: movements.data ?? [] }),
     [invoices.data, expenses.data, loans.data, movements.data],
@@ -52,7 +57,9 @@ export function RentRoute() {
       costs={costs}
       accounts={(accounts.data ?? []).map((a) => ({ id: a.id, name: a.name }))}
       figures={(year, property) => costCentreTotals(data, `${year}-01-01`, `${year}-12-31`).centres.find((c) => c.name === property) ?? null}
-      costCentresHref="/cash-book?tab=centres"
+      // Cash Book opens on a month no later than this one, so only a past year needs naming.
+      costCentresHref={(year) => `/cash-book?tab=centres&period=year${year < new Date().getFullYear() ? `&month=${year}-12` : ""}`}
+      onOpenPayment={(id) => setPayment(data.movements.find((m) => m.id === id) ?? null)}
       onReturnDeposit={returnDeposit}
       onCashBookChanged={() => {
         void queryClient.invalidateQueries({ queryKey: ["companyMovements"] })
@@ -61,9 +68,13 @@ export function RentRoute() {
     />
     <MovementDialog
       userId={user.id}
-      open={!!giveBack}
-      onOpenChange={(open) => !open && setGiveBack(null)}
-      movement={null}
+      open={!!giveBack || !!payment}
+      onOpenChange={(open) => {
+        if (open) return
+        setGiveBack(null)
+        setPayment(null)
+      }}
+      movement={payment}
       preset={giveBack}
       accounts={accounts.data ?? []}
       movements={data.movements}
