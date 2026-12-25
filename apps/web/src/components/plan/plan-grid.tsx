@@ -37,14 +37,8 @@ export const CELL_BOX = "h-10 w-18 pointer-coarse:h-11"
 /** The Time off cell holds the number and, under it, the reason the connector set: one box open or closed. */
 const TIME_OFF_BOX = "h-12 w-18 pointer-coarse:h-12"
 
-/**
- * A number field holding text that is no number ("-", "7-3") reads as "", which would
- * clear the stored value: says why and answers true, so the edit is dropped instead.
- */
-function refused(input: HTMLInputElement, why: string) {
-  if (input.validity.badInput) toast({ title: why, variant: "destructive" })
-  return input.validity.badInput
-}
+/** Says why a typed value was not saved; the stored one stays. */
+const refuse = (why: string) => void toast({ title: why, variant: "destructive" })
 
 /** The Contract column stays while the months scroll: opaque, with an edge shadow where they pass under. */
 const STICKY_EDGE = "sticky left-0 z-10 shadow-[1px_0_0_var(--color-border)]"
@@ -162,9 +156,15 @@ function AssignmentCell({
       return
     }
     const next = Math.min(31, Number(text) / inContractUnit(1, unitOf(source)))
-    if (Number.isFinite(next) && next >= 0 && next !== days) onSet(next)
+    if (!(next >= 0)) refuse(t("plan.grid.notANumber"))
+    else if (next !== days) onSet(next)
   }
-  const finishDraft = (input: HTMLInputElement) => (refused(input, t("plan.grid.timeOffBad")) ? setDraft(null) : commitDraft())
+  // Text that is no number ("-", "7-3") reads as "" (badInput), which commitDraft takes as cleared.
+  const finishDraft = (input: HTMLInputElement) => {
+    if (!input.validity.badInput) return commitDraft()
+    refuse(t("plan.grid.notANumber"))
+    setDraft(null)
+  }
   if (draft !== null) {
     return (
       <Input
@@ -236,6 +236,8 @@ export function PlanGrid({
   const currentMonth = today.slice(0, 7);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  // The open cell holds text that is no number: the line under the contract keeps the stored days.
+  const [draftBad, setDraftBad] = useState(false);
   const phone = useIsPhone();
   const [picked, setPicked] = useState<string | null>(null);
   // The phone's input is uncontrolled: what is typed in it, until its blur saves it.
@@ -278,10 +280,13 @@ export function PlanGrid({
     return source.endMonth && yearMonth > source.endMonth ? 0 : source.daysPerMonth
   }
 
+  /** Saves a typed contract cell; false means it holds no number of days, and nothing changed but the message. */
   function commit(source: RevenueSource, yearMonth: string, text = draft) {
     const engagementId = source.id;
     const existing = allocationByKey.get(`${engagementId}:${yearMonth}`);
-    const trimmed = text.trim();
+    // A comma keypad types "2,5".
+    const trimmed = text.trim().replace(",", ".");
+    let ok = true;
 
     if (trimmed === "") {
       const days = clearTo(source, yearMonth)
@@ -291,13 +296,14 @@ export function PlanGrid({
       // input's max used to be accepted by the mock and rejected by Firestore, and
       // the only symptom was a cell that refused to change. Typed in the contract's unit.
       const days = Math.min(31, Number(trimmed) / inContractUnit(1, unitOf(source)))
-      if (Number.isFinite(days) && days >= 0 && days !== existing?.days) {
-        onSet(engagementId, yearMonth, days)
-      }
+      ok = days >= 0
+      if (!ok) refuse(t("plan.grid.notANumber"))
+      else if (days !== existing?.days) onSet(engagementId, yearMonth, days)
     }
     setEditing(null)
     setDraft("")
     setTyping(null)
+    return ok
   }
 
   function cancelEdit() {
@@ -306,8 +312,9 @@ export function PlanGrid({
   }
 
   function finishCell(input: HTMLInputElement, source: RevenueSource, yearMonth: string) {
-    if (refused(input, t("plan.grid.timeOffBad"))) cancelEdit()
-    else commit(source, yearMonth)
+    if (!input.validity.badInput) return void commit(source, yearMonth)
+    refuse(t("plan.grid.notANumber"))
+    cancelEdit()
   }
 
   function cancelTimeOff() {
@@ -316,15 +323,16 @@ export function PlanGrid({
   }
 
   function finishTimeOff(input: HTMLInputElement, yearMonth: string) {
-    if (refused(input, t("plan.grid.timeOffBad"))) cancelTimeOff()
-    else commitTimeOff(yearMonth, offDraft)
+    if (!input.validity.badInput) return commitTimeOff(yearMonth, offDraft)
+    refuse(t("plan.grid.timeOffBad"))
+    cancelTimeOff()
   }
 
   /** The line under a contract's name: what is left after the days spent and planned, and how those split, counting the month being typed. */
   const remaining = (source: RevenueSource) => {
-    const typed = editing?.startsWith(`${source.id}:`) ? { key: editing, text: draft } : typing?.key.startsWith(`${source.id}:`) ? typing : null
+    const typed = editing?.startsWith(`${source.id}:`) && !draftBad ? { key: editing, text: draft } : typing?.key.startsWith(`${source.id}:`) ? typing : null
     const ym = typed?.key.slice(source.id.length + 1)
-    const text = typed?.text.trim()
+    const text = typed?.text.trim().replace(",", ".")
     const parsed = text === undefined || text === "" ? null : Math.min(31, Number(text) / inContractUnit(1, unitOf(source)))
     // Empty text: an anchor row stores the default (typed); any other month goes back to it (not typed).
     const back = text === "" ? (clearTo(source, ym!) === null ? "default" : "typed") : null
@@ -355,7 +363,9 @@ export function PlanGrid({
     const typed = text.trim() === "" ? 0 : Number(text.trim().replace(",", "."))
     if (!Number.isFinite(typed) || typed < 0) {
       // Not a number of days: keep what is stored, bump the field back to it and say why.
+      // The phone's field says it under itself; the table's cell has no room.
       setOffBad((b) => ({ month: yearMonth, n: (b?.n ?? 0) + 1 }))
+      if (!phone) refuse(t("plan.grid.timeOffBad"))
       setOffEditing(null)
       setOffDraft("")
       return
@@ -571,7 +581,9 @@ export function PlanGrid({
                       defaultValue={explicit ? String(shown(explicit.days, source)) : ""}
                       aria-describedby={explicit ? CHANGED : undefined}
                       onChange={(e) => setTyping({ key: `${source.id}:${open}`, text: e.target.value })}
-                      onBlur={(e) => commit(source, open, e.target.value)}
+                      onBlur={(e) => {
+                        if (!commit(source, open, e.target.value)) e.target.value = e.target.defaultValue
+                      }}
                       onKeyDown={(e) =>
                         e.key === "Enter" && e.currentTarget.blur()
                       }
@@ -757,7 +769,10 @@ export function PlanGrid({
                               max={31 * inContractUnit(1, unitOf(source))}
                               step="0.5"
                               value={draft}
-                              onChange={(e) => setDraft(e.target.value)}
+                              onChange={(e) => {
+                                setDraft(e.target.value)
+                                setDraftBad(e.target.validity.badInput)
+                              }}
                               onBlur={(e) => finishCell(e.currentTarget, source, ym)}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") finishCell(e.currentTarget, source, ym)
@@ -771,6 +786,7 @@ export function PlanGrid({
                               aria-label={t("plan.grid.cell", { label, month, planned: formatContractQuantity(source, cell.plannedDays), capped: cell.capped ? "yes" : "no" })}
                               onClick={() => {
                                 setEditing(key)
+                                setDraftBad(false)
                                 setDraft(explicit ? String(shown(explicit.days, source)) : "")
                               }}
                               aria-describedby={explicit ? CHANGED : undefined}

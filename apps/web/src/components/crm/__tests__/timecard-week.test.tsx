@@ -99,7 +99,7 @@ describe("the week's result cards", () => {
 })
 
 describe("what is left on a contract", () => {
-  const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards }
+  const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards, getCollaborators: [], getAssignments: [] }
   afterEach(() => void Object.assign(DATA, saved))
 
   it("moves while an hour is typed, before it is saved", async () => {
@@ -125,13 +125,16 @@ describe("what is left on a contract", () => {
     // 10 h: 8 h saved on Monday, so 8 more on Tuesday are refused.
     DATA.getEngagements = [{ ...contract("e1", "Platform", null), unit: "hour", contractedDays: 1.25 }]
     DATA.getTimecards = [timecard("e1", "2026-09-14", 8, null)]
+    DATA.getCollaborators = [{ id: "g", userId: "u1", name: "Giulia Neri", dailyRate: 320, isActive: true, createdAt: at, updatedAt: at }]
+    DATA.getAssignments = [{ id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e1", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: {}, createdAt: at, updatedAt: at }]
     renderGrid()
-    const row = await screen.findByRole("rowheader", { name: /Platform/ })
-    const tuesday = await hours("Platform", "Tuesday 15 Sep")
+    const row = (await screen.findAllByRole("rowheader", { name: /Platform/ }))[0]
+    // Giulia's hour fits the budget and still counts beside the refused cell of the same day.
+    fireEvent.change(await screen.findByRole("textbox", { name: /Giulia Neri, Tuesday 15 Sep/ }), { target: { value: "1" } })
+    const tuesday = await screen.findByRole("textbox", { name: /^Acme · Platform · (?!Giulia).*, Tuesday 15 Sep/ })
     fireEvent.change(tuesday, { target: { value: "8" } })
     expect(tuesday).toHaveAttribute("aria-invalid", "true")
-    expect(row).toHaveTextContent("8 spent")
-    expect(row).not.toHaveTextContent("16 spent")
+    expect(row).toHaveTextContent("9 spent")
   })
 
   it("reads a contract with no budget as no cap", async () => {

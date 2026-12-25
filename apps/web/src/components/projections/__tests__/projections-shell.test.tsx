@@ -1,3 +1,4 @@
+import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addMonths, format } from "date-fns"
@@ -101,6 +102,7 @@ const renderPage = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ProjectionsShell />
+      <Toaster />
     </QueryClientProvider>,
   )
 const money = (n: number) => `€${n.toLocaleString("en-IE")}`
@@ -274,7 +276,9 @@ it("the sheet's Undo puts the last cell change back, from the keyboard", async (
   expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
 })
 
-// Undo belongs to the contract cell's write: after another write it would revert the older edit, so it goes.
+// Undo belongs to the contract cell's write: after another write it would revert the older edit, so it goes,
+// in the sheet's footer and on its toast (outside the open sheet, so `hidden`).
+const undoButtons = () => screen.queryAllByRole("button", { name: "Undo", hidden: true })
 const undoFor = async () => {
   const { sheet, input } = await openCell()
   fireEvent.change(input, { target: { value: "20" } })
@@ -288,10 +292,11 @@ it.each([
 ])("the sheet's Undo is gone after %s change", async (_what, name) => {
   const sheet = await undoFor()
   await within(sheet).findByRole("button", { name: "Undo" })
+  expect(undoButtons()).toHaveLength(2)
   fireEvent.click(within(sheet).getByRole("button", { name: name() }))
   fireEvent.change(within(sheet).getByRole("spinbutton"), { target: { value: "1" } })
   fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
-  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+  await waitFor(() => expect(undoButtons()).toHaveLength(0))
 })
 
 it("a contract cell's write that lands after a collaborator's change offers no Undo", async () => {
@@ -303,7 +308,9 @@ it("a contract cell's write that lands after a collaborator's change offers no U
   fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
   release()
   await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX + 5000)))
-  expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
+  // The late write still says it saved, with nothing to undo.
+  expect(await screen.findByText("Days saved")).toBeInTheDocument()
+  expect(undoButtons()).toHaveLength(0)
 })
 
 // ─── Rent (#85): its own line, from the leases' signed dates ─────────────────

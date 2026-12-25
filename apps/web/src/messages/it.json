@@ -3813,6 +3813,7 @@
       "timeOffDays": "Assenze, {month}: {n, plural, one {# giorno} other {# giorni}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Assenze, {month}: nessuna. Clicca per scrivere i giorni di assenza",
       "timeOffBad": "Scrivi un numero di giorni, per esempio 2 o 2,5.",
+      "notANumber": "Scrivi un numero, per esempio 2 o 2,5.",
       "available": "Disponibili",
       "availableHint": "giorni feriali meno le assenze",
       "youPlan": "Pianifichi",

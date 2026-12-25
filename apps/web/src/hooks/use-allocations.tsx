@@ -83,9 +83,12 @@ export function useApplyHours(userId: string | undefined) {
   const [undo, setUndo] = useState<(() => void) | null>(null)
   // Writes that are not this hook's: one made while a write here is in flight leaves it no Undo in the footer either.
   const others = useRef(0)
+  // The last write's toast, whose Undo goes with the footer's.
+  const saved = useRef<ReturnType<typeof toast> | null>(null)
   function clearUndo() {
     others.current++
     setUndo(null)
+    saved.current?.dismiss()
   }
   type Done = { engagementId: string; yearMonth: string; days: number | null }
   function finish(done: Done[], title: string, since: number) {
@@ -93,14 +96,15 @@ export function useApplyHours(userId: string | undefined) {
       setUndo(null)
       done.forEach((w) => setMonthDays.mutate(w))
     }
-    if (since === others.current) setUndo(() => putBack)
-    toast({
+    const undoable = since === others.current
+    if (undoable) setUndo(() => putBack)
+    saved.current = toast({
       title,
-      action: (
+      action: undoable ? (
         <ToastAction altText={t("undo")} onClick={putBack}>
           {t("undo")}
         </ToastAction>
-      ),
+      ) : undefined,
     })
   }
   async function apply(writes: { engagementId: string; yearMonth: string; days: number }[], title: string): Promise<boolean> {
