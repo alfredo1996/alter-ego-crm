@@ -156,7 +156,8 @@ test.describe("Italiano: Invoices, Cash Book, Costs and Month End", () => {
     await recurring.getByLabel(/^Ogni \(mesi\)/).fill("3")
     await expect(recurring.getByText(/^Prossimi pagamenti: /)).toBeVisible()
     expect(await englishLeft(page)).toEqual([])
-    await page.keyboard.press("Escape")
+    // A filled dialog stays open on Escape: it closes by its X.
+    await recurring.getByRole("button", { name: "Chiudi" }).click()
 
     await navigateTo(page, "Chiusura mese", "/month-end")
     await expect(page.getByRole("heading", { level: 1, name: "Chiusura mese" })).toBeVisible()
