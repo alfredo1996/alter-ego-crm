@@ -11,7 +11,7 @@ import {
 } from "./helpers"
 import { ARCHIVE_REFUSAL, assertArchivable, assertLedgerValid, closedTarget } from "../lib/account-ledger"
 import { accountKind } from "../lib/net-worth"
-import { splitProblem } from "../lib/splits"
+import { splitsMakeAmount } from "../lib/splits"
 import { z } from "../lib/zod"
 
 import type { Account, Category, Currency, Transaction, TransactionType } from "../types"
@@ -406,9 +406,11 @@ export function registerFinanceWriteTools(server: McpServer, { db }: FinanceMcpO
           amount: input.amount ?? existing.amount,
         })
 
-        // The stored splits are not edited here, so a new amount they do not make up would leave the rest in no category.
-        const amount = input.amount
-        if (amount !== undefined && type !== "transfer" && existing.splits.length > 0 && splitProblem(amount, existing.splits) === "total") {
+        // The stored splits are not edited here, so an amount they do not make up would leave the rest in no category.
+        // The type counts too: a transfer keeps its stored splits, and they are read again once it is an expense.
+        const amount = input.amount ?? existing.amount
+        const touchesSplits = input.amount !== undefined || input.type !== undefined
+        if (touchesSplits && type !== "transfer" && existing.splits.length > 0 && !splitsMakeAmount(amount, existing.splits)) {
           const parts = existing.splits.reduce((sum, s) => sum + s.amount, 0)
           throw new ToolInputError(
             `This transaction is split across categories and its parts add up to ${money(parts, existing.currency)}, ` +

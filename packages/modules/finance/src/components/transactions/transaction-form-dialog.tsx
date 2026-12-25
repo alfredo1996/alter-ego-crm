@@ -179,7 +179,7 @@ export function TransactionFormDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit((values) => {
-              // A transfer has no category, so rows left from before the type changed are not saved.
+            // A transfer has no category, so rows left from before the type changed are not saved.
             if (values.type !== "transfer" && splitMode && splits.length > 0) {
               if (splitProblem(values.amount, splits)) return setSplitsRefused(true)
               onSubmit({ ...values, categoryId: undefined, splits })

@@ -487,7 +487,7 @@
         "notePlaceholder": "Nota...",
         "remove": "Rimuovi la parte {number}",
         "add": "Aggiungi parte",
-        "totalError": "Le parti devono sommare all'importo.",
+        "totalError": "La somma delle parti deve essere uguale all'importo.",
         "rowError": "Ogni parte richiede una categoria e un importo maggiore di zero."
       },
       "combobox": {

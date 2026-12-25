@@ -6,7 +6,11 @@ import type { Transaction, TransactionSplit } from "../types"
  */
 export function splitProblem(amount: number, splits: TransactionSplit[]): "row" | "total" | null {
   if (splits.some((s) => !s.categoryId || !(s.amount > 0))) return "row"
-  return Math.abs(amount - splits.reduce((sum, s) => sum + s.amount, 0)) < 0.005 ? null : "total"
+  return splitsMakeAmount(amount, splits) ? null : "total"
+}
+
+export function splitsMakeAmount(amount: number, splits: TransactionSplit[]): boolean {
+  return Math.abs(amount - splits.reduce((sum, s) => sum + s.amount, 0)) < 0.005
 }
 
 /**
