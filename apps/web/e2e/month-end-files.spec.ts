@@ -63,6 +63,8 @@ test("a cost holds two files: attach both, view the second, download each, remov
   const add = page.getByRole("dialog", { name: "New Cost" })
   await add.getByLabel("Description").fill(description)
   await add.getByLabel("Amount Before VAT").fill("900")
+  // No company account: it opens on Not Paid Yet, which asks for the document number.
+  await add.getByRole("textbox", { name: "Document", exact: true }).fill("F 1")
   await add.getByLabel("Date", { exact: true }).fill(`${month}-15`)
   await add.getByLabel("Choose invoice file").setInputFiles(first)
   await expect(add.getByRole("button", { name: "Add File" })).toBeVisible()
@@ -113,7 +115,7 @@ test("a cost holds two files: attach both, view the second, download each, remov
   // A record with files is a checked line; the line names every file.
   await page.getByRole("region", { name: "Invoice Files", exact: true }).getByText(/^What was checked/).click()
   await expect(page.getByText(`2 files: ${first.name}, ${second.name}`)).toBeVisible()
-  const stem = `costs/${month}-15 ${description}`
+  const stem = `costs/${month}-15 ${description} (F 1)`
   let zip = await packageFor()
   expect(Object.keys(zip).filter((n) => n.startsWith("costs/"))).toEqual([`${stem} (file 1 of 2).xml`, `${stem} (file 2 of 2).xml.p7m`])
   expect(Buffer.from(zip[`${stem} (file 2 of 2).xml.p7m`])).toEqual(second.buffer)

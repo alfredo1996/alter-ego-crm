@@ -92,6 +92,8 @@ test.describe("the invoice file on a cost", () => {
     const dialog = page.getByRole("dialog", { name: "New Cost" })
     await dialog.getByLabel("Description").fill(description)
     await dialog.getByLabel("Amount Before VAT").fill("900")
+    // No company account: it opens on Not Paid Yet, which asks for the document number.
+    await dialog.getByRole("textbox", { name: "Document", exact: true }).fill("F 1")
     if (file) await dialog.getByLabel("Choose invoice file").setInputFiles(file)
     return dialog
   }
