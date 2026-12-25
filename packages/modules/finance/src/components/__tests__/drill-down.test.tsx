@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest"
 
 import { BudgetCard } from "../budgets/budget-card"
 import { CategoryList } from "../categories/category-list"
+import { BudgetsAtRiskWidget } from "../dashboard/budgets-at-risk-widget"
+import { MonthlySummaryCard } from "../dashboard/monthly-summary-card"
 import { SpendingByCategoryCard } from "../dashboard/spending-by-category-card"
+import { BudgetsCard } from "../reports/budgets-card"
 import { TopTransactionsTable } from "../reports/top-transactions-table"
 import { WhereItWentCard } from "../reports/where-it-went-card"
 
@@ -31,9 +34,11 @@ const list = (amount: number | undefined) => (
     onReset={noop}
   />
 )
+const oneBudget = (over: Partial<BudgetWithSpending> = {}) =>
+  ({ id: "b1", name: "Groceries", categoryId: "c1", period: "monthly", currency: "EUR", spent: 40, effectiveAmount: 100, remaining: 60, percentage: 40, rolloverAmount: 0, ...over }) as BudgetWithSpending
 const budget = (over: Partial<BudgetWithSpending>) => (
   <BudgetCard
-    budget={{ id: "b1", name: "Groceries", categoryId: "c1", period: "monthly", currency: "EUR", spent: 40, effectiveAmount: 100, remaining: 60, percentage: 40, rolloverAmount: 0, ...over } as BudgetWithSpending}
+    budget={oneBudget(over)}
     categories={[groceries]}
     format={format}
     onEdit={noop}
@@ -72,6 +77,9 @@ describe("the transactions behind a figure", () => {
     { row: "a monthly budget", ui: budget({}), name: "Groceries", href: `categoryId=c1&type=expense&${month}` },
     { row: "a yearly budget", ui: budget({ period: "yearly" }), name: "Groceries", href: `categoryId=c1&type=expense&${year}` },
     { row: "a budget on all expenses", ui: budget({ categoryId: null }), name: "Groceries", href: `type=expense&${month}` },
+    { row: "a budget in the Dashboard's widget", ui: <BudgetsAtRiskWidget budgets={[oneBudget()]} format={format} />, name: "Groceries", href: `categoryId=c1&type=expense&${month}` },
+    { row: "a budget in Reports", ui: <BudgetsCard budgets={[oneBudget({ period: "yearly" })]} currency="EUR" format={format} />, name: "Groceries", href: `categoryId=c1&type=expense&${year}` },
+    { row: "the Dashboard's This month out", ui: <MonthlySummaryCard netWorth={0} totalAssets={0} totalLiabilities={0} monthlyIncome={0} monthlyExpenses={40} monthlySavingsRate={0} format={format} />, name: "This month out −€40.00", href: `type=expense&${month}` },
     { row: "a report category", ui: report("c1"), name: /Groceries/, href: `categoryId=c1&type=expense&${OCTOBER}` },
     { row: "a report category, one account", ui: report("c1", ["a1"]), name: /Groceries/, href: `categoryId=c1&accountId=a1&type=expense&${OCTOBER}` },
     { row: "a report category, two accounts", ui: report("c1", ["a1", "a2"]), name: /Groceries/, href: `categoryId=c1&type=expense&${OCTOBER}` },

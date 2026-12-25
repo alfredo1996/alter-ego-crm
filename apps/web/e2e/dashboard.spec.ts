@@ -148,18 +148,19 @@ test.describe("Dashboard", () => {
 
   test("the list opened from a Dashboard category adds up to the figure clicked", async ({ page }) => {
     // This month's two, and an older one in the same category that the figure leaves out.
-    await page.evaluate(async () => {
+    const [bread, market, old] = [uniqueName("Bread"), uniqueName("Market"), uniqueName("Old")]
+    await page.evaluate(async ({ accountName, rows }) => {
       const w = window as unknown as { __mockBackend: BackendAdapter; __clearQueryCache: () => void }
       const { auth, db } = w.__mockBackend
       const u = (await auth.getCurrentUser())!.id
-      const account = await db.createAccount(u, { name: "Drill Checking", type: "checking", balance: 5000, currency: "EUR", color: "#3b82f6", icon: "Wallet" })
+      const account = await db.createAccount(u, { name: accountName, type: "checking", balance: 5000, currency: "EUR", color: "#3b82f6", icon: "Wallet" })
       const groceries = (await db.getCategories(u)).find((c) => c.name === "Groceries")!
       const now = new Date()
-      for (const [back, amount, description] of [[0, 12.5, "Drill Bread"], [0, 30, "Drill Market"], [1, 99, "Drill Old"]] as const)
+      for (const [back, amount, description] of rows)
         await db.createTransaction(u, { accountId: account.id, categoryId: groceries.id, type: "expense", amount, currency: "EUR", description, date: new Date(now.getFullYear(), now.getMonth() - back, 1) })
       // The Dashboard loaded empty before the seed, and a minute of cache would show it again.
       w.__clearQueryCache()
-    })
+    }, { accountName: uniqueName("Drill"), rows: [[0, 12.5, bread], [0, 30, market], [1, 99, old]] as const })
     await navigateTo(page, "Accounts", "/accounts")
     await navigateTo(page, "Dashboard", "/dashboard")
 
@@ -168,10 +169,11 @@ test.describe("Dashboard", () => {
     await figure.click()
 
     const main = page.getByRole("main")
-    const row = (description: string) => main.locator("button:visible", { hasText: description })
-    await expect(row("Drill Bread")).toHaveCount(1)
-    await expect(row("Drill Market")).toHaveCount(1)
-    await expect(row("Drill Old")).toHaveCount(0)
+    // A row's name opens it: a button, on the table and on a phone alike.
+    const row = (description: string) => main.getByRole("button", { name: description })
+    await expect(row(bread)).toHaveCount(1)
+    await expect(row(market)).toHaveCount(1)
+    await expect(row(old)).toHaveCount(0)
     // Both fall on one day, so its heading's net is the whole list.
     await expect(main.getByText(/^Net/).locator("visible=true")).toHaveText("Net −€42.50")
   })

@@ -3,11 +3,13 @@
 import { daysLeftInMonth, formatDate } from "@alter-ego/kernel/dates"
 import { ProgressBar } from "@alter-ego/ui/page/progress"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 
 
 import { DashboardCard } from "./dashboard-card"
 import { byUrgency, getBudgetStatus } from "../../lib/budgets"
+import { budgetTransactionsHref } from "../../lib/transactions-href"
 
 import type { BudgetWithSpending, Currency } from "../../types"
 
@@ -62,7 +64,9 @@ export function BudgetsAtRiskWidget({ budgets, format, className }: BudgetsAtRis
             <li key={budget.id} className="flex flex-col gap-[7px]">
               <div className="flex items-center justify-between gap-2.5">
                 <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium">
-                  <span className="truncate">{budget.name}</span>
+                  <Link href={budgetTransactionsHref(budget, now)} className="truncate rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-3 pointer-coarse:py-3">
+                    {budget.name}
+                  </Link>
                   {status === "danger" && <StatusPill tone="danger">{t("dashboard.budgets.over")}</StatusPill>}
                   {status === "warning" && <StatusPill tone="warning">{t("dashboard.budgets.near")}</StatusPill>}
                 </span>

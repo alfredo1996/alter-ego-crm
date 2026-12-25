@@ -11,14 +11,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
-import { endOfMonth, endOfYear } from "date-fns"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useId } from "react"
 
-import { getBudgetStatus, periodStartFor } from "../../lib/budgets"
-import { transactionsHref } from "../../lib/transactions-href"
+import { getBudgetStatus } from "../../lib/budgets"
+import { budgetTransactionsHref } from "../../lib/transactions-href"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { BudgetWithSpending, Category, Currency } from "../../types"
@@ -57,14 +56,6 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
   const showCategory = !category || category.name.trim().toLowerCase() !== budget.name.trim().toLowerCase()
   const state = budgetState(budget)
   const used = Math.round(budget.percentage)
-  // What `spent` adds up: the running period's expenses, of its category or of all.
-  const now = new Date()
-  const href = transactionsHref({
-    categoryId: budget.categoryId ?? undefined,
-    type: "expense",
-    range: { from: periodStartFor(budget, now), to: budget.period === "yearly" ? endOfYear(now) : endOfMonth(now) },
-  })
-
   return (
     <Card role="article" aria-labelledby={id} className="flex flex-col gap-3.5 p-5 sm:p-[22px]">
       <div className="flex min-h-6 items-center justify-between gap-3">
@@ -107,7 +98,7 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
       </div>
       <h2 id={id} className="text-[19px] font-semibold tracking-tight">
         {/* A 44px target on touch that adds no height. */}
-        <Link href={href} className="block truncate rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">
+        <Link href={budgetTransactionsHref(budget)} className="block truncate rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">
           {budget.name}
         </Link>
       </h2>
