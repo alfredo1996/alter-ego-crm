@@ -333,6 +333,8 @@ describe("Month End's fixes", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Record Payment" }))
     expect(dialog.getByLabelText("Date")).toHaveValue("2026-09-30")
     expect(dialog.getByLabelText("Description")).toHaveValue("Accountant fee")
+    // No company account: it opens on Not Paid Yet, which asks for the document.
+    fireEvent.change(dialog.getByLabelText("Document"), { target: { value: "F 12" } })
     fireEvent.click(dialog.getByRole("button", { name: "Record Payment" }))
     await badge("Recurring Costs", "Done")
     const payment = (await db.getCompanyExpenses(U)).find((e) => !e.isRecurring)

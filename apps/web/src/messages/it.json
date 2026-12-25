@@ -1948,7 +1948,7 @@
       "helpAccount": "{refund, select, yes {Soldi rientrati in} other {Pagato da}} {account}: una riga in Prima nota e nel suo saldo.",
       "helpCard": "Pagato con la tua carta: la SRL te lo deve (La SRL ti deve). Nessun conto aziendale si muove.",
       "helpUnpaidDoc": "Una fattura fornitore da pagare più avanti: compare in Devi ai fornitori. Pagala in Prima nota con Pagamento fattura fornitore.",
-      "helpUnpaid": "Non pagata da un conto aziendale. Per una fattura fornitore da pagare più avanti, aggiungi il suo numero in Documento: compare allora in Devi ai fornitori.",
+      "helpUnpaid": "Non pagata da un conto aziendale. Aggiungi il numero del documento del fornitore: il costo compare allora in Devi ai fornitori.",
       "helpNoAccounts": "Aggiungi i conti aziendali in Prima nota per dire quale ha pagato.",
       "helpWhichAccount": "Quale conto l'ha pagata, o la tua carta.",
       "descPay": "Un pagamento di \"{name}\": il Piano lo conta al posto della stima.",
@@ -2000,7 +2000,8 @@
       "estimate": "Stima ricorrente",
       "estimateHint": "Il Piano la conta a ogni periodo, finché un pagamento non la sostituisce.",
       "filesRemoved": "{count, plural, one {Il suo file della fattura viene rimosso} other {I suoi # file della fattura vengono rimossi}} quando salvi.",
-      "notes": "Note (facoltative)"
+      "notes": "Note (facoltative)",
+      "needDocument": "Inserisci il numero del documento: è quello che devi al fornitore."
     },
     "nounRecurring": "costo ricorrente",
     "recurring": {
@@ -3271,7 +3272,9 @@
       "earlier": "{title}: {gap} non fatturati ({months})",
       "soFar": "T{q} finora",
       "last": "Trimestre scorso",
-      "quarter": "T{q}"
+      "quarter": "T{q}",
+      "add": "{value}: aggiungi il costo di {name} per {month}",
+      "open": "{ref}: apri il costo"
     },
     "form": {
       "newTitle": "Nuovo collaboratore",

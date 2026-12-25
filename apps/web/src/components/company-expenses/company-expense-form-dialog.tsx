@@ -83,6 +83,13 @@ type Timing = "paid" | "spread"
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 
+/** What a link may fill a new cost with: a collaborator's month of work and what it costs. */
+export const costPresetSchema = z.object({
+  collaboratorId: z.string().min(1),
+  forMonth: z.string().regex(MONTH),
+  amount: z.coerce.number().positive(),
+})
+
 /**
  * What the dialog opens on: a cost to edit, a new recurring cost, or a payment
  * of an estimate. Month End dates a payment on the month's last day, and links
@@ -95,7 +102,7 @@ export type CostDialogState =
    * `onSaved`: what Import Invoices does once a cost is added, given the files it was added with,
    * to take their rows out of the list. It stays with the dialog when the band re-targets or clears.
    */
-  | { kind: "new"; fill?: FileFill; refused?: FileFill; onSaved?: (files: File[]) => void }
+  | { kind: "new"; fill?: FileFill; refused?: FileFill; onSaved?: (files: File[]) => void; preset?: z.infer<typeof costPresetSchema> }
   | { kind: "recurring" }
   | { kind: "pay"; estimate: CompanyExpense; date?: string }
   | { kind: "edit"; expense: CompanyExpense; estimateId?: string }
@@ -135,7 +142,10 @@ function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: 
   if (state.kind === "new" && draft) {
     return { ...blank, description: draft.description, category: draft.category, amount: draft.amount, vat: draft.vat, date: draft.date, paidFrom: UNPAID, documentRef: draft.documentRef, notes: draft.notes }
   }
-  if (state.kind === "new") return blank
+  if (state.kind === "new") {
+    const p = state.preset
+    return p ? { ...blank, category: "collaborators", collaboratorId: p.collaboratorId, forMonth: p.forMonth, amount: String(p.amount) } : blank
+  }
   // A new estimate counts whole in its payment months; one stored without the field stays spread until the owner picks.
   if (state.kind === "recurring") return { ...blank, isRecurring: true, paidFrom: UNPAID, timing: "paid" }
   if (state.kind === "pay") {
@@ -333,6 +343,8 @@ function CostForm({
       }
       if (!v.isRecurring && v.collaboratorId !== NONE && !MONTH.test(v.forMonth)) issue("forMonth", t("costs.form.enterForMonth"))
       if (paidInCashBook && !v.documentRef.trim()) issue("documentRef", t("costs.form.keepDocument"))
+      // "Not Paid Yet" promises a debt, and only a document makes one (isSupplierDocument).
+      else if (!v.isRecurring && v.paidFrom === UNPAID && !v.documentRef.trim()) issue("documentRef", t("costs.form.needDocument"))
     })
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(state, accounts, expenses, today, draftOfFile) })
@@ -362,7 +374,10 @@ function CostForm({
 
   // Collaborator invoices: one-off costs only. Contract lists theirs; For Month follows the Date until set by hand.
   // A stored month other than the date's was set by hand; one that matches it still follows a new date.
-  const [monthByHand, setMonthByHand] = useState(editing?.forMonth != null && editing.forMonth !== isoDate(editing.date).slice(0, 7))
+  // A month from a link is as good as typed.
+  const [monthByHand, setMonthByHand] = useState(
+    (state.kind === "new" && !!state.preset) || (editing?.forMonth != null && editing.forMonth !== isoDate(editing.date).slice(0, 7)),
+  )
   const asksCollaborator = !v.isRecurring && (collaborators.length > 0 || v.collaboratorId !== NONE || v.category === "collaborators")
   const pickable = collaborators.filter((c) => c.isActive || c.id === v.collaboratorId).sort(byActiveThenName)
   const contractsOf = (collaboratorId: string) =>
@@ -921,7 +936,7 @@ function CostForm({
               name="documentRef"
               render={({ field }) => (
                 <FormItem>
-                  {tagged(paidInCashBook ? t("costs.form.document") : t("costs.form.documentOptional"))}
+                  {tagged(paidInCashBook || (!v.isRecurring && v.paidFrom === UNPAID) ? t("costs.form.document") : t("costs.form.documentOptional"))}
                   <FormControl>
                     <Input placeholder={t("costs.form.documentExample")} {...field} />
                   </FormControl>

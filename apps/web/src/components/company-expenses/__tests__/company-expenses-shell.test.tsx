@@ -117,7 +117,7 @@ async function show() {
       <Toaster />
     </QueryClientProvider>,
   )
-  await screen.findByRole("heading", { name: "Costs", level: 1 })
+  await screen.findByRole("heading", { name: "Costs", level: 1, hidden: true })
 }
 
 /** Radix Select by keyboard: jsdom has no pointer capture. */
@@ -311,6 +311,37 @@ describe("CompanyExpensesShell", () => {
     expect(updateCompanyExpense).not.toHaveBeenCalled()
   })
 
+  it("asks for the document number on a one-off cost not paid yet, and only there", async () => {
+    const needed = "Enter the document number: it is what you owe the supplier."
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+    fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Plumbing" } })
+    fireEvent.change(within(dialog).getByLabelText("Amount Before VAT"), { target: { value: "50" } })
+    expect(within(dialog).getByLabelText("Document (optional)")).toBeInTheDocument()
+    await pick(dialog, "Paid From", "Not Paid Yet")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Cost" }))
+    expect(await within(dialog).findByText(needed)).toBeInTheDocument()
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+    fireEvent.change(within(dialog).getByLabelText("Document"), { target: { value: "PL 7" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Cost" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ accountId: null, documentRef: "PL 7" })))
+  })
+
+  it.each([
+    ["paid with the owner's card", async (dialog: HTMLElement) => pick(dialog, "Paid From", "Owner's Personal Card")],
+    ["recurring", async (dialog: HTMLElement) => void fireEvent.click(within(dialog).getByRole("switch"))],
+  ])("asks no document number on a cost %s", async (_, choose) => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+    await choose(dialog)
+    fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Hosting" } })
+    fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: "50" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Add (Recurring )?Cost$/ }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ documentRef: null })))
+  })
+
   it("never links a refund to a recurring cost", async () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
@@ -443,6 +474,28 @@ describe("CompanyExpensesShell", () => {
       expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["None, fixed fee", "Nordwind · Product Graph"])
     })
 
+    it("opens New Cost filled in from a Collaborators page link to a missing month", async () => {
+      window.history.replaceState(null, "", "/costs?collaborator=verdi&month=2026-09&amount=2400")
+      await show()
+      const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+      await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Collaborator" })).toHaveTextContent("Studio Verdi"))
+      expect(within(dialog).getByRole("combobox", { name: "Category" })).toHaveTextContent("Collaborators")
+      // Not the date's month (October): the link's.
+      expect(within(dialog).getByLabelText("For Month")).toHaveValue("2026-09")
+      expect(within(dialog).getByLabelText("Amount Before VAT")).toHaveValue(2400)
+      expect(window.location.search).toBe("")
+    })
+
+    it.each([
+      ["a month that is none", "collaborator=verdi&month=september&amount=2400"],
+      ["an amount that is none", "collaborator=verdi&month=2026-09&amount=-1"],
+    ])("opens nothing from a link with %s", async (_, query) => {
+      window.history.replaceState(null, "", `/costs?${query}`)
+      await show()
+      await waitFor(() => expect(window.location.search).toBe(""))
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+
     it("offers active collaborators only", async () => {
       const dialog = await openNewCost()
       fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Collaborator" }), { key: "Enter" })
@@ -507,7 +560,7 @@ describe("CompanyExpensesShell", () => {
     })
 
     it("clearing the collaborator clears the link", async () => {
-      DATA.getCompanyExpenses = [cost({ id: "inv", description: "Invoice 14/2026", amount: 2400, category: "collaborators", collaboratorId: "old", forMonth: "2026-09" })]
+      DATA.getCompanyExpenses = [cost({ id: "inv", description: "Invoice 14/2026", amount: 2400, category: "collaborators", collaboratorId: "old", forMonth: "2026-09", documentRef: "14/2026" })]
       await show()
       fireEvent.click(screen.getAllByRole("button", { name: "Edit Invoice 14/2026" })[0])
       const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
@@ -927,7 +980,7 @@ describe("CompanyExpensesShell: filled in from an XML", () => {
     expect(box.getByLabelText("Amount Before VAT")).toHaveValue(1130)
     expect(box.getByLabelText("VAT (€)")).toHaveValue(224.6)
     expect(box.getByLabelText("Date")).toHaveValue("2026-09-30")
-    expect(box.getByLabelText("Document (optional)")).toHaveValue("112/2026")
+    expect(box.getByLabelText("Document")).toHaveValue("112/2026")
     expect(box.getByLabelText("Notes (optional)")).toHaveValue("Due 30 Oct 2026.")
     expect(box.getAllByText("From the file")).toHaveLength(6)
     expect(box.getByText("Not in the file, and no earlier cost of Studio Esempio S.r.l.: Other.")).toBeInTheDocument()

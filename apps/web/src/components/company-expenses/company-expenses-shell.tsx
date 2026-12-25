@@ -40,7 +40,7 @@ import { readImport } from "@/lib/invoice-files-zip"
 import { eurCents } from "@/lib/invoices"
 import { perMonthIn } from "@/lib/projection"
 
-import { CompanyExpenseFormDialog, type CostDialogState } from "./company-expense-form-dialog"
+import { CompanyExpenseFormDialog, costPresetSchema, type CostDialogState } from "./company-expense-form-dialog"
 import { CostTable } from "./cost-table"
 import { ImportInvoicesDialog, type ImportBatch } from "./import-invoices-dialog"
 import { LoanFormDialog } from "./loan-form-dialog"
@@ -77,6 +77,16 @@ export function CompanyExpensesShell() {
     const expense = expenses.find((e) => e.id === id)
     if (expense) setCost({ kind: "edit", expense })
   })
+  // A missing month on the Collaborators page: New Cost with its collaborator, month and amount.
+  useOpenFromQuery(
+    expensesQuery.isSuccess,
+    (collaboratorId, query) => {
+      const preset = costPresetSchema.safeParse({ collaboratorId, forMonth: query.get("month"), amount: query.get("amount") })
+      if (preset.success) setCost({ kind: "new", preset: preset.data })
+      else window.history.replaceState(null, "", window.location.pathname)
+    },
+    "collaborator",
+  )
   // Import Invoices: the files read, and whether New Cost is open on one of its rows (the list waits behind it).
   const [batch, setBatch] = useState<ImportBatch | null>(null)
   const [importEditing, setImportEditing] = useState(false)

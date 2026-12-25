@@ -111,6 +111,14 @@ describe("the Collaborators page", () => {
       ])
     })
 
+    it("opens New Cost from the missing month and the cost from its number", async () => {
+      await show()
+      const block = within(card("Studio Verdi")).getByRole("group", { name: "Invoiced against plan" })
+      expect(within(block).getByRole("link", { name: "— of €2,400: add Studio Verdi's cost for Sep 2026" })).toHaveAttribute("href", "/costs?collaborator=verdi&month=2026-09&amount=2400")
+      expect(within(block).getByRole("link", { name: "11/2026: open the cost" })).toHaveAttribute("href", "/costs?open=a")
+      expect(within(block).getAllByRole("link")).toHaveLength(3)
+    })
+
     it("adds the sum of the gaps to the strip, and leaves a card with nothing planned without a block", async () => {
       await show()
       expect(screen.getByText("a month in fixed fees").closest("div")).toHaveTextContent("€2,400 not invoiced yet")

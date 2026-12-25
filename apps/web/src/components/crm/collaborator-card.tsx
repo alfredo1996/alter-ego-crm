@@ -13,8 +13,9 @@ import {
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { cn } from "@alter-ego/ui/utils"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useRef } from "react"
+import { Fragment, useRef } from "react"
 
 import { AssignmentMeter } from "@/components/crm/assignment-meter"
 import { quarterCost, quarterNote, summarizeFee } from "@/lib/collaborators"
@@ -27,6 +28,7 @@ import type { QuarterBlock } from "@/lib/collaborator-invoices"
 import type { Assignment, Collaborator, CollaboratorFee, Engagement } from "@/types"
 
 const mon = (m: string) => formatYearMonth(m, "MMM yyyy")
+const LINK = "inline-flex items-center underline underline-offset-4 pointer-coarse:min-h-11 focus-visible:ring-2 focus-visible:ring-ring"
 
 export interface QuarterRef {
   year: number
@@ -71,7 +73,7 @@ export interface VariablePlan {
 }
 
 /** The card's invoiced against plan: the latest quarter with ended months, a line per month and a pill. */
-function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: QuarterBlock | null }) {
+function InvoicedBlock({ collaborator: c, block, earlier }: { collaborator: Collaborator; block: QuarterBlock; earlier?: QuarterBlock | null }) {
   const t = useTranslations()
   const short = (ym: string) => formatYearMonth(ym, "MMM")
   return (
@@ -91,13 +93,33 @@ function InvoicedBlock({ block, earlier }: { block: QuarterBlock; earlier?: Quar
       </div>
       <ul className="space-y-1 tabular-nums text-subtle-foreground">
         {block.months.map((m) => {
-          const what = [short(m.yearMonth), m.invoices.map((i) => i.ref).filter(Boolean).join(", "), m.days > 0 ? t("consulting.common.quantity", { unit: "day", n: m.days }) : ""]
+          const figures = m.gap > 0 ? t("collaborators.invoiced.of", { invoiced: m.invoiced > 0 ? eur(m.invoiced) : "—", plan: eur(m.plan) }) : `${eur(m.invoiced)} ✓`
           return (
             <li key={m.yearMonth} className="flex justify-between gap-3">
-              <span>{what.filter(Boolean).join(" · ")}</span>
-              <span className={cn(m.gap > 0 && "text-info-soft-foreground")}>
-                {m.gap > 0 ? t("collaborators.invoiced.of", { invoiced: m.invoiced > 0 ? eur(m.invoiced) : "—", plan: eur(m.plan) }) : `${eur(m.invoiced)} ✓`}
+              <span>
+                {short(m.yearMonth)}
+                {m.invoices.map((i, n) => (
+                  <Fragment key={i.id}>
+                    {n ? ", " : " · "}
+                    <Link href={`/costs?open=${i.id}`} className={LINK} aria-label={t("collaborators.invoiced.open", { ref: i.ref || eur(i.amount) })}>
+                      {i.ref || eur(i.amount)}
+                    </Link>
+                  </Fragment>
+                ))}
+                {m.days > 0 ? ` · ${t("consulting.common.quantity", { unit: "day", n: m.days })}` : ""}
               </span>
+              {m.gap > 0 ? (
+                // The Costs page is Accounting's: a link, so this card imports none of it.
+                <Link
+                  href={`/costs?${new URLSearchParams({ collaborator: c.id, month: m.yearMonth, amount: String(m.gap) })}`}
+                  className={cn(LINK, "text-info-soft-foreground")}
+                  aria-label={t("collaborators.invoiced.add", { value: figures, name: c.name, month: mon(m.yearMonth) })}
+                >
+                  {figures}
+                </Link>
+              ) : (
+                <span>{figures}</span>
+              )}
             </li>
           )
         })}
@@ -198,7 +220,7 @@ export function CollaboratorCard({ collaborator: c, onContracts = [], variable, 
         )}
       </div>
 
-      {invoiced && <InvoicedBlock block={invoiced} earlier={earlier} />}
+      {invoiced && <InvoicedBlock collaborator={c} block={invoiced} earlier={earlier} />}
 
       {c.notes && !notesInPlace && <p className="text-meta leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{c.notes}</p>}
     </ContentCard>

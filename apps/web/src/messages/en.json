@@ -1948,7 +1948,7 @@
       "helpAccount": "{refund, select, yes {Money back into} other {Paid from}} {account}: a row in the Cash Book and its balance.",
       "helpCard": "Paid with your own card: the SRL owes it to you (SRL Owes You). No company account moves.",
       "helpUnpaidDoc": "A supplier invoice to pay later: it shows in You Owe Suppliers. Pay it in the Cash Book with Supplier Invoice Payment.",
-      "helpUnpaid": "Not paid from a company account. For a supplier invoice to pay later, add its number under Document: it then shows in You Owe Suppliers.",
+      "helpUnpaid": "Not paid from a company account. Add the supplier's document number: the cost then shows in You Owe Suppliers.",
       "helpNoAccounts": "Add your company accounts in the Cash Book to say which one paid.",
       "helpWhichAccount": "Which account paid it, or your own card.",
       "descPay": "A payment of \"{name}\": the Plan counts it instead of the estimate.",
@@ -2000,7 +2000,8 @@
       "estimate": "Recurring Estimate",
       "estimateHint": "The Plan counts it every period, until a payment stands for it.",
       "filesRemoved": "Its {count} invoice {count, plural, one {file is} other {files are}} removed when you save.",
-      "notes": "Notes (optional)"
+      "notes": "Notes (optional)",
+      "needDocument": "Enter the document number: it is what you owe the supplier."
     },
     "nounRecurring": "Recurring Cost",
     "recurring": {
@@ -3271,7 +3272,9 @@
       "earlier": "{title}: {gap} not invoiced ({months})",
       "soFar": "Q{q} so far",
       "last": "Last quarter",
-      "quarter": "Q{q}"
+      "quarter": "Q{q}",
+      "add": "{value}: add {name}'s cost for {month}",
+      "open": "{ref}: open the cost"
     },
     "form": {
       "newTitle": "New Collaborator",

@@ -108,7 +108,7 @@ test.describe("Cash Book costs and loans", () => {
     await dialog.getByLabel("Description").fill("Plumbing works")
     await pick(page, dialog, "Paid From", "Not Paid Yet")
     await dialog.getByLabel("Amount Before VAT").fill("1000")
-    await dialog.getByLabel("Document (optional)").fill("PL 7")
+    await dialog.getByRole("textbox", { name: "Document", exact: true }).fill("PL 7")
     await dialog.getByLabel("Cost Centre (optional)").fill("Flat Rental")
     await expect(dialog.getByText(/^A supplier invoice to pay later: it shows in You Owe Suppliers/)).toBeVisible()
     await dialog.getByRole("button", { name: "Add Cost" }).click()
