@@ -21,9 +21,9 @@ const WORDS = {
 } as const
 
 // `final`: SDI and the customer have said all they will, so it is not read again. The table marks none; these are
-// its outcomes with nothing left to do. A `rejected` one "must be corrected", so like `discarded` it may be sent
-// again; `no_response` may still be answered; the rest are on their way or ask for a new try. `sent` says only
-// "The invoice was sent", so a discard or an answer may still follow: it is read for SENT_FOR_MS.
+// its outcomes with nothing left to do. A `rejected` or `manual_rejected` one is to be corrected, so like
+// `discarded` it may be sent again; `no_response` may still be answered; the rest are on their way or ask for a new
+// try. `sent` says only "The invoice was sent", so a discard or an answer may still follow: it is read for SENT_FOR_MS.
 // ponytail: it reads "Sent", not "Delivered", until a real invoice shows what Fatture in Cloud does.
 const STATUS: Record<string, [keyof typeof WORDS, Tone, final?: true]> = {
   attempt: ["waiting", "info"],
@@ -38,7 +38,7 @@ const STATUS: Record<string, [keyof typeof WORDS, Tone, final?: true]> = {
   accepted: ["accepted", "success", true],
   manual_accepted: ["accepted", "success", true],
   rejected: ["customerRejected", "danger"],
-  manual_rejected: ["customerRejected", "danger", true],
+  manual_rejected: ["customerRejected", "danger"],
   no_response: ["noResponse", "info"],
 }
 

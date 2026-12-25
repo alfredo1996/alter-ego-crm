@@ -25,7 +25,7 @@ describe("sdiLabel", () => {
     ["rejected", "Rejected by the customer · fix it in Fatture in Cloud", "Rifiutata dal cliente · correggila in Fatture in Cloud", "danger", false],
     ["no_response", "No answer from the customer · ask them", "Nessuna risposta dal cliente · chiedi al cliente", "info", false],
     ["manual_accepted", "Accepted by the customer", "Accettata dal cliente", "success", true],
-    ["manual_rejected", "Rejected by the customer · fix it in Fatture in Cloud", "Rifiutata dal cliente · correggila in Fatture in Cloud", "danger", true],
+    ["manual_rejected", "Rejected by the customer · fix it in Fatture in Cloud", "Rifiutata dal cliente · correggila in Fatture in Cloud", "danger", false],
     ["brand_new", "Unknown status", "Stato sconosciuto", "neutral", false],
     // A name every object has is still unknown.
     ["toString", "Unknown status", "Stato sconosciuto", "neutral", false],
