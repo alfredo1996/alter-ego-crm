@@ -107,6 +107,10 @@ vi.mock("@/lib/backend", () => ({
   }),
 }))
 
+// The Fatture in Cloud block asks for an ID token; its own tests are invoice-sheet-fic.test.tsx.
+vi.mock("@/hooks/use-fic-status", () => ({ useFicStatus: () => ({ data: { state: "not_set_up" } }) }))
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "id-token" }) }))
+
 // Date only: fake timers would stall TanStack and findBy.
 beforeAll(() => vi.setSystemTime(new Date(2026, 9, 1, 12)))
 afterAll(() => vi.useRealTimers())
@@ -270,6 +274,19 @@ describe("InvoiceSheet: Edit", () => {
     await waitFor(() =>
       expect(updateInvoice).toHaveBeenCalledWith("u1", "i17", { dueDate: new Date(2026, 10, 15) }),
     )
+  })
+
+  // Numbering restarts each year: a clash that was already there never blocks a save of something else.
+  it("saves an invoice whose unchanged number another one also carries", async () => {
+    DATA.getInvoices = [...(ORIGINAL_INVOICES as Invoice[]), invoice({ id: "old", number: "17/2026", yearMonth: "2026-01", amount: 100, vat: 0 })]
+    try {
+      const sheet = await open({ kind: "edit", invoiceId: "i17" }, "Invoice 17/2026")
+      type(within(sheet).getByLabelText("Due date"), "2026-11-15")
+      fireEvent.click(within(sheet).getByRole("button", { name: "Save Changes" }))
+      await waitFor(() => expect(updateInvoice).toHaveBeenCalledWith("u1", "i17", { dueDate: new Date(2026, 10, 15) }))
+    } finally {
+      DATA.getInvoices = ORIGINAL_INVOICES
+    }
   })
 
   // An estimated paid date can be fixed without losing where the money landed, or the account set later.

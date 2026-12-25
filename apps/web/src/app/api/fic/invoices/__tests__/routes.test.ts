@@ -1,0 +1,236 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { getBackend } from "@/lib/backend"
+import { __resetMockState } from "@/lib/backend/mock"
+import { getServerDb } from "@/lib/backend/server-db"
+
+import { GET as options } from "../../options/route"
+import { POST as create } from "../[id]/create/route"
+import { GET as read } from "../[id]/route"
+import { POST as send } from "../[id]/send/route"
+
+const verifyIdToken = vi.fn()
+vi.mock("@/lib/firebase-admin-client", () => ({ getAdminAuth: () => ({ verifyIdToken }) }))
+vi.mock("@/lib/owner-uid", () => ({ isOwner: (uid: string) => uid === "owner" }))
+
+/** A stubbed Fatture in Cloud: what it holds, and the writes it received. */
+const fic = {
+  clients: [] as Record<string, unknown>[],
+  vat: 22,
+  dryRun: null as null | [number, unknown],
+  createStatus: null as null | [number, unknown],
+  gone: false,
+  companyId: 1,
+  posts: [] as { path: string; body: { data: Record<string, unknown>; options?: { dry_run?: boolean; fix_payments?: boolean } } }[],
+}
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const document = () => ({ data: { id: 901, number: 14, numeration: "", amount_vat: fic.vat, url: "https://fic.test/doc.pdf" } })
+
+async function ficApi(input: string, init: RequestInit = {}): Promise<Response> {
+  const { pathname, searchParams } = new URL(input)
+  const path = pathname.replace(`/c/${fic.companyId}/`, "")
+  if (init.method === "POST") {
+    const body = JSON.parse(init.body as string)
+    fic.posts.push({ path, body })
+    if (path === "issued_documents") {
+      if (fic.createStatus) return json(fic.createStatus[1], fic.createStatus[0])
+      // As the real API: the instalments add up to the document's own total, unless it may fix the last one.
+      const { items_list, payments_list } = body.data as { items_list: { net_price: number }[]; payments_list: { amount: number }[] }
+      const total = items_list.reduce((sum, i) => sum + i.net_price, fic.vat)
+      const paid = payments_list.reduce((sum, p) => sum + p.amount, 0)
+      if (Math.abs(total - paid) > 0.001 && !body.options?.fix_payments) return json({ error: { message: "Payments don't match the total" } }, 422)
+      return json(document())
+    }
+    if (body.options?.dry_run && fic.dryRun) return json(fic.dryRun[1], fic.dryRun[0])
+    return json({ data: { name: "IT_1.xml", date: "2026-12-31" } })
+  }
+  if (path === "/user/companies") return json({ data: { companies: [{ id: fic.companyId, name: "Lumen Data" }] } })
+  if (path === "entities/clients") return json({ data: searchParams.get("q")?.includes("'01234567890'") ? fic.clients : [] })
+  if (path === "info/vat_types") return json({ data: [{ id: 0, value: 22, description: "", ei_type: null }, { id: 5, value: 4, is_disabled: true }, { id: 6, value: 10, e_invoice: false }] })
+  if (path === "info/payment_methods") return json({ data: [{ id: 4, name: "Bank transfer", is_default: true, ei_payment_method: "MP05", default_payment_account: { id: 7 } }] })
+  if (path === "info/payment_accounts") return json({ data: [{ id: 7, name: "Main Account" }] })
+  if (path === "issued_documents/901") return fic.gone ? json({ error: { message: "Not found" } }, 404) : json(document())
+  throw new Error(`unexpected ${input}`)
+}
+
+const userId = "owner"
+let invoiceId: string
+const db = () => getBackend().db
+
+beforeEach(async () => {
+  __resetMockState()
+  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [] })
+  verifyIdToken.mockReset().mockResolvedValue({ uid: userId })
+  vi.stubGlobal("fetch", vi.fn(ficApi))
+  vi.stubEnv("FIC_ACCESS_TOKEN", "a/synthetic-token")
+  vi.stubEnv("FIC_COMPANY_ID", "")
+  const client = await db().createClient(userId, { name: "Nordwind", vatNumber: "IT01234567890" })
+  invoiceId = (await db().createInvoice(userId, { clientId: client.id, number: "14/2026", yearMonth: "2026-12", amount: 100, vat: 22, dueDate: new Date("2027-01-29T23:00:00.000Z") })).id
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+const review = { date: "2026-12-31", lines: [{ name: "Consulting", net: 100 }], vatTypeId: 0, paymentMethodId: 4, paymentAccountId: 7 }
+const params = (id: string) => ({ params: Promise.resolve({ id }) })
+const request = (body?: unknown) =>
+  new Request("http://localhost/api/fic", { method: body ? "POST" : "GET", headers: { authorization: "Bearer t" }, ...(body ? { body: JSON.stringify(body) } : {}) })
+const answer = async (res: Response) => ({ status: res.status, ...(await res.json()) })
+const doCreate = async (body: unknown = review, id = invoiceId) => answer(await create(request(body), params(id)))
+const doSend = async () => answer(await send(request({}), params(invoiceId)))
+const doRead = async () => answer(await read(request(), params(invoiceId)))
+const stored = async () => (await getServerDb().getInvoices(userId)).find((i) => i.id === invoiceId)!
+const sends = () => fic.posts.filter((p) => p.path.endsWith("e_invoice/send"))
+
+describe("the Fatture in Cloud invoice routes", () => {
+  it("answer 403 to anyone but the owner, calling nothing", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "someone-else" })
+    const answers = [
+      await options(new Request(`http://localhost/api/fic/options?invoice=${invoiceId}`, { headers: { authorization: "Bearer t" } })),
+      await create(request(review), params(invoiceId)),
+      await send(request({}), params(invoiceId)),
+      await read(request(), params(invoiceId)),
+    ]
+    expect(answers.map((r) => r.status)).toEqual([403, 403, 403, 403])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("list the client found by VAT number and what the review picks from", async () => {
+    const res = await answer(await options(new Request(`http://localhost/api/fic/options?invoice=${invoiceId}`, { headers: { authorization: "Bearer t" } })))
+    expect(res).toEqual({
+      status: 200,
+      state: "ready",
+      client: { name: "Nordwind", vatNumber: "IT01234567890" },
+      vatTypes: [{ id: 0, value: 22, description: "", eiType: null }],
+      methods: [{ id: 4, name: "Bank transfer", isDefault: true, defaultAccountId: 7 }],
+      accounts: [{ id: 7, name: "Main Account" }],
+    })
+  })
+
+  it("say the client is missing and write nothing", async () => {
+    fic.clients = []
+    expect(await doCreate()).toEqual({ status: 200, state: "client_missing", name: "Nordwind", vatNumber: "IT01234567890" })
+    expect(fic.posts).toEqual([])
+    expect((await stored()).fic ?? null).toBeNull()
+  })
+
+  it("create without a number, write back the one given, and run the checks only", async () => {
+    const res = await doCreate()
+    expect(res).toMatchObject({ status: 200, state: "created", number: "14", url: "https://fic.test/doc.pdf", checks: { passed: true, messages: [] }, vatMismatch: null })
+    expect(fic.posts[0].body.data).not.toHaveProperty("number")
+    expect(fic.posts[0].body.data).toMatchObject({
+      entity: { id: 54, name: "Nordwind", ei_code: "ABC1234" },
+      // The invoice's due date, as the day it is in Rome.
+      payments_list: [{ amount: 122, due_date: "2027-01-30" }],
+    })
+    expect(sends().map((p) => p.body.options)).toEqual([{ dry_run: true }])
+    expect(await stored()).toMatchObject({ number: "14", fic: { documentId: 901, companyId: 1, sentAt: null } })
+    // A second create would make a second document.
+    expect((await doCreate()).status).toBe(409)
+    expect(fic.posts).toHaveLength(2)
+  })
+
+  it("keep the link and give Fatture in Cloud's messages when the checks fail", async () => {
+    fic.dryRun = [422, { error: { message: "Validation XML", validation_result: ["CAP missing"] } }]
+    expect((await doCreate()).checks).toEqual({ passed: false, messages: ["Validation XML", "CAP missing"] })
+    expect((await stored()).fic).toMatchObject({ documentId: 901, sentAt: null })
+    expect(sends()).toHaveLength(1)
+  })
+
+  it.each([
+    [22.02, { recorded: 22, fic: 22.02 }],
+    [22.01, null],
+  ])("show a VAT of %s against 22 and send accordingly", async (vat, mismatch) => {
+    fic.vat = vat
+    expect((await doCreate()).vatMismatch).toEqual(mismatch)
+    expect((await doRead()).vatMismatch).toEqual(mismatch)
+    expect((await doSend()).state).toBe(mismatch ? "vat_mismatch" : "sent")
+    expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(mismatch ? 0 : 1)
+  })
+
+  it("send only what was created, once", async () => {
+    expect((await doSend()).status).toBe(409)
+    expect(fic.posts).toEqual([])
+    await doCreate()
+    const res = await doSend()
+    expect(res.state).toBe("sent")
+    expect(res.fic.sentAt).not.toBeNull()
+    expect((await stored()).fic?.sentAt).toBeInstanceOf(Date)
+    expect((await doSend()).status).toBe(409)
+  })
+
+  it("clear the link when the document is gone from Fatture in Cloud", async () => {
+    await doCreate()
+    expect((await doRead()).state).toBe("linked")
+    fic.gone = true
+    expect(await doRead()).toEqual({ status: 200, state: "gone" })
+    expect((await stored()).fic).toBeNull()
+  })
+
+  it.each([
+    ["read", doRead],
+    ["send", doSend],
+  ])("keep a link made in another company, and %s nothing there", async (_name, ask) => {
+    await doCreate()
+    fic.companyId = 2
+    fic.gone = true
+    vi.mocked(fetch).mockClear()
+    expect(await ask()).toEqual({ status: 200, state: "other_company" })
+    expect((await stored()).fic).toMatchObject({ documentId: 901, companyId: 1 })
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => new URL(url as string).pathname)).toEqual(["/user/companies"])
+  })
+
+  it("clear a link that names no company as one of the connected company", async () => {
+    await getServerDb().setInvoiceFic(userId, invoiceId, { documentId: 901, createdAt: new Date(), sentAt: null })
+    fic.gone = true
+    expect((await doRead()).state).toBe("gone")
+  })
+
+  it("stop when two clients there have the VAT number", async () => {
+    fic.clients = [...fic.clients, { id: 55, name: "Nordwind Retail", vat_number: "IT01234567890" }]
+    const stop = { status: 200, state: "client_missing", name: "Nordwind", vatNumber: "IT01234567890", duplicates: ["Nordwind", "Nordwind Retail"] }
+    expect(await doCreate()).toEqual(stop)
+    expect(await answer(await options(new Request(`http://localhost/api/fic/options?invoice=${invoiceId}`, { headers: { authorization: "Bearer t" } })))).toEqual(stop)
+    expect(fic.posts).toEqual([])
+  })
+
+  it("make the instalment due on the invoice date when none is recorded", async () => {
+    await db().updateInvoice(userId, invoiceId, { dueDate: null })
+    await doCreate()
+    expect(fic.posts[0].body.data).toMatchObject({ payments_list: [{ due_date: "2026-12-31" }] })
+  })
+
+  it("say it may exist, with its number, when the link can't be stored", async () => {
+    vi.spyOn(getServerDb(), "setInvoiceFic").mockRejectedValueOnce(new Error("write failed"))
+    expect(await doCreate()).toEqual({ status: 502, error: "maybe_created", documentId: 901, number: "14" })
+    expect(sends()).toHaveLength(0)
+  })
+
+  it("say it was sent when the send can't be recorded", async () => {
+    await doCreate()
+    vi.spyOn(getServerDb(), "setInvoiceFic").mockRejectedValueOnce(new Error("write failed"))
+    expect(await doSend()).toMatchObject({ status: 200, state: "sent", saved: false, fic: { documentId: 901 } })
+  })
+
+  it("name the write scope when the first create is refused", async () => {
+    fic.createStatus = [403, { error: { message: "Forbidden" } }]
+    expect(await doCreate()).toMatchObject({ status: 422, error: "refused", reason: "scope", scope: "issued_documents.invoices:a" })
+    expect((await stored()).fic ?? null).toBeNull()
+  })
+
+  it.each([
+    ["lines that don't add up to the net", { ...review, lines: [{ name: "Consulting", net: 99.99 }] }],
+    ["a body that isn't the review's", { ...review, date: "31/12/2026" }],
+  ])("refuse %s before calling anything", async (_name, body) => {
+    expect((await doCreate(body)).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("refuse a credit note", async () => {
+    const credit = await db().createInvoice(userId, { clientId: "c", number: "NC1", yearMonth: "2026-12", amount: -100, vat: -22 })
+    expect((await doCreate({ ...review, lines: [{ name: "x", net: -100 }] }, credit.id)).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

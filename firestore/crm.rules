@@ -459,7 +459,7 @@
       match /invoices/{invoiceId} {
         function invoiceKeys() {
           return ['userId', 'clientId', 'engagementId', 'number', 'fromMonth', 'yearMonth', 'amount', 'vat', 'dueDate',
-                  'paidDate', 'paidAccountId', 'file', 'files', 'createdAt', 'updatedAt'];
+                  'paidDate', 'paidAccountId', 'file', 'files', 'fic', 'createdAt', 'updatedAt'];
         }
         function invoiceRequired() {
           return ['userId', 'number', 'yearMonth', 'amount', 'vat'];
@@ -481,12 +481,31 @@
             && (d.get('files', null) == null || isInvoiceFiles(d.files))
             && isStamped(d);
         }
-        allow read, delete: if isOwner(userId);
+        // While an invoice is in Fatture in Cloud, what its document holds is changed there, and it stays here.
+        // Adding the clientId an older one lacks, or clearing its contract (a contract's delete), moves no customer.
+        function keepsLinked() {
+          let was = resource.data;
+          let next = incoming();
+          return was.get('fic', null) == null
+            || (next.get('number', null) == was.get('number', null)
+              && next.get('fromMonth', null) == was.get('fromMonth', null)
+              && next.get('yearMonth', null) == was.get('yearMonth', null)
+              && next.get('amount', null) == was.get('amount', null)
+              && next.get('vat', null) == was.get('vat', null)
+              && (was.get('clientId', null) == null || next.get('clientId', null) == was.clientId)
+              && (next.get('engagementId', null) == null || next.engagementId == was.get('engagementId', null)));
+        }
+        allow read: if isOwner(userId);
+        allow delete: if isOwner(userId) && (resource == null || resource.data.get('fic', null) == null);
+        // `fic`, the Fatture in Cloud link, is written by the server only (the Admin SDK skips these rules).
         allow create: if isOwner(userId)
           && isClosedCreate(userId, invoiceKeys(), invoiceRequired())
+          && !('fic' in incoming())
           && validInvoiceDoc(incoming());
         allow update: if isOwner(userId)
           && isClosedUpdate(userId, invoiceKeys(), invoiceRequired())
+          && !incoming().diff(resource.data).affectedKeys().hasAny(['fic'])
+          && keepsLinked()
           && validInvoiceDoc(incoming());
       }
 

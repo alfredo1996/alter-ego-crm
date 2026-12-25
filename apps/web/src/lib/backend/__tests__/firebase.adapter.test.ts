@@ -14,6 +14,8 @@ import { addDoc, collection, doc, getDocs, setDoc, Timestamp } from "firebase/fi
 import { describe, expect, it } from "vitest"
 
 import { createFirebaseAdapter } from "@/lib/backend/firebase"
+import { setInvoiceFic } from "@/lib/backend/firebase-admin"
+import { CLIENT_HAS_FIC } from "@/lib/cash-book"
 import { getAdminFirestore } from "@/lib/firebase-admin-client"
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase-client"
 
@@ -94,5 +96,23 @@ describe("firebase adapter, a document written before kind, target and steps exi
     const [old] = await createFirebaseAdapter().db.getSolutions(user.uid)
     expect(old).toMatchObject({ name: "Old graph", kind: "product", target: null, steps: [] })
     await deleteUser(user).catch(() => {})
+  })
+})
+
+// The link is written by the server and read by the page: the client mapping is what the sheet's lock reads.
+describe("firebase — a linked invoice through the client adapter", () => {
+  it("reads the link back, and neither it nor its client can be deleted", async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `fic-${Date.now()}@example.com`, "Test1234!")
+    const { db } = createFirebaseAdapter()
+    const client = await db.createClient(user.uid, { name: "Nordwind" })
+    const { id } = await db.createInvoice(user.uid, { clientId: client.id, number: "14/2026", yearMonth: "2026-12", amount: 100, vat: 22 })
+    const fic = { documentId: 901, companyId: 1, createdAt: new Date("2026-12-31T10:00:00.000Z"), sentAt: new Date("2026-12-31T11:00:00.000Z") }
+    await setInvoiceFic(user.uid, id, fic, "14")
+
+    const read = async () => (await db.getInvoices(user.uid)).find((i) => i.id === id)
+    expect(await read()).toMatchObject({ number: "14", fic })
+    await expect(db.deleteInvoice(user.uid, id)).rejects.toThrow()
+    await expect(db.deleteClient(user.uid, client.id)).rejects.toThrow(CLIENT_HAS_FIC)
+    expect(await read()).toBeDefined()
   })
 })

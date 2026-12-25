@@ -69,6 +69,7 @@ import type {
   UpdateOpportunityInput,
   Task,
   Invoice,
+  InvoiceFic,
   InvoiceFile,
   CreateInvoiceInput,
   UpdateInvoiceInput,
@@ -607,6 +608,7 @@ function mapInvoice(d: DocumentData & { id: string }): Invoice {
     // Absent on documents written before the cash book.
     paidAccountId: (d.paidAccountId as string | null | undefined) ?? null,
     files: mapFiles(d),
+    fic: d.fic ? { documentId: Number(d.fic.documentId), ...(d.fic.companyId != null && { companyId: Number(d.fic.companyId) }), createdAt: toDate(d.fic.createdAt), sentAt: d.fic.sentAt ? toDate(d.fic.sentAt) : null } : null,
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
@@ -976,6 +978,17 @@ export async function updateCompanyLoan(userId: string, id: string, input: Updat
 
 export async function deleteCompanyLoan(userId: string, id: string): Promise<void> {
   await userDoc(userId, "company_loans", id).delete()
+}
+
+export async function setInvoiceFic(userId: string, invoiceId: string, fic: InvoiceFic | null, number?: string): Promise<Invoice> {
+  const ref = userDoc(userId, "invoices", invoiceId)
+  // `update` fails on a missing document.
+  await ref.update({
+    fic: fic && { documentId: fic.documentId, ...(fic.companyId !== undefined && { companyId: fic.companyId }), createdAt: Timestamp.fromDate(fic.createdAt), sentAt: fic.sentAt ? Timestamp.fromDate(fic.sentAt) : null },
+    ...(number !== undefined && { number }),
+    updatedAt: now(),
+  })
+  return mapInvoice(withId(await ref.get()))
 }
 
 /**

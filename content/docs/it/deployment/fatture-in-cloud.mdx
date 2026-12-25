@@ -44,3 +44,21 @@ Fuori da App Hosting, imposta `FIC_ACCESS_TOKEN` (e `FIC_COMPANY_ID`) come varia
 Ripeti il deploy, poi apri **Impostazioni → Dati**. La riga **Fatture in Cloud** mostra **Collegato** con il nome dell'azienda; **Verifica connessione** controlla di nuovo. Se il token è stato revocato, la riga dice che è stato rifiutato.
 
 La verifica legge anche un cliente, una fattura e le aliquote IVA: un token a cui manca un permesso di lettura viene rifiutato e la riga dice quale. La scrittura non si può provare senza creare qualcosa: `issued_documents.invoices:a` viene verificato solo quando crei per la prima volta dall'app una fattura in Fatture in Cloud.
+
+## Invia una fattura
+
+Apri una fattura (non una nota di credito) e cerca **Fatture in Cloud** nel suo pannello.
+
+1. **Invia a Fatture in Cloud** apre un riepilogo: il cliente trovato lì per partita IVA, la data, una riga per contratto, il tipo di IVA e il pagamento. Non viene ancora scritto nulla.
+2. **Crea in Fatture in Cloud** crea la fattura elettronica ed esegue i controlli senza inviarla. Il numero lo assegna Fatture in Cloud, e l'app lo scrive sulla fattura.
+3. **Invia allo SDI** la invia. Non si può ritirare: un errore si corregge con una nota di credito.
+
+Il cliente deve già esistere in Fatture in Cloud, con la stessa partita IVA, l'indirizzo e il codice SDI o la PEC: l'app non lo crea mai. Se due clienti lì hanno quella partita IVA, l'app li nomina e si ferma finché non li unisci. Se serve il bollo o una ritenuta, aggiungili in Fatture in Cloud prima di inviare. Se la fattura non ha una scadenza, l'unica rata scade alla data fattura.
+
+Dopo la creazione il pannello ha due collegamenti. **Vedi PDF** apre il PDF del documento, con un link temporaneo letto ogni volta che apri il pannello. **Apri Fatture in Cloud** apre l'applicazione web; lì cerca il numero del documento indicato sotto i collegamenti.
+
+## Cosa è bloccato
+
+Finché il documento esiste lì, cliente, mesi, numero, imponibile e IVA della fattura si modificano in Fatture in Cloud, non nell'app, e la fattura non si può eliminare, e nemmeno il suo cliente. Vale anche per il connettore: `update_invoice` e `delete_invoice` rifiutano. Lo stato di pagamento resta modificabile. Se l'IVA calcolata da Fatture in Cloud differisce di più di un centesimo da quella registrata, l'app le mostra entrambe e non propone l'invio.
+
+Se elimini il documento lì, l'app rimuove il collegamento alla successiva apertura della fattura. Lo fa solo se è collegata l'azienda in cui è stato creato: con un'altra azienda collegata, il pannello lo dice e lascia la fattura com'è.

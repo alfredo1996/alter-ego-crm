@@ -1,4 +1,4 @@
-/** What `GET /api/fic/status` answers, sent by the server route and parsed by the page. */
+/** What the `/api/fic/*` routes answer, sent by the server and parsed by the page. */
 import { z } from "@/lib/zod"
 
 const refusal = z.enum(["token", "scope", "forbidden", "several_companies", "unknown_company", "no_company"])
@@ -11,3 +11,74 @@ export const ficStatusSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("refused"), reason: refusal, scope: z.string().optional(), message: z.string().optional() }),
 ])
 export type FicStatus = z.infer<typeof ficStatusSchema>
+
+const vatType = z.object({ id: z.number().int(), value: z.number(), description: z.string().nullable(), eiType: z.string().nullable() })
+export type FicVatType = z.infer<typeof vatType>
+
+const clientMissing = z.object({ state: z.literal("client_missing"), name: z.string(), vatNumber: z.string().nullable(), duplicates: z.array(z.string()).optional() })
+
+/** `GET /api/fic/options?invoice=`: the customer found by VAT number, and what the review lists. */
+export const ficOptionsSchema = z.discriminatedUnion("state", [
+  clientMissing,
+  z.object({
+    state: z.literal("ready"),
+    client: z.object({ name: z.string(), vatNumber: z.string() }),
+    vatTypes: z.array(vatType),
+    methods: z.array(z.object({ id: z.number().int(), name: z.string(), defaultAccountId: z.number().int().nullable(), isDefault: z.boolean() })),
+    accounts: z.array(z.object({ id: z.number().int(), name: z.string() })),
+  }),
+])
+export type FicOptions = z.infer<typeof ficOptionsSchema>
+
+const date = z.string().transform((s) => new Date(s))
+const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable() })
+
+/** The VAT recorded in the app and the one Fatture in Cloud computed (null: it gave none), when they differ. */
+const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
+export type FicVatMismatch = z.infer<typeof vatMismatch>
+
+/** `POST /api/fic/invoices/:id/create`. */
+export const ficCreateSchema = z.discriminatedUnion("state", [
+  clientMissing,
+  z.object({
+    state: z.literal("created"),
+    fic: link,
+    number: z.string(),
+    url: z.string().nullable(),
+    checks: z.object({ passed: z.boolean(), messages: z.array(z.string()) }),
+    vatMismatch,
+  }),
+])
+export type FicCreated = z.infer<typeof ficCreateSchema>
+
+/** The invoice was created in a Fatture in Cloud company that is not the connected one: nothing is read or written there. */
+const otherCompany = z.object({ state: z.literal("other_company") })
+
+/** `GET /api/fic/invoices/:id`: the document behind the link, `gone` when it was deleted there (the link is cleared). */
+export const ficDocumentSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("gone") }),
+  z.object({ state: z.literal("linked"), url: z.string().nullable(), vatMismatch }),
+  otherCompany,
+])
+export type FicDocument = z.infer<typeof ficDocumentSchema>
+
+/** `POST /api/fic/invoices/:id/send`. */
+export const ficSendSchema = z.discriminatedUnion("state", [
+  // `saved: false`: SDI has it, but the app couldn't record that.
+  z.object({ state: z.literal("sent"), fic: link, saved: z.boolean().optional() }),
+  otherCompany,
+  z.object({ state: z.literal("failed"), messages: z.array(z.string()) }),
+  z.object({ state: z.literal("vat_mismatch"), vatMismatch }),
+  z.object({ state: z.literal("gone") }),
+])
+export type FicSent = z.infer<typeof ficSendSchema>
+
+/** The body of `create`: what the review decided. The amounts are the invoice's, checked against the lines. */
+export const ficCreateBodySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  lines: z.array(z.object({ name: z.string().trim().min(1).max(1000), net: z.number() })).min(1).max(100),
+  vatTypeId: z.number().int(),
+  paymentMethodId: z.number().int(),
+  paymentAccountId: z.number().int().nullable(),
+})
+export type FicCreateBody = z.infer<typeof ficCreateBodySchema>

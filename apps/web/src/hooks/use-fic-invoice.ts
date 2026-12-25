@@ -1,0 +1,103 @@
+"use client"
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useCallback } from "react"
+
+import { useAuth } from "@/hooks/use-auth"
+import { z } from "@/lib/zod"
+import { ficCreateSchema, ficDocumentSchema, ficOptionsSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
+
+import type { Invoice, InvoiceFic } from "@/types"
+
+const failure = z.object({ error: z.string(), reason: z.string().optional(), scope: z.string().optional(), message: z.string().optional(), messages: z.array(z.string()).optional() })
+export type FicFailure = z.infer<typeof failure>
+
+/** A route's refusal, as it said it; `error` is "unreachable" when nothing readable came back. */
+export class FicCallError extends Error {
+  constructor(readonly body: FicFailure) {
+    super(`fic ${body.error}`)
+  }
+}
+
+function useFicCall() {
+  const { getIdToken } = useAuth()
+  return useCallback(
+    async <S extends z.ZodType>(path: string, schema: S, body?: unknown): Promise<z.output<S>> => {
+      const idToken = await getIdToken()
+      const res = await fetch(path, {
+        headers: { authorization: `Bearer ${idToken}` },
+        ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
+      })
+      const json: unknown = await res.json().catch(() => null)
+      if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: "unreachable" })
+      return schema.parse(json)
+    },
+    [getIdToken],
+  )
+}
+
+/** Writes what a route said it wrote onto the invoices already on screen. */
+function usePatchInvoice() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    (id: string, patch: { fic: InvoiceFic | null; number?: string }) =>
+      queryClient.setQueriesData<Invoice[]>({ queryKey: ["invoices"] }, (list) => list?.map((i) => (i.id === id ? { ...i, ...patch } : i))),
+    [queryClient],
+  )
+}
+
+// Every ask is a call against Fatture in Cloud's quota: one try, none on focus.
+const ONCE = { retry: false, refetchOnWindowFocus: false, gcTime: 0 } as const
+
+export function useFicOptions(invoiceId: string) {
+  const call = useFicCall()
+  return useQuery({ queryKey: ["fic-options", invoiceId], queryFn: () => call(`/api/fic/options?invoice=${encodeURIComponent(invoiceId)}`, ficOptionsSchema), ...ONCE })
+}
+
+/** The linked document; one deleted in Fatture in Cloud clears the link here too. */
+export function useFicDocument(invoiceId: string, enabled: boolean) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  return useQuery({
+    queryKey: ["fic-document", invoiceId],
+    queryFn: async (): Promise<FicDocument> => {
+      const document = await call(`/api/fic/invoices/${invoiceId}`, ficDocumentSchema)
+      if (document.state === "gone") patch(invoiceId, { fic: null })
+      return document
+    },
+    enabled,
+    ...ONCE,
+  })
+}
+
+export function useFicCreate(invoiceId: string) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: FicCreateBody) => call(`/api/fic/invoices/${invoiceId}/create`, ficCreateSchema, body),
+    // The sheet says what went wrong itself.
+    meta: { silent: true },
+    onSuccess: (result) => {
+      if (result.state !== "created") return
+      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url: result.url, vatMismatch: result.vatMismatch })
+      patch(invoiceId, { fic: result.fic, number: result.number })
+    },
+  })
+}
+
+export function useFicSend(invoiceId: string) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => call(`/api/fic/invoices/${invoiceId}/send`, ficSendSchema, {}),
+    meta: { silent: true },
+    onSuccess: (result) => {
+      // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
+      if (result.state === "sent") patch(invoiceId, { fic: result.fic })
+      if (result.state === "gone") patch(invoiceId, { fic: null })
+      if (result.state === "vat_mismatch" || result.state === "other_company") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
+    },
+  })
+}

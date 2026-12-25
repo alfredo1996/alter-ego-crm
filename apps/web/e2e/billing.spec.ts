@@ -592,3 +592,61 @@ test.describe("Client billing", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   })
 })
+
+// Fatture in Cloud is stubbed in the browser: the routes have their own tests.
+test.describe("Invoice to Fatture in Cloud", () => {
+  test("is created there, then sent to SDI", async ({ page }) => {
+    const link = { documentId: 901, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
+    await page.route("**/api/fic/**", (route) => {
+      const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith("/status")) return route.fulfill({ json: { state: "connected", company: "Lumen Data" } })
+      if (pathname.endsWith("/options")) {
+        return route.fulfill({
+          json: {
+            state: "ready",
+            client: { name: "Lumen Srl", vatNumber: "IT01234567890" },
+            vatTypes: [{ id: 0, value: 22, description: "", eiType: null }],
+            methods: [{ id: 4, name: "Bank transfer", isDefault: true, defaultAccountId: 7 }],
+            accounts: [{ id: 7, name: "Main Account" }],
+          },
+        })
+      }
+      if (pathname.endsWith("/create")) {
+        return route.fulfill({ json: { state: "created", fic: link, number: "F14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null } })
+      }
+      if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+    })
+    await signIn(page)
+
+    const number = uniqueName("FIC")
+    await seed(page, { client: uniqueName("Lumen"), invoices: [{ number, yearMonth: "2026-11", amount: 5000, vat: 1100 }] })
+    await navigateTo(page, "Invoices", "/invoices")
+    await invoiceRow(page, number).getByRole("button", { name: number, exact: true }).click()
+
+    const sheet = page.getByRole("dialog", { name: `Invoice ${number}` })
+    await sheet.getByRole("button", { name: "Send to Fatture in Cloud" }).click()
+    const dialog = page.getByRole("dialog", { name: "Send to Fatture in Cloud" })
+    await expect(dialog.getByLabel("Line 1 description")).toHaveValue("Consulting services, November 2026")
+    // On a phone the review scrolls down only, and its button is reachable.
+    await page.setViewportSize({ width: 375, height: 812 })
+    const create = dialog.getByRole("button", { name: "Create in Fatture in Cloud" })
+    await create.scrollIntoViewIfNeeded()
+    await expect(create).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+    await create.click()
+    await expect(dialog.getByText("Created in Fatture in Cloud as number F14. The e-invoice checks passed.")).toBeVisible()
+    const send = dialog.getByRole("button", { name: "Send to SDI" })
+    await send.scrollIntoViewIfNeeded()
+    await expect(send).toBeInViewport({ ratio: 1 })
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await send.click()
+
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole("dialog", { name: "Invoice F14" }).getByRole("region", { name: "Fatture in Cloud" })).toContainText(/Sent to SDI on /)
+    await expect(page.getByRole("link", { name: "Open Fatture in Cloud" })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  })
+})

@@ -486,8 +486,22 @@ export interface Invoice {
   paidAccountId: string | null
   /** The invoice files kept with it, in the order they were added; [] = none (a document saved with the old single `file` reads as that one). */
   files: InvoiceFile[]
+  /**
+   * The invoice's document in Fatture in Cloud. Written by the server only (the rules refuse a client
+   * write of it); absent or null = never created there, or deleted there since.
+   */
+  fic?: InvoiceFic | null
   createdAt: Date
   updatedAt: Date
+}
+
+export interface InvoiceFic {
+  documentId: number
+  /** The Fatture in Cloud company it was created in; absent = the connected one. */
+  companyId?: number
+  createdAt: Date
+  /** When it was sent to SDI; null = created, not sent. */
+  sentAt: Date | null
 }
 
 // ─── Company Expense Types ──────────────────────────────────────────────────

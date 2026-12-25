@@ -1,31 +1,16 @@
 import { FicRateLimitError, FicRefusedError, ficCheck, ficToken } from "@/lib/fic/client"
-import { getAdminAuth } from "@/lib/firebase-admin-client"
-import { isOwner } from "@/lib/owner-uid"
-import { isModuleOn } from "@/modules"
+import { ficOwner, ficReply } from "@/lib/fic/route"
 
 import type { FicStatus } from "@/types/fic"
 
 export const runtime = "nodejs"
 
-const reply = (body: FicStatus | { error: string }, status = 200, headers: Record<string, string> = {}) =>
-  Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } })
+const reply = (body: FicStatus) => ficReply(body)
 
-/**
- * Whether Fatture in Cloud is connected, and to which company. Owner only, by the Firebase ID token in the
- * Authorization header: the deployment has one Fatture in Cloud token, the owner's.
- */
+/** Whether Fatture in Cloud is connected, and to which company. Owner only. */
 export async function GET(request: Request): Promise<Response> {
-  if (!isModuleOn("accounting")) return reply({ error: "not_found" }, 404)
-  const idToken = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1]
-  if (!idToken) return reply({ error: "unauthorized" }, 401)
-
-  let userId: string
-  try {
-    userId = (await getAdminAuth().verifyIdToken(idToken)).uid
-  } catch {
-    return reply({ error: "unauthorized" }, 401)
-  }
-  if (!isOwner(userId)) return reply({ error: "forbidden" }, 403)
+  const owner = await ficOwner(request)
+  if (typeof owner !== "string") return owner
   if (!ficToken()) return reply({ state: "not_set_up" })
 
   try {
@@ -37,8 +22,8 @@ export async function GET(request: Request): Promise<Response> {
     }
     if (error instanceof FicRateLimitError) {
       const retry: Record<string, string> = error.retryAfter ? { "Retry-After": String(error.retryAfter) } : {}
-      return reply({ error: "rate_limited" }, 429, retry)
+      return ficReply({ error: "rate_limited" }, 429, retry)
     }
-    return reply({ error: "unreachable" }, 502)
+    return ficReply({ error: "unreachable" }, 502)
   }
 }

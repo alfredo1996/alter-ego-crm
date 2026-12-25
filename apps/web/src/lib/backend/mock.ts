@@ -2,7 +2,7 @@ import { clearMockFinance, mockFinance } from "@alter-ego/finance/adapter-mock"
 import { createMockRent } from "@alter-ego/rent/adapter-mock"
 
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, COLLABORATOR_HAS_DAYS, timecardId } from "@/lib/assignments"
-import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
+import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
 import { byActiveThenName } from "@/lib/collaborators"
 import { CONTRACT_HAS_HOURS, normalizeAmendments } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
@@ -598,15 +598,17 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     const contracts = new Set(
       Array.from(engagements.values()).filter((e) => e.userId === userId && e.clientId === clientId).map((e) => e.id),
     )
-    const hasCash = Array.from(invoices.values()).some(
+    const own = Array.from(invoices.values()).filter(
+      (i) => i.userId === userId && (i.clientId === clientId || (i.engagementId !== null && contracts.has(i.engagementId))),
+    )
+    const hasCash = own.some(
       (i) =>
-        i.userId === userId &&
-        (i.clientId === clientId || (i.engagementId !== null && contracts.has(i.engagementId))) &&
         i.paidDate &&
         i.paidAccountId &&
         i.paidAccountId !== NON_CASH,
     )
     if (hasCash) throw new Error(CLIENT_HAS_CASH)
+    if (own.some((i) => i.fic)) throw new Error(CLIENT_HAS_FIC)
     clients.delete(clientId)
     for (const [id, o] of opportunities) {
       if (o.userId === userId && o.clientId === clientId) opportunities.delete(id)
@@ -1287,6 +1289,14 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
 
   // ponytail: sequential, the fee first: a fee refused (or already booked) leaves
   // the invoice unpaid, which is what the Admin batch guarantees.
+  async setInvoiceFic(userId, invoiceId, fic, number) {
+    const i = invoices.get(invoiceId)
+    if (!i || i.userId !== userId) throw new Error("Invoice not found")
+    const invoice = { ...i, fic, ...(number !== undefined && { number }), updatedAt: new Date() }
+    invoices.set(invoiceId, invoice)
+    return invoice
+  },
+
   async settleInvoicePayment(userId, input) {
     const i = invoices.get(input.invoiceId)
     if (!i || i.userId !== userId) throw new Error("Invoice not found")

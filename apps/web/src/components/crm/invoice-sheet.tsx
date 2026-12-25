@@ -38,6 +38,7 @@ import { InvoiceFileSlot } from "@/components/company-files/invoice-file-slot"
 import { readFill, refusalText } from "@/components/company-files/read-error"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { FicBlock } from "@/components/crm/fic-block"
 import { StatusBadge } from "@/components/crm/invoice-table"
 import { MoneyInput } from "@/components/money-input"
 import { useClients } from "@/hooks/use-clients"
@@ -402,7 +403,8 @@ function opening(input: {
         to: target.yearMonth,
         number: target.number,
         amount: signed(target.amount),
-        vat: follows ? null : signed(target.vat),
+        // A linked invoice shows the VAT as stored: nothing about it follows any more.
+        vat: follows && !target.fic ? null : signed(target.vat),
         dueDate: dayKey(target.dueDate),
         paidDate: dayKey(target.paidDate),
         paidAccountId: target.paidAccountId ?? "",
@@ -525,6 +527,8 @@ function InvoiceForm({
   // The invoice as opened: a refetch or Claude's edit while the sheet is open
   // must not turn an untouched field into an "edit" that reverts it.
   const [opened] = useState(state.kind === "edit" ? target : null)
+  // With a document in Fatture in Cloud, what it holds is changed there, not here.
+  const locked = state.kind === "edit" && !!target?.fic
   const original = state.kind === "credit" ? target : null
   const credit = state.kind === "credit" || (opened !== null && opened.amount < 0)
   // A credit note's VAT keeps the ratio of the invoice it corrects, or its own when edited.
@@ -612,7 +616,9 @@ function InvoiceForm({
           if (problem) issue("from", t(`invoices.sheet.errors.period.${problem}`))
 
           const number = v.number.trim()
-          const taken = number ? invoiceNumberTaken(invoices, number, opened?.id) : undefined
+          // Only a number being set: one already stored never blocks a save of something else.
+          const changed = !locked && number !== opened?.number.trim()
+          const taken = number && changed ? invoiceNumberTaken(invoices, number, opened?.id, v.to.slice(0, 4)) : undefined
           if (!number) issue("number", t("invoices.sheet.errors.numberEmpty"))
           else if (number.length > 50) issue("number", t("invoices.sheet.errors.numberLong"))
           else if (taken) {
@@ -628,7 +634,7 @@ function InvoiceForm({
           if (money(vat) === null) issue("vat", t("invoices.sheet.errors.vat"))
           if (v.paidDate > today) issue("paidDate", t("invoices.errors.futurePayment"))
         }),
-    [needsClient, invoices, opened, engagements, clients, resolve, credit, today, t],
+    [needsClient, invoices, opened, engagements, clients, resolve, credit, locked, today, t],
   )
 
   const form = useForm<InvoiceSheetValues>({
@@ -645,6 +651,17 @@ function InvoiceForm({
   }, [])
   const values: InvoiceSheetValues = { ...initial.values, ...useWatch({ control: form.control }) }
   const dirty = form.formState.isDirty || draftChanges(fileDraft)
+  // Fatture in Cloud gave a number, or the link was cleared: the form takes the stored invoice's again.
+  const documentId = opened ? target?.fic?.documentId : undefined
+  const seenDocument = useRef(documentId)
+  useEffect(() => {
+    if (!target || seenDocument.current === documentId) return
+    seenDocument.current = documentId
+    form.resetField("number", { defaultValue: target.number })
+    if (documentId) form.resetField("vat", { defaultValue: String(target.vat) })
+  }, [documentId, target, form])
+  // The stored number: Fatture in Cloud may have given one since the sheet opened.
+  const storedNumber = opened ? (target?.number ?? opened.number) : ""
   const { suggestion, amount, vat, vatSuggested } = resolve(values)
   const net = money(amount)
   const vatValue = money(vat)
@@ -770,7 +787,7 @@ function InvoiceForm({
   // The date the file gives for the invoice it corrects, not the credit note's own.
   const relatedDate = fill && original ? fill.invoice.relatedInvoices.find((r) => r.number.trim().toLowerCase() === original.number.trim().toLowerCase())?.date : undefined
   const originalDate = relatedDate ? formatDate(new Date(`${relatedDate}T00:00:00`), "d MMM yyyy") : ""
-  const numberTaken = draftOfFile && !credit ? invoiceNumberTaken(invoices, draftOfFile.number) : undefined
+  const numberTaken = draftOfFile && !credit ? invoiceNumberTaken(invoices, draftOfFile.number, undefined, values.to.slice(0, 4)) : undefined
   const filledText = !fill
     ? ""
     : credit
@@ -819,6 +836,13 @@ function InvoiceForm({
     }
     if (opened) {
       const input = invoiceUpdate(opened, f)
+      if (locked) {
+        delete input.number
+        delete input.fromMonth
+        delete input.yearMonth
+        delete input.amount
+        delete input.vat
+      }
       if (Object.keys(input).length === 0 && !draftChanges(fileDraft)) return close()
       // The files change on their own, as the row is at save time: only the fields go through this write.
       const done = await save(async () => {
@@ -856,7 +880,7 @@ function InvoiceForm({
       onSuccess: () => {
         setConfirmDelete(false)
         close()
-        toast({ title: t("invoices.sheet.toast.deleted", { kind, number: opened.number }) })
+        toast({ title: t("invoices.sheet.toast.deleted", { kind, number: storedNumber }) })
       },
     })
   }
@@ -868,7 +892,7 @@ function InvoiceForm({
 
   const status = opened ? invoiceStatus(opened, new Date()) : null
   const title = opened
-    ? t("invoices.sheet.titleOpened", { kind, number: opened.number })
+    ? t("invoices.sheet.titleOpened", { kind, number: storedNumber })
     : original
       ? t("invoices.sheet.titleCredit", { number: original.number })
       : t("invoices.sheet.titleRecord")
@@ -929,7 +953,7 @@ function InvoiceForm({
       </SelectTrigger>
     )
     return (
-      <Select value={field.value} onValueChange={(v) => pickMonth(field.onChange, v)}>
+      <Select value={field.value} disabled={locked} onValueChange={(v) => pickMonth(field.onChange, v)}>
         {/* The visible label "Months covered" points at From; both keep their own name. */}
         {end === "from" ? <FormControl>{trigger}</FormControl> : trigger}
         <SelectContent>
@@ -1021,9 +1045,9 @@ function InvoiceForm({
                             <span className="text-sm text-muted-foreground">{t("invoices.sheet.toWord")}</span>
                             <FormField control={form.control} name="to" render={({ field: to }) => monthSelect(to, "to")} />
                           </div>
-                          <FormDescription>{t("invoices.sheet.monthsHint")}</FormDescription>
+                          <FormDescription>{locked ? t("invoices.fic.locked") : t("invoices.sheet.monthsHint")}</FormDescription>
                           <FormMessage />
-                          {landsOn && (
+                          {landsOn && !locked && (
                             <p className="text-[0.8rem] text-info-soft-foreground">
                               {t("invoices.sheet.landsOn", {
                                 month: formatYearMonth(landsOn.yearMonth, "MMM yyyy"),
@@ -1107,6 +1131,7 @@ function InvoiceForm({
                 </Group>
 
                 <Group title={t("invoices.sheet.amounts")}>
+                  {locked && <p className="text-sm text-muted-foreground">{t("invoices.fic.locked")}</p>}
                   <FormField
                     control={form.control}
                     name="number"
@@ -1117,6 +1142,7 @@ function InvoiceForm({
                           <FormControl>
                             <Input
                               {...field}
+                              disabled={locked}
                               placeholder={credit ? t("invoices.sheet.creditNumberExample", { year }) : t("invoices.sheet.invoiceNumberExample", { year })}
                               // Typing replaces the suggested number.
                               autoFocus={state.kind === "record"}
@@ -1148,6 +1174,7 @@ function InvoiceForm({
                               ref={field.ref}
                               name={field.name}
                               value={amount}
+                              disabled={locked}
                               placeholder={t("invoices.sheet.amountExample")}
                               onBlur={field.onBlur}
                               onChange={(e) => field.onChange(e.target.value)}
@@ -1217,6 +1244,7 @@ function InvoiceForm({
                               ref={field.ref}
                               name={field.name}
                               value={vat}
+                              disabled={locked}
                               onBlur={field.onBlur}
                               onChange={(e) => field.onChange(e.target.value)}
                             />
@@ -1355,6 +1383,19 @@ function InvoiceForm({
                   <InvoiceFileSlot stored={opened?.files ?? []} draft={fileDraft} onDraftChange={setFileDraft} noun="invoice" viewHref={opened ? `/invoices/${opened.id}/file` : undefined} unsaved={dirty} disabled={pending} />
                 </Group>
 
+                {target && opened && !credit && (
+                  <FicBlock
+                    invoice={target}
+                    client={clients.find((c) => c.id === clientId) ?? null}
+                    contractName={(id) => {
+                      const contract = own.find((e) => e.id === id)
+                      return contract ? engagementLabel(contract) : ""
+                    }}
+                    billing={base}
+                    dirty={dirty}
+                  />
+                )}
+
                 <div className={cn(ROW, "rounded-lg bg-surface-subtle px-3 py-2.5")}>
                   <p className="text-sm font-medium">{t("invoices.sheet.afterSaving")}</p>
                   <p aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
@@ -1388,9 +1429,11 @@ function InvoiceForm({
                       {t("invoices.sheet.issueCredit")}
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                    {t("invoices.sheet.delete", { kind })}
-                  </DropdownMenuItem>
+                  {!locked && (
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+                      {t("invoices.sheet.delete", { kind })}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -1419,7 +1462,7 @@ function InvoiceForm({
         <ConfirmDeleteDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
-          title={t("invoices.sheet.deleteTitle", { kind, number: opened.number })}
+          title={t("invoices.sheet.deleteTitle", { kind, number: storedNumber })}
           description={`${t("invoices.sheet.deleteBody", { kind })}${
             current.toInvoice !== null
               ? ` ${t("invoices.sheet.deleteEffect", { name, from: eurCents(toInvoice(current)), to: eurCents(toInvoice(base)) })}`

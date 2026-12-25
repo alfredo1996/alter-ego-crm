@@ -25,7 +25,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^app\/\(viewer\)\/(costs|invoices)\//, "accounting"],
   [/^lib\/mcp\/tools\/invoice-files\.ts$/, "accounting"],
   // The invoice screens that sit in the Consulting folder today.
-  [/^components\/crm\/(billing-shell|invoice-sheet|invoice-table)\.tsx$/, "accounting"],
+  [/^components\/crm\/(billing-shell|fic-block|invoice-sheet|invoice-table)\.tsx$/, "accounting"],
   [/^components\/(crm|plan|projections|deadlines)\//, "consulting"],
   [/^components\/(cash-book|company-expenses|company-files|month-end)\//, "accounting"],
   [/^components\/rent\//, "rent"],
@@ -46,7 +46,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^lib\/mcp\/tools\/rent\.ts$/, "rent"],
   // Fatture in Cloud: its client, route and hook. Its Settings row is host, like Settings.
   [/^(lib|app\/api)\/fic\//, "accounting"],
-  [/^hooks\/use-fic-status\./, "accounting"],
+  [/^hooks\/use-fic-(status|invoice)\./, "accounting"],
 ]
 
 export const RULE =

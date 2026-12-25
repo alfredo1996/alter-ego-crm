@@ -14,7 +14,7 @@ import { BILL_HAS_PAYMENTS } from "@/lib/cash-book"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { INVOICE_FILES_MAX } from "@/types/schemas"
 
-import { describeUploadsContract } from "./adapter-contract"
+import { describeInvoiceFicContract, describeUploadsContract } from "./adapter-contract"
 
 import type * as AdminClient from "@/lib/firebase-admin-client"
 
@@ -994,3 +994,4 @@ describe("the Admin files slice (what the MCP's attach_file and get_file store t
 })
 
 describeUploadsContract("firebase-admin", () => admin)
+describeInvoiceFicContract("firebase-admin", () => admin)

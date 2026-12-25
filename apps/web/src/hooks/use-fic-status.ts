@@ -26,7 +26,9 @@ export function useFicStatus() {
       if (!res.ok) throw new FicAskError(res.status, Number(res.headers.get("retry-after")) || null)
       return ficStatusSchema.parse(await res.json())
     },
-    // One try, and none on focus: every ask is a call against Fatture in Cloud's quota.
+    // One try, none on focus, and good for a few minutes of opening sheets: every ask is several
+    // calls against Fatture in Cloud's quota. Settings' Check Connection asks again.
+    staleTime: 5 * 60 * 1000,
     retry: false,
     refetchOnWindowFocus: false,
   })
