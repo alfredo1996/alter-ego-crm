@@ -322,6 +322,8 @@ describe("the names on a task", () => {
     expect(hrefs(dialog, "Open Contract")).toEqual(["/contracts/e1"])
     // A new tab leaves the dialog where it is.
     fireEvent.click(nameIn(dialog), { metaKey: true })
+    // The guard closes on the next macrotask: let it pass before looking.
+    await act(() => new Promise((r) => setTimeout(r)))
     expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
     fireEvent.click(nameIn(dialog))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())

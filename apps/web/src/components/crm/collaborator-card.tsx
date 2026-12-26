@@ -181,7 +181,7 @@ export function CollaboratorCard({ collaborator: c, onContracts = [], variable, 
             {t.rich("collaborators.card.onContract", {
               who: () => (
                 <>
-                  <ClientLink id={o.engagement.clientId}>{o.client}</ClientLink> · <ContractLink id={o.engagement.id}>{engagementLabel(o.engagement)}</ContractLink>
+                  <ClientLink id={o.engagement.clientId} className="pointer-coarse:my-0 pointer-coarse:py-1">{o.client}</ClientLink> · <ContractLink id={o.engagement.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{engagementLabel(o.engagement)}</ContractLink>
                 </>
               ),
               rate: rateIn(o.assignment.dailyRate, contractUnit(o.engagement)),

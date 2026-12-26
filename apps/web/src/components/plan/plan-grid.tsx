@@ -400,7 +400,7 @@ export function PlanGrid({
   const names = (source: RevenueSource, label: string, name?: string, clientId?: string) =>
     name === undefined ? label : (
       <>
-        <ClientLink id={clientId}>{source.clientName}</ClientLink> · <ContractLink id={source.id}>{name}</ContractLink>
+        <ClientLink id={clientId} className="pointer-coarse:my-0 pointer-coarse:py-1">{source.clientName}</ClientLink> · <ContractLink id={source.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{name}</ContractLink>
       </>
     );
   const herOn = (source: RevenueSource) => assignments.filter((x) => x.assignment.engagementId === source.id)

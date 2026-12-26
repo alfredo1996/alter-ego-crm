@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ClientLink, ContractLink } from "../entity-link"
+import { useLeaveGuard } from "../use-leave-guard"
 
 const off = vi.hoisted(() => new Set<string>())
 vi.mock("@/modules", async (actual) => ({
@@ -46,4 +47,34 @@ describe.each(KINDS)("$kind link", ({ Link, href }) => {
     expect(screen.getByText("Product Graph").tagName).toBe("SPAN")
     expect(screen.queryByRole("link")).toBeNull()
   })
+})
+
+/** A dirty page with a dirty dialog on it, as a solution page under an edited task. */
+function Nested() {
+  const page = useLeaveGuard(true)
+  const dialog = useLeaveGuard(true)
+  return (
+    <div onClickCapture={page.onClickCapture}>
+      <div onClickCapture={dialog.onClickCapture}>
+        <ClientLink id="c1">Lumen Srl</ClientLink>
+        {dialog.ask}
+      </div>
+      {page.ask}
+    </div>
+  )
+}
+
+it.each([
+  ["Discard Changes", 1],
+  ["Keep Editing", 0],
+])("under two dirty guards a name asks once: %s", (answer, follows) => {
+  render(<Nested />)
+  const link = screen.getByRole("link", { name: "Lumen Srl" })
+  // Heard only by a click both guards let through.
+  const followed = vi.fn()
+  link.addEventListener("click", followed)
+  fireEvent.click(link)
+  fireEvent.click(screen.getByRole("button", { name: answer }))
+  expect(followed).toHaveBeenCalledTimes(follows)
+  expect(screen.queryByRole("alertdialog")).toBeNull()
 })

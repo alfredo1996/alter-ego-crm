@@ -319,8 +319,8 @@ function SolutionBody({
   const [deletingStep, setDeletingStep] = useState<number | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [addingTask, setAddingTask] = useState(false)
-  /** Log Work's entry ("new" files one) and its opening, so a draft never outlives it. */
   const createTask = useCreateTask(userId)
+  /** Log Work's entry ("new" files one) and its opening, so a draft never outlives it. */
   const [logging, setLogging] = useState<{ entry: JournalEntry | "new"; session: number } | null>(null)
   const openLog = (entry: JournalEntry | "new") => setLogging((l) => ({ entry, session: (l?.session ?? 0) + 1 }))
   const moreButton = useRef<HTMLButtonElement>(null)

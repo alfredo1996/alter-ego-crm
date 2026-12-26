@@ -47,7 +47,7 @@ export interface CalendarItem {
   invoiceId?: string
   /** Present only for task rows, so the UI can tick one off. */
   taskId?: string
-  /** Present only for follow-ups, so the UI can open the client's deals. */
+  /** Present for follow-ups and contract budgets: whose it is, so the UI can link the client. */
   clientId?: string
 }
 

@@ -149,7 +149,7 @@ export function CompanyExpensesShell() {
     return (
       <>
         {before}
-        <ClientLink id={client?.id}>{client?.name ?? ""}</ClientLink> · <ContractLink id={contract.id}>{engagementLabel(contract)}</ContractLink>
+        <ClientLink id={client?.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{client?.name ?? ""}</ClientLink> · <ContractLink id={contract.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{engagementLabel(contract)}</ContractLink>
         {after}
       </>
     )
