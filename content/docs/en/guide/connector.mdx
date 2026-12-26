@@ -56,6 +56,7 @@ Some write tools **preview first**, as the tables below mark: called without `co
 |---|---|---|
 | `list_clients` | read | Clients with their monthly contract value and open opportunities. |
 | `get_client` | read | One client whole: contracts, amendments, open deals, status and recent days. |
+| `get_engagement` | read | One contract whole: summary, days, money, last days worked, tasks, invoices, solution and last call. |
 | `get_pipeline` | read | The pipeline by stage with monthly and probability-weighted values. |
 | `get_revenue` | read | Revenue for a window of months, by month, quarter or client, accrued, invoiced or paid. |
 | `list_deadlines` | read | The deadlines you stored, soonest first, with an overdue flag. |
@@ -75,7 +76,7 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `block_capacity` | write | Blocks days off in a month before they are sold. |
 | `convert_to_engagement` | write | Turns a won opportunity into an active contract. |
 | `create_contract` | write | Creates a contract for a client directly, with no deal behind it. |
-| `update_engagement` | write | Edits or closes a contract; a new rate or more days is an amendment. |
+| `update_engagement` | write | Edits or closes a contract and keeps its summary; a new rate or more days is an amendment. |
 | `amend_contract` | write | Records a dated change to a signed contract: rate, days, end. |
 | `add_note` | write | Appends a dated note to a client or opportunity. |
 | `add_task` | write | Adds a to-do for a client, optionally on one contract. |
@@ -85,9 +86,10 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `add_deadline` | write | Stores a date the app cannot derive on its own. |
 | `complete_deadline` | write | Ticks off a stored deadline, or reopens it. |
 | `schedule_follow_up` | write | Sets or moves the next action on an open opportunity. |
-| `log_time` | write | Records the hours worked on a contract on one day. |
+| `log_time` | write | Records the hours worked on a contract on one day, yours or an assigned collaborator's. |
 | `log_meeting` | write | Records the minutes of a call, and optionally the contract's health. |
 | `update_meeting` | write | Corrects a meeting: time, date, health or text. |
+| `delete_meeting` | write | Deletes a meeting recorded by mistake; previews first. |
 | `create_solution` | write | Adds a solution to the catalog. |
 | `update_solution` | write | Edits one section, the data model, the road or the status of a solution. |
 | `log_work` | write | Files a work session on a solution's journal. |

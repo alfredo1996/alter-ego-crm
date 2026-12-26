@@ -843,6 +843,18 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       })
     },
 
+    async changeSummary(userId, engagementId, change) {
+      const ref = docRef(userId, "engagements", engagementId)
+      return runTransaction(getFirebaseDb(), async (tx) => {
+        const snap = await tx.get(ref)
+        if (!snap.exists()) throw new Error("Engagement not found")
+        const before = (snap.data().notes as string | null) ?? null
+        const after = change(before)
+        if (summaryChanges(before, after)) tx.update(ref, { notes: after, summaryUpdatedAt: now(), updatedAt: now() })
+        return { before, after }
+      })
+    },
+
     // ── Company Loans (finanziamento soci) ─────────────────────────────────
 
     async getCompanyLoans(userId: string): Promise<CompanyLoan[]> {

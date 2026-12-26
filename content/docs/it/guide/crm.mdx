@@ -20,7 +20,7 @@ Strumenti: `get_pipeline`, `create_opportunity`, `move_opportunity`, `convert_to
 
 **Clients** elenca per chi lavori, cosa è firmato e cosa è dovuto. Il connettore rifiuta un secondo cliente con lo stesso nome, senza distinguere maiuscole e minuscole. Aprendo un cliente trovi contratti, opportunità aperte, note e le call registrate. Registrando un'opportunità per un nome che non esiste, il cliente viene creato.
 
-Strumenti: `list_clients`, `get_client`, `create_client`, `add_note`, `log_meeting`, `update_meeting`, `list_meetings`.
+Strumenti: `list_clients`, `get_client`, `create_client`, `add_note`, `log_meeting`, `update_meeting`, `delete_meeting`, `list_meetings`.
 
 ## Contratti e Addendum
 
@@ -43,7 +43,7 @@ Chiudere un contratto conserva quanto ha già reso: i mesi fino alla sua fine co
 
 Le ore lavorate vanno nel timesheet, per settimana. Vale la giornata di 8 ore: al massimo 8 ore al giorno per un cliente su tutti i suoi contratti, le ore non superano mai le giornate del contratto e un contratto chiuso senza fine non ne accetta. Le nuove ore sono accettate dal mese di inizio del contratto, fino a 3 mesi in avanti.
 
-Strumenti: `convert_to_engagement`, `create_contract`, `update_engagement`, `amend_contract`, `log_time`, `list_time`, `get_hours_left`.
+Strumenti: `convert_to_engagement`, `create_contract`, `update_engagement`, `amend_contract`, `log_time`, `list_time`, `get_hours_left`, `get_engagement`.
 
 ## Timeline dei Contratti
 

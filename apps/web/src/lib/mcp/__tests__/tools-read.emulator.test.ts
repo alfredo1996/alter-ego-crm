@@ -694,11 +694,11 @@ describe("list_time", () => {
     expect(payload.summary).toBe(`8 hours = 1 day from ${from} to ${to}, on 2 contracts.`)
     expect(migrazioneFirst(payload.rows)).toEqual([
       {
-        period: from, engagementId: migrazione.id, contract: "Migrazione cloud", client: "Acme Spa",
+        period: from, engagementId: migrazione.id, contract: "Migrazione cloud", client: "Acme Spa", who: "you",
         hours: 6, days: 0.75, notes: null,
       },
       {
-        period: from, engagementId: beta.id, contract: engagementLabel(beta), client: "Beta Srl",
+        period: from, engagementId: beta.id, contract: engagementLabel(beta), client: "Beta Srl", who: "you",
         hours: 2, days: 0.25, notes: null,
       },
     ])
@@ -819,7 +819,7 @@ describe("list_time", () => {
       expect(alone.payload.scheduled).toEqual({
         hours: 4, days: 0.5,
         rows: [{
-          period: tomorrow, engagementId: migrazione.id, contract: "Migrazione cloud", client: "Acme Spa",
+          period: tomorrow, engagementId: migrazione.id, contract: "Migrazione cloud", client: "Acme Spa", who: "you",
           hours: 4, days: 0.5, notes: "planning",
         }],
       })
