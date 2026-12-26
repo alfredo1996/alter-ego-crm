@@ -8,6 +8,7 @@ import { addMonths, format } from "date-fns"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { windowFrom, windowLabel } from "@/lib/contract-timeline"
+import { goTo } from "@/test-utils/next-address"
 
 import { ContractTimeline } from "../contract-timeline"
 
@@ -123,4 +124,28 @@ it("a contract with no ceiling fills its bar with the days logged to date over t
   const t = timeline(await show())
   const bar = t.getByRole("link", { name: /^Retainer, Acme Retail: No ceiling · 3 days logged/ })
   expect(bar.querySelector<HTMLElement>("span > span")!.style.width).toBe("50%")
+})
+
+it("keeps the period and the view in the address, the default clean", async () => {
+  await show()
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
+  press("Earlier")
+  press("Group by Client")
+  press("Hide Pipeline")
+  expect(window.location.search).toBe("?period=-1&group=0&pipeline=0")
+  press("Later")
+  press("Group by Client")
+  press("Show Pipeline")
+  expect(window.location.search).toBe("")
+})
+
+it.each([
+  ["?period=-1&group=0&pipeline=0", -1, "false", "Show Pipeline"],
+  ["?period=x&group=1&pipeline=no", 0, "true", "Hide Pipeline"],
+])("opens %s", async (search, shift, grouped, pipeline) => {
+  goTo(`/contracts${search}`)
+  await show()
+  expect(screen.getByText(windowLabel(windowFrom(format(today, "yyyy-MM-dd"), shift)))).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Group by Client" })).toHaveAttribute("aria-pressed", grouped)
+  expect(screen.getByRole("button", { name: pipeline })).toBeInTheDocument()
 })

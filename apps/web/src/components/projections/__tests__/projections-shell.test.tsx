@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { LocaleProvider } from "@/components/locale-provider"
 import { useSettingsStore } from "@/stores/settings-store"
+import { goTo } from "@/test-utils/next-address"
 
 import { ProjectionsShell } from "../projections-shell"
 
@@ -80,11 +81,6 @@ vi.mock("@/lib/backend", () => ({
   }),
 }))
 vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/",
-}))
 
 beforeEach(() => {
   data.current = fresh()
@@ -433,6 +429,34 @@ it("does not take off a payment dated next month: it is not in today's balance y
   expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (5000 - 1280) + 3 * 600))
   fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
   expect(screen.queryByText(/was paid in advance/)).toBeNull()
+})
+
+const pressed = (name: string | RegExp) => screen.getByRole("button", { name })
+
+it("keeps the horizon, what to count and Month by Month in the address, the default clean", async () => {
+  goTo("/projections?edit=0")
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  fireEvent.click(pressed("12 months"))
+  fireEvent.click(pressed("With Pipeline"))
+  fireEvent.click(pressed(/^Month by Month/))
+  expect(window.location.search).toBe("?edit=0&months=12&count=weighted&by=month")
+  fireEvent.click(pressed("6 months"))
+  fireEvent.click(pressed("Committed"))
+  fireEvent.click(pressed(/^Month by Month/))
+  expect(window.location.search).toBe("?edit=0")
+})
+
+it.each([
+  ["?months=12&count=weighted&by=month", "12 months", "With Pipeline", "true"],
+  ["?months=7&count=all&by=week", "6 months", "Committed", "false"],
+])("opens %s", async (search, months, count, unfolded) => {
+  goTo(`/projections${search}`)
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  expect(pressed(months)).toHaveAttribute("aria-pressed", "true")
+  expect(pressed(count)).toHaveAttribute("aria-pressed", "true")
+  expect(pressed(/^Month by Month/)).toHaveAttribute("aria-expanded", unfolded)
 })
 
 it("a link with ?open=plan opens the sheet and drops the parameter", async () => {

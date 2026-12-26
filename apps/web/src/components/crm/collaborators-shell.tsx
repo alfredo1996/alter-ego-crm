@@ -8,6 +8,7 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -78,7 +79,8 @@ export function CollaboratorsShell() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Collaborator | null>(null)
   const [deleting, setDeleting] = useState<Collaborator | null>(null)
-  const [filter, setFilter] = useState<Filter>("all")
+  const [params, go] = useViewParams()
+  const filter: Filter = (["active", "inactive"] as const).find((s) => s === params.get("status")) ?? "all"
   // No DialogTrigger: focus goes back by hand to the button that opened a dialog (a card's More).
   const opener = useRef<HTMLElement | null>(null)
   const restoreFocus = (event: Event) => {
@@ -192,7 +194,7 @@ export function CollaboratorsShell() {
           <StatusTabs
             aria-label={t("collaborators.tabs.aria")}
             value={filter}
-            onValueChange={(v) => setFilter(v as Filter)}
+            onValueChange={(v) => go({ status: v === "all" ? null : v })}
             items={[
               { value: "all", label: t("collaborators.tabs.all"), count: collaborators.length },
               { value: "active", label: t("collaborators.tabs.active"), count: active.length },

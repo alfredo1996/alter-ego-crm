@@ -5,10 +5,13 @@
  * page is solution-page.test.tsx.
  */
 import { Toaster } from "@alter-ego/ui/ui/toaster"
+import { lastAddress } from "@alter-ego/ui/use-view-params"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+
+import { goTo } from "@/test-utils/next-address"
 
 import { SolutionCatalog } from "../solution-catalog"
 import { CAPPED, DATA, ROAD, solution } from "./solution-fixtures"
@@ -19,28 +22,11 @@ const writes = vi.hoisted(() => ({
   deleteSolution: vi.fn(async () => {}),
 }))
 
-/** The URL's search, as the router keeps it: replace changes it, and the page re-reads it. */
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
 const push = vi.fn()
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push }),
-    usePathname: () => "/solutions",
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
+// The address is the real one; only the way to another page is watched.
+vi.mock("next/navigation", async () => ({ ...(await import("@/test-utils/next-address")), useRouter: () => ({ push, replace: (href: string) => window.history.replaceState(null, "", href) }) }))
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
@@ -55,8 +41,7 @@ vi.mock("@/lib/backend", () => ({
 }))
 
 beforeEach(() => {
-  url.search = ""
-  replace.mockClear()
+  goTo("/solutions")
   push.mockClear()
   Object.values(writes).forEach((w) => w.mockClear())
 })
@@ -76,7 +61,7 @@ const journalEntry = (solutionId: string, date: string) => ({ id: "j1", userId: 
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
 
 async function show(search = "") {
-  url.search = search
+  goTo(`/solutions${search}`)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <SolutionCatalog />
@@ -163,7 +148,7 @@ describe("the Solutions catalog", () => {
     await withData({ getSolutions: [ROAD, solution({ id: "s5", clientId: "c1", name: "Tuning", kind: "advisory" })] }, async () => {
       await show()
       await pick(screen.getByRole("combobox", { name: "Kind" }), "Advisory")
-      expect(replace).toHaveBeenLastCalledWith("/solutions?kind=advisory", { scroll: false })
+      expect(address()).toBe("/solutions?kind=advisory")
       await waitFor(() => expect(names()).toEqual(["Tuning"]))
     })
   })
@@ -176,24 +161,24 @@ describe("the Solutions catalog", () => {
 
     // Radix selects a tab on mousedown.
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Delivered 1" }))
-    expect(replace).toHaveBeenLastCalledWith("/solutions?client=c1&status=delivered", { scroll: false })
+    expect(address()).toBe("/solutions?client=c1&status=delivered")
     await waitFor(() => expect(names()).toEqual(["Product knowledge graph"]))
     expect(screen.getByRole("tab", { name: "Delivered 1" })).toHaveAttribute("aria-selected", "true")
 
     await pick(screen.getByRole("combobox", { name: "Client" }), "All clients")
-    expect(replace).toHaveBeenLastCalledWith("/solutions?status=delivered", { scroll: false })
+    expect(address()).toBe("/solutions?status=delivered")
   })
 
   it("narrows by one technology in use, and Show All clears every filter and the search", async () => {
     await show("?q=a")
     await pick(screen.getByRole("combobox", { name: "Stack" }), "kafka")
-    expect(replace).toHaveBeenLastCalledWith("/solutions?q=a&stack=kafka", { scroll: false })
+    expect(address()).toBe("/solutions?q=a&stack=kafka")
     await waitFor(() => expect(names()).toEqual(["Store search", "Product knowledge graph"]))
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Retired 0" }))
     await screen.findByText(/No solutions match these filters/)
     fireEvent.click(screen.getByRole("button", { name: "Show All" }))
-    expect(replace).toHaveBeenLastCalledWith("/solutions", { scroll: false })
+    expect(address()).toBe("/solutions")
     await waitFor(() => expect(names()).toHaveLength(3))
     expect(screen.getByRole("searchbox", { name: "Search solutions" })).toHaveValue("")
   })
@@ -201,7 +186,7 @@ describe("the Solutions catalog", () => {
   it("searches as you type, into ?q=, and reads it back from a link", async () => {
     await show()
     type(screen.getByRole("searchbox", { name: "Search solutions" }), "search time")
-    expect(replace).toHaveBeenLastCalledWith("/solutions?q=search+time", { scroll: false })
+    expect(address()).toBe("/solutions?q=search+time")
     expect(names()).toEqual(["Product knowledge graph"])
     cleanup()
 
@@ -214,29 +199,35 @@ describe("the Solutions catalog", () => {
     await show("?q=CHURN&status=retired")
     const box = screen.getByRole("searchbox", { name: "Search solutions" })
     // The sidebar's Solutions link: /solutions, no filters.
-    act(() => url.set(""))
+    act(() => goTo("/solutions"))
     expect(box).toHaveValue("")
     expect(names()).toHaveLength(3)
 
     // The router lags behind the typing: "s" lands after "st" is typed.
-    replace.mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
+    const late = vi.spyOn(window.history, "replaceState").mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
     type(box, "s")
     type(box, "st")
-    act(() => url.set("?q=s"))
+    act(() => goTo("/solutions?q=s"))
     expect(box).toHaveValue("st")
-    act(() => url.set("?q=st"))
+    act(() => goTo("/solutions?q=st"))
     expect(box).toHaveValue("st")
     expect(names()).toEqual(["Store search"])
+    late.mockRestore()
+  })
+
+  it("remembers its filters, for the way back from a solution", async () => {
+    await show("?status=delivered")
+    expect(lastAddress("/solutions")).toBe("/solutions?status=delivered")
   })
 
   it("sends an old ?solution= link, from when a solution opened in a sheet, to its page", async () => {
-    url.search = "?status=delivered&solution=s1"
+    goTo("/solutions?status=delivered&solution=s1")
     render(
       <QueryClientProvider client={new QueryClient()}>
         <SolutionCatalog />
       </QueryClientProvider>,
     )
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/solutions/s1"))
+    await waitFor(() => expect(address()).toBe("/solutions/s1"))
     // No catalog flashes on the way.
     expect(screen.queryByRole("heading", { name: "Solutions" })).not.toBeInTheDocument()
     expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument()
@@ -263,7 +254,7 @@ describe("Present", () => {
     await withData(priced, async () => {
       await show()
       fireEvent.click(screen.getByRole("button", { name: "Present" }))
-      expect(replace).toHaveBeenLastCalledWith("/solutions?present=1", { scroll: false })
+      expect(address()).toBe("/solutions?present=1")
     })
   })
 
@@ -285,9 +276,9 @@ describe("Present", () => {
     await withData(priced, async () => {
       await show("?present=1")
       fireEvent.mouseDown(screen.getByRole("tab", { name: "Building 1" }))
-      expect(replace).toHaveBeenLastCalledWith("/solutions?present=1&status=building", { scroll: false })
+      expect(address()).toBe("/solutions?present=1&status=building")
       fireEvent.click(screen.getByRole("button", { name: "Stop Presenting" }))
-      expect(replace).toHaveBeenLastCalledWith("/solutions?status=building", { scroll: false })
+      expect(address()).toBe("/solutions?status=building")
     })
   })
 })

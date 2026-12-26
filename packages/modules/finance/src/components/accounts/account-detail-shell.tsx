@@ -9,6 +9,7 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
 import { subMonths, subYears } from "date-fns"
@@ -72,6 +73,7 @@ export function AccountDetailShell({ accountId }: AccountDetailShellProps) {
     refetch: refetchAccount,
   } = useAccount(user?.id, accountId)
   const { data: accounts, isPending: accountsPending } = useAccounts(user?.id)
+  useRecordTitle(account?.name)
 
   const { selected, ids: selectedIds, toggle, set: selectRows, remove: removeSelected, sync: syncSelection, clear: clearSelection } = useRowSelection()
   const [page, setPage] = useState(0)

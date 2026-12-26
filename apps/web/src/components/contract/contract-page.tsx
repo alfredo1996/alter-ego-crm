@@ -3,6 +3,7 @@
 import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { OnThisPage } from "@alter-ego/ui/page/on-this-page"
 import { pageState } from "@alter-ego/ui/page/page-state"
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { Button } from "@alter-ego/ui/ui/button"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -31,6 +32,7 @@ import { useSolutions } from "@/hooks/use-solutions"
 import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { contractFigures } from "@/lib/contract-page"
+import { engagementLabel } from "@/lib/engagements"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { isModuleOn } from "@/modules"
@@ -58,6 +60,9 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const invoices = invoicing ? (invoicesQuery.data ?? []) : []
   const allocations = allocationsQuery.data ?? []
   const contracts = useContractActions({ userId, clients, engagements, allocations, invoices, onDeleted: () => router.push("/contracts") })
+
+  const named = engagements.find((e) => e.id === contractId)
+  useRecordTitle(named && engagementLabel(named))
 
   const gate = pageState([
     clientsQuery, engagementsQuery, ...(invoicing ? [invoicesQuery] : []), allocationsQuery, timecardsQuery,

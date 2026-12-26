@@ -9,6 +9,7 @@ import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarMonths, format, subMonths } from "date-fns"
 import { Pencil } from "lucide-react"
@@ -57,7 +58,6 @@ const GRID_BACK = 2
 const GRID_MONTHS_AHEAD = 12
 /** The longest horizon; the projection is built once for it and sliced. */
 const HORIZONS = ["3", "6", "12"] as const
-type Horizon = (typeof HORIZONS)[number]
 
 export function ProjectionsShell() {
   const tr = useTranslations()
@@ -97,10 +97,11 @@ export function ProjectionsShell() {
 
   const { apply: applyHours, change: changeDays, undo, clearUndo, setMonthDays } = useApplyHours(user?.id)
 
-  const [horizon, setHorizon] = useState<Horizon>("6")
-  const [scenario, setScenario] = useState<"committed" | "weighted">("committed")
+  const [params, go] = useViewParams()
+  const horizon = HORIZONS.find((h) => h === params.get("months")) ?? "6"
+  const scenario = params.get("count") === "weighted" ? "weighted" : "committed"
+  const detail = params.get("by") === "month"
   const [editing, setEditing] = useState(false)
-  const [detail, setDetail] = useState(false)
   const [floorOpen, setFloorOpen] = useState(false)
   const months = Number(horizon)
 
@@ -246,13 +247,13 @@ export function ProjectionsShell() {
             <SegmentedButtons
               aria-label={t("projections.horizon")}
               value={horizon}
-              onChange={setHorizon}
+              onChange={(h) => go({ months: h === "6" ? null : h })}
               options={HORIZONS.map((h) => ({ value: h, label: t("projections.months", { n: Number(h) }) }))}
             />
             <SegmentedButtons
               aria-label={t("plan.projection.whatToCount")}
               value={scenario}
-              onChange={setScenario}
+              onChange={(s) => go({ count: s === "weighted" ? s : null })}
               options={[
                 { value: "committed", label: t("plan.projection.committed") },
                 { value: "weighted", label: t("plan.projection.weighted") },
@@ -347,7 +348,7 @@ export function ProjectionsShell() {
           <button
             type="button"
             aria-expanded={detail}
-            onClick={() => setDetail((v) => !v)}
+            onClick={() => go({ by: detail ? null : "month" })}
             className="flex w-full items-baseline gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
           >
             {t("projections.byMonth.title")}
