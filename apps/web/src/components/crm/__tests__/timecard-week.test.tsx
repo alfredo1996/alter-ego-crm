@@ -283,6 +283,7 @@ describe("a contract with a collaborator on it", () => {
     expect(screen.getByRole("rowheader", { name: "Acme · Platform · Giulia Neri" })).toHaveTextContent("Giulia Neri€320/day")
     expect(screen.queryByRole("rowheader", { name: /Support · You/ })).toBeNull()
     expect(screen.getByRole("rowheader", { name: "Acme · Support" })).toBeInTheDocument()
+    expect(within(screen.getByRole("rowheader", { name: "Acme · Platform" })).getByRole("link", { name: "Platform" })).toHaveAttribute("href", "/contracts/e1")
   })
 
   it("totals both on the contract's row, and reads each person's cells", async () => {
@@ -494,6 +495,8 @@ it("names the client and each contract as links, and the client's row still fold
   const table = await screen.findByRole("table")
   expect(hrefs(table, "Acme")).toEqual(["/clients/c1"])
   expect(hrefs(table, "Platform")).toEqual(["/contracts/e1"])
+  // Named once: the button's words and the name beside it are not read one after the other.
+  expect(within(table).getByRole("rowheader", { name: /^Acme 2 contracts/ })).toHaveAttribute("aria-label", "Acme 2 contracts")
   const fold = within(table).getByRole("button", { name: "Acme 2 contracts" })
   expect(fold.querySelector("a")).toBeNull()
   fireEvent.click(fold)

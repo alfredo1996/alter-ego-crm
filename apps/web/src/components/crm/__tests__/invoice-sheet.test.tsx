@@ -966,3 +966,9 @@ it("names the customer and each contract as links, and asks before leaving unsav
   expect(fireEvent.click(customer)).toBe(false)
   expect(await screen.findByRole("alertdialog", { name: "Discard Changes" })).toBeInTheDocument()
 })
+
+it("closes when a name is followed with nothing to discard", async () => {
+  const sheet = await open({ kind: "edit", invoiceId: "i17" }, "Invoice 17/2026")
+  fireEvent.click(within(sheet).getAllByRole("link").find((a) => a.getAttribute("href")!.startsWith("/clients/"))!)
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})

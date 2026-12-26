@@ -3,7 +3,7 @@
  * (columns, cards, the phone's one-column tabs, Done's last ten, the search).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addDays, format, subDays } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -311,19 +311,35 @@ describe("the names on a task", () => {
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
-  it("leave a dirty dialog only after asking", async () => {
+  it("close the dialog when followed: at once when clean, after Discard Changes when dirty", async () => {
     await show()
-    fireEvent.click(within(card("Load store hierarchy")).getByRole("button", { name: "Load store hierarchy" }))
-    const dialog = await screen.findByRole("dialog", { name: "Load store hierarchy" })
+    const openTask = async () => {
+      fireEvent.click(within(card("Load store hierarchy")).getByRole("button", { name: "Load store hierarchy" }))
+      return screen.findByRole("dialog", { name: "Load store hierarchy" })
+    }
+    const nameIn = (dialog: HTMLElement) => within(dialog).getByRole("link", { name: "Nordwind Retail S.p.A." })
+    let dialog = await openTask()
     expect(hrefs(dialog, "Open Contract")).toEqual(["/contracts/e1"])
-    const link = within(dialog).getByRole("link", { name: "Nordwind Retail S.p.A." })
-    // Untouched, the link is the browser's (and next/link's) to follow.
-    fireEvent.click(link)
+    // A new tab leaves the dialog where it is.
+    fireEvent.click(nameIn(dialog), { metaKey: true })
+    expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
+    fireEvent.click(nameIn(dialog))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(screen.queryByRole("alertdialog")).toBeNull()
+
+    dialog = await openTask()
+    const link = nameIn(dialog)
+    // Heard only by a click the guard lets through.
+    const followed = vi.fn()
+    link.addEventListener("click", followed)
     fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Load the hierarchy" } })
     expect(fireEvent.click(link)).toBe(false)
-    const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
-    fireEvent.click(within(ask).getByRole("button", { name: "Keep Editing" }))
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Discard Changes" })).getByRole("button", { name: "Keep Editing" }))
     expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
+    expect(followed).not.toHaveBeenCalled()
+    fireEvent.click(link)
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Discard Changes" })).getByRole("button", { name: "Discard Changes" }))
+    expect(followed).toHaveBeenCalledOnce()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

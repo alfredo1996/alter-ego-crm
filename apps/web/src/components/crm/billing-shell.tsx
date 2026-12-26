@@ -520,19 +520,19 @@ function ReadyCard({ item }: { item: ReadyItem }) {
       // A phone's row: the name over its meta, then the amount, then the chevron.
       className="grid h-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 max-sm:min-h-16 max-sm:rounded-none max-sm:border-0 max-sm:py-2.5 max-sm:pr-3 max-sm:pl-4 max-sm:shadow-none sm:flex sm:flex-col sm:items-start sm:gap-2"
     >
-      <h3 id={id} className="truncate text-[15px] font-medium sm:text-sm sm:text-subtle-foreground">
-        <ClientLink id={item.clientId} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-0">{item.name}</ClientLink>
+      <h3 id={id} className="text-[15px] font-medium sm:text-sm sm:text-subtle-foreground [overflow-wrap:anywhere]">
+        <ClientLink id={item.clientId} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-1">{item.name}</ClientLink>
       </h3>
       <p className="col-start-2 row-span-2 row-start-1 text-[15px] font-semibold whitespace-nowrap tabular-nums sm:text-2xl sm:tracking-[-0.02em]">
         {eurCents(item.amount)}
         {item.vat && <span className="text-meta font-normal tracking-normal text-muted-foreground max-sm:hidden"> {t("invoices.plusVat")}</span>}
       </p>
-      <p className="truncate text-meta text-muted-foreground tabular-nums sm:text-subtle-foreground">
+      <p className="text-meta text-muted-foreground tabular-nums [overflow-wrap:anywhere] sm:text-subtle-foreground">
         {[item.period, `${item.hours} h`].join(" · ")}
         {item.contracts.map((c) => (
           <Fragment key={c.id}>
             {" · "}
-            <ContractLink id={c.id} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-0">{c.name}</ContractLink>
+            <ContractLink id={c.id} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-1">{c.name}</ContractLink>
           </Fragment>
         ))}
       </p>

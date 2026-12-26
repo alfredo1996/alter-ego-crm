@@ -11,8 +11,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { lastAddress } from "@/hooks/use-view-params"
 
-import { SolutionCatalog } from "../solution-catalog"
+import { SolutionCard, SolutionCatalog } from "../solution-catalog"
 import { CAPPED, DATA, ROAD, solution } from "./solution-fixtures"
+
+import type { Engagement } from "@/types"
 
 const writes = vi.hoisted(() => ({
   createSolution: vi.fn(async (_u: string, input: object) => ({ id: "s9", ...input })),
@@ -405,4 +407,12 @@ it("names a row's client as a link above the row's own, and as text when present
   cleanup()
   await show("?present=1")
   for (const a of screen.getAllByRole("link")) expect(a.getAttribute("href")).not.toMatch(/^\/(clients|contracts)\//)
+})
+
+it("names a solution card's contract as a link above the card's own", () => {
+  const contract = (DATA.getEngagements as Engagement[]).find((e) => e.id === "e1")!
+  render(<SolutionCard solution={solution({ id: "s1", clientId: "c1", name: "Product knowledge graph", engagementId: "e1" })} client="Retail" contract={contract} />)
+  const link = screen.getByRole("link", { name: "Product graph" })
+  expect(link).toHaveAttribute("href", "/contracts/e1")
+  expect(link).toHaveClass("z-10")
 })

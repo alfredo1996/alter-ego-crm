@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { ContractLink } from "@/components/entity-link"
 import { useDeleteJournalEntry } from "@/hooks/use-journal"
 import { engagementLabel } from "@/lib/engagements"
 import { previousEntry, replacementOf, threadState } from "@/lib/journal-threads"
@@ -73,7 +74,11 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
         <span className="text-sm font-semibold">{label}</span>
         {entry?.time && <span className="text-xs text-muted-foreground tabular-nums">{entry.time}</span>}
         {chip}
-        {contract && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{engagementLabel(contract)}</span>}
+        {contract && (
+          <ContractLink id={contract.id} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {engagementLabel(contract)}
+          </ContractLink>
+        )}
       </div>
     )
   }
@@ -178,7 +183,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
             {readOnly ? (
               <span className="text-sm text-muted-foreground">{t("solutionPage.journal.fromMeetings")}</span>
             ) : (
-              <Link href={`/clients/${solution.clientId}#meetings`} className="self-start rounded-sm text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3">
+              <Link data-entity-link href={`/clients/${solution.clientId}#meetings`} className="self-start rounded-sm text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3">
                 {t("solutionPage.journal.fromMeetings")}
               </Link>
             )}

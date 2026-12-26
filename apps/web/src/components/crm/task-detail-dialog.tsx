@@ -189,7 +189,7 @@ function TaskDetails({
     updateTask.mutate({ id: task.id, input: update }, { onSuccess: onClose })
   }
 
-  const leave = useLeaveGuard(dirty)
+  const leave = useLeaveGuard(dirty, onClose)
 
   // Unsaved edits go only through Cancel or the close button, never through
   // a stray click beside the dialog or an Escape meant for a field.

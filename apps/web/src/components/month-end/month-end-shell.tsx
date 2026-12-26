@@ -379,11 +379,6 @@ export function MonthEndShell() {
     })
   }
 
-  /**
-   * The item's buttons: the fix in place where a window for it exists, else a
-   * link to the screen that fixes it. Each is described by the item's text, so
-   * two "Mark Paid" in a step say which invoice they are about.
-   */
   /** An item's own actions, and the way to its contract: the line's words are one built string. */
   const actionsOf = (item: MonthEndItem, step: StepKey, describedBy: string): ReactNode => {
     const own = ownActions(item, step, describedBy)
@@ -397,6 +392,11 @@ export function MonthEndShell() {
       </>
     )
   }
+  /**
+   * The item's buttons: the fix in place where a window for it exists, else a
+   * link to the screen that fixes it. Each is described by the item's text, so
+   * two "Mark Paid" in a step say which invoice they are about.
+   */
   const ownActions = (item: MonthEndItem, step: StepKey, describedBy: string): ReactNode => {
     const button = (label: string, onClick: () => void, disabled = false) => (
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} aria-describedby={describedBy}>

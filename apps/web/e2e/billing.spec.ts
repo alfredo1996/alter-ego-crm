@@ -62,7 +62,6 @@ async function seed(page: Page, data: Seed) {
 async function openClient(page: Page, client: string) {
   // Creating a client or a contract from the list lands on its page: go back to the list first.
   await navigateTo(page, "Clients", "/clients")
-  await navigateTo(page, "Clients", "/clients")
   await page.getByRole("heading", { name: client }).getByRole("link").click()
   await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible()
 }

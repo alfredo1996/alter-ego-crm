@@ -42,6 +42,7 @@ import { StepDialog, type StepPayerOption } from "@/components/crm/step-dialog"
 import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { ClientLink, ContractLink } from "@/components/entity-link"
+import { useLeaveGuard } from "@/components/use-leave-guard"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
@@ -316,9 +317,9 @@ function SolutionBody({
   /** Edit Step's step ("new" = Add Step) and its opening, so a draft never outlives it. */
   const [stepEdit, setStepEdit] = useState<{ index: number | "new"; session: number } | null>(null)
   const [deletingStep, setDeletingStep] = useState<number | null>(null)
-  /** Log Work's entry ("new" files one) and its opening, so a draft never outlives it. */
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [addingTask, setAddingTask] = useState(false)
+  /** Log Work's entry ("new" files one) and its opening, so a draft never outlives it. */
   const createTask = useCreateTask(userId)
   const [logging, setLogging] = useState<{ entry: JournalEntry | "new"; session: number } | null>(null)
   const openLog = (entry: JournalEntry | "new") => setLogging((l) => ({ entry, session: (l?.session ?? 0) + 1 }))
@@ -422,7 +423,7 @@ function SolutionBody({
   const modelChanged = !same(model, base)
   const dirty = modelChanged || SOLUTION_SECTIONS.some(({ key }) => changed(key))
 
-  // A reload or a closed tab with unsaved edits asks first; the breadcrumb asks through Discard Changes.
+  // A reload or a closed tab with unsaved edits asks first; the breadcrumb and a name's link ask through Discard Changes.
   // ponytail: the sidebar's links leave without asking; a router guard if lost edits get reported.
   useEffect(() => {
     if (!dirty) return
@@ -430,6 +431,8 @@ function SolutionBody({
     window.addEventListener("beforeunload", keep)
     return () => window.removeEventListener("beforeunload", keep)
   }, [dirty])
+  // Names in the task dialog bubble here too: its own guard covers only the task's fields.
+  const leave = useLeaveGuard(dirty)
 
   /** Closes a section's editor. Focus in it, or dropped (a disabled Save drops it), goes to its Write/Edit button, not the page's top. */
   function closeEditor(key: SolutionSectionKey) {
@@ -928,7 +931,8 @@ function SolutionBody({
   const back = href(lastAddress("/solutions"))
 
   return (
-    <div className="flex flex-col gap-6 sm:gap-7">
+    <div className="flex flex-col gap-6 sm:gap-7" onClickCapture={leave.onClickCapture}>
+      {leave.ask}
       {present && <PresentBanner />}
       <PageHeader
         size="detail"

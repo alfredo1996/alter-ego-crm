@@ -22,6 +22,7 @@ import type { MouseEvent, ReactNode } from "react"
 
 const writes = vi.hoisted(() => ({
   updateSolution: vi.fn(async () => ({})),
+  createTask: vi.fn(async () => ({ id: "new-task" })),
   deleteSolution: vi.fn(async () => {}),
   createJournalEntry: vi.fn(async () => ({})),
   updateJournalEntry: vi.fn(async () => ({})),
@@ -1396,4 +1397,62 @@ describe("the names on a solution", () => {
       expect(within(card()).queryByRole("button", { name: "Back up and restore" })).toBeNull()
     })
   })
+})
+
+it("files Add Task on the step's contract, not the solution's", async () => {
+  await withSolution({ ...ROAD, engagementId: "e1" }, async () => {
+    fireEvent.click(button("Add Task"))
+    const form = await screen.findByRole("dialog", { name: "New Task" })
+    type(within(form).getByLabelText("Title"), "Tune the load")
+    fireEvent.click(within(form).getByRole("button", { name: "Add Task" }))
+    await waitFor(() => expect(writes.createTask).toHaveBeenCalledWith("u1", expect.objectContaining({ title: "Tune the load", engagementId: "e4" })))
+  })
+})
+
+describe("a name's link with unsaved section text", () => {
+  const clientLink = () => screen.getAllByRole("link", { name: "Nordwind Retail S.p.A." })[0]
+  const contractLinks = () => screen.getAllByRole("link", { name: "Guest MVP" })
+  const meetings = () => screen.getAllByRole("link", { name: "From Meetings" })[0]
+
+  it.each([
+    ["the client", clientLink],
+    ["the contract in the header", () => contractLinks()[0]],
+    ["the contract on the Now card", () => contractLinks().at(-1)!],
+    ["From Meetings", meetings],
+  ])("asks before %s discards it", async (_name, link) => {
+    await withSolution(ROAD, async () => {
+      fireEvent.click(button("Add Entity"))
+      expect(fireEvent.click(link())).toBe(false)
+      expect(await screen.findByRole("alertdialog", { name: "Discard Changes" })).toBeInTheDocument()
+    })
+  })
+
+  it("asks once for a link in a task's dialog, and not at all once nothing is unsaved", async () => {
+    await withSolution(ROAD, async () => {
+      expect(screen.queryByRole("alertdialog")).toBeNull()
+      fireEvent.click(button("Add Entity"))
+      fireEvent.click(screen.getByRole("button", { name: "Back up and restore" }))
+      const task = await screen.findByRole("dialog", { name: "Back up and restore" })
+      fireEvent.click(within(task).getByRole("link", { name: "Nordwind Retail S.p.A." }))
+      const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
+      fireEvent.click(within(ask).getByRole("button", { name: "Discard Changes" }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    })
+  })
+})
+
+it("names a journal entry's contract as a link", async () => {
+  const stored = DATA.getJournal
+  DATA.getJournal = [
+    { id: "p1", userId: "u1", clientId: "c1", solutionId: "s4", engagementId: "e4", kind: "work", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: null, text: "Loaded.", decisions: [], links: [], next: null, source: null, createdAt: new Date(), updatedAt: new Date() },
+  ]
+  try {
+    await withSolution(ROAD, async () => {
+      const journal = screen.getByRole("heading", { level: 2, name: "Journal" }).closest("section")!
+      expect(within(journal).getByRole("link", { name: "Guest MVP" })).toHaveAttribute("href", "/contracts/e4")
+    })
+  } finally {
+    DATA.getJournal = stored
+  }
 })

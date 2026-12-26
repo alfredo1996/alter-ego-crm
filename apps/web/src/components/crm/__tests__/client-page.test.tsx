@@ -830,9 +830,11 @@ it("names each contract as a link: its card's heading, a task's tag and a meetin
 it("stays on the client page after New Contract, with a way to open it", async () => {
   writes.createEngagement.mockResolvedValue({ id: "new-contract" })
   await renderPage("c4", "Delta")
+  const address = window.location.href
   fireEvent.click(within(card("contracts")).getByRole("button", { name: "New Contract" }))
   const dialog = await screen.findByRole("dialog")
   dialog.querySelector("form")!.noValidate = true
   fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
   expect(await screen.findByRole("link", { name: "Open Contract" })).toHaveAttribute("href", "/contracts/new-contract")
+  expect(window.location.href).toBe(address)
 })

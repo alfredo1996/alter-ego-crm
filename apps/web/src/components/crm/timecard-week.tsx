@@ -629,7 +629,12 @@ function WeekGrid({
               <tbody key={clientId}>
                 {/* Always drawn: a folded client still shows its day and week totals. */}
                 <tr className="border-b border-hairline bg-muted/30">
-                  <th scope="rowgroup" className="px-1 py-0.5 text-left font-normal">
+                  <th
+                    scope="rowgroup"
+                    // As the contract rows: named once, not the fold button's label and the words beside it.
+                    aria-label={`${client} ${t("timecardWeek.contracts", { n: contractCount })}`}
+                    className="px-1 py-0.5 text-left font-normal"
+                  >
                     {/* The fold button is stretched over the row; the client's name, a link, sits above it. */}
                     <div className="relative flex w-full items-center gap-1 rounded-md px-2 py-1 pointer-coarse:min-h-11 hover:bg-accent">
                       <button

@@ -382,6 +382,10 @@ describe("the names on the Pipeline", () => {
     const table = within(screen.getByRole("region", { name: "Closed" })).getByRole("table")
     expect(hrefs(table, "Vela Analytics Srl")).toEqual(["/clients/c3"])
     expect(hrefs(table, "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
+    // A phone's list, in place of the table.
+    const list = within(screen.getByRole("region", { name: "Closed" })).getByRole("list")
+    expect(hrefs(list, "Vela Analytics Srl")).toEqual(["/clients/c3"])
+    expect(hrefs(list, "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
   })
 
   it("offers Open Contract after winning a deal", async () => {

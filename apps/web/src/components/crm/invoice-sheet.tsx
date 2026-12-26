@@ -895,7 +895,7 @@ function InvoiceForm({
     })
   }
 
-  const leave = useLeaveGuard(dirty)
+  const leave = useLeaveGuard(dirty, close)
 
   // Unsaved edits go only through Cancel or the close button, never a stray click beside the panel.
   const keepEdits = (e: Event) => {

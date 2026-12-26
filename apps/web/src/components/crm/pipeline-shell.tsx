@@ -169,8 +169,8 @@ export function PipelineShell() {
 
   const clientName = new Map(clients.map((c) => [c.id, c.name]))
   const nameOf = (o: Opportunity) => clientName.get(o.clientId) ?? "—"
-  // By either side of the link: the contract is written first, so the deal's own half can be missing.
   const linkedClient = (o: Opportunity) => (clientName.has(o.clientId) ? o.clientId : null)
+  // By either side of the link: the contract is written first, so the deal's own half can be missing.
   const contractOf = (o: Opportunity) => engagements.find((e) => e.id === o.engagementId || e.opportunityId === o.id)
   /** A deal saved as Won with no contract: the same prefilled dialog the card's Won button opens. */
   const offerContract = (o: Opportunity) => {

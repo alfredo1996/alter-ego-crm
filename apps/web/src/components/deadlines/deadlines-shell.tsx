@@ -596,6 +596,8 @@ const QUIET =
 function Row({ item, client, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
   const t = say(useTranslations())
   const titleId = useId()
+  // Where the detail names the client: at its end, or before "from the plan".
+  const at = client ? item.detail.lastIndexOf(client.name) : -1
   const overdue = !item.isDone && item.date < today
   const date = day(item.date)
   // An invoice brings money in (a credit note takes it back); your own deadline is money out.
@@ -690,10 +692,11 @@ function Row({ item, client, today, onOpen, onToggle, markPaid, paidOn }: RowPro
           )}
           <TagChip>{t(item.source === "manual" ? KIND_LABELS[item.kind] : SOURCE_CHIP[item.source])}</TagChip>
           <span className="min-w-0 [overflow-wrap:anywhere]">
-            {client && item.detail.endsWith(client.name) ? (
+            {client && at >= 0 ? (
               <>
-                {item.detail.slice(0, -client.name.length)}
+                {item.detail.slice(0, at)}
                 <ClientLink id={client.id}>{client.name}</ClientLink>
+                {item.detail.slice(at + client.name.length)}
               </>
             ) : (
               item.detail

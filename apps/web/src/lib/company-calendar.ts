@@ -121,7 +121,8 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
   for (const burnDown of input.burnDowns ?? []) {
     if (!burnDown.exhaustionMonth) continue
     const date = monthEnd(burnDown.exhaustionMonth)
-    const name = input.engagements?.find((e) => e.id === burnDown.sourceId)?.name?.trim()
+    const engagement = input.engagements?.find((e) => e.id === burnDown.sourceId)
+    const name = engagement?.name?.trim()
     items.push({
       date,
       source: "milestone",
@@ -130,6 +131,7 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
       detail: t("deadlines.item.fromPlan", { client: burnDown.clientName }),
       amount: null,
       isDone: date < today,
+      clientId: engagement?.clientId,
     })
   }
 

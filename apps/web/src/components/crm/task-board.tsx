@@ -160,11 +160,11 @@ export function TaskBoard() {
     const client = clientName.get(taskClientId(task, engagements) ?? "") ?? "—"
     return (
       <>
-        <ClientLink id={taskClientId(task, engagements)} className="pointer-coarse:my-0">{client}</ClientLink>
+        <ClientLink id={taskClientId(task, engagements)} className="pointer-coarse:my-0 pointer-coarse:py-1">{client}</ClientLink>
         {engagement && (
           <>
             {" · "}
-            <ContractLink id={engagement.id} className="pointer-coarse:my-0">{engagementLabel(engagement)}</ContractLink>
+            <ContractLink id={engagement.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{engagementLabel(engagement)}</ContractLink>
           </>
         )}
       </>
