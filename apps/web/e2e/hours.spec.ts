@@ -493,9 +493,10 @@ test.describe("Hours", () => {
     // Next walks up to the week holding the last day that takes hours, then stops.
     const next = page.getByRole("link", { name: "Next week" })
     for (let i = 0; i < 15 && (await next.count()) > 0; i++) {
-      const url = page.url()
+      const { pathname, search } = new URL(page.url())
       await next.click()
-      await expect(page).not.toHaveURL(url)
+      // The new week is drawn, not only its address: until then Next is still the old week's.
+      await expect(page.getByRole("link", { name: "Previous week" })).toHaveAttribute("href", pathname + search)
       await expect(row).toBeVisible()
     }
     await expect(page.getByRole("button", { name: "Next week" })).toBeDisabled()

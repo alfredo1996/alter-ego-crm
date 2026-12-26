@@ -101,17 +101,20 @@ test.describe("CRM", () => {
   test.describe("pipeline", () => {
     test("Deadlines to one deal: Open Deal opens that deal, over its client's board", async ({ page }) => {
       const name = uniqueName("Followed")
-      await navigateTo(page, "Pipeline", "/pipeline")
-      await createOpportunity(page, name, `${name} first`)
+      // Written before any page of the CRM reads the deals, so none is served from the cache.
       await page.evaluate(async (name) => {
         const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
         const u = (await backend.auth.getCurrentUser())!.id
-        const first = (await backend.db.getOpportunities(u)).find((o) => o.title === `${name} first`)!
-        await backend.db.updateOpportunity(u, first.id, { nextActionDate: new Date(Date.now() + 864e5), nextActionNote: `${name} call` })
-        await backend.db.createOpportunity(u, { ...first, title: `${name} second` })
+        const client = await backend.db.createClient(u, { name })
+        const deal = {
+          clientId: client.id, stage: "proposal" as const, probability: 50, dailyRate: 500,
+          estimatedDaysPerMonth: 5, estimatedDurationMonths: 3, vatApplicable: true,
+        }
+        const nextActionDate = new Date(Date.now() + 864e5)
+        await backend.db.createOpportunity(u, { ...deal, title: `${name} first`, nextActionDate, nextActionNote: `${name} call` })
+        await backend.db.createOpportunity(u, { ...deal, title: `${name} second` })
       }, name)
 
-      // A client-side round trip reads them.
       await navigateTo(page, "Deadlines", "/deadlines")
       await page.getByRole("listitem", { name: `${name} call` }).getByRole("link", { name: "Open Deal" }).click()
 
