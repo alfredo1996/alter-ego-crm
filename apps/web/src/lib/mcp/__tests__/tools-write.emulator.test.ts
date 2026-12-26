@@ -23,6 +23,7 @@ import { getAdminFirestore } from "@/lib/firebase-admin-client"
 import { getFirebaseAuth } from "@/lib/firebase-client"
 import { s256 } from "@/lib/oauth/pkce"
 import { getToken } from "@/lib/oauth/store"
+import { MEETING_TEXT_MAX } from "@/types/schemas"
 
 const ORIGIN = "https://mcp.test"
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback"
@@ -2368,7 +2369,7 @@ describe("log_meeting / update_meeting", () => {
     const blank = await callTool("log_meeting", { client: "Sigma", text: "   " })
     expect(String(blank.payload.error)).toContain("Write what happened")
     // Over the cap is the SDK's input error, never a silent cut.
-    const res = await mcp(rpcRequest(writeBearer, "log_meeting", { client: "Sigma", text: "x".repeat(5001) }))
+    const res = await mcp(rpcRequest(writeBearer, "log_meeting", { client: "Sigma", text: "x".repeat(MEETING_TEXT_MAX + 1) }))
     const dataLine = (await res.text()).split("\n").find((l) => l.startsWith("data: "))!
     const rpc = JSON.parse(dataLine.slice(6)) as { error?: unknown; result?: { isError?: boolean } }
     expect(rpc.error !== undefined || rpc.result?.isError === true).toBe(true)
