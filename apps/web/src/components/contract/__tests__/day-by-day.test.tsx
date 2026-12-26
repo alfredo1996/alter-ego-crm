@@ -353,35 +353,69 @@ describe("Day by Day's form", () => {
     expect(await hours()).toEqual([[TODAY, "them", 2], [TODAY, "you", 4]])
   })
 
-  it("refuses hours for someone not on the contract on the new date, and leaves the owner's", async () => {
-    await giulia("2026-10", "2026-11")
-    await timecard("2026-12-08", 8)
-    const section = await show()
-    const dialog = openForm(section)
-    date(dialog, "2026-11-27")
-    await choose(dialog, "Who", "Giulia Neri")
-    type(dialog, "Hours", "3")
-    date(dialog, "2026-12-08")
-    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("Giulia Neri")
-    press(dialog, "Save")
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Giulia Neri is not on this contract that week: pick who the hours are for.")
-    expect(await hours()).toEqual([["2026-12-08", "you", 8]])
+  // Hours are of whoever Who shows when they are typed or cleared: any change of date or person drops them.
+  describe.each<[string, string[], "set" | "delete" | null]>([
+    ["untouched", [], null],
+    ["typed", ["5"], "set"],
+    ["cleared", [""], "delete"],
+    ["typed then cleared", ["5", ""], "delete"],
+  ])("with the Hours field %s", (_, typed, op) => {
+    // Giulia is on the contract until November: ON is another of her days, OFF is not.
+    const [DAY, ON, OFF] = ["2026-11-27", "2026-11-20", "2026-12-08"]
+    type Dialog = ReturnType<typeof form>
+    const field = (d: Dialog) => typed.forEach((value) => type(d, "Hours", value))
+    const to = (day: string) => (d: Dialog) => date(d, day)
+    const who = (name: string) => (d: Dialog) => choose(d, "Who", name)
+
+    it.each<[string, ((d: Dialog) => unknown)[], [string, "you" | "them"] | null]>([
+      ["saved as is", [field], [DAY, "them"]],
+      ["then another day she is on", [field, to(ON)], null],
+      ["then a day she is off, so Who falls back", [field, to(OFF)], null],
+      ["then another person", [field, who("You")], null],
+      ["then another day and back", [field, to(ON), to(DAY)], null],
+      ["then a day she is off and back", [field, to(OFF), to(DAY)], null],
+      ["then another person and back", [field, who("You"), who("Giulia Neri")], null],
+      ["after Who fell back", [to(OFF), field], [OFF, "you"]],
+      ["after Who fell back, then back", [to(OFF), field, to(DAY)], null],
+    ])("%s", async (_, steps, target) => {
+      const person = await giulia("2026-10", "2026-11")
+      for (const [day, h] of [[DAY, 8], [ON, 4], [OFF, 6]] as const) await timecard(day, h)
+      for (const [day, h] of [[DAY, 3], [ON, 2]] as const) await timecard(day, h, person.id)
+      const set = vi.spyOn(db(), "setTimecard")
+      const del = vi.spyOn(db(), "deleteTimecard")
+      const section = await show()
+      const dialog = openForm(section)
+      date(dialog, DAY)
+      await choose(dialog, "Who", "Giulia Neri")
+      for (const step of steps) await step(dialog)
+      type(dialog, TEXT, "Note")
+      press(dialog, "Save")
+      await closed(section)
+
+      const written = [
+        ...set.mock.calls.map(([, t]) => ["set", t.date, t.collaboratorId ? "them" : "you", t.hours]),
+        ...del.mock.calls.map(([, , day, collaborator]) => ["delete", day, collaborator ? "them" : "you"]),
+      ]
+      expect(written).toEqual(target && op ? [[op, ...target, ...(op === "set" ? [5] : [])]] : [])
+    })
   })
 
-  it("with no hours typed it falls back to the owner, and what is typed then stays theirs", async () => {
-    await giulia("2026-10", "2026-11")
+  it("drops typed hours when the person is taken off the contract elsewhere", async () => {
+    await giulia("2026-10")
+    await timecard(TODAY, 8)
     const section = await show()
     const dialog = openForm(section)
-    date(dialog, "2026-11-27")
     await choose(dialog, "Who", "Giulia Neri")
-    date(dialog, "2026-12-08")
-    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("You")
     type(dialog, "Hours", "3")
-    date(dialog, "2026-11-27")
-    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("You")
+    const [assignment] = await db().getAssignments(user.id)
+    await db().deleteAssignment(user.id, assignment.id)
+    fireEvent(window, new Event("visibilitychange"))
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("You"))
+    expect(dialog.getByRole("textbox", { name: "Hours" })).toHaveValue("8")
+    type(dialog, TEXT, "Note")
     press(dialog, "Save")
     await closed(section)
-    expect(await hours()).toEqual([["2026-11-27", "you", 3]])
+    expect(await hours()).toEqual([[TODAY, "you", 8]])
   })
 
   it("offers who is on the contract that ISO week, as the Hours page does", async () => {
@@ -407,7 +441,9 @@ describe("Day by Day's form", () => {
     expect(await hours()).toEqual(left)
     expect((await journal()).map((e) => e.text).join()).toBe(text)
     // The day is gone when nothing else is on it: the month's heading takes the focus.
-    if (!text) await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /December 2026/ })).toHaveFocus())
+    await waitFor(() =>
+      expect(text ? document.getElementById(`day-${TODAY}`) : section.getByRole("heading", { level: 3, name: /December 2026/ })).toHaveFocus(),
+    )
   })
 
   it("a blank left over from one day never deletes another day's hours", async () => {
@@ -501,6 +537,22 @@ describe("Day by Day's form", () => {
     await waitFor(() => expect(section.getByRole("heading", { level: 4, name: "First" }).closest("[id^=entry-]")).toHaveFocus())
     press(openForm(section), "Cancel")
     await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /December 2026/ })).toHaveFocus())
+  })
+
+  it("Cancel after the month changed goes to the month, and nothing takes the focus later", async () => {
+    await add({ date: "2026-12-02", text: "First" })
+    await add({ date: "2026-11-02", text: "Older" })
+    const section = await show()
+    press(section, "Edit First")
+    press(section, /^Nov/)
+    await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /November 2026/ })).toBeInTheDocument())
+    press(form(section, "Edit Entry"), "Cancel")
+    await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /November 2026/ })).toHaveFocus())
+    const search = section.getByRole("searchbox")
+    search.focus()
+    fireEvent.change(search, { target: { value: "f" } })
+    await waitFor(() => expect(section.getByRole("heading", { level: 4, name: "First" })).toBeInTheDocument())
+    expect(search).toHaveFocus()
   })
 
   it("deleting a day's only entry, or dropping a next step, leaves the focus on the month", async () => {

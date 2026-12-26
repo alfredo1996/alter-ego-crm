@@ -4286,7 +4286,6 @@
       "onlyEntry": "What happened is saved. The hours were not: try again.",
       "finishFirst": "Save or cancel what you typed first.",
       "allPlanned": "all in the plan",
-      "notOnContract": "{name} is not on this contract that week: pick who the hours are for.",
       "callKeepsNone": "A call keeps no next step or link: clear them or pick another type."
     }
   }
