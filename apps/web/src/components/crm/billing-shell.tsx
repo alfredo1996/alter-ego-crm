@@ -343,7 +343,8 @@ function Summary({
         onOverdue()
         pushInPlace(e)
         // Again when the tab has rendered (the effect above); this one is for a click already on that address.
-        document.getElementById("invoices")?.scrollIntoView()
+        // Not on a modified click: that one opens a new tab, and this page stays where it is.
+        if (e.defaultPrevented) document.getElementById("invoices")?.scrollIntoView()
       }}
       className={cn(OVERDUE_PILL, className)}>
       {t("invoices.overdueCount", { count: overdue })}

@@ -13,6 +13,11 @@ export function lastAddress(path: string): string {
   return search ? `${path}?${search}` : path
 }
 
+/** Forgets every page's last address: a search or a client id in it is the signed-in user's own. */
+export function forgetAddresses(): void {
+  lastSearch.clear()
+}
+
 /**
  * A page's view (tab, filters, pick) in its address, so Back and a link restore it. The page reads `params`, falls back
  * to its default on a value it does not know, and writes with `go`: null is the default and leaves the address clean.
@@ -50,5 +55,7 @@ export function useViewParams() {
 export function pushInPlace(event: MouseEvent<HTMLAnchorElement>): void {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
+  // The address already there (a second click) is no new entry, or Back would seem to do nothing.
+  if (event.currentTarget.href === window.location.href) return
   window.history.pushState(null, "", event.currentTarget.getAttribute("href"))
 }

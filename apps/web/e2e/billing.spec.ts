@@ -497,9 +497,17 @@ test.describe("Client billing", () => {
     await expect(invoiceRow(page, "32")).toBeVisible()
     await expect(invoiceRow(page, "31")).toBeHidden()
 
+    // The pill empties the search and brings the table, out of sight on a short window, into view.
+    const search = page.getByRole("searchbox", { name: "Search invoices" })
+    await search.fill("nobody")
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(page.locator("#invoices")).not.toBeInViewport()
     await page.getByRole("link", { name: "1 overdue" }).click()
     await expect(page).toHaveURL(/\/invoices\?status=overdue#invoices$/)
+    await expect(search).toHaveValue("")
     await expect(invoiceRow(page, "31")).toBeVisible()
+    await expect(page.locator("#invoices")).toBeInViewport()
     await page.goBack()
     await expect(page).toHaveURL(/\/invoices\?status=paid$/)
     await expect(invoiceRow(page, "32")).toBeVisible()
