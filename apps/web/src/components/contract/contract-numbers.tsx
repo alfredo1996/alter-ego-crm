@@ -25,7 +25,7 @@ const WIDE = "max-sm:hidden"
 /** The table by quarter, each quarter opening its months, with a total. */
 export function ContractNumbers({ figures, invoicing }: { figures: ContractFigures; invoicing: boolean }) {
   const t = useTranslations()
-  const { quarters, currentMonth, unit, sum, state } = figures
+  const { quarters, currentMonth, unit, sum, sumHasPlan, state } = figures
   const keyOf = (q: { year: number; quarter: number }) => `${q.year}-${q.quarter}`
   const [open, setOpen] = useState<Set<string>>(() => {
     const now = quarters.find((q) => q.months.some((m) => m.yearMonth === currentMonth)) ?? quarters[0]
@@ -36,40 +36,44 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
   // The month being worked says so instead of an amount.
   const inProgress = (ym: string) => ym === currentMonth && (state === "active" || figures.current.logged > 0)
 
-  const cells = (line: ContractFiguresLine, future: boolean, month?: string) => (
-    <>
-      <TableCell className={cn(CELL, WIDE)}>{days(line.planned)}</TableCell>
-      <TableCell className={cn(CELL, WIDE)}>{future ? DASH : days(line.logged)}</TableCell>
-      <TableCell className={cn(CELL, "sm:hidden")}>{`${future ? DASH : days(line.logged)}/${days(line.planned)}`}</TableCell>
-      <TableCell className={cn(CELL, WIDE)}>{money(line.value)}</TableCell>
-      <TableCell className={cn(CELL, WIDE)}>{money(line.cost)}</TableCell>
-      <TableCell className={cn(CELL, WIDE)}>
-        {line.value > 0 ? (
+  // hasPlan false leaves a dash for the plan and what it is worth: see sumHasPlan.
+  const cells = (line: ContractFiguresLine, future: boolean, month?: string, hasPlan = true) => {
+    const planned = hasPlan ? days(line.planned) : DASH
+    return (
+      <>
+        <TableCell className={cn(CELL, WIDE)}>{planned}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>{future ? DASH : days(line.logged)}</TableCell>
+        <TableCell className={cn(CELL, "sm:hidden")}>{`${future ? DASH : days(line.logged)}/${planned}`}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>{hasPlan ? money(line.value) : DASH}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>{hasPlan ? money(line.cost) : DASH}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>
+          {hasPlan && line.value > 0 ? (
+            <>
+              {eur(line.margin)}
+              <span className="block text-xs font-normal text-muted-foreground">{marginPct(line.margin, line.value)}%</span>
+            </>
+          ) : (
+            DASH
+          )}
+        </TableCell>
+        {invoicing && (
           <>
-            {eur(line.margin)}
-            <span className="block text-xs font-normal text-muted-foreground">{marginPct(line.margin, line.value)}%</span>
+            <TableCell className={CELL}>{money(line.invoiced)}</TableCell>
+            <TableCell className={CELL}>
+              {month && inProgress(month) ? (
+                <>
+                  <span className="max-sm:hidden">{t("contractPage.numbers.inProgress")}</span>
+                  <span className="sm:hidden">{t("contractPage.numbers.open")}</span>
+                </>
+              ) : (
+                money(line.toInvoice)
+              )}
+            </TableCell>
           </>
-        ) : (
-          DASH
         )}
-      </TableCell>
-      {invoicing && (
-        <>
-          <TableCell className={CELL}>{money(line.invoiced)}</TableCell>
-          <TableCell className={CELL}>
-            {month && inProgress(month) ? (
-              <>
-                <span className="max-sm:hidden">{t("contractPage.numbers.inProgress")}</span>
-                <span className="sm:hidden">{t("contractPage.numbers.open")}</span>
-              </>
-            ) : (
-              money(line.toInvoice)
-            )}
-          </TableCell>
-        </>
-      )}
-    </>
-  )
+      </>
+    )
+  }
   const head = (label: string, className?: string) => <TableHead scope="col" className={cn("px-1 text-right tracking-normal normal-case sm:px-1.5", className)}>{label}</TableHead>
 
   return (
@@ -143,7 +147,7 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
         <TableFooter>
           <TableRow>
             <th scope="row" className="px-1 py-2 text-left">{t("contractPage.numbers.total")}</th>
-            {cells(sum, false)}
+            {cells(sum, false, undefined, sumHasPlan)}
           </TableRow>
         </TableFooter>
       </Table>

@@ -42,6 +42,8 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
   // null = the dialog is closed.
   const [draft, setDraft] = useState<string | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
+  // The text the dialog opened with: chat may write a newer one while it is open.
+  const opened = useRef("")
   const text = engagement.notes?.trim() ? engagement.notes.trim() : null
   const short = text === null ? "" : folded(text)
   const long = short !== (text ?? "")
@@ -49,18 +51,18 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
   const since = at ? loggedDays(timecards, engagement.id, undefined, { from: isoDate(addDays(at, 1)), to: today }) : 0
   // As the meeting and task dialogs: a click beside, or Escape, keeps what was typed.
   const keepEdits = (e: Event) => {
-    if (draft !== (engagement.notes ?? "")) e.preventDefault()
+    if (draft !== opened.current) e.preventDefault()
   }
   const tooLong = draft !== null && !updateEngagementSchema.safeParse({ notes: draft }).success
 
   return (
-    <ContentCard labelledBy="summary-title" className="flex min-w-0 flex-col gap-3">
+    <ContentCard labelledBy="summary-title" className="flex min-w-0 scroll-mt-20 flex-col gap-3">
       <SectionHeader
         id="summary-title"
         variant="card"
         title={t("contractPage.summary.title")}
         actions={
-          <Button ref={opener} variant="ghost" className="-mr-3 pointer-coarse:min-h-11" onClick={() => setDraft(engagement.notes ?? "")}>
+          <Button ref={opener} variant="ghost" className="-mr-3 pointer-coarse:min-h-11" onClick={() => setDraft((opened.current = engagement.notes ?? ""))}>
             {text ? t("contractPage.summary.edit") : t("contractPage.summary.write")}
           </Button>
         }
@@ -77,7 +79,7 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
               const button = e.currentTarget
               flushSync(() => setOpen(!open))
               // Folding shortens the page above the reader: bring them back to the card.
-              if (open) button.scrollIntoView?.({ block: "nearest" })
+              if (open) button.closest("article")?.scrollIntoView?.({ block: "nearest" })
             }}
           >
             {open ? t("contractPage.summary.less") : t("contractPage.summary.all")}
@@ -109,6 +111,7 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
             onSubmit={(e) => {
               e.preventDefault()
               if (tooLong) return
+              if (draft === opened.current) return setDraft(null)
               update.mutate({ id: engagement.id, input: { notes: draft!.trim() ? draft : null } }, { onSuccess: () => setDraft(null) })
             }}
           >

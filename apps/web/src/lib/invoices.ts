@@ -376,8 +376,9 @@ export type ContractBilling = {
 
 /**
  * One contract's part of its client's billing. Invoices bill the client, not a contract, so an ended month's
- * figure goes to the contracts by what each logged in it; with no hours, by planned days. The month under
- * way and later ones go by plan first, as their hours are still coming in; then by what is logged. With
+ * figure goes to the contracts by what each logged in it; with no hours, by the value planned (days at that
+ * month's rate). The month under way and later ones go by the value planned first, as their hours are still
+ * coming in; then by what is logged. With
  * neither, evenly between the contracts running then (all of the client's, if none is). The parts of every
  * contract add up to clientBilling's to the cent: the last contract of a month takes the remainder.
  */
@@ -402,7 +403,7 @@ export function contractBilling(input: {
     const running = own.filter((e) => (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
     const candidates = running.length > 0 ? running : own
     const logged = (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged])
-    const plan = candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth)])
+    const plan = candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth) * rateAt(e, yearMonth)])
     const weights = [
       ...(yearMonth < today.slice(0, 7) ? [logged, plan] : [plan, logged]),
       candidates.map((e): [string, number] => [e.id, 1]),

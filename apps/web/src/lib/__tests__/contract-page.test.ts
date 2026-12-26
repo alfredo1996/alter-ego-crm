@@ -107,6 +107,13 @@ describe("contractFigures", () => {
     expect([f.sum.planned, f.months.at(-1)!.yearMonth]).toEqual([planned, last])
   })
 
+  it("splits a month nobody logged between contracts with no start month by their default days", () => {
+    const open = (id: string, defaultDaysPerMonth: number) => ({ ...RETAINER, id, defaultDaysPerMonth, startMonth: null })
+    const engagements = [open("a", 4), open("b", 8)]
+    const invoices = [{ ...INVOICES[0], yearMonth: "2026-11", amount: 1200 }]
+    expect(engagements.map((e) => figures(e, { engagements, timecards: [], invoices }).invoiced)).toEqual([400, 800])
+  })
+
   it("says no days where a credit note leaves more to invoice than was logged", () => {
     const credit = { ...INVOICES[0], id: "cn", yearMonth: "2026-11", amount: -500 }
     const f = figures(RETAINER, { engagements: [RETAINER], invoices: [credit] })
@@ -144,6 +151,8 @@ describe("contractBilling: a month's invoice between a client's contracts", () =
     ["a month nobody logged, by planned days, the last taking the remainder", [contract("a"), contract("b", 8)], [], [bill("2026-11", 1000)], [333.33, 666.67]],
     ["equal contracts without losing a cent", [contract("a"), contract("b"), contract("c")], [worked("a", 8), worked("b", 8), worked("c", 8)], [bill("2026-10", 1000)], [333.33, 333.33, 333.34]],
     ["the month under way by plan, not by who logged first", [contract("a"), contract("b")], [worked("a", 8, "2026-12-01")], [bill("2026-12", 5000)], [2500, 2500]],
+    ["the month under way by the value planned, not the days", [contract("a"), { ...contract("b"), dailyRate: 900 }], [], [bill("2026-12", 3000)], [1000, 2000]],
+    ["a past month nobody logged by the value planned", [contract("a"), { ...contract("b"), dailyRate: 900 }], [], [bill("2026-11", 3000)], [1000, 2000]],
   ])("splits %s", (_, engagements, timecards, invoices, expected) => {
     expect(split(engagements, timecards, invoices)).toEqual(expected)
   })

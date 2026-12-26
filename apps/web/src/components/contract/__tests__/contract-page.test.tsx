@@ -149,11 +149,23 @@ describe("ContractPage", () => {
   })
 
   it("Close on a contract with hours does not talk of deleting it", async () => {
+    DATA.getEngagements = [{ ...RETAINER, amendments: [{ from: "2026-11", dailyRate: 600, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }]
     await show("e2")
+    // The header says the rate in force, not the signed one.
+    expect(document.body.textContent).toContain("10 days/month × €600/day")
     await menu("Retainer", "Close Contract")
     const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
     expect(dialog).toHaveTextContent("“Retainer” takes no new hours after its last day.")
     expect(dialog).not.toHaveTextContent(/delete/i)
+  })
+
+  it("Close is refused where it would strand a later amendment", async () => {
+    DATA.getEngagements = [{ ...RETAINER, amendments: [{ from: "2027-02", dailyRate: 600, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }]
+    await show("e2")
+    await menu("Retainer", "Close Contract")
+    expect(await screen.findByRole("alertdialog", { name: "Close Contract" })).toHaveTextContent(
+      "The end moves before the Feb 2027 amendment: it would never apply. Remove it with Amend Contract first.",
+    )
   })
 
   it("Delete goes back to Contracts", async () => {
@@ -192,6 +204,18 @@ describe("ContractPage", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Summary" }), { target: { value: "Half written" } })
     escape()
     expect(screen.getByRole("textbox", { name: "Summary" })).toHaveValue("Half written")
+    // The dialog listens for outside presses from the next tick on.
+    await new Promise((r) => setTimeout(r))
+    fireEvent.pointerDown(document.body)
+    expect(screen.getByRole("textbox", { name: "Summary" })).toHaveValue("Half written")
+  })
+
+  it("Save on an untouched summary writes nothing and closes", async () => {
+    await show("e1")
+    fireEvent.click(within(screen.getByRole("article", { name: "Summary" })).getByRole("button", { name: "Edit" }))
+    fireEvent.submit(screen.getByRole("textbox", { name: "Summary" }).closest("form")!)
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    expect(writes).toHaveLength(0)
   })
 
   it("Show Less brings the fold back into view", async () => {
@@ -202,6 +226,18 @@ describe("ContractPage", () => {
     expect(scroll).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Show Less" }))
     expect(scroll).toHaveBeenCalledWith({ block: "nearest" })
+    // The card, below the sticky bar by its own margin: not the button.
+    const card = screen.getByRole("article", { name: "Summary" })
+    expect(scroll.mock.contexts).toEqual([card])
+    expect(card).toHaveClass("scroll-mt-20")
+  })
+
+  it("with no start month and hours logged, the Total has no plan, value or margin", async () => {
+    DATA.getEngagements = [{ ...GRAPH, startMonth: null }]
+    await show("e1")
+    const total = screen.getByRole("rowheader", { name: "Total" }).closest("tr")!
+    // Planned, logged, the phone's both, value, collaborators, margin, invoiced, to invoice.
+    expect(within(total).getAllByRole("cell").map((c) => c.textContent)).toEqual(["–", "13", "13/–", "–", "–", "–", "€4,575", "€1,145"])
   })
 
   it("with its client gone, says so and drops the call signal", async () => {

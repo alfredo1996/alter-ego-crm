@@ -189,6 +189,9 @@ export function contractFigures(input: {
     months,
     quarters,
     sum,
+    // With no start month the plan ahead spends the whole budget again: beside hours already logged, the
+    // total's plan, value and margin could pass what the contract is worth.
+    sumHasPlan: e.startMonth !== null || own.length === 0,
     revenue: round2([...soFar.values()].reduce((s, r) => s + r.revenue, 0)),
     cost: round2([...soFar.values()].reduce((s, r) => s + r.cost, 0)),
     margin: round2([...soFar.values()].reduce((s, r) => s + r.margin, 0)),
