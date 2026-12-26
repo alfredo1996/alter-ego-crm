@@ -41,6 +41,7 @@ export function useCreateTransaction(userId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: [...TRANSACTIONS_KEY, userId] })
       queryClient.invalidateQueries({ queryKey: ["dashboard", userId] })
       queryClient.invalidateQueries({ queryKey: ["accounts", userId] })
+      queryClient.invalidateQueries({ queryKey: ["reports", userId] })
     },
   })
 }
@@ -55,6 +56,7 @@ export function useUpdateTransaction(userId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: [...TRANSACTIONS_KEY, userId] })
       queryClient.invalidateQueries({ queryKey: ["dashboard", userId] })
       queryClient.invalidateQueries({ queryKey: ["accounts", userId] })
+      queryClient.invalidateQueries({ queryKey: ["reports", userId] })
     },
   })
 }
@@ -90,6 +92,7 @@ export function useDeleteTransaction(userId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: [...TRANSACTIONS_KEY, userId] })
       queryClient.invalidateQueries({ queryKey: ["dashboard", userId] })
       queryClient.invalidateQueries({ queryKey: ["accounts", userId] })
+      queryClient.invalidateQueries({ queryKey: ["reports", userId] })
     },
   })
 }

@@ -83,9 +83,11 @@ test.describe("Settings", () => {
 
   test("should change currency with the segmented choice", async ({ page }) => {
     const group = page.getByRole("group", { name: "Currency" })
-    await group.getByRole("button", { name: "EUR" }).click()
+    // EUR is what someone who never chose one gets.
     await expect(group.getByRole("button", { name: "EUR" })).toHaveAttribute("aria-pressed", "true")
-    await expect(group.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "false")
+    await group.getByRole("button", { name: "USD" }).click()
+    await expect(group.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true")
+    await expect(group.getByRole("button", { name: "EUR" })).toHaveAttribute("aria-pressed", "false")
     // Other opens the rest of the list and shows the pick.
     await group.getByRole("combobox", { name: "Other currency" }).click()
     await page.getByRole("option", { name: "CHF" }).click()

@@ -342,14 +342,14 @@ describe("detectSuspectedSubscriptions", () => {
     }
   })
 
-  it("returns suggestedStartDate as lastSeen + medianGap", () => {
-    const txs = buildMonthlyHistory(6, new Date("2026-06-01T12:00:00Z"))
-    const result = detect(txs)
-    expect(result).toHaveLength(1)
-    const sub = result[0]!
-    const expectedStart = new Date(sub.lastSeen)
-    expectedStart.setDate(expectedStart.getDate() + Math.round(sub.medianGap))
-    expect(sub.suggestedStartDate.toDateString()).toBe(expectedStart.toDateString())
+  it.each([
+    ["the 1st", ["2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01"], "2026-12-01"],
+    ["the 6th", ["2026-07-06", "2026-08-06", "2026-09-06", "2026-10-06", "2026-11-06"], "2026-12-06"],
+    ["the 31st, into a shorter month", ["2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31", "2027-01-31"], "2027-02-28"],
+  ])("proposes the next charge on the same day of the month: %s", (_, days, next) => {
+    const txs = days.map((day, i) => makeTx({ id: `t${i}`, date: new Date(`${day}T12:00:00`) }))
+    const [sub] = detect(txs, { now: new Date(`${days.at(-1)}T18:00:00`) })
+    expect(sub!.suggestedStartDate).toEqual(new Date(`${next}T12:00:00`))
   })
 
   it("suggestedCategoryId is the modal category across observations", () => {
