@@ -739,7 +739,7 @@ test.describe("CRM", () => {
 
       const entry = meetings.getByRole("listitem").filter({ hasText: "Prima call conoscitiva" })
       // The timeline dates it in full.
-      await expect(entry).toContainText(iso(today))
+      await expect(entry).toContainText(format(today, "d MMM yyyy"))
       await expect(entry).toContainText("About the client")
 
       // Deleting the client takes its verbali: the dialog says so.
