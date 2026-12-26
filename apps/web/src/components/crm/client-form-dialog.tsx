@@ -11,11 +11,12 @@ import {
 } from "@alter-ego/ui/ui/dialog"
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@alter-ego/ui/ui/form"
 import { Input } from "@alter-ego/ui/ui/input"
+import { Switch } from "@alter-ego/ui/ui/switch"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useTranslations } from "next-intl"
 import { useEffect, useMemo } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, type Resolver } from "react-hook-form"
 import { type z } from "zod"
 
 import { useCrmMessages } from "@/lib/crm-messages"
@@ -23,7 +24,7 @@ import { clientSchemas, type createClientSchema } from "@/types/schemas"
 
 import type { Client } from "@/types"
 
-type FormValues = z.infer<typeof createClientSchema>
+type FormValues = z.infer<typeof createClientSchema> & { isActive?: boolean }
 
 const EMPTY: FormValues = {
   name: "",
@@ -48,10 +49,11 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
   const t = useTranslations("clients.form")
   const tc = useTranslations("consulting.common")
   const messages = useCrmMessages()
-  const schema = useMemo(() => clientSchemas(messages).create, [messages])
   const isEditing = !!client
+  // Only the update schema keeps isActive: the create one would strip it.
+  const schema = useMemo(() => clientSchemas(messages)[isEditing ? "update" : "create"], [messages, isEditing])
   const form = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema) as Resolver<FormValues>,
     defaultValues: EMPTY,
   })
 
@@ -66,6 +68,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
             contactName: client.contactName,
             contactPhone: client.contactPhone,
             notes: client.notes,
+            isActive: client.isActive,
           }
         : EMPTY,
     )
@@ -183,6 +186,20 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
                 </FormItem>
               )}
             />
+            {isEditing && (
+              <FormField
+                control={form.control}
+                name="isActive"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 space-y-0">
+                    <FormLabel>{t("active")}</FormLabel>
+                    <FormControl>
+                      <Switch checked={field.value ?? true} onCheckedChange={field.onChange} />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 {tc("cancel")}
