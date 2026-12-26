@@ -430,4 +430,33 @@ test.describe("Solutions", () => {
     if (isMobile) await expect(page.getByRole("button", { name: /open navigation/i })).toBeVisible()
     else await expect(page.locator("aside")).toBeVisible()
   })
+
+  test("says on top what is late and what was left open, long words and all", async ({ page, isMobile }) => {
+    const clientId = await seedClient(page)
+    const id = await page.evaluate(async (clientId) => {
+      const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+      const u = (await backend.auth.getCurrentUser())!.id
+      const [contract] = await backend.db.getEngagements(u)
+      const long = "Storeserverrestoreandhandover".repeat(4)
+      const step = { title: "Store pilot", state: "now" as const, fromMonth: "2020-01", toMonth: "2020-02", paidBy: null, goal: null, outcome: null, doneOn: null }
+      const solution = await backend.db.createSolution(u, { clientId, engagementId: contract.id, name: "Guest 360", steps: [step] })
+      await backend.db.createTask(u, { clientId, engagementId: contract.id, title: long, dueDate: new Date(2020, 0, 1) })
+      await backend.db.createJournalEntry(u, { clientId, solutionId: solution.id, kind: "work", date: "2020-01-01", text: "Loaded.", next: long })
+      return solution.id
+    }, clientId)
+
+    await navigateTo(page, "Solutions", "/solutions")
+    const row = page.getByRole("main").getByRole("article", { name: "Guest 360" })
+    await expect(row.getByText("Late", { exact: true })).toBeVisible()
+    if (isMobile) await noSideScroll(page)
+
+    type NextWindow = Window & { next: { router: { push: (href: string) => void } } }
+    await page.evaluate((id) => (window as unknown as NextWindow).next.router.push(`/solutions/${id}`), id)
+    const card = page.getByRole("region", { name: "Store pilot" })
+    await expect(card.getByText("Late", { exact: true })).toBeVisible()
+    await expect(card.getByText("Overdue", { exact: true })).toBeVisible()
+    await expect(card.getByText("Left open in the journal")).toBeVisible()
+    await expect(card.getByText(/^The solution's contract · Product graph/)).toBeVisible()
+    if (isMobile) await noSideScroll(page)
+  })
 })

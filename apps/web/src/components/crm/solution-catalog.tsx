@@ -38,8 +38,10 @@ import {
   SOLUTION_STATUSES,
   contractStateLabel,
   filterSolutions,
+  isStepLate,
   lastActivity,
   missingSections,
+  nowStep,
   roadRow,
   sectionsFor,
   shortDay,
@@ -170,6 +172,8 @@ export function SolutionRow({
 }) {
   const t = useTranslations()
   const road = roadRow(s.steps, opportunities, t)
+  const now = nowStep(s.steps)
+  const late = !presenting && !!now && isStepLate(s.status, now, format(new Date(), "yyyy-MM-dd"))
   const titleId = `solution-${s.id}`
   const trackLabel = road.reached ? t("solutions.row.allDone", { n: road.total }) : t("solutions.row.someDone", { done: road.done, total: road.total })
   return (
@@ -231,6 +235,7 @@ export function SolutionRow({
               {road.now && (
                 <span>
                   <span className="font-semibold text-info-soft-foreground">{t("solutions.row.now")}</span> {road.now.title} {t("solutions.row.nowStep", { number: road.now.number, total: road.total })}
+                  {late && <StatusPill tone="danger" className="ml-2 align-middle">{t("solutionPage.late")}</StatusPill>}
                 </span>
               )}
               {road.next && (

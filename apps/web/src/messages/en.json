@@ -3604,8 +3604,12 @@
       "noTasks": "No open tasks on this contract.",
       "openInTasks": "Open in Tasks",
       "noContract": "No contract yet: days and tasks follow once the opportunity is won.",
-      "nobody": "Nothing pays for this step yet."
+      "nobody": "Nothing pays for this step yet.",
+      "solutionContract": "The solution's contract · {rest}",
+      "leftOpen": "Left open in the journal",
+      "waiting": "{days, plural, =0 {logged today} one {waiting # day} other {waiting # days}}"
     },
+    "late": "Late",
     "pipeline": {
       "title": "Next Steps in the Pipeline",
       "explain": "Each step names the opportunity behind it. Once won, the step follows its contract: days, invoices and health.",

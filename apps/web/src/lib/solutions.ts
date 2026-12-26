@@ -114,6 +114,14 @@ export function nowStep(steps: SolutionStep[]): SolutionStep | undefined {
 }
 
 /**
+ * Late: the Now step of a solution still being worked on, once its last month is before today's
+ * ("YYYY-MM-DD"). A step with no last month is never late.
+ */
+export function isStepLate(status: Solution["status"], step: Pick<SolutionStep, "state" | "toMonth">, today: string): boolean {
+  return (status === "proposed" || status === "building") && step.state === "now" && !!step.toMonth && step.toMonth < today.slice(0, 7)
+}
+
+/**
  * One row of the Solutions list, read off the road: steps done of the total, the Now step, and what comes
  * after it (the next open step, "The target" after the last). Every step done is Reached: the last day
  * a step was marked Done and its outcome.
@@ -277,7 +285,7 @@ export function pipelineSteps(
 
 /**
  * The row's days column: the days (hours on an hourly contract) the Now step's contract has used, or the
- * solution's own when no step is Now, then the steps an open opportunity pays for: "6.5 of 11 days · 2 steps
+ * solution's own when no step is Now or its contract is gone, then the steps an open opportunity pays for: "6.5 of 11 days · 2 steps
  * in the pipeline". Either part alone when the other is missing; null with neither.
  */
 export function usageSummary(
@@ -290,8 +298,7 @@ export function usageSummary(
 ): string | null {
   const now = nowStep(solution.steps)
   const payer = now && stepContract(now, opportunities)
-  const id = payer?.type === "contract" ? payer.id : solution.engagementId
-  const contract = engagements.find((e) => e.id === id)
+  const contract = (payer?.type === "contract" ? engagements.find((e) => e.id === payer.id) : undefined) ?? engagements.find((e) => e.id === solution.engagementId)
   const usage = contract && stepUsage(contract, timecards, today)
   const unit = contract ? contractUnit(contract) : "day"
   const days = usage && `${t("solutions.usage.of", { used: decimal(inContractUnit(usage.used, unit)), total: countIn(usage.total, unit) })}${isOverBudget(usage) ? t("solutions.usage.over") : ""}`

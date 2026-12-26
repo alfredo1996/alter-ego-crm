@@ -2,6 +2,7 @@
 
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
+import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
 import { Check, Flag, Plus } from "lucide-react"
@@ -85,6 +86,7 @@ export function SolutionRoad({
   steps,
   target,
   nowLine,
+  late,
   engagements,
   opportunities,
   onOpen,
@@ -98,6 +100,8 @@ export function SolutionRoad({
   target: string | null
   /** The Now step's days used, "6.5 of 11 days used", when a contract with a cap pays for it. */
   nowLine: string | null
+  /** The Now step is past its last month. */
+  late: boolean
   engagements: Pick<Engagement, "id" | "isActive">[]
   opportunities: Pick<Opportunity, "id" | "stage" | "engagementId" | "estimatedDaysPerMonth" | "estimatedDurationMonths" | "unit">[]
   onOpen: (index: number) => void
@@ -167,6 +171,7 @@ export function SolutionRoad({
                     {" · "}
                     {stepWhen(step, t)}
                   </span>
+                  {isNow && late && !readOnly && <StatusPill tone="danger">{t("solutionPage.late")}</StatusPill>}
                   <span className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">
                     <span className="sr-only">{t("solutionPage.road.stepSr", { n: i + 1 })}</span>
                     {step.title}

@@ -126,6 +126,28 @@ describe("the Solutions catalog", () => {
     })
   })
 
+  it.each([
+    { today: new Date(2026, 10, 30), status: "building" as const, late: 0 },
+    { today: new Date(2026, 11, 1), status: "building" as const, late: 1 },
+    { today: new Date(2026, 11, 1), status: "delivered" as const, late: 0 },
+    { today: new Date(2026, 11, 1), status: "retired" as const, late: 0 },
+    { today: new Date(2026, 11, 1), status: "proposed" as const, late: 1 },
+    { today: new Date(2026, 11, 1), status: "building" as const, late: 0, open: true },
+    { today: new Date(2026, 11, 1), status: "building" as const, late: 0, search: "?present=1" },
+  ])("says Late on a row whose Now step is past its last month: $status on $today $search", async ({ today, status, late, open, search }) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: today })
+    try {
+      // `open`: the Now step has no last month.
+      const steps = open ? ROAD.steps.map((x) => (x.state === "now" ? { ...x, toMonth: null } : x)) : ROAD.steps
+      await withData({ getSolutions: [solution({ ...ROAD, status, steps })] }, async () => {
+        await show(search)
+        expect(within(card("Guest 360")).queryAllByText("Late")).toHaveLength(late)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("says Reached and the Result once every step is done, and the call when it is the newest activity", async () => {
     const done = ROAD.steps.map((x) => ({ ...x, state: "done" as const, doneOn: "2026-07-20", outcome: "Search is one query" }))
     await withData({ getSolutions: [solution({ ...ROAD, status: "delivered", steps: done })] }, async () => {
