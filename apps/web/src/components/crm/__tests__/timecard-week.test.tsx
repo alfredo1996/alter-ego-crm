@@ -6,7 +6,7 @@
  * e2e/hours.spec.ts.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 
@@ -552,4 +552,110 @@ it("names the client and each contract as links, and the client's row still fold
   expect(fold.querySelector("a")).toBeNull()
   fireEvent.click(fold)
   expect(within(table).queryByRole("link", { name: "Platform" })).toBeNull()
+})
+
+/** A contract's Log Time: /hours?contract=<id>. */
+describe("arriving for one contract", () => {
+  const saved = { getClients: DATA.getClients, getEngagements: DATA.getEngagements, getCollaborators: [], getAssignments: [] }
+  const scrolled: (string | null)[] = []
+  beforeEach(() => {
+    scrolled.length = 0
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("aria-label"))
+    }
+  })
+  afterEach(() => {
+    Object.assign(DATA, saved)
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+    localStorage.clear()
+    window.history.replaceState(null, "", "/")
+  })
+  function arrive(query: string) {
+    goTo(`/hours?${query}`)
+    return renderGrid()
+  }
+
+  it.each([
+    ["this week, today's cell", "contract=e1", "Tuesday 15 Sep", ""],
+    ["a week without today, the row's first cell", "week=2026-09-07&contract=e1", "Monday 7 Sep", "?week=2026-09-07"],
+  ])("focuses %s of that contract's row and keeps the week", async (_, query, day, left) => {
+    arrive(query)
+    // Platform is the second row: Ended sorts before it.
+    const cell = await hours("Platform", day)
+    await waitFor(() => expect(cell).toHaveFocus())
+    expect(scrolled).toEqual([cell.getAttribute("aria-label")])
+    expect(window.location.pathname + window.location.search).toBe(`/hours${left}`)
+  })
+
+  it("shows the day it focuses on a phone, past the days the contract does not take", async () => {
+    DATA.getEngagements = [contract("e1", "Platform", null), { ...contract("e3", "Rollout", null), startMonth: "2026-10" }]
+    arrive("week=2026-09-28&contract=e3")
+    const cell = await hours("Rollout", "Thursday 1 Oct")
+    await waitFor(() => expect(cell).toHaveFocus())
+    expect(within(screen.getByRole("group", { name: "Day" })).getByRole("button", { name: /^Thu 1/ })).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("unfolds its client", async () => {
+    localStorage.setItem("hours:collapsed-clients", JSON.stringify(["c1"]))
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+  })
+
+  it("does it once: another week does not take the focus again", async () => {
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+    act(() => goTo("/hours?week=2026-09-07"))
+    await hours("Platform", "Monday 7 Sep")
+    expect(document.body).toHaveFocus()
+    expect(scrolled).toHaveLength(1)
+  })
+
+  it("focuses its row past a collaborator's row above it", async () => {
+    DATA.getCollaborators = [{ id: "g", userId: "u1", name: "Giulia Neri", dailyRate: 320, isActive: true, createdAt: at, updatedAt: at }]
+    DATA.getAssignments = [{ id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e2", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: {}, createdAt: at, updatedAt: at }]
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+    expect(screen.getAllByRole("textbox", { name: /Ended.*Tuesday 15 Sep/ })).toHaveLength(2)
+  })
+
+  it("keeps its client folded on later visits, whatever else is folded now", async () => {
+    DATA.getClients = [...(saved.getClients as object[]), { ...(saved.getClients as object[])[0], id: "c2", name: "Beta" }]
+    DATA.getEngagements = [contract("e1", "Platform", null), { ...contract("e4", "Portal", null), clientId: "c2" }]
+    localStorage.setItem("hours:collapsed-clients", JSON.stringify(["c1"]))
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Beta 1 contract" }))
+    expect(JSON.parse(localStorage.getItem("hours:collapsed-clients")!)).toEqual(["c1", "c2"])
+    // Folding and unfolding it by hand still counts.
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Acme 1 contract" }))
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Acme 1 contract" }))
+    expect(JSON.parse(localStorage.getItem("hours:collapsed-clients")!)).toEqual(["c2"])
+  })
+
+  it("ignores a contract it does not have, and drops it from the address", async () => {
+    arrive("contract=nope")
+    await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/hours"))
+    expect(document.body).toHaveFocus()
+    expect(scrolled).toEqual([])
+  })
+})
+
+it("the over-budget refusal links to the contract that raised it", async () => {
+  const saved = DATA.getEngagements
+  DATA.getEngagements = [{ ...contract("e1", "Platform", null), contractedDays: 2 }, contract("e2", "Ended", "2026-09-14")]
+  renderGrid()
+  const cell = await hours("Platform", "Thursday 17 Sep")
+  fireEvent.change(cell, { target: { value: "8" } })
+  const alert = screen.getByRole("alert")
+  expect(alert).toHaveTextContent("To go past its days, use Amend Contract.")
+  expect(within(alert).getByRole("link", { name: "Open Acme · Platform" })).toHaveAttribute("href", "/contracts/e1")
+  // The 8-hour day is not the contract's to amend.
+  fireEvent.change(cell, { target: { value: "9" } })
+  expect(within(screen.getByRole("alert")).queryByRole("link")).toBeNull()
+  DATA.getEngagements = saved
 })

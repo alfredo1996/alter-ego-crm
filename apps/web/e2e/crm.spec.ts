@@ -99,6 +99,34 @@ test.describe("CRM", () => {
   })
 
   test.describe("pipeline", () => {
+    test("Deadlines to one deal: Open Deal opens that deal, over its client's board", async ({ page }) => {
+      const name = uniqueName("Followed")
+      // Written before any page of the CRM reads the deals, so none is served from the cache.
+      await page.evaluate(async (name) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const u = (await backend.auth.getCurrentUser())!.id
+        const client = await backend.db.createClient(u, { name })
+        const deal = {
+          clientId: client.id, stage: "proposal" as const, probability: 50, dailyRate: 500,
+          estimatedDaysPerMonth: 5, estimatedDurationMonths: 3, vatApplicable: true,
+        }
+        const nextActionDate = new Date(Date.now() + 864e5)
+        await backend.db.createOpportunity(u, { ...deal, title: `${name} first`, nextActionDate, nextActionNote: `${name} call` })
+        await backend.db.createOpportunity(u, { ...deal, title: `${name} second` })
+      }, name)
+
+      await navigateTo(page, "Deadlines", "/deadlines")
+      await page.getByRole("listitem", { name: `${name} call` }).getByRole("link", { name: "Open Deal" }).click()
+
+      const dialog = page.getByRole("dialog", { name: "Edit Opportunity" })
+      await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue(`${name} first`)
+      await expect(page).toHaveURL(/\/pipeline\?client=[^&]+$/)
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+      await expect(page.getByRole("article", { name: `${name} second` })).toBeVisible()
+    })
+
+
     test("creating an opportunity also creates the client it names", async ({ page }) => {
       const client = uniqueName("Acme")
       await navigateTo(page, "Pipeline", "/pipeline")

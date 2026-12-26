@@ -4,6 +4,8 @@ import { test, expect } from "./fixtures"
 import { seedMonthEnd } from "./helpers/month-end-seed"
 import { signIn, navigateTo } from "./helpers/test-utils"
 
+import type { BackendAdapter } from "@/lib/backend"
+
 /**
  * Month End on the mock backend (see helpers/month-end-seed): last month has
  * one step to do, Invoices, because two months ago's invoice went in on last
@@ -68,5 +70,29 @@ test.describe("Month End", () => {
     const dialog = page.getByRole("dialog", { name: "Export" })
     await expect(dialog.getByRole("radio", { name: "Accountant's Package" })).toBeChecked()
     await expect(dialog.getByRole("status")).toContainText(`File: ${format(ago(2), "yyyy-MM")}-accountant-package.zip`)
+  })
+
+  test("Month End to one record, closed, and back on Month End", async ({ page }) => {
+    // A cost of last month on the owner's card with no document: one thing to chase.
+    await page.evaluate(async () => {
+      const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+      const user = (await backend.auth.getCurrentUser())!
+      const now = new Date()
+      await backend.db.createCompanyExpense(user.id, {
+        description: "Team lunch", category: "other", amount: 40, date: new Date(now.getFullYear(), now.getMonth() - 1, 3), paidByOwner: true,
+      })
+    })
+    await navigateTo(page, "Month End", "/month-end")
+    const chase = page.getByRole("region", { name: "To Chase" })
+    const row = chase.getByRole("listitem").filter({ hasText: "Team lunch" })
+    await expect(row).toContainText("€40.00, no document")
+    await row.getByRole("button", { name: "Add Document" }).click()
+    const dialog = page.getByRole("dialog", { name: "Edit Cost" })
+    await dialog.getByLabel("Document (optional)").fill("Receipt 1")
+    await dialog.getByRole("button", { name: "Save Changes" }).click()
+    await expect(dialog).toBeHidden()
+    await expect(row).toHaveCount(0)
+    await expect(chase.getByText("Done", { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/month-end$/)
   })
 })

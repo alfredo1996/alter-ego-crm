@@ -9,10 +9,11 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { addMonths, format } from "date-fns"
+import { addMonths, endOfMonth, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "@/components/crm/client-page"
+import { weekMonday } from "@/lib/timecards"
 
 const reads = vi.hoisted(() => ({
   calls: {} as Record<string, number>,
@@ -95,6 +96,32 @@ async function menu(item: "Edit Contract" | "Delete Contract" | "Close Contract"
   fireEvent.keyDown(more(), { key: "Enter" })
   fireEvent.click(await screen.findByRole("menuitem", { name: item }))
 }
+
+it.each([
+  ["Log Time", "/hours?contract=e1"],
+  ["All Invoices", "/invoices?customer=c1#invoices"],
+])("%s names what it is about", async (name, href) => {
+  await renderPage()
+  expect(screen.getByRole("link", { name })).toHaveAttribute("href", href)
+})
+
+it.each([
+  ["not started yet, its first week", 1, "startMonth"],
+  // Past the 3 months hours go ahead: the Hours page says so for that week.
+  ["starting past what Hours takes, its first week", 5, "startMonth"],
+  ["ended but not closed, its last week", -2, "endMonth"],
+] as const)("Log Time on a contract %s", async (_label, offset, field) => {
+  const saved = DATA.getEngagements as object[]
+  const month = format(addMonths(now, offset), "yyyy-MM")
+  DATA.getEngagements = [{ ...saved[0], [field]: month }]
+  try {
+    await renderPage()
+    const day = field === "startMonth" ? `${month}-01` : isoDate(endOfMonth(addMonths(now, offset)))
+    expect(screen.getByRole("link", { name: "Log Time" })).toHaveAttribute("href", `/hours?week=${weekMonday(day, now)}&contract=e1`)
+  } finally {
+    DATA.getEngagements = saved
+  }
+})
 
 describe("The contract dialogs", () => {
   it("opens Amend once the hours are in, its button busy and announced meanwhile", async () => {

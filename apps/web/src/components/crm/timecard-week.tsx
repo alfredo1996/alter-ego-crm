@@ -19,7 +19,7 @@ import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { Fragment, useId, useRef, useState } from "react"
+import { Fragment, useEffect, useId, useRef, useState } from "react"
 
 
 import { ClientLink, ContractLink } from "@/components/entity-link"
@@ -82,6 +82,15 @@ const dayTint = (date: string, today: string) =>
   date === today ? "bg-primary/5" : isWeekendDay(date) && WEEKEND_TINT
 /** The clients folded in the week of hours: a per-viewer convenience, in this browser only. */
 const COLLAPSED_KEY = "hours:collapsed-clients"
+
+function readFolded(): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")
+    return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [])
+  } catch {
+    return new Set()
+  }
+}
 
 /** `items` by client id, in first-seen order: two clients that share a name never interleave. */
 function groupByClient<T>(items: T[], clientOf: (item: T) => string): [string, T[]][] {
@@ -187,7 +196,7 @@ export function TimecardWeek() {
   const allocationsQuery = useAllocations(user?.id)
   const assignmentsQuery = useAssignments(user?.id)
   const collaboratorsQuery = useCollaborators(user?.id)
-  const [params, , push] = useViewParams()
+  const [params, go, push] = useViewParams()
 
   const gate = pageState([engagementsQuery, clientsQuery, timecardsQuery, allocationsQuery, assignmentsQuery, collaboratorsQuery])
   if (gate) return gate
@@ -275,6 +284,8 @@ export function TimecardWeek() {
               {/* Keyed by week: drafts and the chosen day belong to the week they were made in. */}
               <WeekGrid
                 key={monday}
+                arriveAt={params.get("contract")}
+                onArrived={() => go({ contract: null })}
                 userId={user?.id}
                 days={days}
                 today={today}
@@ -297,6 +308,8 @@ export function TimecardWeek() {
 }
 
 function WeekGrid({
+  arriveAt,
+  onArrived,
   userId,
   days,
   today,
@@ -310,6 +323,10 @@ function WeekGrid({
   allocations,
   result,
 }: {
+  /** The contract the address names, whose row takes the focus. */
+  arriveAt: string | null
+  /** Takes the contract out of the address, once it is read. */
+  onArrived: () => void
   userId: string | undefined
   days: string[]
   today: string
@@ -337,15 +354,25 @@ function WeekGrid({
   // Cells whose note is being saved: read-only meanwhile, as the note's write carries the day's hours.
   const [planNote, setPlanNote] = useState<string | null>(null)
   const [noteSaving, setNoteSaving] = useState<Set<string>>(new Set())
-  const [shown, setShown] = useState(Math.max(0, days.indexOf(today)))
+  // A contract's Log Time arrives with ?contract=<id>, read once as the grid mounts: the row to
+  // show, and its day (today, else the first that takes or holds hours). No such row: nothing.
+  const [arrival] = useState(() => {
+    const e = rows.find((x) => x.id === arriveAt)
+    if (!e) return null
+    const who = people.get(e.id)?.[0]?.id ?? null
+    const open = (date: string) =>
+      hoursRefusal(e, date, today) === null || timecards.some((c) => c.id === timecardId(e.id, date, who) && c.hours > 0)
+    const now = days.indexOf(today)
+    const day = now >= 0 && open(today) ? now : days.findIndex(open)
+    return day < 0 ? null : { contractId: e.id, clientId: e.clientId, day }
+  })
+  const [shown, setShown] = useState(arrival?.day ?? Math.max(0, days.indexOf(today)))
   // Folded clients. The grid renders only in the browser, once the data is in.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    try {
-      const ids: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")
-      return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [])
-    } catch {
-      return new Set()
-    }
+    const folded = readFolded()
+    // The client arrived for is open for this visit.
+    if (arrival) folded.delete(arrival.clientId)
+    return folded
   })
 
   const byCell = new Map(timecards.map((c) => [timecardId(c.engagementId, c.date, c.collaboratorId), c]))
@@ -453,10 +480,27 @@ function WeekGrid({
         // After today: hours go in, and count as worked once the day comes.
         scheduled: date > today,
         error: edit?.kind === "invalid" ? `${labelOf(l)}, ${dayText(date, "EEE d MMM")}: ${edit.message}` : null,
+        // The contract to open when its days are what refused the hours.
+        amend: edit?.kind === "invalid" && edit.pastDays ? e : null,
       }
     }),
   )
-  const error = grid.flat().find((c) => c.error)?.error
+  const refusedCell = grid.flat().find((c) => c.error)
+  const error = refusedCell?.error
+
+
+  // The parameter goes as soon as it is read, so the focus happens once and never on another week.
+  const arrived = useRef(false)
+  useEffect(() => {
+    if (arrived.current) return
+    arrived.current = true
+    if (arriveAt === null) return
+    onArrived()
+    if (!arrival) return
+    const cell = document.getElementById(cellId(lines.findIndex((l) => l.e.id === arrival.contractId), arrival.day))
+    cell?.scrollIntoView({ block: "center" })
+    cell?.focus({ preventScroll: true })
+  })
 
   /** The owner's writes carry no person, as before collaborators; a collaborator's name theirs. */
   const person = (l: Line) => (l.who ? { collaboratorId: l.who } : {})
@@ -513,14 +557,18 @@ function WeekGrid({
   function fold(ids: string[], shut: boolean) {
     // A value typed into a cell is saved before its row goes.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-    const next = new Set(collapsed)
-    for (const id of ids) {
-      if (shut) next.add(id)
-      else next.delete(id)
+    const change = (from: Set<string>) => {
+      const next = new Set(from)
+      for (const id of ids) {
+        if (shut) next.add(id)
+        else next.delete(id)
+      }
+      return next
     }
-    setCollapsed(next)
+    setCollapsed(change(collapsed))
     try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
+      // Changed from what is stored, not from what shows: a client unfolded on arrival stays folded there.
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...change(readFolded())]))
     } catch {
       // Blocked storage: the fold lasts until the page is left.
     }
@@ -842,6 +890,17 @@ function WeekGrid({
       {error && (
         <p id="hours-error" role="alert" className="text-sm text-destructive">
           {error}
+          {refusedCell?.amend && (
+            <>
+              {" "}
+              <Link
+                href={`/contracts/${refusedCell.amend.id}`}
+                className="font-medium underline underline-offset-4 pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
+              >
+                {t("timecardWeek.openContract", { contract: contractOf(refusedCell.amend) })}
+              </Link>
+            </>
+          )}
         </p>
       )}
       {!error && planNote && (

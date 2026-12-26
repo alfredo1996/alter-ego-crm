@@ -63,7 +63,8 @@ async function show(search = "") {
       <Toaster />
     </QueryClientProvider>,
   )
-  await screen.findByRole("heading", { name: "Pipeline", level: 1 })
+  // `hidden`: a link to one deal opens a dialog over the page.
+  await screen.findByRole("heading", { name: "Pipeline", level: 1, hidden: true })
 }
 
 /** The open deals' titles, in reading order. */
@@ -178,6 +179,38 @@ describe("the Pipeline page", () => {
     expect(screen.getByRole("heading", { name: "No opportunities yet" })).toBeInTheDocument()
     expect(screen.getAllByRole("button", { name: "New Opportunity" })).toHaveLength(1)
     expect(screen.queryByRole("region", { name: "Summary" })).toBeNull()
+  })
+})
+
+describe("a link to one deal (?deal=)", () => {
+  it.each([
+    ["an open deal", "?client=c2&deal=o1", "Demand Forecasting PoC", "/pipeline?client=c2"],
+    ["a lost deal", "?client=c3&stage=closed&deal=o6", "Warehouse Dashboard", "/pipeline?client=c3&stage=closed"],
+  ])("opens %s's own dialog, leaving the filters, and stays closed", async (_, search, title, left) => {
+    await show(search)
+    const dialog = await screen.findByRole("dialog", { name: "Edit Opportunity" })
+    expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveValue(title)
+    await waitFor(() => expect(address()).toBe(left))
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(address()).toBe(left)
+  })
+
+  it.each([
+    ["the deal's title", "?deal=o1", () => screen.getByRole("button", { name: "Demand Forecasting PoC" })],
+    ["the page's title, its card filtered out", "?client=c3&deal=o1", () => screen.getByRole("heading", { name: "Pipeline", level: 1 })],
+  ])("leaves focus on %s when closed", async (_, search, target) => {
+    await show(search)
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Edit Opportunity" }), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(target()).toHaveFocus())
+  })
+
+  it("opens nothing for a deal that is not there, and drops it from the address", async () => {
+    await show("?client=c2&deal=ghost")
+    await waitFor(() => expect(address()).toBe("/pipeline?client=c2"))
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(cards()).toEqual(["BI Dashboard Refresh", "Demand Forecasting PoC"])
   })
 })
 

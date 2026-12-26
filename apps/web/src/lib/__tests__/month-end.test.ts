@@ -497,11 +497,46 @@ describe("To Chase and Deadlines", () => {
       ],
     })
     expect(texts(data, "chase")).toEqual([
-      ["chase", "todo", "Old rent, ~10/07/2026, date estimated"],
-      ["chase", "todo", "To Second Bank, ~30/09/2026, date estimated"],
+      ["chase", "todo", "Old rent, ~10/07/2026, €50.00, date estimated"],
+      ["chase", "todo", "To Second Bank, ~30/09/2026, €50.00, date estimated"],
     ])
     expect(sept(data).todo).toContain("chase")
-    expect(texts(data, "chase", "2026-08")).toEqual([["chase", "todo", "Old rent, ~10/07/2026, date estimated"]])
+    expect(texts(data, "chase", "2026-08")).toEqual([["chase", "todo", "Old rent, ~10/07/2026, €50.00, date estimated"]])
+  })
+
+  it("carries each To Chase item's own record, and the amount in its words", () => {
+    const data = base({
+      accounts: [MAIN, account({ id: "card", name: "Card", openingBalance: 0 })],
+      invoices: [...paidInvoices(), invoice({ id: "inv-x", number: "20/2026", yearMonth: "2026-09", amount: 100, vat: 22, paidDate: d("2026-09-10") })],
+      expenses: [
+        expense({ id: "cost-x", description: "Lunch", category: "other", amount: 50, vat: 11, date: d("2026-09-11"), paidByOwner: true }),
+        expense({ id: "cost-gone", description: "Domain", category: "software", amount: 12, date: d("2026-09-13"), accountId: "gone", documentRef: "D 1" }),
+      ],
+      movements: [
+        movement({ id: "mov-est", kind: "income", direction: "in", amount: 30, date: d("2026-09-12"), description: "Room rent", dateEstimated: true }),
+        movement({ id: "mov-neg", kind: "tax", direction: "out", amount: 10, date: d("2026-09-14"), accountId: "card" }),
+      ],
+      loans: [
+        { id: "loan-x", userId: "u", direction: "to_company", amount: 200, date: d("2026-06-15"), accountId: "main", description: "Startup loan", notes: null, dateEstimated: false, importRef: null, createdAt: at, updatedAt: at },
+      ],
+    })
+    expect(sept(data).steps.chase.items.map((i) => [i.text, i.chase, i.record, i.ref, i.month])).toEqual([
+      ["Card ends 14/09/2026 at -€10.00", "negative", undefined, "card", "2026-09"],
+      ["Invoice 20/2026 paid on 10/09/2026, €122.00, no account", "no_account", "invoice", "inv-x", undefined],
+      ["Lunch, 11/09/2026, €61.00, no document", "no_document", "expense", "cost-x", undefined],
+      ["Room rent, ~12/09/2026, €30.00, date estimated", "estimated", "movement", "mov-est", undefined],
+      ["Startup loan, 15/06/2026, €200.00, before Main Bank opened", "before_opening", "loan", "loan-x", undefined],
+      ["Domain, 13/09/2026, €12.00, on an account that no longer exists", "unassigned", "expense", "cost-gone", undefined],
+    ])
+  })
+
+  it.each([
+    ["no account", { paidDate: d("2026-09-10") }, "Invoice NC 3/2026 paid on 10/09/2026, -€122.00, no account"],
+    ["before the opening", { paidDate: d("2026-06-15"), paidAccountId: "main" }, "-€122.00, before Main Bank opened"],
+  ])("keeps a credit note's minus: %s", (_, over, words) => {
+    const credit = invoice({ id: "nc", number: "NC 3/2026", yearMonth: "2026-06", amount: -100, vat: -22, ...over })
+    const data = base({ accounts: [MAIN], invoices: [...paidInvoices(), credit] })
+    expect(sept(data).steps.chase.items.find((i) => i.ref === "nc")?.text).toContain(words)
   })
 
   it("has nothing to chase without company accounts", () => {

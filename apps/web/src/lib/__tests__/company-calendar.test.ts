@@ -103,7 +103,7 @@ describe("CRM follow-ups", () => {
   it("includes an open opportunity's next action, with its client to open the deals", () => {
     const [item] = buildCompanyCalendar({ opportunities: [opportunity()], clients: [client()], today: TODAY })
     expect(item).toMatchObject({
-      date: "2026-06-20", source: "crm", label: "Retainer Acme", detail: "Acme", clientId: "c1",
+      date: "2026-06-20", source: "crm", label: "Retainer Acme", detail: "Acme", clientId: "c1", opportunityId: "o1",
     })
   })
 
@@ -163,6 +163,16 @@ describe("budget exhaustion milestones", () => {
     const [feb] = buildCompanyCalendar({ burnDowns: [burnDown({ exhaustionMonth: "2028-02" })], today: TODAY })
     expect(dec.date).toBe("2026-12-31")
     expect(feb.date).toBe("2028-02-29") // 2028 is a leap year
+  })
+
+  it("carries the contract it is about, so the row can open it", () => {
+    const [item] = buildCompanyCalendar({ burnDowns: [burnDown()], engagements: [engagement()], today: TODAY })
+    expect(item).toMatchObject({ engagementId: "e1", clientId: "c1" })
+  })
+
+  it("carries no contract for a burn-down that is not one's, such as a deal's", () => {
+    const [item] = buildCompanyCalendar({ burnDowns: [burnDown({ sourceId: "o1" })], engagements: [engagement()], today: TODAY })
+    expect(item.engagementId).toBeUndefined()
   })
 
   it("skips a contract that never exhausts", () => {

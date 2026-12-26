@@ -1873,7 +1873,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Each open item carries next: the tool to call with the arguments the data holds (ask the owner for the " +
         "rest, and confirm an invoice number with them), or app where only the web app can fix it; two items with " +
         "the same draft are one invoice. A provisional month (invoice_provisional) has no next: nothing to record " +
-        "until the invoice covering it ends. Work top to bottom, then " +
+        "until the invoice covering it ends. A To Chase item names its entry in record (invoice, expense, movement or loan) " +
+        "and ref; a balance below zero has no record: ref is the account and month the month it went below. Work top to bottom, then " +
         "call get_month_end again to confirm the month is closed. A step lists at most 50 items; more counts the rest.",
       inputSchema: z.object({ month: z.string().trim().min(1).max(20).optional() }),
     },

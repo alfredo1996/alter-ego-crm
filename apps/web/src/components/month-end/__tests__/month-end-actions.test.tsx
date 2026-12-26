@@ -113,7 +113,7 @@ describe("Month End's fixes", () => {
     await show()
     const hoursCard = within(card("Hours"))
     expect(hoursCard.getByText("Bottega Rossi · Support: no hours logged")).toBeInTheDocument()
-    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/hours?week=2026-09-07")
+    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", `/hours?week=2026-09-07&contract=${rossi.engagementId}`)
     fireEvent.click(hoursCard.getByRole("button", { name: "No Work" }))
     await badge("Hours", "Done")
     expect(within(card("Hours")).getByText("Bottega Rossi · Support: no work (0 days)")).toBeInTheDocument()
@@ -386,5 +386,120 @@ describe("Month End's fixes", () => {
     const dialog = within(await screen.findByRole("dialog", { name: "Export" }))
     expect(dialog.getByRole("combobox", { name: "Period" })).toHaveTextContent("A Month")
     expect(dialog.getByRole("combobox", { name: "Month" })).toHaveTextContent("September 2026")
+  })
+})
+
+/** To Chase: two records of every kind, so a row that opened any other one would show it. */
+async function chaseBook() {
+  const main = (await db.createCompanyAccount(U, { name: "Main Bank", openingBalance: 1000, openingDate: d("2026-07-01") })).id
+  const card2 = (await db.createCompanyAccount(U, { name: "Card", openingBalance: 0, openingDate: d("2026-07-01") })).id
+  const client = (await db.createClient(U, { name: "Lumen Srl" })).id
+  for (const [number, amount] of [["20/2026", 100], ["21/2026", 200]] as const) {
+    await db.createInvoice(U, { clientId: client, number, yearMonth: "2026-08", amount, vat: 0, paidDate: d("2026-09-10") })
+  }
+  for (const [description, amount] of [["Lunch", 50], ["Taxi", 20]] as const) {
+    await db.createCompanyExpense(U, { description, category: "other", amount, date: d("2026-09-11"), paidByOwner: true })
+  }
+  for (const [description, amount] of [["Room rent", 30], ["Desk rent", 40]] as const) {
+    await db.createCompanyMovement(U, { kind: "income", direction: "in", amount, date: d("2026-09-12"), accountId: main, description, dateEstimated: true })
+  }
+  for (const [description, amount] of [["Startup loan", 200], ["Second loan", 300]] as const) {
+    await db.createCompanyLoan(U, { direction: "to_company", amount, date: d("2026-06-15"), accountId: main, description })
+  }
+  await db.createCompanyMovement(U, { kind: "tax", direction: "out", amount: 10, date: d("2026-09-14"), accountId: card2, description: "F24", documentRef: "F" })
+  return { card: card2 }
+}
+/** The To Chase row that reads `text`. */
+const chaseRow = (text: string) => within(within(card("To Chase")).getByText(text).closest("li")!)
+
+describe("Month End's To Chase", () => {
+  it.each([
+    ["Invoice 21/2026 paid on 10/09/2026, €200.00, no account", "Open Invoice", /21\/2026/, null],
+    ["Taxi, 11/09/2026, €20.00, no document", "Add Document", "Edit Cost", "Taxi"],
+    ["Desk rent, ~12/09/2026, €40.00, date estimated", "Fix Date", "Edit Movement", "Desk rent"],
+    ["Second loan, 15/06/2026, €300.00, before Main Bank opened", "Open", "Edit Shareholder Loan", "Second loan"],
+  ])("opens the record of %s in place", async (text, button, title, description) => {
+    await chaseBook()
+    await show()
+    const opener = chaseRow(text).getByRole("button", { name: button })
+    expect(opener).toHaveAccessibleDescription(expect.stringContaining(text))
+    fireEvent.click(opener)
+    const dialog = within(await screen.findByRole("dialog", { name: title }))
+    if (description) expect(dialog.getByLabelText(/^Description/)).toHaveValue(description)
+  })
+
+  it.each([
+    ["Fix Date", "Desk rent, ~12/09/2026, €40.00, date estimated"],
+    ["Open", "Second loan, 15/06/2026, €300.00, before Main Bank opened"],
+  ])("gives %s its focus back when the dialog closes", async (button, text) => {
+    await chaseBook()
+    await show()
+    const opener = chaseRow(text).getByRole("button", { name: button })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it("gives Pay its focus back when the dialog closes", async () => {
+    await chaseBook()
+    await db.createCompanyExpense(U, { description: "Office INV 41", category: "other", amount: 500, date: d("2026-09-05"), documentRef: "INV 41" })
+    await show()
+    const opener = within(card("Supplier Invoices Owed")).getByRole("button", { name: "Pay" })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it("gives focus back to Check Balance when a bank line's dialog closes over it", async () => {
+    await db.createCompanyAccount(U, { name: "Main Bank", openingBalance: 0, openingDate: d("2026-09-01") })
+    await show()
+    fireEvent.click(within(card("Bank")).getByRole("button", { name: "Check Balance" }))
+    const check = await screen.findByRole("dialog", { name: "Check Balance" })
+    const bal = (cd: string, amt: string, dt: string) =>
+      `<Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amt}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${dt}</Dt></Dt></Bal>`
+    const xml = `<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>${bal("OPBD", "0.00", "2026-09-01")}${bal("CLBD", "75.00", "2026-09-30")}<Ntry><Amt Ccy="EUR">75.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-09-10</Dt></BookgDt><NtryDtls><TxDtls><RmtInf><Ustrd>Refund</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`
+    fireEvent.change(within(check).getByLabelText("Bank Statement", { selector: "input" }), { target: { files: [new File([xml], "s.xml", { type: "application/xml" })] } })
+    fireEvent.click(await within(check).findByRole("button", { name: "Add to Cash Book" }))
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Add Movement" }), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add Movement" })).toBeNull())
+    await waitFor(() => expect(check).toHaveFocus())
+  })
+
+  it("links a balance below zero to the account's movements of that month", async () => {
+    const { card: account } = await chaseBook()
+    await show()
+    expect(chaseRow("Card ends 14/09/2026 at -€10.00").getByRole("link", { name: "Open Cash Book" })).toHaveAttribute(
+      "href",
+      `/cash-book?tab=movements&month=2026-09&account=${account}`,
+    )
+  })
+
+  it("takes the item off the list once its dialog saves", async () => {
+    await chaseBook()
+    await show()
+    fireEvent.click(chaseRow("Taxi, 11/09/2026, €20.00, no document").getByRole("button", { name: "Add Document" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Edit Cost" }))
+    fireEvent.change(dialog.getByLabelText("Document (optional)"), { target: { value: "R 1" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(within(card("To Chase")).queryByText(/^Taxi, /)).not.toBeInTheDocument())
+    expect(within(card("To Chase")).getByText("Lunch, 11/09/2026, €50.00, no document")).toBeInTheDocument()
+  })
+
+  it("pays a supplier invoice from step 04, filled in with what is owed", async () => {
+    await chaseBook()
+    for (const [ref, amount] of [["INV 40", 1000], ["INV 41", 500]] as const) {
+      await db.createCompanyExpense(U, { description: `Office ${ref}`, category: "other", amount, date: d("2026-09-05"), documentRef: ref })
+    }
+    await show()
+    const row = within(within(card("Supplier Invoices Owed")).getByText("Office INV 41 (INV 41): €500.00 owed").closest("li")!)
+    fireEvent.click(row.getByRole("button", { name: "Pay" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Add Movement" }))
+    expect(dialog.getByLabelText("Amount")).toHaveValue(500)
+    expect(dialog.getByRole("combobox", { name: "Supplier Invoice" })).toHaveTextContent("INV 41")
+    await pick(screen.getByRole("dialog", { name: "Add Movement" }), "From Account", "Main Bank")
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(within(card("Supplier Invoices Owed")).queryByText(/INV 41/)).not.toBeInTheDocument())
   })
 })

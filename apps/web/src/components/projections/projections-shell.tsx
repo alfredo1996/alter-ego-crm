@@ -201,10 +201,15 @@ export function ProjectionsShell() {
   const cashReady = hasAccounting && cash.accountCount > 0 && !cashQueries.some((q) => q.isLoading || q.isError)
   const endBalance = runway.rows.at(-1)
 
-  // A contract's page links here to change its plan: /projections?open=plan.
-  useOpenFromQuery(engagementsQuery.isSuccess, (id) => {
-    if (id === "plan") setEditing(true)
-  })
+  // Hours and a contract's page link here to change the plan: /projections?edit=1.
+  useOpenFromQuery(
+    engagementsQuery.isSuccess,
+    (edit) => {
+      if (edit === "1") setEditing(true)
+    },
+    "edit",
+    () => go({ edit: null }),
+  )
   const gate = pageState([
     clientsQuery,
     engagementsQuery,

@@ -140,7 +140,7 @@ describe("the Deadlines list", () => {
 
     const followUp = row("Send revised proposal")
     expect(followUp).toHaveTextContent("Follow-upGraph RAG Assistant · Vela Analytics Srl")
-    expect(within(followUp).getByRole("link", { name: "Open Deal" })).toHaveAttribute("href", "/pipeline?client=c3")
+    expect(within(followUp).getByRole("link", { name: "Open Deal" })).toHaveAttribute("href", "/pipeline?client=c3&deal=o1")
     // Derived from the pipeline: nothing to open.
     expect(within(followUp).queryByRole("button")).toBeNull()
 
@@ -269,6 +269,8 @@ describe("the Deadlines list", () => {
     await show()
     expect(await screen.findByText("Under Budget budget used up")).toBeInTheDocument()
     expect(screen.queryByText("Over Budget budget used up")).toBeNull()
+    // Its own page, not the whole of Projections.
+    expect(within(row("Under Budget budget used up")).getByRole("link", { name: "Open Contract" })).toHaveAttribute("href", "/contracts/under")
   })
 })
 

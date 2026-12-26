@@ -25,7 +25,9 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { CheckBalanceDialog } from "@/components/cash-book/check-balance-dialog"
 import { ExportDialog } from "@/components/cash-book/export-dialog"
 import { MovementDialog, type MovementPreset } from "@/components/cash-book/movement-dialog"
+import { payPreset, recordDialog } from "@/components/cash-book/record-dialog"
 import { CompanyExpenseFormDialog, type CostDialogState } from "@/components/company-expenses/company-expense-form-dialog"
+import { LoanFormDialog } from "@/components/company-expenses/loan-form-dialog"
 import { uploadErrorText } from "@/components/company-files/upload-error"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { MarkPaid, statusText } from "@/components/crm/invoice-table"
@@ -43,7 +45,7 @@ import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
 import { useTimecards } from "@/hooks/use-timecards"
 import { buildPackage, buildPrimaNota, packageWorkbookRange } from "@/lib/accountant-package"
-import { bookRows, costCentresOf, dayLabel, monthEnd } from "@/lib/cash-book"
+import { bookRows, costCentresOf, dayLabel, monthEnd, supplierDocuments, type ChaseItem } from "@/lib/cash-book"
 import { sinceText, statementText } from "@/lib/cash-words"
 import { contractUnit, engagementLabel, formatContractQuantity } from "@/lib/engagements"
 import { INVOICE_FILE_NAME_MAX, invoiceFileProblem } from "@/lib/invoice-files"
@@ -54,7 +56,7 @@ import { shiftDays, weekMonday } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
 import type { ItemStatus, MonthEndItem, MonthEndStep, MonthEndWords, StepKey, StepStatus } from "@/lib/month-end"
-import type { Invoice } from "@/types"
+import type { CompanyLoan, CompanyMovement, Invoice } from "@/types"
 
 const shift = (ym: string, n: number) => format(addMonths(parseYearMonth(ym), n), "yyyy-MM")
 const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -79,6 +81,16 @@ const ITEM_ICON = {
   done: { Icon: CheckCircle2, className: "text-success", label: "monthEnd.item.srDone" },
 } as const satisfies Record<ItemStatus, { Icon: typeof AlertCircle; className: string; label: string }>
 
+
+/** The words of each To Chase fix, the Cash Book's own; a balance below zero is a link. */
+const CHASE_ACTION = {
+  negative: "monthEnd.openCashBook",
+  no_account: "cashBook.chase.noAccount.action",
+  no_document: "cashBook.chase.noDocument.action",
+  estimated: "cashBook.chase.estimated.action",
+  before_opening: "cashBook.chase.open",
+  unassigned: "cashBook.chase.open",
+} as const satisfies Record<ChaseItem["kind"], string>
 
 /**
  * Month End: one place to close the month just ended, instead of going round
@@ -134,6 +146,9 @@ export function MonthEndShell() {
   const moreButton = useRef<HTMLButtonElement>(null)
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   const [cost, setCost] = useState<CostDialogState | null>(null)
+  const [loan, setLoan] = useState<CompanyLoan | null>(null)
+  /** A To Chase movement to edit, or a supplier payment to add. */
+  const [moving, setMoving] = useState<{ movement: CompanyMovement | null; preset: MovementPreset | null } | null>(null)
   /** The account Check Balance is open on. */
   const [checking, setChecking] = useState<string | null>(null)
   /** A bank line sent to Add Movement, which opens over Check Balance so the statement stays loaded. */
@@ -444,7 +459,8 @@ export function MonthEndShell() {
         )
       )
     }
-    const week = `/hours?week=${firstMonday(month)}`
+    // The month's first week, on the contract the item names.
+    const week = `/hours?week=${firstMonday(month)}&contract=${item.ref}`
     const pending = setMonthDays.isPending
     switch (item.kind) {
       case "hours_use": {
@@ -479,9 +495,12 @@ export function MonthEndShell() {
         return link(t("monthEnd.openClient"), `/clients/${item.ref}#billing`)
       case "waiting":
         return markPaid(item.ref!, (_, credit) => (credit ? t("monthEnd.settle") : t("monthEnd.markPaid")))
-      case "supplier":
-        // With no company account the Cash Book shows only its first-run screen.
-        return accounts.length > 0 ? link(t("monthEnd.openOwed"), "/cash-book?tab=owed") : link(t("monthEnd.openCosts"), "/costs")
+      case "supplier": {
+        // With no company account there is nothing to pay from.
+        if (accounts.length === 0) return link(t("monthEnd.openCosts"), "/costs")
+        const bill = supplierDocuments(expenses, movements).docs.find((b) => b.expense.id === item.ref)
+        return bill && dialog(t("cashBook.owed.suppliers.pay"), () => setMoving({ movement: null, preset: payPreset(bill) }))
+      }
       case "recurring": {
         const estimate = expenses.find((e) => e.id === item.ref)
         const unlinked = expenses.find((e) => e.id === item.link)
@@ -526,8 +545,19 @@ export function MonthEndShell() {
             </Button>
           )
         )
-      case "chase":
-        return link(t("monthEnd.openToChase"), "/cash-book?tab=chase")
+      case "chase": {
+        const { record, ref } = item
+        if (!record) return link(t("monthEnd.openCashBook"), `/cash-book?tab=movements&month=${item.month}&account=${ref}`)
+        // The Cash Book's own words for the fix.
+        const label = t(CHASE_ACTION[item.chase!])
+        return dialog(label, () => {
+          const next = recordDialog(record, ref!, { expenses, loans, movements })
+          if (next?.kind === "invoice") setSheet(next.state)
+          else if (next?.kind === "cost") setCost(next.state)
+          else if (next?.kind === "loan") setLoan(next.loan)
+          else if (next) setMoving({ movement: next.movement, preset: null })
+        })
+      }
       case "deadline":
         return button(t("monthEnd.markDone"), () => void markDone(item.ref!), updateDeadline.isPending)
       default:
@@ -580,12 +610,13 @@ export function MonthEndShell() {
       />
       <MovementDialog
         userId={user?.id}
-        open={bankLine !== null}
-        onOpenChange={(open) => !open && setBankLine(null)}
-        movement={null}
-        preset={bankLine}
+        open={bankLine !== null || moving !== null}
+        onOpenChange={(open) => !open && (bankLine ? setBankLine(null) : setMoving(null))}
+        movement={moving?.movement ?? null}
+        preset={bankLine ?? moving?.preset ?? null}
         onCloseAutoFocus={(event) => {
-          // Check Balance is still open under it: focus goes back into that.
+          // Opened over Check Balance (still open): focus goes back into that.
+          if (checking === null) return restoreFocus(event)
           event.preventDefault()
           checkContent.current?.focus()
         }}
@@ -606,6 +637,17 @@ export function MonthEndShell() {
         expenses={expenses}
         movements={movements}
         costCentres={costCentres}
+      />
+      <LoanFormDialog
+        userId={user?.id}
+        open={loan !== null}
+        onOpenChange={(open) => !open && setLoan(null)}
+        onCloseAutoFocus={restoreFocus}
+        loan={loan}
+        direction="to_company"
+        accounts={accounts}
+        loans={loans}
+        expenses={expenses}
       />
       {header(
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">

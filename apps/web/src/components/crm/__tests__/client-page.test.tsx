@@ -581,7 +581,7 @@ describe("ClientPage", () => {
     expect(within(graph).getByRole("img")).toHaveAccessibleName(
       "Contract days by month. Used: July 5, August 5, September 2 of 5 so far. Planned: October 5. The 20 days run out in October 2026.",
     )
-    expect(within(graph).getByRole("link", { name: "Log Time" })).toHaveAttribute("href", "/hours")
+    expect(within(graph).getByRole("link", { name: "Log Time" })).toBeInTheDocument()
     expect(within(graph).getByRole("button", { name: "Amend Contract" })).toBeInTheDocument()
     expect(within(graph).getByRole("button", { name: "More actions for Graph" })).toBeInTheDocument()
   })
@@ -615,6 +615,7 @@ describe("ClientPage", () => {
   it("shows its deals, open and won, and the solutions built for it", async () => {
     await renderPage("c4", "Delta")
     const open = screen.getByRole("article", { name: "Store Analytics Phase 2" })
+    expect(within(open).getByRole("link", { name: "Store Analytics Phase 2" })).toHaveAttribute("href", "/pipeline?client=c4&deal=o1")
     expect(open).toHaveTextContent("Starts Dec 2026 · 6 months")
     expect(open).toHaveTextContent("Next: agree on rate with procurement · 22 Sep")
     expect(open).toHaveTextContent("€3,780.00/month weighted")
@@ -623,7 +624,7 @@ describe("ClientPage", () => {
     expect(won).toHaveTextContent("Closed 20 Jun 2026")
     // The title leads to the Pipeline; "Became the contract" to the contract above.
     expect(within(won).getAllByRole("link", { name: "Graph" }).map((l) => l.getAttribute("href"))).toEqual([
-      "/pipeline?client=c4&stage=closed",
+      "/pipeline?client=c4&stage=closed&deal=o2",
       "/contracts/e5",
     ])
     const built = within(card("solutions")).getByRole("article", { name: "Product knowledge graph" })

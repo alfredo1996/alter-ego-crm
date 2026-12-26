@@ -52,6 +52,7 @@ import {
 } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
 import { MEETING_HEALTH, formatMeetingDate } from "@/lib/meetings"
+import { weekMonday } from "@/lib/timecards"
 import { say, sentenceCase, type Translator } from "@/lib/translate"
 
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
@@ -317,6 +318,21 @@ export function useContractActions({
 }
 
 /**
+ * The Hours week for one contract: this one, or else the first week of a contract
+ * that has not started, or the last week of one past its end and not closed.
+ */
+function logTimeHref(engagement: Engagement): string {
+  const { id, startMonth } = engagement
+  const now = new Date()
+  const end = contractEndDate(engagement)
+  const day =
+    startMonth && startMonth > isoDate(now).slice(0, 7) ? `${startMonth}-01`
+    : end && end < weekMonday(null, now) ? end
+    : null
+  return `/hours?${day ? `week=${weekMonday(day, now)}&` : ""}contract=${id}`
+}
+
+/**
  * The days line under the name: "8 days/month × €520 · 80 days · runs out Apr 2027", then each later
  * refill and the newest rate. One text node: tests and people read it as one sentence.
  */
@@ -543,7 +559,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, waitin
         <div className="flex flex-wrap items-center gap-2">
           {engagement.isActive && (
             <Button asChild variant="outline" size="lg" className="px-3.5">
-              <Link href="/hours">
+              <Link href={logTimeHref(engagement)}>
                 <Clock aria-hidden />
                 {t("contractCard.logTime")}
               </Link>

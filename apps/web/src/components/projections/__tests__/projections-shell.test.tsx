@@ -449,17 +449,17 @@ it("does not take off a payment dated next month: it is not in today's balance y
 const pressed = (name: string | RegExp) => screen.getByRole("button", { name })
 
 it("keeps the horizon, what to count and Month by Month in the address, the default clean", async () => {
-  goTo("/projections?edit=0")
+  goTo("/projections?from=0")
   renderPage()
   await screen.findByRole("heading", { level: 1, name: "Projections" })
   fireEvent.click(pressed("12 months"))
   fireEvent.click(pressed("With Pipeline"))
   fireEvent.click(pressed(/^Month by Month/))
-  expect(window.location.search).toBe("?edit=0&months=12&count=weighted&by=month")
+  expect(window.location.search).toBe("?from=0&months=12&count=weighted&by=month")
   fireEvent.click(pressed("6 months"))
   fireEvent.click(pressed("Committed"))
   fireEvent.click(pressed(/^Month by Month/))
-  expect(window.location.search).toBe("?edit=0")
+  expect(window.location.search).toBe("?from=0")
 })
 
 it.each([
@@ -474,11 +474,18 @@ it.each([
   expect(pressed(/^Month by Month/)).toHaveAttribute("aria-expanded", unfolded)
 })
 
-it("a link with ?open=plan opens the sheet and drops the parameter", async () => {
-  window.history.replaceState(null, "", "/projections?open=plan")
+it("a link with ?edit=1 opens Edit Plan and drops only that parameter", async () => {
+  window.history.replaceState(null, "", "/projections?months=12&edit=1")
   renderPage()
   expect(await screen.findByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
-  expect(window.location.search).toBe("")
+  expect(window.location.search).toBe("?months=12")
+})
+
+it("opens no Edit Plan for another value of edit", async () => {
+  window.history.replaceState(null, "", "/projections?edit=0")
+  renderPage()
+  await screen.findByRole("heading", { name: "Contracts" })
+  expect(screen.queryByRole("dialog")).toBeNull()
 })
 
 const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))

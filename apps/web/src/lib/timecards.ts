@@ -227,7 +227,8 @@ export type HoursEdit =
   | { kind: "same" }
   | { kind: "set"; hours: number; warning?: string }
   | { kind: "delete" }
-  | { kind: "invalid"; message: string }
+  /** `pastDays`: refused by the contract's days, which amending it raises. */
+  | { kind: "invalid"; message: string; pastDays?: boolean }
 
 /**
  * Why `hours` on a cell is refused by the 8-hour day or the contract's days, or null.
@@ -283,7 +284,9 @@ export function hoursEdit(
   if (hours === 0) return { kind: "delete" }
   if (cell.refusal) return { kind: "invalid", message: refusalText(cell.refusal, t) }
   const refused = limitRefusal(hours, cell.stored, cell, t)
-  if (refused) return { kind: "invalid", message: limitMessage(refused, say(t)("contractCard.amend"), t) }
+  if (refused) {
+    return { kind: "invalid", message: limitMessage(refused, say(t)("contractCard.amend"), t), ...(refused.kind === "contract" && { pastDays: true }) }
+  }
   const warning = planWarning(hours, cell, t)
   return warning ? { kind: "set", hours, warning } : { kind: "set", hours }
 }
@@ -509,8 +512,8 @@ export function hoursLine(input: {
   }
 }
 
-/** Where Use is: Edit Plan on Projections, which reads `open=plan`. */
-export const PLAN_HREF = "/projections?open=plan"
+/** Where Use is: Edit Plan on Projections, which reads `edit=1`. */
+export const PLAN_HREF = "/projections?edit=1"
 
 /**
  * A contract's ended months whose logged hours still wait for Use, oldest first: what the plan does not hold yet.

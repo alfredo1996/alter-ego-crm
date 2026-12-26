@@ -730,6 +730,19 @@ test.describe("Hours", () => {
     await expect(page.getByText("10 h of 100 h used")).toBeVisible()
     await expect(page.getByRole("region", { name: "Summary" })).toContainText("€750.00")
   })
+
+  test("Log Time on a contract lands on its row, today's cell focused", async ({ page }) => {
+    const first = uniqueName("Alpha")
+    const client = uniqueName("Zulu")
+    await seedContract(page, first)
+    await seedContract(page, client)
+    await navigateTo(page, "Clients", "/clients")
+    await page.getByRole("heading", { name: client }).getByRole("link").click()
+    await page.getByRole("link", { name: "Log Time" }).click()
+    // The parameter is read once and leaves the address.
+    await expect(page).toHaveURL("/hours")
+    await expect(page.getByRole("textbox", { name: new RegExp(`^${client} · Retainer, ${format(new Date(), "EEEE d MMM")}`) })).toBeFocused()
+  })
 })
 
 /** The Sunday of the week starting `monday`. */

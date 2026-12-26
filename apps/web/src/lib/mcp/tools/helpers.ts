@@ -1168,9 +1168,9 @@ const EDIT_TOOL = { movement: "update_movement", expense: "update_expense", loan
 /**
  * Each open Month End item's next step: the write tool that fixes it, with the
  * arguments the data already holds (the owner gives the rest), or the app where no
- * tool can. Some records the checklist names only in its text (a month to invoice,
- * the misdated invoice, the unlinked payment, a Missing IN's invoice, a To Chase
- * row) are found again with month-end.ts's own rules, in its own order.
+ * tool can. Some records are found again with month-end.ts's own rules, in its own
+ * order (a month to invoice, the misdated invoice, the unlinked payment, a Missing
+ * IN's invoice, a To Chase row).
  * ponytail: those rules are restated here; read the item's own fields once
  * month-end.ts carries them (Month End PR 3).
  */
