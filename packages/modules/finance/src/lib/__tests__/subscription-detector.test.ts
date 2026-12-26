@@ -346,6 +346,7 @@ describe("detectSuspectedSubscriptions", () => {
     ["the 1st", ["2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01"], "2026-12-01"],
     ["the 6th", ["2026-07-06", "2026-08-06", "2026-09-06", "2026-10-06", "2026-11-06"], "2026-12-06"],
     ["the 31st, into a shorter month", ["2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31", "2027-01-31"], "2027-02-28"],
+    ["the 31st, out of a shorter month", ["2025-11-30", "2025-12-31", "2026-01-31", "2026-02-28"], "2026-03-31"],
   ])("proposes the next charge on the same day of the month: %s", (_, days, next) => {
     const txs = days.map((day, i) => makeTx({ id: `t${i}`, date: new Date(`${day}T12:00:00`) }))
     const [sub] = detect(txs, { now: new Date(`${days.at(-1)}T18:00:00`) })

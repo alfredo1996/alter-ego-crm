@@ -440,6 +440,8 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
           description: "Daily Coffee",
           frequency: "daily",
           startDate: new Date("2026-01-01"),
+          // Done here: a later generateDue in this file would post it for every day since.
+          endDate: new Date("2026-01-03"),
         })
 
         const upTo = new Date("2026-01-03")

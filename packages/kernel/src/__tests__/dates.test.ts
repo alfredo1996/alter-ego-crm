@@ -130,6 +130,7 @@ describe("advanceDate", () => {
     ["leap February", "monthly", new Date(2024, 0, 30), 30, new Date(2024, 1, 29)],
     ["back to the 30th", "monthly", new Date(2024, 1, 29), 30, new Date(2024, 2, 30)],
     ["back to 29 February", "yearly", new Date(2027, 1, 28), 29, new Date(2028, 1, 29)],
+    ["a target month as short as the last", "yearly", new Date(2025, 1, 28), 29, new Date(2026, 1, 28)],
     // The anchor only repairs a month-end cut: a schedule on another day (start date edited, frequency changed) stays.
     ["a due date mid-month", "monthly", new Date(2026, 2, 12), 31, new Date(2026, 3, 12)],
     ["an earlier anchor", "monthly", new Date(2026, 3, 30), 1, new Date(2026, 4, 30)],

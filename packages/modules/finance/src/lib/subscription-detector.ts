@@ -259,7 +259,8 @@ export function detectSuspectedSubscriptions(
       confidence,
       transactionIds: sorted.map((s) => s.id),
       suggestedCategoryId: suggestedCategoryId ?? null,
-      suggestedStartDate: advanceDate(lastSeen, cadenceEntry.name, 1),
+      // The latest day seen is the one it is charged on: a rule started on a short month's last day would keep it.
+      suggestedStartDate: advanceDate(lastSeen, cadenceEntry.name, 1, Math.max(...sortedDates.map((d) => d.getDate()))),
       medianGap,
       estimatedMonthlyCost,
     })
