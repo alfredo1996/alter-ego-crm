@@ -69,10 +69,10 @@
         "description": "Take your data with you, or let your own tools read it.",
         "backup": "Backup",
         "backupHint": "One JSON file with accounts, transactions, budgets, goals, tags and rules.",
-        "export": "Export All Data (JSON)",
+        "export": "Export Personal Finance Data (JSON)",
         "preparing": "Preparing…",
         "downloaded": "Backup downloaded",
-        "downloadedHint": "A full JSON export of your data was saved.",
+        "downloadedHint": "Your personal finance data was saved as JSON.",
         "exportFailed": "Export failed"
       },
       "danger": {
