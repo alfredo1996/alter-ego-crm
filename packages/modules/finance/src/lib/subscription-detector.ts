@@ -1,3 +1,5 @@
+import { advanceDate } from "@alter-ego/kernel/dates"
+
 import type {
   Currency,
   DismissedSubscriptionPattern,
@@ -257,7 +259,7 @@ export function detectSuspectedSubscriptions(
       confidence,
       transactionIds: sorted.map((s) => s.id),
       suggestedCategoryId: suggestedCategoryId ?? null,
-      suggestedStartDate: addDays(lastSeen, Math.round(medianGap)),
+      suggestedStartDate: advanceDate(lastSeen, cadenceEntry.name, 1),
       medianGap,
       estimatedMonthlyCost,
     })

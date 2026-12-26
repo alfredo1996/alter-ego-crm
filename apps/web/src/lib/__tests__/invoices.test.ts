@@ -16,6 +16,7 @@ import {
   invoiceSuggestions,
   invoiceTotal,
   isInvoiceOverdue,
+  monthInProgress,
   nextInvoiceNumber,
   openCredits,
   outstanding,
@@ -1302,5 +1303,33 @@ describe("an hourly contract", () => {
     // The bug: the typed €75 stored as the day rate.
     const wrong = bill({ engagements: [{ ...E1, dailyRate: 75 }], timecards: [tc("2026-09-10", 10)], invoices: [] })
     expect(month(wrong, CM).logged).toBe(93.75)
+  })
+})
+
+describe("monthInProgress", () => {
+  // September so far: 40 h at €500 a day = €2,500.
+  const logged = [tc("2026-07-10", 16), tc("2026-08-10", 24), tc("2026-09-10", 40)]
+  const quarter = (amount: number) => inv("2026-09", amount, { fromMonth: "2026-07" })
+
+  it.each<[string, Invoice[], { left: number; covered: boolean }]>([
+    ["no invoice", [], { left: 2500, covered: false }],
+    ["a part invoice", [inv("2026-09", 1000)], { left: 1500, covered: false }],
+    ["an invoice for all of it", [inv("2026-09", 2500)], { left: 0, covered: true }],
+    ["an invoice for more", [inv("2026-09", 3000)], { left: 0, covered: true }],
+    // Its share of September is only a third until the month ends: nothing is offered again.
+    ["an invoice over several months", [quarter(5000)], { left: 0, covered: true }],
+    ["one cancelled by a credit note", [inv("2026-09", 2500), inv("2026-09", -2500)], { left: 2500, covered: false }],
+    ["several months cancelled by a credit note", [quarter(5000), quarter(-5000)], { left: 2500, covered: false }],
+  ])("%s", (_, invoices, expected) => {
+    expect(monthInProgress(billing(logged, invoices), "2026-09")).toEqual(expected)
+  })
+
+  it("does not read a cancelled invoice as all invoiced, with nothing logged", () => {
+    const cancelled = [inv("2026-09", 2500), inv("2026-09", -2500)]
+    expect(monthInProgress(billing([tc("2026-08-10", 24)], cancelled), "2026-09")).toEqual({ left: 0, covered: false })
+  })
+
+  it("offers nothing for a month with no row", () => {
+    expect(monthInProgress(billing([]), "2026-09")).toEqual({ left: 0, covered: false })
   })
 })

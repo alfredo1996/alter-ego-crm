@@ -211,6 +211,7 @@ export function SavingsGoalFormDialog({
                             key={color}
                             type="button"
                             aria-label={t("goals.form.pickColor", { color })}
+                            aria-pressed={field.value === color}
                             onClick={() => field.onChange(color)}
                             className={cn(
                               "h-7 w-7 rounded-full border-2 transition-transform pointer-coarse:size-11",

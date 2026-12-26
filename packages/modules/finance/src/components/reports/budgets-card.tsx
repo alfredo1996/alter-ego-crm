@@ -77,9 +77,11 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
           {near > 0 && t("reports.budgets.near", { count: near })}
           {over > 0 && t("reports.budgets.over", { count: over })}
         </span>
-        <span>
-          {t("reports.budgets.total", { spent: format(spent, currency), limit: format(limit, currency) })}
-        </span>
+        {same.length > 0 && (
+          <span>
+            {t("reports.budgets.total", { spent: format(spent, currency), limit: format(limit, currency) })}
+          </span>
+        )}
       </div>
     </ContentCard>
   )

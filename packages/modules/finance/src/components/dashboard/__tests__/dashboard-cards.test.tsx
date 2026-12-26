@@ -72,6 +72,17 @@ describe("UpcomingBillsWidget", () => {
   })
 })
 
+describe("UpcomingBillsWidget, a bill past its date", () => {
+  it.each([
+    [-5, "Overdue 5 days"],
+    [-1, "Overdue 1 day"],
+    [0, "Due today"],
+  ])("%i days away reads %s", (days, words) => {
+    render(<UpcomingBillsWidget format={eur} rules={[rule("Phone", days, 12.99)]} />)
+    expect(screen.getByText(words)).toBeInTheDocument()
+  })
+})
+
 describe("SpendingByCategoryCard", () => {
   const cat = (n: number, amount: number) => ({
     categoryId: `c${n}`, categoryName: `Cat ${n}`, categoryIcon: "x", categoryColor: "#000", amount, percentage: amount,

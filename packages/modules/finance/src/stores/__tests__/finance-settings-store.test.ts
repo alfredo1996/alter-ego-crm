@@ -12,10 +12,15 @@ async function freshStore() {
 beforeEach(() => localStorage.clear())
 
 describe("the finance settings store", () => {
-  it("starts at USD, and keeps no locale: the app-wide language sets the formats", async () => {
+  it("starts at EUR when no currency was ever chosen, and keeps no locale: the app-wide language sets the formats", async () => {
     const state = (await freshStore()).getState()
-    expect(state.defaultCurrency).toBe("USD")
+    expect(state.defaultCurrency).toBe("EUR")
     expect(Object.keys(state).sort()).toEqual(["defaultCurrency", "setDefaultCurrency"])
+  })
+
+  it.each([OWN, LEGACY])("keeps a stored USD choice (%s)", async (key) => {
+    localStorage.setItem(key, JSON.stringify({ state: { defaultCurrency: "USD" }, version: 0 }))
+    expect((await freshStore()).getState().defaultCurrency).toBe("USD")
   })
 
   it("reads the currency from an existing alter-ego-settings value and ignores its locale", async () => {
