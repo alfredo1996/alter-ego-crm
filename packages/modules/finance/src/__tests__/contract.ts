@@ -463,11 +463,10 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
           startDate: new Date(2026, 0, 31),
         })
 
-        const posted = await db.generateDue(userId, new Date(2026, 2, 1))
+        const posted = await db.generateDue(userId, new Date(2026, 4, 1))
 
-        expect(posted.filter((t) => t.description === "Month-end rent").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 0, 31), new Date(2026, 1, 28)])
-        // The next one keeps the 28th: the rule does not remember it was on the 31st.
-        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 2, 28))
+        expect(posted.filter((t) => t.description === "Month-end rent").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 0, 31), new Date(2026, 1, 28), new Date(2026, 2, 31), new Date(2026, 3, 30)])
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 4, 31))
       })
     })
 

@@ -1189,7 +1189,7 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
             generated.push(tx)
           }
 
-          nextDue = advanceDate(nextDue, rule.frequency, rule.interval)
+          nextDue = advanceDate(nextDue, rule.frequency, rule.interval, rule.startDate.getDate())
         }
 
         // Update nextDueDate on the rule

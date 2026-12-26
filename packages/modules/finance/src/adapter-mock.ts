@@ -705,7 +705,7 @@ export const mockFinance: FinanceAdapter = {
         }
 
         // Advance to next occurrence
-        nextDue = advanceDate(nextDue, rule.frequency, rule.interval)
+        nextDue = advanceDate(nextDue, rule.frequency, rule.interval, rule.startDate.getDate())
       }
 
       // Persist new nextDueDate on the rule
