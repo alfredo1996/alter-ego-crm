@@ -3,6 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 
+import { duePosted } from "./use-recurring"
 import { getBackend } from "../host"
 
 const HISTORY_KEY = ["net-worth-history"] as const
@@ -28,7 +29,8 @@ export function useNetWorthAt(userId: string | undefined, date: Date) {
 export function useTakeSnapshot(userId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => getBackend().db.takeSnapshot(userId!),
+    // After the due bills, so the day's figure counts them.
+    mutationFn: () => duePosted(userId!).then(() => getBackend().db.takeSnapshot(userId!)),
     // Runs by itself once a day on the dashboard; a failure just retries next visit.
     meta: { silent: true },
     onSuccess: () => {
