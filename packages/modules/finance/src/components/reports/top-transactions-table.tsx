@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate as fmtDate, isoDate, type DateRange } from "@alter-ego/kernel/dates"
+import { formatDate as fmtDate, type DateRange } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
@@ -11,8 +11,10 @@ import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { percentOneDecimal } from "../../lib/language"
+import { transactionsHref } from "../../lib/transactions-href"
 import { CategoryChip } from "../categories/category-chip"
 
+import type { ReportFilters } from "../../hooks/use-reports"
 import type { Account, Category, Currency, Transaction } from "../../types"
 
 interface TopTransactionsTableProps {
@@ -23,8 +25,9 @@ interface TopTransactionsTableProps {
   format: (amount: number, currency?: Currency) => string
   /** "October 2026". */
   period: string
-  /** The report's dates: "Open in Transactions" opens the same ones. */
+  /** The report's dates and filters: "Open in Transactions" opens the same expenses. */
   range: DateRange
+  filters?: ReportFilters
   /** Everything spent in the period: what the shown rows are a share of. */
   totalExpenses: number
 }
@@ -34,10 +37,14 @@ const FIRST = 10
 const CAP = 15
 
 /** "Top Expenses": the largest ten, a table that stays a table on a phone; the rest on request. */
-export function TopTransactionsTable({ transactions, categories, accounts, format, period, range, totalExpenses }: TopTransactionsTableProps) {
+export function TopTransactionsTable({ transactions, categories, accounts, format, period, range, filters, totalExpenses }: TopTransactionsTableProps) {
   const t = useTranslations("finance")
   const [all, setAll] = useState(false)
   if (transactions.length === 0) return null
+
+  // Transactions filters on one account and one category: with several chosen it shows them all.
+  const only = (ids?: string[]) => (ids?.length === 1 ? ids[0] : undefined)
+  const href = transactionsHref({ categoryId: only(filters?.categoryIds), accountId: only(filters?.accountIds), type: "expense", range })
 
   const categoryMap = new Map(categories.map((c) => [c.id, c]))
   const accountMap = new Map(accounts.map((a) => [a.id, a.name]))
@@ -64,7 +71,7 @@ export function TopTransactionsTable({ transactions, categories, accounts, forma
           title={t("reports.sections.top")}
           description={t("reports.top.description", { period })}
           actions={
-            <Link href={`/transactions?dateFrom=${isoDate(range.from)}&dateTo=${isoDate(range.to)}`} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-subtle-foreground hover:text-foreground">
+            <Link href={href} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-subtle-foreground hover:text-foreground">
               {t("reports.top.open")}
               <ChevronRight aria-hidden className="size-3.5" />
             </Link>

@@ -128,8 +128,9 @@ test.describe("Categories", () => {
     await page.getByRole("menuitem", { name: "Edit" }).click()
     await page.getByLabel("Name", { exact: true }).fill(newName)
     await page.getByRole("button", { name: "Save Changes" }).click()
-    // Same id, so every transaction and budget pointing at it still does.
-    await expect(page.getByRole("link", { name: newName })).toHaveAttribute("href", href!)
+    // Same id, so every transaction and budget pointing at it still does. The link now has a month's amount, so also its dates.
+    const sameCategory = new RegExp(`^${href!.replace("?", "\\?")}(&|$)`)
+    await expect(page.getByRole("link", { name: newName })).toHaveAttribute("href", sameCategory)
     await expect(page.getByRole("link", { name: "Restaurants", exact: true })).toHaveCount(0)
 
     await navigateTo(page, "Transactions", "/transactions")
@@ -139,7 +140,7 @@ test.describe("Categories", () => {
     await navigateTo(page, "Categories", "/categories")
     await page.getByRole("button", { name: `Actions for ${newName}` }).click()
     await page.getByRole("menuitem", { name: "Reset to Default" }).click()
-    await expect(page.getByRole("link", { name: "Restaurants", exact: true })).toHaveAttribute("href", href!)
+    await expect(page.getByRole("link", { name: "Restaurants", exact: true })).toHaveAttribute("href", sameCategory)
     await expect(page.getByText(newName)).toHaveCount(0)
   })
 })
