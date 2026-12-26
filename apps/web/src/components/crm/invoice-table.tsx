@@ -29,6 +29,7 @@ import { useForm, useWatch } from "react-hook-form"
 
 import { defaultAccountId, rememberAccount } from "@/components/cash-book/last-account"
 import { SdiChip } from "@/components/crm/fic-sdi"
+import { ClientLink } from "@/components/entity-link"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { useCreateCompanyExpense, useDeleteCompanyExpense } from "@/hooks/use-company-expenses"
 import { useUpdateInvoice } from "@/hooks/use-invoices"
@@ -146,8 +147,10 @@ export function InvoiceTable({
   const older = matching.length - rows.length
   if (rows.length === 0) return empty ?? null
 
-  const customerName = (i: Invoice) =>
-    customers?.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? t("invoices.unknownCustomer")
+  const customerName = (i: Invoice) => {
+    const customer = customers?.find((c) => c.id === invoiceClientId(i, engagements))
+    return <ClientLink id={customer?.id}>{customer?.name ?? t("invoices.unknownCustomer")}</ClientLink>
+  }
   // Unpaid as the Unpaid figure counts it: per customer, a credit note netting within its own.
   // ponytail: no Map.groupBy, an older Safari lacks it.
   const byCustomer = new Map<string | null, Invoice[]>()

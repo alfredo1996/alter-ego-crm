@@ -956,3 +956,13 @@ describe("InvoiceSheet: filled in from an XML", () => {
     expect(within(dialog()).queryByText("standard.xml")).toBeNull()
   })
 })
+
+it("names the customer and each contract as links, and asks before leaving unsaved edits", async () => {
+  const sheet = await open({ kind: "record", clientId: "c1" }, "Record Invoice")
+  expect(within(sheet).getByRole("link", { name: "Operator" }).getAttribute("href")).toMatch(/^\/contracts\//)
+  const edit = await open({ kind: "edit", invoiceId: "i17" }, "Invoice 17/2026")
+  const customer = within(edit).getAllByRole("link").find((a) => a.getAttribute("href")!.startsWith("/clients/"))!
+  type(within(edit).getByLabelText("Net amount"), "1")
+  expect(fireEvent.click(customer)).toBe(false)
+  expect(await screen.findByRole("alertdialog", { name: "Discard Changes" })).toBeInTheDocument()
+})

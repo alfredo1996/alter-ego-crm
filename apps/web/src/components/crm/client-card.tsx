@@ -19,6 +19,7 @@ import { useTranslations } from "next-intl"
 import { useRef } from "react"
 
 
+import { ContractLink } from "@/components/entity-link"
 import { rateAt } from "@/lib/engagement-burndown"
 import { engagementLabel, engagementRateLabel } from "@/lib/engagements"
 import { eurCents, isInvoiceOverdue, outstanding } from "@/lib/invoices"
@@ -229,7 +230,7 @@ export function ClientCard({
       <p className="text-sm leading-[1.45] text-subtle-foreground tabular-nums [overflow-wrap:anywhere]">
         {main ? (
           <>
-            <span className="font-medium text-foreground">{engagementLabel(main)}</span>
+            <ContractLink id={main.id} className="z-10 font-medium text-foreground">{engagementLabel(main)}</ContractLink>
             {main.name?.trim() && ` · ${engagementRateLabel(main)}`}
             {" · "}
             {runsOut

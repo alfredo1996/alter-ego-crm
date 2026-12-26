@@ -22,6 +22,7 @@ import { useEffect, useState } from "react"
 import { PresentBanner, PresentButton } from "@/components/crm/present-controls"
 import { SolutionFormDialog } from "@/components/crm/solution-form-dialog"
 import { STEP_MARK } from "@/components/crm/solution-road"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
@@ -64,7 +65,7 @@ function Contract({ contract }: { contract: Engagement | undefined }) {
   return (
     <StatusDot tone={contract.isActive ? "success" : "neutral"}>
       <span className="[overflow-wrap:anywhere]">
-        {engagementLabel(contract)} <span className="text-muted-foreground">· {contractStateLabel(contract, t)}</span>
+        <ContractLink id={contract.id} className="z-10">{engagementLabel(contract)}</ContractLink> <span className="text-muted-foreground">· {contractStateLabel(contract, t)}</span>
       </span>
     </StatusDot>
   )
@@ -154,6 +155,7 @@ export function SolutionCard({
 export function SolutionRow({
   solution: s,
   client,
+  clientId,
   usage,
   opportunities,
   activity,
@@ -162,6 +164,8 @@ export function SolutionRow({
 }: {
   solution: Solution
   client: string
+  /** Null when the client is gone: the name is text. */
+  clientId: string | null
   /** The days column ("6.5 of 11 days · 2 steps in the pipeline"); null = none. */
   usage: string | null
   opportunities: Pick<Opportunity, "id" | "stage" | "engagementId">[]
@@ -180,7 +184,9 @@ export function SolutionRow({
     <ContentCard labelledBy={titleId} className="grid min-w-0 gap-x-7 gap-y-5 transition-colors hover:border-border-strong motion-reduce:transition-none sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)]">
       <div className="flex min-w-0 flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{client}</span>
+          <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">
+            <ClientLink id={presenting ? null : clientId} className="z-10 pointer-coarse:my-0">{client}</ClientLink>
+          </span>
           <span className="rounded-full border px-2 py-px text-xs font-medium">{t(`solutions.kind.${s.kind === "advisory" ? "advisory" : "product"}`)}</span>
           <StatusPill tone={SOLUTION_STATUS[s.status].tone}>{t(`solutions.status.${s.status}`)}</StatusPill>
         </div>
@@ -440,6 +446,7 @@ export function SolutionCatalog() {
                     <SolutionRow
                       solution={s}
                       client={clientName.get(s.clientId) ?? t("solutions.unknownClient")}
+                      clientId={clientName.has(s.clientId) ? s.clientId : null}
                       usage={usageSummary(s, engagements, opportunities, timecards, format(new Date(), "yyyy-MM-dd"), t)}
                       opportunities={opportunities}
                       activity={activityOf(s)}

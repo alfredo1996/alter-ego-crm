@@ -149,6 +149,7 @@ export function ProjectionsShell() {
             source,
             label: `${source.clientName} · ${e ? engagementLabel(e) : ""}`,
             name: (e && engagementLabel(e)) || source.clientName,
+            clientId: e?.clientId,
             end: e ? contractEndDate(e) : null,
           }
         })
@@ -165,12 +166,13 @@ export function ProjectionsShell() {
   // The Contracts rows are the grid's rows less the contracts that ended before this month: the grid keeps those two months for their hours.
   const contractRows: ContractRow[] = grid.rows
     .filter(({ source }) => plannableSources([source], allocations, fromMonth).length > 0)
-    .map(({ source, name }) => {
+    .map(({ source, name, clientId }) => {
       // ponytail: "last planned" looks at the 12 months planCells covers; a plan further out reads as the last of those.
       const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.plannedDays > 0).map((c) => c.yearMonth)
       return {
         id: source.id,
         name,
+        clientId,
         client: source.clientName,
         lastPlanned: planned.sort().at(-1) ?? null,
         unit: source.unit,

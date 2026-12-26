@@ -6,6 +6,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { Check } from "lucide-react"
 import { useTranslations } from "next-intl"
 
+import { ContractLink } from "@/components/entity-link"
 import { engagementLabel } from "@/lib/engagements"
 import { shortDay } from "@/lib/solutions"
 import { isTaskOverdue, statusOf } from "@/lib/tasks"
@@ -60,7 +61,7 @@ export function TaskRow({
               {task.labels.map((label) => (
                 <TagChip key={label}>{label}</TagChip>
               ))}
-              {contract && <span className="[overflow-wrap:anywhere]">{engagementLabel(contract)}</span>}
+              {contract && <ContractLink id={contract.id} className="[overflow-wrap:anywhere]">{engagementLabel(contract)}</ContractLink>}
             </div>
           )}
         </div>

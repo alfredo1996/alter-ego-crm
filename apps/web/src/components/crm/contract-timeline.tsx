@@ -13,6 +13,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useCallback } from "react"
 
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
@@ -125,13 +126,20 @@ function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: n
     <div className="grid grid-cols-[168px_minmax(0,1fr)] border-t border-hairline sm:grid-cols-[280px_minmax(0,1fr)]">
       <div className="sticky left-0 z-10 flex min-w-0 flex-col justify-center gap-0.5 border-r border-hairline bg-card px-4 py-2.5 md:border-r-0">
         {bar.kind === "contract" ? (
-          <Link href={href} className="truncate text-sm font-medium underline-offset-4 hover:underline pointer-coarse:py-1">
+          <ContractLink id={bar.id} className="block truncate text-sm font-medium pointer-coarse:my-0 pointer-coarse:py-1">
             {bar.name}
-          </Link>
+          </ContractLink>
         ) : (
           <span className="truncate text-sm font-medium">{bar.name}</span>
         )}
-        <span className="truncate text-xs text-muted-foreground">{showClient ? `${bar.clientName} · ${line}` : line}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {showClient && (
+            <>
+              <ClientLink id={bar.clientId}>{bar.clientName}</ClientLink> ·{" "}
+            </>
+          )}
+          {line}
+        </span>
       </div>
       <div className="relative h-14 bg-[repeating-linear-gradient(to_right,var(--color-border)_0_1px,transparent_1px_25%),repeating-linear-gradient(to_right,var(--color-hairline)_0_1px,transparent_1px_8.3333%)]">
         {todayLeft !== null && <span aria-hidden className="absolute inset-y-0 w-0.5 bg-danger" style={{ left: `${todayLeft * 100}%` }} />}
@@ -308,7 +316,7 @@ export function ContractTimeline() {
                     <div key={g.clientId}>
                       <div className="border-t border-hairline bg-surface-subtle">
                         <div className="sticky left-0 flex w-fit items-baseline gap-2 px-4 pt-2.5 pb-1.5">
-                          <span className="text-[13px] font-semibold">{g.clientName}</span>
+                          <ClientLink id={g.clientId} className="text-[13px] font-semibold">{g.clientName}</ClientLink>
                           <span className="text-xs text-muted-foreground">{t("contracts.group.count", { n: g.bars.length })}</span>
                         </div>
                       </div>

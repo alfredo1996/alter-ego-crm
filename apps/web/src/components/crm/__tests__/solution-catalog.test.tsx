@@ -88,7 +88,7 @@ async function show(search = "") {
 }
 
 /** Each card's name, in reading order. */
-const names = () => screen.getAllByRole("article").map((card) => within(card).getByRole("link").textContent)
+const names = () => screen.getAllByRole("article").map((card) => within(card).getByRole("heading").textContent)
 const card = (name: string) => screen.getByRole("article", { name })
 
 async function pick(combobox: HTMLElement, option: string) {
@@ -106,8 +106,9 @@ describe("the Solutions catalog", () => {
     expect(within(graph).getByText("Product")).toBeInTheDocument()
     expect(graph).toHaveTextContent("neo4jgdskafka")
     // The name links to the solution's page, stretched over the row, its focus ring with no white band in dark mode.
-    expect(within(graph).getByRole("link")).toHaveAttribute("href", "/solutions/s1")
-    expect(within(graph).getByRole("link")).toHaveClass("after:inset-0", "focus-visible:ring-offset-card")
+    const name = within(graph).getByRole("link", { name: "Product knowledge graph" })
+    expect(name).toHaveAttribute("href", "/solutions/s1")
+    expect(name).toHaveClass("after:inset-0", "focus-visible:ring-offset-card")
   })
 
   it("draws the road: target, a track of its steps, Now and Next, and the last activity", async () => {
@@ -394,4 +395,14 @@ describe("a solution's name, unique within its client as over chat", () => {
       expect(writes.createSolution).toHaveBeenCalledWith("u1", expect.objectContaining({ clientId: "c2", name: "Product knowledge graph" })),
     )
   })
+})
+
+it("names a row's client as a link above the row's own, and as text when presenting", async () => {
+  await show()
+  const link = within(screen.getAllByRole("article")[0]).getByRole("link", { name: /S\.p\.A\.|Srl/ })
+  expect(link.getAttribute("href")).toMatch(/^\/clients\//)
+  expect(link).toHaveClass("z-10")
+  cleanup()
+  await show("?present=1")
+  for (const a of screen.getAllByRole("link")) expect(a.getAttribute("href")).not.toMatch(/^\/(clients|contracts)\//)
 })

@@ -21,6 +21,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useCollaborators } from "@/hooks/use-collaborators"
@@ -138,9 +139,20 @@ export function CompanyExpensesShell() {
 
   const today = new Date()
   const owedDocs = owed.docs.filter((d) => d.owed > 0)
-  const contractName = (id: string) => {
-    const e = engagements.find((x) => x.id === id)
-    return e ? `${clients.find((c) => c.id === e.clientId)?.name ?? ""} · ${engagementLabel(e)}` : null
+  /** A collaborator invoice's line (invoiceLine), its client and contract as links where the contract is still there. */
+  const linkOf = (e: CompanyExpense) => {
+    const contract = engagements.find((x) => x.id === e.engagementId)
+    const client = clients.find((c) => c.id === contract?.clientId)
+    // NUL marks where the contract's names go in the sentence.
+    const [before, after] = invoiceLine(e, collaborators, contract ? () => "\0" : () => null, t)?.split("\0") ?? [null]
+    if (!contract || after === undefined) return before
+    return (
+      <>
+        {before}
+        <ClientLink id={client?.id}>{client?.name ?? ""}</ClientLink> · <ContractLink id={contract.id}>{engagementLabel(contract)}</ContractLink>
+        {after}
+      </>
+    )
   }
   const estimateOf = (e: CompanyExpense) => expenses.find((x) => x.id === e.recurringExpenseId && x.isRecurring)
   const paidFrom = (e: CompanyExpense) => {
@@ -375,7 +387,7 @@ export function CompanyExpensesShell() {
               costs={matching}
               estimateOf={estimateOf}
               paidFrom={paidFrom}
-              linkOf={(e) => invoiceLine(e, collaborators, contractName, t)}
+              linkOf={linkOf}
               onEdit={(expense, from) => openCost({ kind: "edit", expense }, from)}
               onDelete={setDeleteTarget}
               empty={

@@ -323,3 +323,11 @@ describe("the Deadlines view is in the address", () => {
     expect(rowNames("Overdue")).toHaveLength(2)
   })
 })
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+it("names the client of an invoice and of a task as a link", async () => {
+  await show()
+  expect(hrefs(row("Invoice 25/2026"), "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
+  expect(hrefs(row("Draft Graph RAG proposal"), "Vela Analytics Srl")).toEqual(["/clients/c3"])
+})

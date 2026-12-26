@@ -58,6 +58,7 @@ export default defineConfig({
         "fatturapa-fill.spec.ts",
         "month-end-files.spec.ts",
         "upload-page.spec.ts",
+        "names.spec.ts",
       ],
       use: { ...devices["Pixel 5"] },
     },

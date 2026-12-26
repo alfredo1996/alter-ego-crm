@@ -16,6 +16,7 @@ import { Timeline } from "@alter-ego/ui/page/timeline"
 import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { badgeVariants } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@alter-ego/ui/ui/dropdown-menu"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
@@ -38,6 +39,9 @@ import { SolutionGraph } from "@/components/crm/solution-graph"
 import { SolutionJournal } from "@/components/crm/solution-journal"
 import { SolutionRoad } from "@/components/crm/solution-road"
 import { StepDialog, type StepPayerOption } from "@/components/crm/step-dialog"
+import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
+import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
@@ -46,7 +50,7 @@ import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { usePresent } from "@/hooks/use-present"
 import { useDeleteSolution, useSolutions, useUpdateSolution } from "@/hooks/use-solutions"
-import { useTasks } from "@/hooks/use-tasks"
+import { useCreateTask, useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { lastAddress } from "@/hooks/use-view-params"
 import { useCrmMessages } from "@/lib/crm-messages"
@@ -313,6 +317,9 @@ function SolutionBody({
   const [stepEdit, setStepEdit] = useState<{ index: number | "new"; session: number } | null>(null)
   const [deletingStep, setDeletingStep] = useState<number | null>(null)
   /** Log Work's entry ("new" files one) and its opening, so a draft never outlives it. */
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null)
+  const [addingTask, setAddingTask] = useState(false)
+  const createTask = useCreateTask(userId)
   const [logging, setLogging] = useState<{ entry: JournalEntry | "new"; session: number } | null>(null)
   const openLog = (entry: JournalEntry | "new") => setLogging((l) => ({ entry, session: (l?.session ?? 0) + 1 }))
   const moreButton = useRef<HTMLButtonElement>(null)
@@ -368,7 +375,19 @@ function SolutionBody({
   const cardContractLine = cardContract && (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span>
-        {t(nowContract ? "solutionPage.now.contract" : "solutionPage.now.solutionContract", { rest: `${present ? "" : `${engagementLabel(cardContract)} · `}${contractStateLabel(cardContract, t).toLowerCase()}` })}
+        {t.rich(nowContract ? "solutionPage.now.contract" : "solutionPage.now.solutionContract", {
+          rest: () => (
+            <>
+              {!present && (
+                <>
+                  <ContractLink id={cardContract.id}>{engagementLabel(cardContract)}</ContractLink>
+                  {" · "}
+                </>
+              )}
+              {contractStateLabel(cardContract, t).toLowerCase()}
+            </>
+          ),
+        })}
         {cardCall && t("solutionPage.now.lastCall", { date: formatMeetingDate(cardCall.date) })}
       </span>
       {cardHealth?.health && <StatusDot tone={MEETING_HEALTH[cardHealth.health].tone}>{t(`consulting.health.${cardHealth.health}`)}</StatusDot>}
@@ -936,11 +955,16 @@ function SolutionBody({
         meta={
           <>
             <MetaRow className="[overflow-wrap:anywhere]">
-              <span>{client?.name ?? t("solutions.unknownClient")}</span>
+              <ClientLink id={present ? null : client?.id}>{client?.name ?? t("solutions.unknownClient")}</ClientLink>
               {contract ? (
                 <StatusDot tone={health ? MEETING_HEALTH[health.health!].tone : contract.isActive ? "success" : "neutral"}>
                   <span>
-                    {present ? null : `${engagementLabel(contract)} · `}
+                    {present ? null : (
+                      <>
+                        <ContractLink id={contract.id}>{engagementLabel(contract)}</ContractLink>
+                        {" · "}
+                      </>
+                    )}
                     {health ? t("solutionPage.page.healthOn", { health: t(`consulting.health.${health.health!}`).toLowerCase(), date: formatMeetingDate(health.date) }) : contractStateLabel(contract, t)}
                   </span>
                 </StatusDot>
@@ -959,6 +983,9 @@ function SolutionBody({
           present ? undefined : (
             <>
               <PresentButton blockedBy={Object.keys(drafts).length > 0 || modelChanged ? t("solutionPage.page.blocked") : undefined} />
+              <Button variant="outline" size="lg" aria-haspopup="dialog" onClick={() => setAddingTask(true)}>
+                <Plus aria-hidden /> {t("clientPage.addTask")}
+              </Button>
               <Button variant="outline" size="lg" onClick={() => openLog("new")}>
                 <Plus aria-hidden /> {t("solutionPage.page.logWork")}
               </Button>
@@ -1052,7 +1079,18 @@ function SolutionBody({
                   <ul className="flex flex-col gap-1.5 text-sm">
                     {cardTasks.slice(0, 5).map((task) => (
                       <li key={task.id} className="flex justify-between gap-3">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{task.title}</span>
+                        {present ? (
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{task.title}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={() => setOpenTaskId(task.id)}
+                            className="min-w-0 rounded-sm text-left underline-offset-4 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                          >
+                            {task.title}
+                          </button>
+                        )}
                         {task.dueDate && (
                           <span className="flex shrink-0 items-center gap-2 self-start tabular-nums">
                             {!present && isTaskOverdue(task) && <StatusPill tone="danger">{t("tasks.card.overdue")}</StatusPill>}
@@ -1063,7 +1101,7 @@ function SolutionBody({
                     ))}
                   </ul>
                 )}
-                <Link href="/tasks" className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-2">
+                <Link href={`/tasks?client=${solution.clientId}&contract=${cardContract.id}`} className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-2">
                   {t("solutionPage.now.openInTasks")}
                 </Link>
               </div>
@@ -1214,6 +1252,30 @@ function SolutionBody({
         onMove={moveTo}
         onDelete={setDeletingStep}
         onClose={() => setStepEdit(null)}
+      />
+      <Dialog open={addingTask} onOpenChange={setAddingTask}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>{t("clientPage.newTask")}</DialogTitle>
+            <DialogDescription>{t("clientPage.newTaskHint")}</DialogDescription>
+          </DialogHeader>
+          <NewTaskForm
+            clients={clients}
+            engagements={engagements}
+            initial={newTaskInitial(clients, engagements, solution.clientId, (cardContract ?? contract)?.id ?? "")}
+            isPending={createTask.isPending}
+            onCancel={() => setAddingTask(false)}
+            onSubmit={(input) => createTask.mutate(input, { onSuccess: () => setAddingTask(false) })}
+          />
+        </DialogContent>
+      </Dialog>
+      <TaskDetailDialog
+        userId={userId}
+        task={tasks.find((x) => x.id === openTaskId) ?? null}
+        clients={clients}
+        engagements={engagements}
+        allLabels={[...new Set(tasks.flatMap((x) => x.labels))].sort()}
+        onClose={() => setOpenTaskId(null)}
       />
       <ConfirmDeleteDialog
         open={deletingStep !== null}

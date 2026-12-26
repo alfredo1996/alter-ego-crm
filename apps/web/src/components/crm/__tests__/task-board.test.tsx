@@ -299,3 +299,31 @@ describe("the board's view is in the address", () => {
     expect(screen.getByRole("tab", { name: /To Do/ })).toHaveAttribute("aria-selected", "true")
   })
 })
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+describe("the names on a task", () => {
+  it("are links on the card, and a click on one does not open the task", async () => {
+    await show()
+    const c = card("Load store hierarchy")
+    expect([hrefs(c, "Nordwind Retail S.p.A."), hrefs(c, "Product Graph")]).toEqual([["/clients/c1"], ["/contracts/e1"]])
+    fireEvent.click(within(c).getByRole("link", { name: "Product Graph" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("leave a dirty dialog only after asking", async () => {
+    await show()
+    fireEvent.click(within(card("Load store hierarchy")).getByRole("button", { name: "Load store hierarchy" }))
+    const dialog = await screen.findByRole("dialog", { name: "Load store hierarchy" })
+    expect(hrefs(dialog, "Open Contract")).toEqual(["/contracts/e1"])
+    const link = within(dialog).getByRole("link", { name: "Nordwind Retail S.p.A." })
+    // Untouched, the link is the browser's (and next/link's) to follow.
+    fireEvent.click(link)
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Load the hierarchy" } })
+    expect(fireEvent.click(link)).toBe(false)
+    const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep Editing" }))
+    expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
+  })
+})

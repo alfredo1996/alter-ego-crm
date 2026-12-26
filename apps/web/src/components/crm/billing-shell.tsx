@@ -18,11 +18,12 @@ import { ChevronRight, Plus } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useMemo, useState } from "react"
+import { Fragment, useEffect, useId, useMemo, useState } from "react"
 
 import { SdiReadLine } from "@/components/crm/fic-sdi"
 import { InvoiceSheet, invoiceSheetFor, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useHandover } from "@/hooks/use-company-files"
@@ -427,7 +428,8 @@ type ReadyItem = {
   /** "October 2026": the button's name says which. */
   periodLong: string
   hours: number
-  contracts: string[]
+  clientId: string
+  contracts: { id: string; name: string }[]
   open: () => void
 }
 
@@ -447,13 +449,14 @@ function readyItems({
     [...new Set(billing.months.filter((m) => months.includes(m.yearMonth)).flatMap((m) => m.contracts.map((l) => l.engagementId)))]
       .map((id) => engagements.find((e) => e.id === id))
       .filter((e) => e !== undefined)
-      .map(engagementLabel)
+      .map((e) => ({ id: e.id, name: engagementLabel(e) }))
   const ended = rows
     .flatMap((r) =>
       invoiceSuggestions(r.billing).map(
         (s): ReadyItem => ({
           key: `${s.clientId}-${s.yearMonth}`,
           name: r.client.name,
+          clientId: r.client.id,
           amount: s.amount,
           vat: s.vat > 0,
           period: invoicePeriodLabel(s),
@@ -479,6 +482,7 @@ function readyItems({
       ({ r, m, left }): ReadyItem => ({
         key: `${r.client.id}-${currentMonth}`,
         name: r.client.name,
+        clientId: r.client.id,
         amount: left,
         vat: m.vatShare > 0,
         period: formatYearMonth(currentMonth, "MMM yyyy"),
@@ -517,14 +521,20 @@ function ReadyCard({ item }: { item: ReadyItem }) {
       className="grid h-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 max-sm:min-h-16 max-sm:rounded-none max-sm:border-0 max-sm:py-2.5 max-sm:pr-3 max-sm:pl-4 max-sm:shadow-none sm:flex sm:flex-col sm:items-start sm:gap-2"
     >
       <h3 id={id} className="truncate text-[15px] font-medium sm:text-sm sm:text-subtle-foreground">
-        {item.name}
+        <ClientLink id={item.clientId} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-0">{item.name}</ClientLink>
       </h3>
       <p className="col-start-2 row-span-2 row-start-1 text-[15px] font-semibold whitespace-nowrap tabular-nums sm:text-2xl sm:tracking-[-0.02em]">
         {eurCents(item.amount)}
         {item.vat && <span className="text-meta font-normal tracking-normal text-muted-foreground max-sm:hidden"> {t("invoices.plusVat")}</span>}
       </p>
       <p className="truncate text-meta text-muted-foreground tabular-nums sm:text-subtle-foreground">
-        {[item.period, `${item.hours} h`, ...item.contracts].join(" · ")}
+        {[item.period, `${item.hours} h`].join(" · ")}
+        {item.contracts.map((c) => (
+          <Fragment key={c.id}>
+            {" · "}
+            <ContractLink id={c.id} className="relative z-10 pointer-coarse:my-0 pointer-coarse:py-0">{c.name}</ContractLink>
+          </Fragment>
+        ))}
       </p>
       <Button
         variant="outline"

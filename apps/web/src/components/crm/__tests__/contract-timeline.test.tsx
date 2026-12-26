@@ -149,3 +149,11 @@ it.each([
   expect(screen.getByRole("button", { name: "Group by Client" })).toHaveAttribute("aria-pressed", grouped)
   expect(screen.getByRole("button", { name: pipeline })).toBeInTheDocument()
 })
+
+it("names the group's client, and each row's client by start, as links", async () => {
+  const t = timeline(await show())
+  expect(t.getByRole("link", { name: "Acme Retail" })).toHaveAttribute("href", "/clients/c1")
+  fireEvent.click(screen.getByRole("button", { name: /Group by/ }))
+  const links = t.getAllByRole("link", { name: "Acme Retail" })
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["/clients/c1", "/clients/c1", "/clients/c1"])
+})

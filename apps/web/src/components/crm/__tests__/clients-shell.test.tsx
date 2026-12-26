@@ -25,11 +25,12 @@ const url = vi.hoisted(() => {
     subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
   }
 })
+const push = vi.fn()
 const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react")
   return {
-    useRouter: () => ({ replace, push: vi.fn() }),
+    useRouter: () => ({ replace, push }),
     useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
   }
 })
@@ -404,5 +405,37 @@ describe("the Clients page with Accounting left out", () => {
     expect(card("Nordwind Retail S.p.A.")).toHaveTextContent("Next step")
     expect(card("Nordwind Retail S.p.A.")).not.toHaveTextContent(/Unpaid|invoiced/)
     expect(within(card("Nordwind Retail S.p.A.")).queryByRole("link", { name: /^Invoices:/ })).toBeNull()
+  })
+})
+
+describe("the names and what is created", () => {
+  it("names a card's contract as a link above the card's own", async () => {
+    await show()
+    const link = await screen.findByRole("link", { name: "Product Graph" })
+    expect(link).toHaveAttribute("href", "/contracts/graph")
+    expect(link).toHaveClass("z-10")
+  })
+
+  it("opens the client just created", async () => {
+    DATA.createClient = { id: "new-client" } as never
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Client" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Faro Srl" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Client" }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/clients/new-client"))
+  })
+
+  it("opens the contract just created from the list", async () => {
+    DATA.createEngagement = { id: "new-contract" } as never
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Contract" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Client/ }))
+    fireEvent.click(await screen.findByRole("option", { name: /Nordwind/ }))
+    fireEvent.change(within(dialog).getByLabelText("Day rate"), { target: { value: "500" } })
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/contracts/new-contract"))
   })
 })

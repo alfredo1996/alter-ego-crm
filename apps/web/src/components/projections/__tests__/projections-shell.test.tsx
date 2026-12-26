@@ -426,3 +426,16 @@ it("a link with ?open=plan opens the sheet and drops the parameter", async () =>
   expect(await screen.findByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
   expect(window.location.search).toBe("")
 })
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+it("names each contract and its client as links, in the Contracts rows and in Edit Plan", async () => {
+  renderPage()
+  const rows = (await screen.findByRole("heading", { name: "Contracts" })).closest("section")!
+  await within(rows).findByRole("link", { name: "Platform" })
+  expect([hrefs(rows, "Platform"), hrefs(rows, "Acme")]).toEqual([["/contracts/e1"], ["/clients/c1"]])
+  fireEvent.click(screen.getByRole("button", { name: "Edit Plan" }))
+  const sheet = await screen.findByRole("dialog", { name: "Edit Plan" })
+  expect(new Set(hrefs(sheet, "Platform"))).toEqual(new Set(["/contracts/e1"]))
+  expect(new Set(hrefs(sheet, "Acme"))).toEqual(new Set(["/clients/c1"]))
+})

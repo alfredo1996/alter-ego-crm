@@ -18,11 +18,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { format } from "date-fns"
 import { Trash2, X } from "lucide-react"
-import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { ClientLink, ContractLink } from "@/components/entity-link"
+import { useLeaveGuard } from "@/components/use-leave-guard"
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks"
 import { engagementLabel } from "@/lib/engagements"
 import {
@@ -188,6 +189,8 @@ function TaskDetails({
     updateTask.mutate({ id: task.id, input: update }, { onSuccess: onClose })
   }
 
+  const leave = useLeaveGuard(dirty)
+
   // Unsaved edits go only through Cancel or the close button, never through
   // a stray click beside the dialog or an Escape meant for a field.
   const keepEdits = (e: Event) => {
@@ -195,7 +198,8 @@ function TaskDetails({
   }
 
   return (
-    <DialogContent size="lg" onInteractOutside={keepEdits} onEscapeKeyDown={keepEdits}>
+    <DialogContent size="lg" onInteractOutside={keepEdits} onEscapeKeyDown={keepEdits} onClickCapture={leave.onClickCapture}>
+      {leave.ask}
       <DialogHeader>
         <DialogTitle className="pr-6">{task.title}</DialogTitle>
         <DialogDescription>
@@ -325,12 +329,9 @@ function TaskDetails({
 
             <div className="space-y-1">
               <p className="text-sm font-medium">{t("consulting.common.client")}</p>
-              <Link
-                href={clientId ? `/clients/${clientId}` : "/clients"}
-                className="text-sm text-primary underline-offset-4 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-              >
+              <ClientLink id={clientId} className="text-sm text-primary">
                 {clientName}
-              </Link>
+              </ClientLink>
             </div>
 
             <div className="space-y-2">
@@ -353,6 +354,11 @@ function TaskDetails({
                   ))}
                 </SelectContent>
               </Select>
+              {form.engagementId && contracts.some((e) => e.id === form.engagementId) && (
+                <ContractLink id={form.engagementId} className="inline-block text-sm text-primary">
+                  {t("consulting.common.openContract")}
+                </ContractLink>
+              )}
             </div>
 
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground">

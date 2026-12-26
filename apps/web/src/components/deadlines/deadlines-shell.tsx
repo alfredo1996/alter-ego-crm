@@ -25,6 +25,7 @@ import { MarkPaid } from "@/components/crm/invoice-table"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { CalendarMonth, SOURCES } from "@/components/deadlines/calendar-month"
 import { DeadlineFormDialog, KIND_LABELS } from "@/components/deadlines/deadline-form-dialog"
+import { ClientLink } from "@/components/entity-link"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
@@ -43,7 +44,8 @@ import { useViewParams } from "@/hooks/use-view-params"
 import { buildCompanyCalendar, groupByPeriod, nextDays, overdueItems, overdueSummary } from "@/lib/company-calendar"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
-import { eurCents } from "@/lib/invoices"
+import { eurCents, invoiceClientId } from "@/lib/invoices"
+import { taskClientId } from "@/lib/tasks"
 import { say, sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
@@ -240,6 +242,14 @@ export function DeadlinesShell() {
     return undefined
   }
 
+  /** The client an item's detail names: an invoice's, a task's or a follow-up's. */
+  const clientOf = (item: CalendarItem) => {
+    const invoice = invoices.find((i) => i.id === item.invoiceId)
+    const task = tasks.find((k) => k.id === item.taskId)
+    const id = item.clientId ?? (invoice ? invoiceClientId(invoice, engagements) : task ? taskClientId(task, engagements) : null)
+    return clients.find((c) => c.id === id)
+  }
+
   const rowFor = (item: CalendarItem, key: string) => (
     <Row
       key={key}
@@ -248,6 +258,7 @@ export function DeadlinesShell() {
       onOpen={openerFor(item)}
       onToggle={() => toggleDone(item)}
       markPaid={markPaidFor(item)}
+      client={clientOf(item)}
       paidOn={item.isDone ? invoices.find((i) => i.id === item.invoiceId)?.paidDate : undefined}
     />
   )
@@ -558,6 +569,8 @@ type MarkPaidProps = Omit<ComponentProps<typeof MarkPaid>, "children">
 
 interface RowProps {
   item: CalendarItem
+  /** Whose it is, when the detail names them: the name becomes a link. */
+  client: { id: string; name: string } | undefined
   today: string
   /** Opens the item's own dialog: given for your deadlines, tasks and invoices. */
   onOpen?: () => void
@@ -580,7 +593,7 @@ const QUIET =
  * action sit side by side; from sm up the amount and the action get their own columns, so every
  * row's actions line up. Named by its title: tests find a row by it.
  */
-function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
+function Row({ item, client, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
   const t = say(useTranslations())
   const titleId = useId()
   const overdue = !item.isDone && item.date < today
@@ -676,7 +689,16 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
             </StatusPill>
           )}
           <TagChip>{t(item.source === "manual" ? KIND_LABELS[item.kind] : SOURCE_CHIP[item.source])}</TagChip>
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item.detail}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {client && item.detail.endsWith(client.name) ? (
+              <>
+                {item.detail.slice(0, -client.name.length)}
+                <ClientLink id={client.id}>{client.name}</ClientLink>
+              </>
+            ) : (
+              item.detail
+            )}
+          </span>
         </div>
       </div>
 

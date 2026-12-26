@@ -127,7 +127,7 @@ export function CollaboratorsShell() {
       const e = engagements.find((x) => x.id === a.engagementId)
       if (a.collaboratorId !== c.id || !e) return []
       const client = clients.find((x) => x.id === e.clientId)?.name
-      return [{ assignment: a, engagement: e, name: `${client ?? ""} · ${engagementLabel(e)}`, usage: assignmentUsage(a, e, timecards, today, countedIn(a, onContract(live, e.id), cells, currentMonth)) }]
+      return [{ assignment: a, engagement: e, client: client ?? "", name: `${client ?? ""} · ${engagementLabel(e)}`, usage: assignmentUsage(a, e, timecards, today, countedIn(a, onContract(live, e.id), cells, currentMonth)) }]
     })
   const variable = (c: Collaborator) => {
     const mine = assignments.filter((a) => a.collaboratorId === c.id)

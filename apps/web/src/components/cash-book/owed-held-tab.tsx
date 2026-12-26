@@ -10,6 +10,7 @@ import { AlertTriangle } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { IN_TONE, OUT_TONE } from "@/components/cash-book/movements-tab"
+import { ClientLink } from "@/components/entity-link"
 import { clientsOweBy, dayLabel, deposits, ownerLoanBalance, round2, supplierDocuments } from "@/lib/cash-book"
 import { eurCents } from "@/lib/invoices"
 
@@ -64,7 +65,7 @@ export function OwedHeldTab({
           ) : (
             <Lines>
               {owe.map((c) => (
-                <Line key={c.clientId ?? "none"} flow="in" label={clientName(c.clientId)} value={c.amount} />
+                <Line key={c.clientId ?? "none"} flow="in" label={<ClientLink id={clients.find((x) => x.id === c.clientId)?.id}>{clientName(c.clientId)}</ClientLink>} value={c.amount} />
               ))}
             </Lines>
           )}
@@ -179,7 +180,7 @@ function Lines({ children }: { children: ReactNode }) {
   return <ul className="divide-y divide-hairline border-t border-hairline text-sm">{children}</ul>
 }
 
-function Line({ label, value, flow }: { label: string; value: number; flow?: Flow }) {
+function Line({ label, value, flow }: { label: ReactNode; value: number; flow?: Flow }) {
   return (
     <li className="flex justify-between gap-3 py-2.5">
       <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>

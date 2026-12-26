@@ -3,6 +3,7 @@
  * ones as a table, and the Stage tabs (?stage=), client and search that narrow them.
  * The arithmetic is lib/__tests__/opportunities.test.ts.
  */
+import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addDays, startOfDay, subDays } from "date-fns"
@@ -75,6 +76,7 @@ async function show(search = "") {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PipelineShell />
+      <Toaster />
     </QueryClientProvider>,
   )
   await screen.findByRole("heading", { name: "Pipeline", level: 1 })
@@ -120,7 +122,7 @@ describe("the Pipeline page", () => {
     const rows = within(within(closed).getByRole("table")).getAllByRole("row").slice(1)
     // Product Graph closed in June, before Warehouse Dashboard in August: won goes first all the same.
     expect(rows.map((r) => within(r).getAllByRole("button")[0].textContent)).toEqual(["Product Graph", "Warehouse Dashboard"])
-    expect(within(rows[0]).getByRole("link", { name: "Product Graph" })).toHaveAttribute("href", "/clients/c1#contracts")
+    expect(within(rows[0]).getByRole("link", { name: "Product Graph" })).toHaveAttribute("href", "/contracts/e1")
     expect(rows[1]).toHaveTextContent("Went with an in-house team")
   })
 
@@ -368,5 +370,27 @@ describe("winning a deal", () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Won" }))
     expect(within(await contractDialog()).getByLabelText("Contracted days")).toHaveValue(null)
+  })
+})
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+describe("the names on the Pipeline", () => {
+  it("are links on a card and in the Closed table", async () => {
+    await show()
+    expect(hrefs(screen.getByRole("article", { name: "Demand Forecasting PoC" }), "Lumen Srl")).toEqual(["/clients/c2"])
+    const table = within(screen.getByRole("region", { name: "Closed" })).getByRole("table")
+    expect(hrefs(table, "Vela Analytics Srl")).toEqual(["/clients/c3"])
+    expect(hrefs(table, "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
+  })
+
+  it("offers Open Contract after winning a deal", async () => {
+    DATA.createEngagement = () => contract("e9", "c1", "Store Analytics Phase 2")
+    await show()
+    fireEvent.click(within(screen.getByRole("article", { name: "Store Analytics Phase 2" })).getByRole("button", { name: "Won" }))
+    const dialog = await screen.findByRole("dialog")
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
+    expect(await screen.findByRole("link", { name: "Open Contract" })).toHaveAttribute("href", "/contracts/e9")
   })
 })

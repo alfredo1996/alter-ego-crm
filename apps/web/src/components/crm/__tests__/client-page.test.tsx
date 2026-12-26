@@ -6,6 +6,7 @@
  * tasks, meetings, opportunities and solutions. The contract dialogs are contract-card.test.tsx's.
  */
 import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
+import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
@@ -206,7 +207,7 @@ push(
 )
 push("getSolutions", ...SIX.map((n) => solution({ id: `qs${n}`, clientId: "c15", name: `Solution ${n}` })))
 
-const writes = vi.hoisted(() => ({ createInvoice: vi.fn(), updateTask: vi.fn() }))
+const writes = vi.hoisted(() => ({ createInvoice: vi.fn(), updateTask: vi.fn(), createEngagement: vi.fn() }))
 const reads = vi.hoisted(() => [] as string[])
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
@@ -241,6 +242,7 @@ afterEach(() => off.clear())
 beforeEach(() => {
   writes.createInvoice.mockReset().mockResolvedValue({ id: "new1" })
   writes.updateTask.mockReset().mockResolvedValue(undefined)
+  writes.createEngagement.mockReset()
 })
 
 async function renderPage(clientId: string, name: string) {
@@ -248,6 +250,7 @@ async function renderPage(clientId: string, name: string) {
   render(
     <QueryClientProvider client={client}>
       <ClientPage clientId={clientId} />
+      <Toaster />
     </QueryClientProvider>,
   )
   await screen.findByRole("heading", { name, level: 1 })
@@ -620,7 +623,7 @@ describe("ClientPage", () => {
     // The title leads to the Pipeline; "Became the contract" to the contract above.
     expect(within(won).getAllByRole("link", { name: "Graph" }).map((l) => l.getAttribute("href"))).toEqual([
       "/pipeline?client=c4&stage=closed",
-      "#contracts",
+      "/contracts/e5",
     ])
     const built = within(card("solutions")).getByRole("article", { name: "Product knowledge graph" })
     expect(built).toHaveTextContent("retail")
@@ -815,4 +818,21 @@ describe("ClientPage with Accounting left out", () => {
     expect(summary.queryByText(/^Billed in/)).toBeNull()
     expect(summary.getByText("Days left on contracts")).toBeInTheDocument()
   })
+})
+
+it("names each contract as a link: its card's heading, a task's tag and a meeting's tag", async () => {
+  await renderPage("c4", "Delta")
+  const heading = within(card("contracts")).getByRole("heading", { level: 3, name: "Graph" })
+  expect(within(heading).getByRole("link")).toHaveAttribute("href", "/contracts/e5")
+  for (const section of ["tasks", "meetings"]) expect(within(card(section)).getByRole("link", { name: "Graph" })).toHaveAttribute("href", "/contracts/e5")
+})
+
+it("stays on the client page after New Contract, with a way to open it", async () => {
+  writes.createEngagement.mockResolvedValue({ id: "new-contract" })
+  await renderPage("c4", "Delta")
+  fireEvent.click(within(card("contracts")).getByRole("button", { name: "New Contract" }))
+  const dialog = await screen.findByRole("dialog")
+  dialog.querySelector("form")!.noValidate = true
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
+  expect(await screen.findByRole("link", { name: "Open Contract" })).toHaveAttribute("href", "/contracts/new-contract")
 })

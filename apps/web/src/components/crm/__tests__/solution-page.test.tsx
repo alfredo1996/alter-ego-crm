@@ -113,7 +113,9 @@ describe("a solution's page", () => {
     expect(screen.getByText("Delivered")).toHaveClass("bg-success-soft")
     expect(screen.getByText("retail")).toBeInTheDocument()
     // The contract's newest stated status, and the newest call even when it stated none.
-    expect(screen.getByText(/^Product graph · green on 9 Oct 2026$/).parentElement!.querySelector("[aria-hidden]")).toHaveClass("bg-success")
+    const line = screen.getByRole("link", { name: "Product graph" }).parentElement!
+    expect(line).toHaveTextContent(/^Product graph · green on 9 Oct 2026$/)
+    expect(line.parentElement!.querySelector("[aria-hidden]")).toHaveClass("bg-success")
     // The year shows once it is not this one (its own test below): either way the line reads true.
     expect(screen.getByText(/^Last meeting 12 Oct( 2026)? · updated 1 Oct( 2026)?$/)).toBeInTheDocument()
     for (const tag of GRAPH.stack) expect(screen.getByText(tag)).toBeInTheDocument()
@@ -663,10 +665,10 @@ describe("the road", () => {
       expect(within(card).getByRole("progressbar", { name: "Days used" })).toHaveAttribute("aria-valuenow", "59")
       expect(within(card).getByText("Runs every night on their server.")).toBeInTheDocument()
       // The date of the last call (a later one that stated no health), then the newest stated health in the app's words.
-      expect(within(card).getByText("Contract · Guest MVP · active · last call 25 Oct 2026")).toBeInTheDocument()
+      expect(within(card).getByRole("link", { name: "Guest MVP" }).parentElement).toHaveTextContent("Contract · Guest MVP · active · last call 25 Oct 2026")
       expect(within(card).getByText("At Risk")).toBeInTheDocument()
       expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Back up and restore12 Nov", "Handover session20 Nov"])
-      expect(within(card).getByRole("link", { name: "Open in Tasks" })).toHaveAttribute("href", "/tasks")
+      expect(within(card).getByRole("link", { name: "Open in Tasks" })).toHaveAttribute("href", expect.stringMatching(/^\/tasks\?client=c1&contract=/))
     })
   })
 
@@ -1156,7 +1158,7 @@ describe("what is late and what comes next", () => {
     await withSolution(paidByOpportunity, async () => {
       const card = nowCard()
       expect(within(card).getByText("No contract yet: days and tasks follow once the opportunity is won.")).toBeInTheDocument()
-      expect(within(card).getByText("The solution's contract · Guest MVP · active · last call 25 Oct 2026")).toBeInTheDocument()
+      expect(within(card).getByRole("link", { name: "Guest MVP" }).parentElement).toHaveTextContent("The solution's contract · Guest MVP · active · last call 25 Oct 2026")
       expect(within(card).getByText("6.5 of 11 days used")).toBeInTheDocument()
       // Whose days they are comes first for a screen reader too.
       expect(card.textContent).toMatch(/The solution's contract.*6\.5 of 11 days used/)
@@ -1364,4 +1366,34 @@ it.each([
   const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
   fireEvent.click(within(ask).getByRole("button", { name: "Discard Changes" }))
   expect(push).toHaveBeenCalledWith(back)
+})
+
+describe("the names on a solution", () => {
+  const card = () => screen.getByRole("heading", { level: 2, name: "MVP on the client's server" }).closest("section")!
+  it("open the client, the contract, a task, the calls and a new task on its contract", async () => {
+    await withSolution(ROAD, async () => {
+      expect(screen.getAllByRole("link", { name: "Nordwind Retail S.p.A." })[0]).toHaveAttribute("href", "/clients/c1")
+      const contract = within(card()).getByRole("link", { name: "Guest MVP" })
+      expect(contract.getAttribute("href")).toMatch(/^\/contracts\//)
+      const id = contract.getAttribute("href")!.split("/")[2]
+      expect(within(card()).getByRole("link", { name: "Open in Tasks" })).toHaveAttribute("href", `/tasks?client=c1&contract=${id}`)
+      expect(screen.getAllByRole("link", { name: "From Meetings" })[0]).toHaveAttribute("href", "/clients/c1#meetings")
+      fireEvent.click(within(card()).getByRole("button", { name: "Back up and restore" }))
+      const task = await screen.findByRole("dialog", { name: "Back up and restore" })
+      fireEvent.click(within(task).getByRole("button", { name: "Cancel" }))
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      fireEvent.click(button("Add Task"))
+      const form = await screen.findByRole("dialog", { name: "New Task" })
+      expect(within(form).getByRole("combobox", { name: /^Contract/ })).toHaveTextContent("Guest MVP")
+    })
+  })
+
+  it("stay plain text when presenting, with no Add Task", async () => {
+    nav.search = "?present=1"
+    await withSolution(ROAD, async () => {
+      for (const a of screen.queryAllByRole("link")) expect(a.getAttribute("href")).not.toMatch(/^\/(clients|contracts)\//)
+      expect(screen.queryByRole("button", { name: "Add Task" })).toBeNull()
+      expect(within(card()).queryByRole("button", { name: "Back up and restore" })).toBeNull()
+    })
+  })
 })

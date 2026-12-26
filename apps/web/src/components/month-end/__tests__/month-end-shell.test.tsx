@@ -451,3 +451,9 @@ describe("MonthEndShell", () => {
     expect(screen.getByText("Nothing to close yet: October 2026, the first month with data, can be closed from 1 November 2026.")).toBeInTheDocument()
   })
 })
+
+it("offers Open Contract beside a contract's hours line", async () => {
+  await show()
+  const links = await stepCard("Hours").findAllByRole("link", { name: "Open Contract" })
+  expect(links.map((l) => l.getAttribute("href"))).toContain("/contracts/e1")
+})

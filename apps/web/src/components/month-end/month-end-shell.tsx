@@ -384,7 +384,20 @@ export function MonthEndShell() {
    * link to the screen that fixes it. Each is described by the item's text, so
    * two "Mark Paid" in a step say which invoice they are about.
    */
+  /** An item's own actions, and the way to its contract: the line's words are one built string. */
   const actionsOf = (item: MonthEndItem, step: StepKey, describedBy: string): ReactNode => {
+    const own = ownActions(item, step, describedBy)
+    if (!isModuleOn("consulting") || !engagements.some((e) => e.id === item.ref)) return own
+    return (
+      <>
+        {own}
+        <Button asChild variant="ghost" size="sm" aria-describedby={describedBy}>
+          <Link href={`/contracts/${item.ref}`}>{t("consulting.common.openContract")}</Link>
+        </Button>
+      </>
+    )
+  }
+  const ownActions = (item: MonthEndItem, step: StepKey, describedBy: string): ReactNode => {
     const button = (label: string, onClick: () => void, disabled = false) => (
       <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onClick} aria-describedby={describedBy}>
         {label}

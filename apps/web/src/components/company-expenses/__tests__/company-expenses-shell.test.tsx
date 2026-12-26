@@ -18,6 +18,7 @@ import { parseFatturaPA } from "@/lib/fattura-pa"
 
 import { CompanyExpensesShell } from "../company-expenses-shell"
 
+import type * as Modules from "@/modules"
 import type { Assignment, Client, Collaborator, CompanyAccount, CompanyExpense, CompanyLoan, CompanyMovement, Engagement } from "@/types"
 
 const at = new Date(2026, 4, 1)
@@ -74,7 +75,10 @@ const WRITES: Record<string, unknown> = { createCompanyExpense, createCompanyLoa
 const upload = vi.fn()
 const removeFile = vi.fn()
 const download = vi.fn()
-vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => id === "rent" || (actual as never as { isModuleOn: (i: string) => boolean }).isModuleOn?.(id) }))
+vi.mock("@/modules", async (actual) => {
+  const real = await actual<typeof Modules>()
+  return { ...real, isModuleOn: (id: Parameters<typeof real.isModuleOn>[0]) => id === "rent" || id === "consulting" || real.isModuleOn(id) }
+})
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
@@ -530,6 +534,8 @@ describe("CompanyExpensesShell", () => {
       const row = (name: string) => within(screen.getByRole("table")).getByText(name, { selector: "span.font-medium" }).closest("tr")!
       expect(row("Invoice 14/2026")).toHaveTextContent("Invoice 14/2026Studio Verdi · fixed fee for Sep 2026Collaborators")
       expect(row("Invoice 9/2026")).toHaveTextContent("Giulia Neri · Nordwind · Product Graph for Sep 2026")
+      expect(within(row("Invoice 9/2026")).getByRole("link", { name: "Nordwind" })).toHaveAttribute("href", "/clients/nw")
+      expect(within(row("Invoice 9/2026")).getByRole("link", { name: "Product Graph" })).toHaveAttribute("href", "/contracts/e1")
     })
   })
 
