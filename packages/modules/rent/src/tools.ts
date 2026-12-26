@@ -10,7 +10,7 @@
 import { eurShort as eurShortIn } from "@alter-ego/kernel/currency"
 
 import { roomPart, tenantNotSet } from "./details"
-import { canonicalProperty, compareRooms, groupByProperty, renewalOf } from "./lease"
+import { canonicalProperty, compareRooms, groupByProperty, renewalOf, sharesDays } from "./lease"
 import { z } from "./lib/zod"
 import { monthOf, owedFamilies, propertyGrid, runsIn, withoutMonth } from "./rent"
 import { createLeaseSchema, createTenantSchema } from "./schemas"
@@ -126,7 +126,7 @@ const sameRoom = (x: string | null, y: string | null) => !x || !y || x.trim().to
 /** A lease of the tenant in the same room that shares days with these, other than `except`. */
 const overlapping = (leases: Lease[], a: { tenantId: string; property: string; room: string | null; startDate: string; endDate: string }, except?: string) =>
   leases.find(
-    (l) => l.id !== except && l.tenantId === a.tenantId && l.property.trim().toLowerCase() === a.property.trim().toLowerCase() && sameRoom(l.room, a.room) && l.startDate <= a.endDate && a.startDate <= l.endDate,
+    (l) => l.id !== except && l.tenantId === a.tenantId && sameRoom(l.room, a.room) && sharesDays(l, a),
   )
 
 const leaseLine = (l: Lease, t?: Tenant) => `${t ? `${fullName(t)}, ` : ""}${l.property}, ${l.room ? `${l.room}, ` : ""}${l.startDate} to ${l.endDate}`

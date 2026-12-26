@@ -21,6 +21,7 @@ import { BILL_HAS_PAYMENTS, leavesSupplierDocument } from "@/lib/cash-book"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, INVOICE_FILE_EXTENSION, storedFiles } from "@/lib/invoice-files"
+import { assertJournalLinks } from "@/lib/journal-threads"
 import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
@@ -1365,7 +1366,21 @@ export async function getJournal(userId: string): Promise<JournalEntry[]> {
 
 // The Admin SDK skips the rules, so every write is parsed (journalFields). The page edits and deletes; the MCP only files.
 export async function createJournalEntry(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
-  const ref = await userCol(userId, "journal").add({ userId, ...journalFields(input), createdAt: now(), updatedAt: now() })
+  const fields = journalFields(input)
+  const ref = userCol(userId, "journal").doc()
+  const read = async (name: string, id: string) => {
+    const snap = await userDoc(userId, name, id).get()
+    return snap.exists ? withId(snap) : null
+  }
+  await assertJournalLinks({ id: ref.id, ...fields }, null, {
+    entry: async (id) => {
+      const d = await read("journal", id)
+      return d && mapJournalEntry(d)
+    },
+    engagement: (id) => read("engagements", id) as Promise<{ clientId: string } | null>,
+    solution: (id) => read("solutions", id) as Promise<{ clientId: string } | null>,
+  })
+  await ref.set({ userId, ...fields, createdAt: now(), updatedAt: now() })
   return mapJournalEntry(withId(await ref.get()))
 }
 

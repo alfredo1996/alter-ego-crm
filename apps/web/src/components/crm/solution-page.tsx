@@ -352,6 +352,9 @@ function SolutionBody({
   const nowLine = nowUsage ? t("solutionPage.now.used", { unit: nowUnit, used: decimal(inContractUnit(nowUsage.used, nowUnit)), total: countIn(nowUsage.total, nowUnit) }) : null
   const nowTasks = nowContract ? sortTasks(tasks.filter((x) => !x.isDone && x.engagementId === nowContract.id)) : []
   const pipeline = pipelineSteps(solution.steps, opportunities)
+  /** Entries on no contract go with the solution (lib/journal-threads). */
+  const onlyHere = journal.filter((e) => e.solutionId === solution.id && !e.engagementId).length
+  const onContracts = journal.filter((e) => e.solutionId === solution.id && e.engagementId).length
   /** The solution's own contract and the contracts its steps follow: their meetings are the Journal's calls. */
   const journalContracts = solutionContractIds(solution, opportunities)
   /** The client's contracts and open opportunities: what a step can be paid by. */
@@ -1070,6 +1073,7 @@ function SolutionBody({
         entries={journal}
         meetings={meetings}
         contractIds={journalContracts}
+        engagements={engagements}
         userId={userId}
         today={today}
         onEdit={openLog}
@@ -1153,6 +1157,8 @@ function SolutionBody({
         entry={logging?.entry ?? null}
         session={logging?.session ?? 0}
         solution={solution}
+        entries={journal}
+        engagements={engagements.filter((e) => e.clientId === solution.clientId)}
         userId={userId}
         today={today}
         onClose={() => setLogging(null)}
@@ -1200,7 +1206,11 @@ function SolutionBody({
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={t("solutionPage.page.deleteSolution")}
-        description={t("solutionPage.deleteSolution.description", { name: solution.name })}
+        description={[
+          t("solutionPage.deleteSolution.description", { name: solution.name }),
+          ...(onlyHere > 0 ? [t("solutionPage.deleteSolution.journal", { n: onlyHere })] : []),
+          ...(onContracts > 0 ? [t("solutionPage.deleteSolution.kept", { n: onContracts })] : []),
+        ].join(" ")}
         confirmLabel={t("solutionPage.page.deleteSolution")}
         isPending={remove.isPending}
         onCloseAutoFocus={(e) => {

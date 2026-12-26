@@ -340,22 +340,30 @@ export interface CreateSolutionInput {
  */
 export type UpdateSolutionInput = Partial<Omit<CreateSolutionInput, "clientId">>
 
-/** A work session, or one decision taken on its own. */
-export type JournalKind = "work" | "decision"
+/** A work session, one decision taken on its own, or something that happened. */
+export type JournalKind = "work" | "decision" | "event"
 
 /**
- * One entry of a solution's journal. Calls and done steps are not entries: they are read from the
+ * One entry of a journal, on a contract, a solution or both (never neither). Calls and done steps are not entries: they are read from the
  * meetings and the road when the journal is shown (lib/solution-journal), never copied here.
  */
 export interface JournalEntry {
   id: string
   userId: string
-  solutionId: string
-  /** The solution's client, so deleting a client removes its entries beside its solutions. */
+  solutionId: string | null
+  /** The contract it is about. */
+  engagementId: string | null
+  /** The client of its contract or solution, so deleting a client removes its entries. */
   clientId: string
   kind: JournalKind
   /** "YYYY-MM-DD" as typed. */
   date: string
+  /** "HH:MM"; null = none. */
+  time: string | null
+  /** The entry this one continues, in the same contract or solution. Only the previous one is stored (lib/journal-threads). */
+  follows: string | null
+  /** Decisions only: the decision this one takes over from. */
+  replaces: string | null
   /** The title of the step it belongs to when it was filed; null = none. */
   stepTitle: string | null
   /** What was done; for a decision, the one line. */
@@ -372,10 +380,14 @@ export interface JournalEntry {
 }
 
 export interface CreateJournalEntryInput {
-  solutionId: string
+  solutionId?: string | null
+  engagementId?: string | null
   clientId: string
   kind?: JournalKind
   date: string
+  time?: string | null
+  follows?: string | null
+  replaces?: string | null
   stepTitle?: string | null
   text: string
   decisions?: string[]
@@ -384,8 +396,8 @@ export interface CreateJournalEntryInput {
   source?: string | null
 }
 
-/** Which solution, client and kind an entry has never changes. */
-export type UpdateJournalEntryInput = Partial<Omit<CreateJournalEntryInput, "solutionId" | "clientId" | "kind">>
+/** The client and the kind never change: an entry moves only between contracts and solutions of its client. */
+export type UpdateJournalEntryInput = Partial<Omit<CreateJournalEntryInput, "clientId" | "kind">>
 
 /**
  * A to-do for a client, optionally on one of its contracts — deliverables,

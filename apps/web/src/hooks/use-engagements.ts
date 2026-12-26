@@ -30,7 +30,7 @@ export const useCreateEngagement = createMutationHook<CreateEngagementInput, Eng
 export const useUpdateEngagement = createUpdateHook<UpdateEngagementInput>(
   ENGAGEMENTS_KEY,
   (userId, engagementId, input) => getBackend().db.updateEngagement(userId, engagementId, input),
-  [["tasks"], ["meetings"], ["solutions"]],
+  [["tasks"], ["meetings"], ["solutions"], ["journal"]],
 )
 
 // The adapter refuses a contract with hours (close it instead), deletes its
@@ -40,5 +40,5 @@ export const useUpdateEngagement = createUpdateHook<UpdateEngagementInput>(
 export const useDeleteEngagement = createDeleteHook(
   ENGAGEMENTS_KEY,
   (userId, engagementId) => getBackend().db.deleteEngagement(userId, engagementId),
-  [["allocations"], ["tasks"], ["invoices"], ["meetings"], ["solutions"]],
+  [["allocations"], ["tasks"], ["invoices"], ["meetings"], ["solutions"], ["journal"]],
 )

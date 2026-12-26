@@ -2447,7 +2447,9 @@
       "atMostDays": "At most 31 days a month",
       "atMostDecisions": "At most {n} decisions",
       "atMostLinks": "At most {n} links",
-      "decisionOneLine": "A decision is one line"
+      "decisionOneLine": "A decision is one line",
+      "entryNeedsHome": "Pick a contract or a solution",
+      "onlyDecisionsReplace": "Only a decision replaces another"
     },
     "clientPicker": {
       "choose": "Choose or type a client",
@@ -2646,7 +2648,8 @@
       "solutions": "{n, plural, one {# solution} other {# solutions}}",
       "hasCash": "This client has invoices paid into a company account, so it can't be deleted: your Cash Book balances would change. Mark these invoices unpaid first: ",
       "hasFic": "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client: ",
-      "invoice": "Invoice {number}"
+      "invoice": "Invoice {number}",
+      "journal": "{n, plural, one {# journal entry on no solution} other {# journal entries on no solution}}"
     },
     "card": {
       "more": "More actions for {name}",
@@ -2832,7 +2835,8 @@
       "closeIt": "{sentence} Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.{leftover}",
       "closedAlready": "{sentence} It is closed already, which keeps them as history.{leftover}",
       "lateHours": " {last, select, yes {{total} h dated after its last day} other {With no last day, all {total} h}} ({range}) still bill once their day passes: clear them on Hours if they won’t happen{deletable, select, yes {, and it can then be deleted.} other {.}}",
-      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in Edit Plan on Projections if they won’t happen."
+      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in Edit Plan on Projections if they won’t happen.",
+      "journal": "{n, plural, one {# journal entry only on this contract is deleted with it.} other {# journal entries only on this contract are deleted with it.}}"
     },
     "bar": {
       "label": "{unit, select, hour {Contract hours by month.} other {Contract days by month.}}",
@@ -3127,7 +3131,7 @@
     "titleEdit": "Edit Work Session",
     "titleDecision": "Edit Decision",
     "descEdit": "Entry of {date} on {name}.",
-    "descNew": "A work session on {name}. It is dated today unless you change the date.",
+    "descNew": "A journal entry on {name}. It is dated today unless you change the date.",
     "date": "Date",
     "did": "Did",
     "decision": "Decision",
@@ -3142,7 +3146,22 @@
     "stepOption": "{n}. {title}{now, select, yes { (Now)} other {}}",
     "saveEntry": "Save Entry",
     "saved": "Entry saved.",
-    "logged": "Work logged."
+    "logged": "Work logged.",
+    "titleEvent": "Edit Event",
+    "happened": "What happened",
+    "added": "Entry added.",
+    "kind": "Type",
+    "kinds": {
+      "work": "Work",
+      "decision": "Decision",
+      "event": "Event"
+    },
+    "time": "Time",
+    "contract": "Contract",
+    "noContract": "No contract",
+    "continues": "Continues",
+    "replaces": "Replaces",
+    "nothing": "Nothing"
   },
   "timecards": {
     "weekLabel": "Week {week} · {from} – {to}",
@@ -3671,8 +3690,10 @@
       "description": "\"{title}\" is removed from the road. This can't be undone."
     },
     "deleteSolution": {
-      "description": "\"{name}\" is deleted, with its nine sections, its data model and its journal. This can't be undone.",
-      "toast": "Solution \"{name}\" deleted."
+      "description": "\"{name}\" is deleted, with its nine sections and its data model. This can't be undone.",
+      "toast": "Solution \"{name}\" deleted.",
+      "journal": "{n, plural, one {# journal entry only on this solution is deleted with it.} other {# journal entries only on this solution are deleted with it.}}",
+      "kept": "{n, plural, one {# journal entry stays on its contract.} other {# journal entries stay on their contract.}}"
     },
     "discard": {
       "title": "Discard Changes",
@@ -3704,7 +3725,7 @@
     },
     "journal": {
       "title": "Journal",
-      "description": "Work sessions, calls, decisions and steps, newest first.",
+      "description": "Work sessions, calls, decisions, events and steps, newest first.",
       "show": "Show",
       "older": "Show Older",
       "today": "Today",
@@ -3717,8 +3738,8 @@
       "call": "Call: {title}",
       "fromMeetings": "From Meetings",
       "stepDone": "Step {number} done: {title}",
-      "edit": "{what, select, decision {Edit decision of {name}} other {Edit session of {name}}}",
-      "delete": "{what, select, decision {Delete decision of {name}} other {Delete session of {name}}}",
+      "edit": "{what, select, decision {Edit decision of {name}} event {Edit event of {name}} other {Edit session of {name}}}",
+      "delete": "{what, select, decision {Delete decision of {name}} event {Delete event of {name}} other {Delete session of {name}}}",
       "editShort": "Edit",
       "deleteShort": "Delete",
       "deleteDecision": "Delete Decision",
@@ -3729,15 +3750,25 @@
         "work": "Work",
         "calls": "Calls",
         "decisions": "Decisions",
-        "steps": "Steps"
+        "steps": "Steps",
+        "events": "Events"
       },
       "empty": {
         "all": "Nothing is logged yet. Log Work adds the first entry.",
         "work": "No work sessions yet.",
         "calls": "No calls yet. Calls are the meetings of its contract and of the contracts its steps follow.",
         "decisions": "No decisions yet.",
-        "steps": "No step is Done yet."
-      }
+        "steps": "No step is Done yet.",
+        "events": "No events yet."
+      },
+      "event": "Event",
+      "continues": "Continues {name}",
+      "replaces": "Replaces {name}",
+      "replacedBy": "Replaced by {name}",
+      "replaced": "Replaced",
+      "open": "Open",
+      "pickedUp": "Picked up",
+      "deleteEvent": "Delete Event"
     },
     "graph": {
       "summary": "Data model graph: {entities}, {relations}",

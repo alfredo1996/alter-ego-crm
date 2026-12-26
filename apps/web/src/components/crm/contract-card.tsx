@@ -25,6 +25,7 @@ import { ContractMarginTable, MarginPill, type ContractMargin } from "@/componen
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
+import { fetchJournal, useJournal } from "@/hooks/use-journal"
 import { fetchTimecards, useTimecards } from "@/hooks/use-timecards"
 import {
   allocationsAfterEnd,
@@ -121,6 +122,7 @@ export function useContractActions({
   // Only the dialogs read the hours (past a new end, the rate lock, a delete, a reprice); a page that
   // never shows them never waits for them. The client page has them already, from the same query.
   const { data: timecards = [] } = useTimecards(asked || editingEngagement ? userId : undefined)
+  const { data: journal = [] } = useJournal(asked ? userId : undefined)
 
   function ask(action: ContractAction, engagement: Engagement, from: HTMLElement | null) {
     if (!userId) return
@@ -131,6 +133,7 @@ export function useContractActions({
     setAsked({ action, engagement, ask, status: "loading" })
     Promise.all([
       fetchTimecards(queryClient, userId),
+      fetchJournal(queryClient, userId),
       queryClient.refetchQueries({ queryKey: ["invoices", userId] }, { throwOnError: true }),
     ]).then(
       () => settle("open"),
@@ -159,6 +162,8 @@ export function useContractActions({
       ) / 100
     : 0
   const closing = deletingHours > 0 && !!deletingEngagement?.isActive
+  // Entries on no solution go with the contract (lib/journal-threads).
+  const onlyHere = journal.filter((e) => e.engagementId === deletingEngagement?.id && !e.solutionId).length
   const hoursSentence = deletingEngagement
     ? t("contractCard.delete.hours", { name: engagementLabel(deletingEngagement), hours: deletingHours })
     : ""
@@ -244,7 +249,7 @@ export function useContractActions({
         title={closing ? t("contractCard.close") : t("contractCard.deleteContract")}
         description={
           deletingHours === 0
-            ? t("contractCard.delete.leaves")
+            ? [t("contractCard.delete.leaves"), ...(onlyHere > 0 ? [t("contractCard.delete.journal", { n: onlyHere })] : [])].join(" ")
             : closeError
               ? `${hoursSentence} ${closeError}`
             : closing

@@ -36,11 +36,8 @@ test.describe("Rent", () => {
     await tenantDialog.getByRole("button", { name: "Save" }).click()
     await expect(tenantDialog).toBeHidden()
 
-    // New Lease, in a house that does not exist yet
-    await page.getByRole("button", { name: "New Lease" }).click()
+    // New Lease opens with the tenant picked, here in a house that does not exist yet
     const leaseDialog = page.getByRole("dialog", { name: "New Lease" })
-    await leaseDialog.getByRole("combobox", { name: "Tenant" }).click()
-    await page.getByRole("option", { name: tenant }).click()
     await expect(leaseDialog.getByRole("combobox", { name: "Tenant" })).toHaveText(tenant)
     await leaseDialog.getByRole("combobox", { name: "Property" }).click()
     await leaseDialog.getByRole("combobox", { name: "Property" }).fill(house)
@@ -107,10 +104,8 @@ test.describe("Rent", () => {
     await tenantDialog.getByRole("button", { name: "Save" }).click()
     await expect(tenantDialog).toBeHidden()
 
-    await page.getByRole("button", { name: "New Lease" }).click()
     const leaseDialog = page.getByRole("dialog", { name: "New Lease" })
-    await leaseDialog.getByRole("combobox", { name: "Tenant" }).click()
-    await page.getByRole("option", { name: tenant }).click()
+    await expect(leaseDialog.getByRole("combobox", { name: "Tenant" })).toHaveText(tenant)
     await leaseDialog.getByRole("combobox", { name: "Property" }).click()
     await leaseDialog.getByRole("combobox", { name: "Property" }).fill(house)
     await leaseDialog.getByLabel("Rent a Month").fill("900")
@@ -233,6 +228,67 @@ test.describe("Rent: who paid", () => {
     await navigateTo(page, "Cash Book", "/cash-book")
     await expect(page.getByText(`Rent December ${year}, Room 4`)).toBeVisible()
     await expect(page.getByText(`Contribution December ${year}, Room 4`)).toBeVisible()
+  })
+
+  test("a new tenant goes on to a lease and a payment, and the payment opens from its month", async ({ page }) => {
+    const year = new Date().getFullYear()
+    const month = new Date().toLocaleString("en", { month: "long" })
+    const house = uniqueName("Via Aurora 7")
+    const surname = uniqueName("Testina")
+    const tenant = `Zoe ${surname}`
+    await seedLease(page, uniqueName("Via Roma 12"), uniqueName("Gallo")) // for its account
+    await navigateTo(page, "Rent", "/rent")
+
+    await page.getByRole("button", { name: "New Tenant" }).click()
+    const tenantDialog = page.getByRole("dialog", { name: "New Tenant" })
+    await tenantDialog.getByLabel("First Name").fill("Zoe")
+    await tenantDialog.getByLabel("Surname").fill(surname)
+    await tenantDialog.getByRole("button", { name: "Save" }).click()
+    const lease = page.getByRole("dialog", { name: "New Lease" })
+    await expect(lease.getByRole("combobox", { name: "Tenant" })).toHaveText(tenant)
+    await lease.getByRole("combobox", { name: "Property" }).fill(house)
+    await lease.getByLabel("Rent a Month").fill("500")
+    await lease.getByLabel("Start").fill(`${year}-01-01`)
+    await lease.getByLabel("End").fill(`${year}-12-31`)
+    await lease.getByRole("button", { name: "Save" }).click()
+    await expect(lease).toBeHidden()
+
+    const block = page.getByRole("region", { name: house })
+    await block.getByRole("button", { name: new RegExp(`^${tenant}, ${month}:`) }).click()
+    await page.getByRole("dialog", { name: `${month} ${year}` }).getByRole("button", { name: "Record Payment" }).click()
+    const payment = page.getByRole("dialog", { name: "Record Payment" })
+    await payment.getByRole("button", { name: "Record Payment" }).click()
+    await expect(payment).toBeHidden()
+    await expect(page.getByText(`€500 recorded for ${tenant}, ${month} ${year}.`, { exact: true })).toBeVisible()
+
+    // The row in the month opens the Cash Book's editor, where the invoice number is added.
+    const cell = block.getByRole("button", { name: new RegExp(`^${tenant}, ${month}:`) })
+    await block.getByRole("button", { name: `${tenant}, ${month}: paid, not invoiced` }).click()
+    await page.getByRole("dialog", { name: `${month} ${year}` }).getByRole("button", { name: /No invoice number/ }).click()
+    const movement = page.getByRole("dialog", { name: "Edit Movement" })
+    await expect(movement.getByLabel("Amount")).toHaveValue("500")
+    await movement.getByLabel("Document (optional)").fill("21/26")
+    await movement.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(movement).toBeHidden()
+    await expect(block.getByRole("button", { name: `${tenant}, ${month}: paid`, exact: true })).toBeVisible()
+    await expect(cell).toBeFocused()
+
+    // Cost Centres opens inside the app, on the year, and Back returns to Rent.
+    await block.getByRole("link", { name: "Cost Centres" }).click()
+    await expect(page.getByRole("button", { name: `Year ${year}`, pressed: true })).toBeVisible()
+    await expect(page.getByRole("heading", { name: house })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole("region", { name: house })).toBeVisible()
+
+    // A past year is named in the link, or Cash Book opens on this one.
+    await block.getByRole("button", { name: `Edit lease of ${tenant}` }).click()
+    const edit = page.getByRole("dialog", { name: "Edit Lease" })
+    await edit.getByLabel("Start").fill(`${year - 1}-01-01`)
+    await edit.getByRole("button", { name: "Save" }).click()
+    await expect(edit).toBeHidden()
+    await page.getByRole("button", { name: "Previous Year" }).click()
+    await block.getByRole("link", { name: "Cost Centres" }).click()
+    await expect(page.getByRole("button", { name: `Year ${year - 1}`, pressed: true })).toBeVisible()
   })
 
   test("a rent row entered in the Cash Book counts on the grid for the month it covers", async ({ page }) => {
