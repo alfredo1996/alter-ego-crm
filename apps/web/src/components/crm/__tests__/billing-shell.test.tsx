@@ -189,6 +189,24 @@ describe("BillingShell for the company", () => {
     expect(numbers()).toEqual(["15/2026"])
   })
 
+  it("scrolls to the overdue invoices once they are drawn, from a search that hid them", async () => {
+    goTo("/invoices?status=overdue")
+    renderShell()
+    await screen.findByRole("tab", { name: "Overdue 1", selected: true })
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search invoices" }), { target: { value: "beta" } })
+    expect(card("invoices")).toHaveTextContent("No invoices match these filters.")
+    // What the page held each time it scrolled: a table still empty is too short to scroll to.
+    const held: (string | null)[][] = []
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => void held.push(numbers()))
+    try {
+      fireEvent.click(screen.getAllByRole("link", { name: "1 overdue" })[0])
+      expect(address()).toBe("/invoices?status=overdue")
+      expect(held.at(-1)).toEqual(["15/2026"])
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+
   it("offers the month being worked once the ended months are all invoiced", async () => {
     const saved = { ...DATA }
     const timecards = DATA.getTimecards as object[]
