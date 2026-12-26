@@ -18,7 +18,7 @@ import { useCrmMessages } from "@/lib/crm-messages"
 import { pointerOptions } from "@/lib/journal-threads"
 import { entryName, issueLines } from "@/lib/solution-journal"
 import { cellLimits, hoursEdit, hoursRefusal, monthPlanDays, weekDays, weekMonday, weekPeople } from "@/lib/timecards"
-import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, MEETING_TEXT_MAX, journalEntrySchemas, meetingSchemas } from "@/types/schemas"
+import { JOURNAL_LINE_MAX, journalEntrySchemas, meetingSchemas } from "@/types/schemas"
 
 import type { Allocation, Assignment, Collaborator, Engagement, JournalEntry, JournalKind, MeetingHealth, Timecard } from "@/types"
 
@@ -398,7 +398,6 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
               <Textarea
                 id="day-text"
                 rows={6}
-                maxLength={isCall ? MEETING_TEXT_MAX : JOURNAL_TEXT_MAX}
                 className="text-base leading-normal sm:text-sm"
                 value={form.text}
                 onChange={(ev) => set({ text: ev.target.value })}

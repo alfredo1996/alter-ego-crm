@@ -33,7 +33,7 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
   onMonth: (yearMonth: string) => void
 }) {
   const t = useTranslations()
-  const { quarters, currentMonth, unit, sum, sumHasPlan, state } = figures
+  const { quarters, currentMonth, unit, sum, sumHasPlan, sumFits, state } = figures
   const keyOf = (q: { year: number; quarter: number }) => `${q.year}-${q.quarter}`
   const quarterOf = (ym: string) => quarters.find((q) => q.months.some((m) => m.yearMonth === ym))
   const [open, setOpen] = useState<Set<string>>(() => {
@@ -52,18 +52,18 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
   // The month being worked says so instead of an amount.
   const inProgress = (ym: string) => ym === currentMonth && (state === "active" || figures.current.logged > 0)
 
-  // hasPlan false leaves a dash for the plan and what it is worth: see sumHasPlan.
-  const cells = (line: ContractFiguresLine, future: boolean, month?: string, hasPlan = true) => {
+  // hasPlan false leaves a dash for the plan and what it is worth, worth false for the money only: see sumHasPlan and sumFits.
+  const cells = (line: ContractFiguresLine, future: boolean, month?: string, hasPlan = true, worth = hasPlan) => {
     const planned = hasPlan ? days(line.planned) : DASH
     return (
       <>
         <TableCell className={cn(CELL, WIDE)}>{planned}</TableCell>
         <TableCell className={cn(CELL, WIDE)}>{future ? DASH : days(line.logged)}</TableCell>
         <TableCell className={cn(CELL, "sm:hidden")}>{`${future ? DASH : days(line.logged)}/${planned}`}</TableCell>
-        <TableCell className={cn(CELL, WIDE)}>{hasPlan ? money(line.value) : DASH}</TableCell>
-        <TableCell className={cn(CELL, WIDE)}>{hasPlan ? money(line.cost) : DASH}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>{worth ? money(line.value) : DASH}</TableCell>
+        <TableCell className={cn(CELL, WIDE)}>{worth ? money(line.cost) : DASH}</TableCell>
         <TableCell className={cn(CELL, WIDE)}>
-          {hasPlan && line.value > 0 ? (
+          {worth && line.value > 0 ? (
             <>
               {eur(line.margin)}
               <span className="block text-xs font-normal text-muted-foreground">{marginPct(line.margin, line.value)}%</span>
@@ -144,7 +144,7 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
                     {t("contracts.quarters.short", { q: q.quarter, year: q.year })}
                   </button>
                 </th>
-                {cells(q.sum, q.months[0].yearMonth > currentMonth)}
+                {cells(q.sum, q.months[0].yearMonth > currentMonth, undefined, true, q.fits)}
               </TableRow>,
               ...(on
                 ? q.months.map((m) => (
@@ -173,7 +173,7 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
         <TableFooter>
           <TableRow>
             <th scope="row" className="px-1 py-2 text-left">{t("contractPage.numbers.total")}</th>
-            {cells(sum, false, undefined, sumHasPlan)}
+            {cells(sum, false, undefined, sumHasPlan, sumHasPlan && sumFits)}
           </TableRow>
         </TableFooter>
       </Table>

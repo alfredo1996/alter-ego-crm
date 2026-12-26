@@ -154,7 +154,10 @@ describe("resolveTask", () => {
 
   it("lists candidates on ambiguity", () => {
     const both = [task("t1", "Report agosto"), task("t2", "Report settembre")]
-    expect(() => resolveTask(both, "report")).toThrow(/Report agosto, Report settembre/)
+    const due = { ...both[1], dueDate: new Date(2026, 11, 20) }
+    expect(() => resolveTask([both[0], due], "report")).toThrow(
+      'Several tasks match "report": Report agosto (id t1); Report settembre (id t2, due 2026-12-20). Pass the id; list_tasks shows the client and contract of each.',
+    )
   })
 
   it("lists the pool on a miss", () => {

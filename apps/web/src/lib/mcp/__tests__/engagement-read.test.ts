@@ -10,8 +10,10 @@ type Run = (input: unknown, ctx: unknown) => Promise<{ content: { text: string }
 
 afterEach(() => vi.unstubAllEnvs())
 
+type Read = { days: { planned: number | null; runsOut: string | null; notPlanned: number }; money: object; months: { value: number }[] }
+
 /** The tool on a fresh mock backend with these plugins, and one contract with a day logged in January 2020. */
-async function read(plugins: string, startMonth: string | null) {
+async function read(plugins: string, startMonth: string | null, terms: object = {}, worked: [string, number][] = [["2020-01-07", 8]]) {
   vi.stubEnv("NEXT_PUBLIC_PLUGINS", plugins)
   vi.resetModules()
   const { getServerDb } = await import("@/lib/backend/server-db")
@@ -22,12 +24,12 @@ async function read(plugins: string, startMonth: string | null) {
   } as unknown as McpServer)
   const db = getServerDb()
   const client = await db.createClient("user-1", { name: "Nordwind" })
-  const { id } = await db.createEngagement("user-1", { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5, startMonth, contractedDays: 10 })
-  await db.setTimecard("user-1", { engagementId: id, date: "2020-01-07", hours: 8 })
+  const { id } = await db.createEngagement("user-1", { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5, startMonth, contractedDays: 10, ...terms })
+  for (const [date, hours] of worked) await db.setTimecard("user-1", { engagementId: id, date, hours })
 
   const tool = tools.get("get_engagement")!
   const reply = await tool.run(tool.schema.parse({ engagementId: id }), { http: { authInfo: { clientId: "test", extra: { userId: "user-1" } } } })
-  return JSON.parse(reply.content[0].text) as { days: { planned: number | null }; money: object; months: { value: number }[] }
+  return JSON.parse(reply.content[0].text) as Read
 }
 
 describe("get_engagement on the mock backend", () => {
@@ -35,6 +37,18 @@ describe("get_engagement on the mock backend", () => {
     const payload = await read("consulting", "2020-01")
     expect(Object.keys(payload.money)).toEqual(["revenue", "cost", "margin"])
     expect(Object.keys(payload.months[0])).toEqual(["yearMonth", "planned", "logged", "value", "cost", "margin"])
+  })
+
+  it("says the days with no month, and no run-out month beside them, as the page does", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-16T12:00:00"))
+    try {
+      const worked: [string, number][] = [["2026-09-01", 16], ["2026-10-01", 16], ["2026-11-02", 16], ["2026-12-01", 8]]
+      const { days } = await read("consulting", "2026-09", { contractedDays: 20, endMonth: "2026-12" }, worked)
+      expect(days).toMatchObject({ runsOut: null, notPlanned: 9 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("with no start month and hours logged, says no planned total, as the page's dash; the months ahead have their value", async () => {

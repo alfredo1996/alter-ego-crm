@@ -2,6 +2,7 @@ import { isoDate } from "@alter-ego/kernel/dates"
 import { endOfISOWeek, format, startOfISOWeek } from "date-fns"
 
 
+import { onContract } from "@/lib/assignment-plan"
 import { getServerDb } from "@/lib/backend/server-db"
 import {
   COST_CATEGORY_LABELS,
@@ -26,8 +27,7 @@ import {
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import {
-  isRunning, contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth } from "@/lib/engagements"
+import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, isRunning, runOutMonth, toContractUnit } from "@/lib/engagements"
 import {
   clientBilling,
   coveredUntil,
@@ -197,12 +197,13 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "Contract Overview",
       description:
         "How one contract is going, whole, in one call: «raccontami il contratto Nordwind», «a che punto è Product " +
-        "Graph?». Its summary (notes), terms and amendments, days used, planned and left, value and money by month, " +
+        "Graph?». Its summary (notes), terms and amendments, the collaborators on it with their rate and days a month, days used, planned and left, value and money by month, " +
         "the last days worked and who worked them, open tasks, months to invoice and invoices, the solution with the " +
         "step it is on and the step this contract pays, and the last call with the contract's health. The figures " +
         "are the contract page's own: revenue, cost and margin are so far; in months, ended ones are valued as " +
         "logged, the current one and those after it at plan; days.planned is null when a contract has no start " +
-        "month and has hours, since its plan starts over from this month; in monthsToInvoice amount is this " +
+        "month and has hours, since its plan starts over from this month; days.notPlanned is the days left with no " +
+        "month, negative when the plan holds more than is left; in monthsToInvoice amount is this " +
         "contract's part and clientAmount what the client's invoice for that month would hold; " +
         "contractValue is there only before the contract starts. " +
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
@@ -291,7 +292,7 @@ export function registerCrmReadTools(server: McpServer): void {
             length: e.notes?.length ?? 0,
             updatedAt: e.summaryUpdatedAt ? isoDate(e.summaryUpdatedAt) : null,
           },
-          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: f.sumHasPlan ? inUnit(f.sum.planned) : null, runsOut: f.runsOut },
+          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: f.sumHasPlan ? inUnit(f.sum.planned) : null, runsOut: f.runOut?.month ?? null, notPlanned: inUnit(f.gap) },
           money: {
             // As on the page: once work has started, the figure prices worked days at the newest rate.
             ...(f.state === "future" && { contractValue: f.contractValue }),
@@ -327,7 +328,16 @@ export function registerCrmReadTools(server: McpServer): void {
                 paysStep: pick!.step,
               }
             : null,
-          lastMeeting: last ? { ...meetingCard(last, clients, engagements), text: shortened(last.text, "list_meetings returns it whole") } : null,
+          collaborators: onContract(assignments, e.id).flatMap((a) => {
+            const name = collaborators.find((c) => c.id === a.collaboratorId)?.name
+            if (!name) return []
+            const t = toContractUnit({ unit: f.unit, dailyRate: a.dailyRate, defaultDaysPerMonth: a.defaultDays, contractedDays: null })
+            const terms = f.unit === "hour" ? { hourlyRate: t.rate, defaultHoursPerMonth: t.perMonth } : { dailyRate: t.rate, defaultDaysPerMonth: t.perMonth }
+            return [{ name, ...terms, from: a.from, until: a.until }]
+          }),
+          lastMeeting: last
+            ? { ...meetingCard(last, clients, engagements), text: shortened(last.text, `list_meetings with meeting "${last.id}" returns it whole`) }
+            : null,
           health: status.health ? { health: status.health, asOf: status.healthAsOf } : null,
         })
       } catch (e) {
@@ -1495,7 +1505,7 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "Meetings and Status",
       description:
-        "The story of the calls (meetings), full text, newest first, plus the status of each contract in " +
+        "The story of the calls (meetings), newest first, plus the status of each contract in " +
         "scope: health green, yellow or red («verde/giallo/rosso» → green/yellow/red) from its latest " +
         "meeting that states one, null = no status. A «progetto» is a contract. 'how are the projects " +
         "going?' → no filters; read contracts, worst first (red, yellow, no status, green). " +
@@ -1505,8 +1515,9 @@ export function registerCrmReadTools(server: McpServer): void {
         "built, and its History section, is the solution catalog: get_solution / update_solution. 'what did we " +
         "discuss with Acme in September?' → client + from/to (YYYY-MM-DD, inclusive). client includes its " +
         "client-level meetings (engagementId null); without engagementId the contracts are the active ones " +
-        "in scope. limit defaults to 10; total counts every match. healthAsOf is when the status was last " +
-        "stated: if it is old, say so rather than presenting it as current.",
+        "in scope. limit defaults to 10; total counts every match. Texts come whole until the reply is long, " +
+        "then shortened with their length: meeting (a meeting's id) returns that one whole. healthAsOf is when " +
+        "the status was last stated: if it is old, say so rather than presenting it as current.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         engagementId: z.string().min(1).optional(),
@@ -1514,6 +1525,7 @@ export function registerCrmReadTools(server: McpServer): void {
         to: dayInput.optional(),
         health: z.enum(["green", "yellow", "red"]).optional(),
         limit: z.number().int().min(1).max(50).optional(),
+        meeting: z.string().min(1).optional(),
       }),
     },
     async (input, ctx) => {
@@ -1525,6 +1537,11 @@ export function registerCrmReadTools(server: McpServer): void {
           db().getEngagements(userId),
           db().getClients(userId),
         ])
+        if (input.meeting) {
+          const found = meetings.find((m) => m.id === input.meeting)
+          if (!found) throw new ToolInputError(`No meeting has the id "${input.meeting}". list_meetings gives them.`)
+          return ok({ summary: `The meeting of ${found.date}.`, meeting: meetingCard(found, clients, engagements) })
+        }
         const client = input.client ? resolveClient(clients, input.client) : null
         const scope = client ? engagements.filter((e) => e.clientId === client.id) : engagements
         const contract = input.engagementId ? resolveEngagement(scope, clients, input.engagementId) : null
@@ -1539,6 +1556,8 @@ export function registerCrmReadTools(server: McpServer): void {
           )
         )
         const limit = input.limit ?? 10
+        // The newest texts come whole; past what a reply holds, the rest come shortened.
+        let read = 0
 
         // The current status reads every verbale, never just the window: it is today's light.
         const status = contractStatus(meetings)
@@ -1584,7 +1603,11 @@ export function registerCrmReadTools(server: McpServer): void {
         return ok({
           summary,
           total: matches.length,
-          meetings: matches.slice(0, limit).map((m) => meetingCard(m, clients, engagements)),
+          meetings: matches.slice(0, limit).map((m) => {
+            const card = meetingCard(m, clients, engagements)
+            read += card.text.length
+            return read > WORK_REPLY_CHARS ? { ...card, text: shortened(card.text, `list_meetings with meeting "${m.id}" returns it whole`)! } : card
+          }),
           contracts,
         })
       } catch (e) {
@@ -2059,12 +2082,14 @@ export function registerCrmReadTools(server: McpServer): void {
         "id), client 'Acme', which narrows it when two clients have one by that name; list_solutions finds the " +
         "names. sections returns only those, by key (purpose, requirements, kpis, sources, model, " +
         "architecture, steps, history, results): 'the history of the knowledge graph' → sections ['history']; " +
-        "the calls of its contract are list_meetings. journal returns its latest entries, newest first, and openThreads " +
-        "the ones still waiting on their next step, with the days waited; list_work reads all of them, log_work files one.",
+        "the calls of its contract are list_meetings. journal is its latest entries, newest first, as list_work gives " +
+        "them (replacedBy marks a decision that no longer stands, long texts come shortened), and is left out when " +
+        "sections is given without 'journal'; openThreads are the ones still waiting on their next step, with the days " +
+        "waited; list_work reads all of them, log_work files one.",
       inputSchema: z.object({
         solution: z.string().trim().min(1),
         client: z.string().min(1).optional(),
-        sections: z.array(solutionSectionKeySchema).min(1).optional(),
+        sections: z.array(z.enum([...solutionSectionKeySchema.options, "journal"])).min(1).optional(),
       }),
     },
     async (input, ctx) => {
@@ -2089,7 +2114,7 @@ export function registerCrmReadTools(server: McpServer): void {
         // Read from the verbali, as get_client does: the catalog never copies the contract's status.
         const status = s.engagementId ? contractStatus(meetings)(s.engagementId) : null
         const met = status?.lastMeetingDate ? status : null
-        const wanted = new Set(input.sections ?? SOLUTION_SECTIONS.map((x) => x.key))
+        const wanted = new Set<string>(input.sections ?? [...SOLUTION_SECTIONS.map((x) => x.key), "journal"])
         const asked = sectionsFor(s.kind).length
         const written = asked - card.missingSections.length
         return ok({
@@ -2112,9 +2137,9 @@ export function registerCrmReadTools(server: McpServer): void {
           entities: s.entities,
           relations: s.relations,
           missingSections: card.missingSections,
-          journal: journal.map(({ id, kind, date, stepTitle, text, decisions, links, next, source }) => ({
-            id, kind, date, step: stepTitle, text, decisions, links, next, source,
-          })),
+          ...(wanted.has("journal") && {
+            journal: journal.map((e) => entryCard(e, { journal: whole, clients, engagements, solutions }, isoDate(new Date()))),
+          }),
         })
       } catch (e) {
         return toolError(e)
@@ -2135,7 +2160,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "first; order 'oldest' or 'newest' says otherwise. A page is at most limit entries (20, up to 50) and may stop " +
         "earlier to stay readable: total, shown and nextOffset say what is left. Long texts come shortened, with their " +
         "length; entry (an id, or words that fit one) returns that one whole. Hours cover from..to, else the days " +
-        "shown, and are left out under kind, search or open without dates. Scheduled hours are not counted.",
+        "shown, and are left out under kind, search or open without dates. Scheduled hours are not counted. " +
+        "Calls are not here: list_meetings has them; notes on hours are in list_time.",
       inputSchema: z.object({
         entry: z.string().trim().min(1).optional(),
         client: z.string().min(1).optional(),
@@ -2186,7 +2212,7 @@ export function registerCrmReadTools(server: McpServer): void {
           if (client && e.clientId !== client.id) return false
           if (solution && e.solutionId !== solution.id) return false
           if (!inWindow(e.date) || (input.kind && e.kind !== input.kind)) return false
-          const hay = foldText([e.text, ...e.decisions, ...e.links, e.next].join(" "))
+          const hay = foldText([e.text, ...e.decisions, ...e.links, e.next, e.source].join(" "))
           return words.every((w) => hay.includes(w))
         })
         const found = contract ? matching.filter((e) => e.engagementId === contract.id) : matching

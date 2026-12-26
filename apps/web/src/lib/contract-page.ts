@@ -3,12 +3,17 @@
  * burn-down the client page runs, value and collaborators' cost are marginTable's, and the invoices are
  * clientBilling's split by contract (contractBilling).
  */
+import { formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
+import { differenceInCalendarMonths } from "date-fns"
+
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractUnit, contractUsage, runOutMonth, isRunning } from "@/lib/engagements"
-import { contractBilling, provisionalOf } from "@/lib/invoices"
-import { WHOLE_PLAN_MONTHS } from "@/lib/timecards"
+import { contractDays, contractRemaining, contractUnit, contractUsage, inContractUnit, isRunning, planGap, runOutMonth, unitNoun } from "@/lib/engagements"
+import { contractBilling, monthRun, provisionalOf } from "@/lib/invoices"
+import { plannableSources } from "@/lib/projections"
+import { planCells, WHOLE_PLAN_MONTHS } from "@/lib/timecards"
+import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, Collaborator, Engagement, Invoice, Timecard } from "@/types"
 
@@ -18,6 +23,55 @@ const HORIZON_MONTHS = 36
 const OPEN_MONTHS_AHEAD = 6
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0
+
+type Priced = { dailyRate?: number; vatApplicable?: boolean; defaultDaysPerMonth?: number; contractedDays?: number | null }
+
+/**
+ * What a change of terms reprices, in the Edit dialog's words, which update_engagement replies with
+ * too: every month since the start the plan holds, so only on a started contract. `before` and `after`
+ * are in one unit, the form's or the stored days. "chat" (stored days) comes after the write, so it
+ * says how to get the past months back.
+ */
+export function repriceWarnings(
+  { engagement, before, after, allocations, currentMonth }: {
+    engagement: Pick<Engagement, "id" | "unit" | "amendments">
+    before: Priced
+    after: Priced & { startMonth?: string | null; endMonth?: string | null }
+    allocations: Allocation[]
+    currentMonth: string
+  },
+  t: Translator = english,
+  via: "app" | "chat" = "app",
+): string[] {
+  const own = allocations.filter((a) => a.engagementId === engagement.id)
+  const anchor = after.startMonth ?? own.map((a) => a.yearMonth).sort()[0]
+  if (!anchor || anchor > currentMonth) return []
+  // The past months Days/month still prices: no stored row (never confirmed with Use), up to the end.
+  const unconfirmed = monthsFrom(anchor, differenceInCalendarMonths(parseYearMonth(currentMonth), parseYearMonth(anchor))).filter(
+    (m) => (!after.endMonth || m <= after.endMonth) && !own.some((a) => a.yearMonth === m),
+  )
+  const startsBefore = after.startMonth ? (engagement.amendments ?? []).filter((a) => a.from < after.startMonth!) : []
+  const signed = before.contractedDays ?? null
+  const contracted = after.contractedDays ?? null
+  const tr = say(t)
+  return [
+    after.dailyRate !== before.dailyRate && tr("contractForm.warn.rate"),
+    after.vatApplicable !== before.vatApplicable && tr("contractForm.warn.vat"),
+    after.defaultDaysPerMonth !== before.defaultDaysPerMonth &&
+      unconfirmed.length > 0 &&
+      (via === "app"
+        ? tr("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) })
+        : `Changed every past month not confirmed with Use: ${monthRun(unconfirmed)}. To keep them as they were, set ` +
+          `${inContractUnit(before.defaultDaysPerMonth ?? 0, contractUnit(engagement))} ${unitNoun(contractUnit(engagement))}/month again, ` +
+          "confirm them in Edit Plan on Projections, then change it."),
+    contracted !== signed &&
+      (contracted === null || (signed !== null && contracted > signed)
+        ? tr("contractForm.warn.raise")
+        : tr("contractForm.warn.lower", { noun: unitNoun(contractUnit(engagement)) })),
+    startsBefore.length > 0 &&
+      tr("contractForm.warn.start", { months: startsBefore.map((a) => formatYearMonth(a.from, "MMM yyyy")).join(", "), n: startsBefore.length }),
+  ].filter((w): w is string => !!w)
+}
 
 /** A month, a quarter or the whole contract. Days are unrounded, money is net. */
 export type ContractFiguresLine = {
@@ -32,7 +86,8 @@ export type ContractFiguresLine = {
 
 export type ContractMonthLine = ContractFiguresLine & { yearMonth: string }
 
-export type ContractQuarterLine = { year: number; quarter: number; months: ContractMonthLine[]; sum: ContractFiguresLine }
+/** `fits` false: the quarter's value and margin are left out, see sumFits. */
+export type ContractQuarterLine = { year: number; quarter: number; months: ContractMonthLine[]; sum: ContractFiguresLine; fits: boolean }
 
 export type ContractState = "active" | "future" | "ended" | "closed"
 
@@ -68,7 +123,7 @@ export function contractFigures(input: {
   const own = worked.filter((t) => t.engagementId === e.id)
   const sources = toRevenueSources({ engagements: engagements.filter((x) => x.clientId === e.clientId), opportunities: [], clients: [], scenario: "committed" })
   const source = sources.filter((s) => s.id === e.id)
-  // The client page's burn-down: from this month, so both say the same "runs out" and the same plan ahead.
+  // The client page's burn-down: from this month, so both have the same plan ahead (runOut below says when this page names the month).
   const burn = computeBurnDown({ sources: source, allocations, fromMonth: currentMonth, months: HORIZON_MONTHS })[0]
 
   // The table's plan: the same walk, with an anchored contract's past months, run past the horizon so a
@@ -151,16 +206,22 @@ export function contractFigures(input: {
     }
   })
 
+  // Hours past the plan not yet in it are counted twice, by the month and by the plan ahead (ended months
+  // count as logged, this month on at plan): then the value and margin could pass what the contract is worth.
+  const fits = (lines: ContractMonthLine[]) =>
+    total === null || lines.reduce((s, m) => s + (m.yearMonth < currentMonth ? m.logged : m.planned), 0) <= Math.max(total, used) + 0.005
+
   const quarters: ContractQuarterLine[] = []
   for (const line of months) {
     const year = Number(line.yearMonth.slice(0, 4))
     const quarter = Math.ceil(Number(line.yearMonth.slice(5)) / 3) as 1 | 2 | 3 | 4
     let q = quarters.at(-1)
     if (!q || q.year !== year || q.quarter !== quarter) {
-      quarters.push((q = { year, quarter, months: [], sum: sumOf([]) }))
+      quarters.push((q = { year, quarter, months: [], sum: sumOf([]), fits: true }))
     }
     q.months.push(line)
     q.sum = sumOf(q.months)
+    q.fits = fits(q.months)
   }
   const sum = sumOf(months)
 
@@ -174,6 +235,28 @@ export function contractFigures(input: {
   // The rate the contract bills at: today's, or its start month's when it has not started.
   const rate = rateAt(e, e.startMonth !== null && e.startMonth > currentMonth ? e.startMonth : currentMonth)
 
+  // Days with no month, or planned past what is left: Projections' own figure, on the cells it reads. A closed
+  // contract, or one Projections no longer lists, has no plan to fill.
+  const remaining =
+    state !== "closed" && plannableSources(source, allocations, currentMonth).length
+      ? contractRemaining({ engagement: e, timecards: input.timecards, cells: [...planCells([e], allocations, currentMonth, WHOLE_PLAN_MONTHS).values()], allocations, today })
+      : null
+  const gap = remaining?.cap ? planGap(remaining) : 0
+  // The run-out month the page says, and the connector: none while days have no month, and none still to
+  // come on a closed contract or with no day left to spend.
+  const left = usage?.left ?? 0
+  const runsOut = runOutMonth(usage, burn?.exhaustionMonth ?? null)
+  const runOut =
+    runsOut === null || gap > 0 || (runsOut >= currentMonth && (state === "closed" || left <= 0.005))
+      ? null
+      : { month: runsOut, past: runsOut < currentMonth }
+
+  // "All in the plan" also needs the months shown from now on to hold what is left: an open-ended contract's
+  // past months burn at plan until confirmed, so Hours can have nothing to plan while these months hold less.
+  const loggedNow = loggedDays(worked, e.id, undefined, { from: `${currentMonth}-01`, to: `${currentMonth}-31` })
+  const held = ahead.reduce((s, c) => s + Math.max(0, c.billableDays - (c.yearMonth === currentMonth ? loggedNow : 0)), 0)
+  const allPlanned = gap === 0 && left > 0 && runOut !== null && !runOut.past && held >= left - 0.005
+
   return {
     currentMonth,
     rate,
@@ -183,13 +266,17 @@ export function contractFigures(input: {
     used,
     left: usage?.left ?? null,
     usage,
-    runsOut: runOutMonth(usage, burn?.exhaustionMonth ?? null),
+    runsOut,
+    runOut,
+    gap,
+    allPlanned,
     months,
     quarters,
     sum,
     // With no start month the plan ahead spends the whole budget again: beside hours already logged, the
     // total's plan, value and margin could pass what the contract is worth.
     sumHasPlan: e.startMonth !== null || own.length === 0,
+    sumFits: fits(months),
     revenue: round2([...soFar.values()].reduce((s, r) => s + r.revenue, 0)),
     cost: round2([...soFar.values()].reduce((s, r) => s + r.cost, 0)),
     margin: round2([...soFar.values()].reduce((s, r) => s + r.margin, 0)),
@@ -211,7 +298,7 @@ export function contractFigures(input: {
       })),
     /** This month: days so far and planned, and what the days so far are worth. */
     current: {
-      logged: loggedDays(worked, e.id, undefined, { from: `${currentMonth}-01`, to: `${currentMonth}-31` }),
+      logged: loggedNow,
       planned: plannedIn(currentMonth),
       worked: soFar.get(currentMonth)?.revenue ?? 0,
     },

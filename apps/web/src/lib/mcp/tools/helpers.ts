@@ -43,7 +43,7 @@ import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
 import { healthByContract } from "@/lib/meetings"
 import { monthNotEnded } from "@/lib/month-end"
 import { buildProjection, costsFor, countedWhenPaid, nearestPaymentMonth, priceIn } from "@/lib/projection"
-import { contractState, missingSections, nowStep, solutionContractIds, stepContract } from "@/lib/solutions"
+import { contractState, missingSections, nowStep, stepContract, unfiledOn } from "@/lib/solutions"
 import { monthHours, planCells } from "@/lib/timecards"
 
 import type { CashRow, ChaseItem, SupplierDocument } from "@/lib/cash-book"
@@ -239,8 +239,9 @@ export function resolveTask(tasks: Task[], query: string): Task {
   ]) {
     if (match.length === 1) return match[0]
     if (match.length > 1) {
+      const listed = match.map((t) => `${t.title} (id ${t.id}${t.dueDate ? `, due ${isoDate(t.dueDate)}` : ""})`)
       throw new ToolInputError(
-        `Several tasks match "${query}": ${match.map((t) => t.title).join(", ")}. Be more specific.`
+        `Several tasks match "${query}": ${listed.join("; ")}. Pass the id; list_tasks shows the client and contract of each.`
       )
     }
   }
@@ -1533,12 +1534,8 @@ export function unfiledNote(
   opportunities: Opportunity[],
   what: "more" | "more open",
 ): string {
-  return solutions
-    .filter((s) => solutionContractIds(s, opportunities).includes(contractId))
-    .map((s) => {
-      const n = entries.filter((e) => !e.engagementId && e.solutionId === s.id).length
-      return n ? ` ${n} ${what} on the solution ${s.name}, filed with no contract.` : ""
-    })
+  return unfiledOn(entries, contractId, solutions, opportunities)
+    .map(({ solution, n }) => ` ${n} ${what} on the solution ${solution.name}, filed with no contract.`)
     .join("")
 }
 
