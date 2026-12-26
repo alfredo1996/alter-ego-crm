@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { isoDate } from "@alter-ego/kernel/dates"
 import { OnThisPage } from "@alter-ego/ui/page/on-this-page"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { useRecordTitle } from "@alter-ego/ui/record-title"
@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl"
 import { useEffect, useRef } from "react"
 
 import { ContractBillingSection } from "@/components/contract/contract-billing"
-import { ContractNumbersStrip } from "@/components/contract/contract-figures"
+import { ContractNumbersStrip, monthName } from "@/components/contract/contract-figures"
 import { ContractHeader, type Signal } from "@/components/contract/contract-header"
 import { ContractNumbers } from "@/components/contract/contract-numbers"
 import { ContractSolution, solutionOf } from "@/components/contract/contract-solution"
@@ -123,7 +123,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const openMonth = shownMonth(params.get("month"), days, figures).month
   const signals: Signal[] = []
   if (figures.state === "future") {
-    signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: formatYearMonth(engagement.startMonth!, "MMMM") }) })
+    signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: monthName(engagement.startMonth!, figures.currentMonth) }) })
   }
   if (engagement.isActive && client) {
     signals.push(

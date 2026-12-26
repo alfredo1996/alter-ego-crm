@@ -144,7 +144,7 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
                     {t("contracts.quarters.short", { q: q.quarter, year: q.year })}
                   </button>
                 </th>
-                {cells(q.sum, q.months[0].yearMonth > currentMonth)}
+                {cells(q.sum, q.months[0].yearMonth > currentMonth, undefined, true, q.fits)}
               </TableRow>,
               ...(on
                 ? q.months.map((m) => (

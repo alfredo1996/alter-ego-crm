@@ -12,6 +12,10 @@ import type { ContractFigures } from "@/lib/contract-page"
 import type { Engagement } from "@/types"
 
 /** The four numbers beside the summary: which four depends on the cap and on whether it has started. */
+/** A month by name, with its year when it is not this one. */
+export const monthName = (yearMonth: string, currentMonth: string) =>
+  formatYearMonth(yearMonth, yearMonth.slice(0, 4) === currentMonth.slice(0, 4) ? "MMMM" : "MMMM yyyy")
+
 export function ContractNumbersStrip({ engagement, figures, invoicing }: {
   engagement: Engagement
   figures: ContractFigures
@@ -19,7 +23,7 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
 }) {
   const t = useTranslations()
   const { state, total, unit, currentMonth, usage, runOut, due, bills } = figures
-  const month = (ym: string) => formatYearMonth(ym, ym.slice(0, 4) === currentMonth.slice(0, 4) ? "MMMM" : "MMMM yyyy")
+  const month = (ym: string) => monthName(ym, currentMonth)
   const unpaid = bills.filter((b) => !b.invoice.paidDate && b.part > 0).length
   const noCap = t("contractPage.figures.noCap")
 

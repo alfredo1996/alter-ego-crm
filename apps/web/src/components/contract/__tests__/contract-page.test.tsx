@@ -325,6 +325,24 @@ describe("ContractPage", () => {
     expect(total.textContent).toContain(row)
   })
 
+  // 20 d at 500, one quarter: 19 d logged in ended months and December still 6 d in the plan.
+  it("a quarter that counts more than the contract is worth has no value or margin either", async () => {
+    DATA.getEngagements = [{ ...GRAPH, amendments: [], contractedDays: 20, dailyRate: 500, defaultDaysPerMonth: 7, startMonth: "2026-10", endMonth: "2026-12" }]
+    DATA.getAssignments = []
+    DATA.getInvoices = []
+    DATA.getTimecards = [["2026-10-06", 96], ["2026-11-03", 56]].map(([date, hours]) => ({ ...TIMECARDS[1], date, hours }))
+    await show("e1")
+    const row = screen.getByRole("rowheader", { name: /Q4 2026/ }).closest("tr")!
+    // Planned, logged, the phone's both, value, collaborators, margin.
+    expect(within(row).getAllByRole("cell").slice(3, 6).map((c) => c.textContent)).toEqual(["–", "–", "–"])
+  })
+
+  it("gives a start month in another year its year on the pill, the signal and the card", async () => {
+    DATA.getEngagements = [{ ...FUTURE, startMonth: "2028-03" }]
+    await show("e3")
+    expect(screen.getAllByText("Starts in March 2028")).toHaveLength(3)
+  })
+
   it("writes its decimals with the language's comma", async () => {
     DATA.getEngagements = [{ ...GRAPH, amendments: [], contractedDays: 12.5 }]
     DATA.getTimecards = [{ ...TIMECARDS[2], hours: 6.5 }]

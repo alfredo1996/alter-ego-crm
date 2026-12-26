@@ -644,6 +644,7 @@ describe("what is left, in one line", () => {
       [{ contractedDays: 10, startMonth: "2026-06", endMonth: "2026-10", isActive: false }, [["2026-09-01", 1], ["2026-10-01", 1]]],
       "8 days left · ran out Jul 2026", "of 10 · ran out Jul 2026",
     ],
+    ["all worked, run-out month still to come", [{ contractedDays: 2, startMonth: "2027-01" }, [["2026-12-01", 1], ["2026-12-02", 1]]], "0 days left", "of 2"],
     ["closed, run-out month still to come", [{ startMonth: "2026-12", endMonth: "2027-03", isActive: false }], "20 days left", "of 20"],
   ] as [string, Parameters<typeof other>, string, string][])("%s", async (_, args, line, card) => {
     await other(...args)
