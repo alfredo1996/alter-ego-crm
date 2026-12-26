@@ -5,7 +5,7 @@
  * Runs under the Firebase emulator (vitest.emulator.ts).
  */
 import { isoDate } from "@alter-ego/kernel/dates"
-import { format, subMonths } from "date-fns"
+import { addMonths, format, subDays, subMonths } from "date-fns"
 import { createUserWithEmailAndPassword } from "firebase/auth"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -15,6 +15,7 @@ import { POST as register } from "@/app/api/oauth/register/route"
 import { POST as token } from "@/app/api/oauth/token/route"
 import * as admin from "@/lib/backend/firebase-admin"
 import { contractFigures } from "@/lib/contract-page"
+import { inContractUnit } from "@/lib/engagements"
 import { getAdminFirestore } from "@/lib/firebase-admin-client"
 import { getFirebaseAuth } from "@/lib/firebase-client"
 import { s256 } from "@/lib/oauth/pkce"
@@ -37,6 +38,13 @@ let retainer = ""
 let pilot = ""
 let gina = ""
 let call = ""
+/** A second and a third client, so the Nordwind lists above stay as they are. */
+let orsa = ""
+let lince = ""
+let hourly = ""
+let other = ""
+let bea = ""
+const next = format(addMonths(new Date(), 2), "yyyy-MM")
 
 async function mintToken(idToken: string, scope: string): Promise<string> {
   const reg = await register(
@@ -135,6 +143,15 @@ beforeAll(async () => {
   } as unknown as Parameters<typeof admin.createSolution>[1])
   await admin.createMeeting(userId, { clientId: nordwind, engagementId: graph, date: `${prev}-02`, time: null, health: "green", text: "Fine." })
   call = (await admin.createMeeting(userId, { clientId: nordwind, engagementId: graph, date: `${prev}-20`, time: "10:30", health: "yellow", text: "Tests are slipping." })).id
+  orsa = (await admin.createClient(userId, { name: "Orsa" })).id
+  lince = (await admin.createClient(userId, { name: "Lince" })).id
+  hourly = (await admin.createEngagement(userId, { clientId: orsa, vatApplicable: true, name: "Hourly", unit: "hour", dailyRate: 480, contractedDays: 40, defaultDaysPerMonth: 5, startMonth: prev })).id
+  other = (await admin.createEngagement(userId, { clientId: lince, vatApplicable: true, name: "Other", dailyRate: 400, defaultDaysPerMonth: 5, startMonth: prev })).id
+  bea = (await admin.createCollaborator(userId, { name: "Bea Blu", type: "freelancer" })).id
+  for (const engagementId of [hourly, other]) {
+    await admin.createAssignment(userId, { collaboratorId: bea, engagementId, dailyRate: 300, from: prev, until: null, defaultDays: 2, monthDays: {} })
+  }
+  await admin.setTimecard(userId, { engagementId: hourly, date: `${prev}-04`, hours: 3 })
 })
 
 /** The page's own figures over what is stored, so a tool that computed its own would differ. */
@@ -151,15 +168,21 @@ describe("get_engagement", () => {
     ["capped", "Graph", () => graph, "active"],
     ["uncapped", "Retainer", () => retainer, "active"],
     ["closed", "Pilot", () => pilot, "closed"],
+    ["hourly", "Hourly", () => hourly, "active"],
   ])("gives the page's own figures for a %s contract", async (_, name, id, state) => {
     const { isError, payload } = await callTool("get_engagement", { engagementId: name })
     expect(isError).toBe(false)
     const f = await pageFigures(id())
-    expect(payload.engagement).toMatchObject({ id: id(), name, client: "Nordwind", state })
-    expect(payload.days).toEqual({ unit: "day", total: f.total, used: f.used, left: f.left, planned: f.sum.planned, runsOut: f.runsOut })
-    expect(payload.money).toEqual({ contractValue: f.contractValue, revenue: f.revenue, cost: f.cost, margin: f.margin, invoiced: f.invoiced, toInvoice: f.toInvoice })
-    expect(payload.months).toEqual(f.months)
-    expect(payload.monthsToInvoice).toEqual(f.due)
+    expect(payload.engagement).toMatchObject({ id: id(), name, state })
+    const u = (d: number | null) => (d === null ? null : inContractUnit(d, f.unit))
+    expect(payload.days).toEqual({ unit: name === "Hourly" ? "hour" : "day", total: u(f.total), used: u(f.used), left: u(f.left), planned: u(f.sum.planned), runsOut: f.runsOut })
+    // No contract value once a contract has started, as on the page.
+    expect(payload.money).toEqual({ revenue: f.revenue, cost: f.cost, margin: f.margin, invoiced: f.invoiced, toInvoice: f.toInvoice })
+    // A future month has planned days and no figures, as the page's dash.
+    expect(payload.months).toEqual(
+      f.months.map((m) => ({ ...m, planned: u(m.planned), logged: u(m.logged), ...(m.yearMonth > f.currentMonth && { value: null, cost: null, margin: null }) }))
+    )
+    expect(payload.monthsToInvoice).toEqual(f.due.map((m) => ({ ...m, days: u(m.days), logged: u(m.logged) })))
     expect(payload.invoices.map((i: Payload) => [i.number, i.part])).toEqual(f.bills.map((b) => [b.invoice.number, b.part]))
   })
 
@@ -170,7 +193,7 @@ describe("get_engagement", () => {
       { date: `${prev}-03`, who: "you", hours: 8, notes: "Kickoff" },
     ])
     expect(payload.openTasks.map((t: Payload) => t.title)).toEqual(["Send the report"])
-    expect(payload.solutions).toEqual([expect.objectContaining({ name: "Product Graph", status: "building", nowStep: { number: 1, title: "Load the catalogue" } })])
+    expect(payload.solution).toMatchObject({ name: "Product Graph", status: "building", nowStep: { number: 1, title: "Load the catalogue" }, paysStep: null })
     expect(payload.lastMeeting).toMatchObject({ id: call, date: `${prev}-20`, text: "Tests are slipping." })
     expect(payload.health).toEqual({ health: "yellow", asOf: `${prev}-20` })
   })
@@ -182,10 +205,39 @@ describe("get_engagement", () => {
     expect((await callTool("get_engagement", { engagementId: graph, fullSummary: true })).payload.notes.text).toBe(SUMMARY)
   })
 
+  it("gives the contract value only before the contract starts, so an amended running one shows no wrong one", async () => {
+    const terms = { clientId: lince, vatApplicable: true, dailyRate: 500, contractedDays: 20, defaultDaysPerMonth: 5 }
+    const running = (await admin.createEngagement(userId, { ...terms, name: "Amended", startMonth: older })).id
+    await admin.updateEngagement(userId, running, { amendments: [{ from: today.slice(0, 7), dailyRate: 600, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] })
+    await admin.createEngagement(userId, { ...terms, name: "Signed", startMonth: next })
+    expect((await callTool("get_engagement", { engagementId: "Amended" })).payload.money).not.toHaveProperty("contractValue")
+    expect((await callTool("get_engagement", { engagementId: "Signed" })).payload.money.contractValue).toBe(10_000)
+  })
+
+  it("finds the solution of a contract that only pays one of its steps, as the page does", async () => {
+    const step = (title: string, state: string, engagementId: string) =>
+      ({ title, state, fromMonth: prev, toMonth: null, paidBy: { type: "contract", id: engagementId }, goal: null, outcome: null, doneOn: null })
+    await admin.createSolution(userId, {
+      clientId: lince, engagementId: null, name: "Search", status: "building", steps: [step("Model", "now", hourly), step("Rank", "next", other)],
+    } as unknown as Parameters<typeof admin.createSolution>[1])
+    expect((await callTool("get_engagement", { engagementId: other })).payload.solution).toMatchObject({
+      name: "Search", nowStep: { number: 1, title: "Model" }, paysStep: { number: 2, title: "Rank" },
+    })
+  })
+
   it("lists the choices for a name that fits several contracts", async () => {
     const error = await refusal("get_engagement", { client: "Nordwind" })
     expect(error).toContain("Graph")
     expect(error).toContain("Retainer")
+  })
+})
+
+describe("get_client", () => {
+  it("shortens each contract's summary as get_engagement does", async () => {
+    const { payload } = await callTool("get_client", { client: "Nordwind" })
+    expect(payload.engagements.find((e: Payload) => e.id === graph).notes).toBe(
+      `${SUMMARY.slice(0, 500)}… [shortened: ${SUMMARY.length} characters in all, get_engagement fullSummary true]`
+    )
   })
 })
 
@@ -203,7 +255,16 @@ describe("update_engagement appendNotes", () => {
   it("refuses past 20,000 characters and changes nothing, not even the other fields", async () => {
     const error = await refusal("update_engagement", { engagementId: graph, appendNotes: "x".repeat(20_000 - SUMMARY.length), name: "Renamed" })
     expect(error).toContain("would exceed 20000 characters")
+    expect(error).toContain("Shorten it with notes (get_engagement fullSummary true returns it whole).")
     expect(await contractOf(graph)).toMatchObject({ name: "Graph", notes: SUMMARY })
+  })
+
+  it("says a close's reason is what did not fit", async () => {
+    const full = (await admin.createEngagement(userId, { clientId: lince, vatApplicable: true, name: "Full", dailyRate: 400, defaultDaysPerMonth: 5, notes: "x".repeat(20_000) })).id
+    expect(await refusal("update_engagement", { engagementId: full, active: false, reason: "done" })).toContain(
+      "Shorten it with notes (get_engagement fullSummary true returns it whole), or close without reason."
+    )
+    expect(await contractOf(full)).toMatchObject({ isActive: true })
   })
 
   it("refuses notes and appendNotes together", async () => {
@@ -224,12 +285,16 @@ describe("log_time for a collaborator", () => {
     const mine = await callTool("log_time", { engagementId: graph, hours: 5 })
     expect(mine.payload).toMatchObject({ who: "you", collaboratorId: null, dayTotalHours: 5 })
     expect(mine.payload.summary).toContain("(your hours)")
+    // The month is everyone's, and says so once someone else is in it.
+    expect(mine.payload.summary).toMatch(/\d{4}-\d{2}, everyone: /)
     expect((await audit("log_time", 4))[1]).toMatchObject({ result: "ok", documentIds: [`${graph}_${today}_${gina}`] })
   })
 
-  it("holds the same replace rule and 8-hour day", async () => {
-    expect(await refusal("log_time", { engagementId: graph, hours: 2, collaborator: "Gina Grey" })).toContain("already has 8 hours")
-    expect(await refusal("log_time", { engagementId: graph, hours: 9, collaborator: "Gina Grey", replace: true })).toContain("9 h")
+  it("holds the same replace rule and 8-hour day, naming whose hours it refuses", async () => {
+    const conflict = await refusal("log_time", { engagementId: graph, hours: 2, collaborator: "Gina Grey" })
+    expect(conflict).toContain("on Graph (Gina Grey's hours) already has 8 hours")
+    expect(conflict).toContain("repeat with replace: true and the same collaborator")
+    expect(await refusal("log_time", { engagementId: graph, hours: 9, collaborator: "Gina Grey", replace: true })).toContain("on Graph (Gina Grey's hours): That makes 9 h")
     expect(await hoursOn(graph, today)).toEqual([[gina, 8], [null, 5]])
   })
 
@@ -252,6 +317,41 @@ describe("log_time for a collaborator", () => {
   ])("refuses one %s", async (_, args, message) => {
     expect(await refusal("log_time", args())).toContain(message)
     expect(await hoursOn(retainer, today)).toEqual([])
+  })
+})
+
+describe("log_time, a collaborator's limits", () => {
+  const log = (args: Record<string, unknown>) => callTool("log_time", { collaborator: "Bea Blu", ...args })
+  const before = isoDate(subDays(new Date(), 14))
+
+  it("counts their 8-hour day across clients, and their appendNotes and hours work on a closed contract", async () => {
+    expect((await log({ engagementId: hourly, hours: 6 })).isError).toBe(false)
+    expect(await refusal("log_time", { engagementId: other, hours: 3, collaborator: "Bea Blu" })).toContain("That makes 9 h on this day across clients")
+    await admin.updateEngagement(userId, hourly, { isActive: false, endMonth: today.slice(0, 7) })
+    expect((await log({ engagementId: hourly, hours: 7, replace: true })).payload).toMatchObject({ who: "Bea Blu", hours: 7 })
+    expect((await callTool("update_engagement", { engagementId: hourly, appendNotes: "After the close." })).isError).toBe(false)
+    expect((await contractOf(hourly)).notes).toBe("After the close.")
+  })
+
+  it("lets an Inactive person's stored hours be lowered, annotated and removed, and adds none to an empty week", async () => {
+    await admin.updateCollaborator(userId, bea, { isActive: false })
+    expect((await log({ engagementId: hourly, hours: 5, replace: true })).isError).toBe(false)
+    expect((await log({ engagementId: hourly, hours: 5, notes: "Workshop" })).isError).toBe(false)
+    expect(await refusal("log_time", { engagementId: hourly, hours: 1, date: before, collaborator: "Bea Blu" })).toContain("Bea Blu is Inactive: no new hours.")
+    expect((await log({ engagementId: hourly, hours: 0 })).isError).toBe(false)
+    expect(await hoursOn(hourly, today)).toEqual([])
+  })
+
+  it("names them where an end moved earlier leaves their hours behind", async () => {
+    await admin.updateCollaborator(userId, bea, { isActive: true })
+    await log({ engagementId: other, hours: 4 })
+    const last = isoDate(subDays(new Date(), 1))
+    const moved = await callTool("update_engagement", { engagementId: other, endDate: last })
+    expect(moved.payload.hoursAfterEnd).toEqual([{ date: today, hours: 4, who: "Bea Blu" }])
+    expect(moved.payload.summary).toContain(`(${today} Bea Blu), and they bill`)
+    expect(await refusal("log_time", { engagementId: other, hours: 5, replace: true, collaborator: "Bea Blu" })).toContain(
+      "The 4 hours already logged (Bea Blu's hours) can be removed with hours 0 and the same collaborator."
+    )
   })
 })
 

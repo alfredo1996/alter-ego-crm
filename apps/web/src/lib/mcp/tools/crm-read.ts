@@ -24,6 +24,7 @@ import {
   toChase,
 } from "@/lib/cash-book"
 import { contractFigures } from "@/lib/contract-page"
+import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth } from "@/lib/engagements"
 import {
@@ -184,8 +185,11 @@ export function registerCrmReadTools(server: McpServer): void {
       description:
         "How one contract is going, whole, in one call: «raccontami il contratto Nordwind», «a che punto è Product " +
         "Graph?». Its summary (notes), terms and amendments, days used, planned and left, value and money by month, " +
-        "the last days worked and who worked them, open tasks, months to invoice and invoices, the solution and the " +
-        "step it is on, and the last call with the contract's health. The figures are the contract page's own. " +
+        "the last days worked and who worked them, open tasks, months to invoice and invoices, the solution with the " +
+        "step it is on and the step this contract pays, and the last call with the contract's health. The figures " +
+        "are the contract page's own: revenue, cost and margin are so far; in months, ended ones are valued as " +
+        "logged, the current one at plan, and future ones not at all (null; get_plan has the forecast); " +
+        "contractValue is there only before the contract starts. " +
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
         "shortened, with their length; fullSummary true returns the whole summary. engagementId takes the " +
         "contract's id or name, closed contracts too; client narrows the search, and alone is enough when the " +
@@ -237,6 +241,9 @@ export function registerCrmReadTools(server: McpServer): void {
           notes: shortened(t.notes, "list_tasks returns it whole"),
         }))
         const used = f.total === null ? `${inUnit(f.used)} ${f.unit}s used, no cap` : `${inUnit(f.used)} of ${inUnit(f.total)} ${f.unit}s used`
+        const pick = solutionFor({ type: "contract", id: e.id }, solutions, opportunities)
+        const solution = solutions.find((s) => s.id === pick?.id)
+        const nowStep = solution && solutionCard(solution, clients, engagements, opportunities).nowStep
         return ok({
           summary:
             `${engagementLabel(e)} (${client}): ${f.state}, ${used}.` +
@@ -264,13 +271,20 @@ export function registerCrmReadTools(server: McpServer): void {
           },
           days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: inUnit(f.sum.planned), runsOut: f.runsOut },
           money: {
-            contractValue: f.contractValue,
+            // As on the page: once work has started, the figure prices worked days at the newest rate.
+            ...(f.state === "future" && { contractValue: f.contractValue }),
             revenue: f.revenue,
             cost: f.cost,
             margin: f.margin,
             ...(accounting && { invoiced: f.invoiced, toInvoice: f.toInvoice }),
           },
-          months: f.months.map((m) => ({ ...m, planned: inUnit(m.planned), logged: inUnit(m.logged) })),
+          months: f.months.map(({ invoiced, toInvoice, ...m }) => ({
+            ...m,
+            planned: inUnit(m.planned),
+            logged: inUnit(m.logged),
+            ...(m.yearMonth > f.currentMonth && { value: null, cost: null, margin: null }),
+            ...(accounting && { invoiced, toInvoice }),
+          })),
           lastDays,
           openTasks,
           ...(accounting && {
@@ -283,17 +297,15 @@ export function registerCrmReadTools(server: McpServer): void {
               status: invoiceStatus(invoice).label,
             })),
           }),
-          solutions: solutions
-            .filter((s) => s.engagementId === e.id)
-            .map((s) => {
-              const card = solutionCard(s, clients, engagements, opportunities)
-              return {
-                id: s.id,
-                name: s.name,
-                status: s.status,
-                nowStep: card.nowStep ? { number: card.nowStep.number, title: card.nowStep.title } : null,
+          solution: solution
+            ? {
+                id: solution.id,
+                name: solution.name,
+                status: solution.status,
+                nowStep: nowStep ? { number: nowStep.number, title: nowStep.title } : null,
+                paysStep: pick!.step,
               }
-            }),
+            : null,
           lastMeeting: last ? { ...meetingCard(last, clients, engagements), text: shortened(last.text, "list_meetings returns it whole") } : null,
           health: status.health ? { health: status.health, asOf: status.healthAsOf } : null,
         })
@@ -317,7 +329,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "changes as recorded (from, dailyRate, addedDays, lastDay, note): what each addendum said. " +
         "A contract signed in hours (unit \"hour\") says hourlyRate, defaultHoursPerMonth, contractedHours and " +
         "budgetHours instead, its rateNow is €/h, and its amendments say hourlyRate and addedHours. " +
-        "Accepts the client's name or id.",
+        "Accepts the client's name or id. A long contract summary (notes) comes shortened, with its length: " +
+        "get_engagement fullSummary true returns it whole.",
       inputSchema: z.object({
         client: z.string().min(1),
         allocationMonths: z.number().int().min(1).max(24).optional(),
@@ -386,7 +399,7 @@ export function registerCrmReadTools(server: McpServer): void {
             lastDay: contractEndDate(e),
             vatApplicable: e.vatApplicable,
             exhaustionMonth: runOutMonth(contractUsage({ engagement: e, timecards, cells: [], today }), burn.get(e.id) ?? null),
-            notes: e.notes,
+            notes: shortened(e.notes, "get_engagement fullSummary true"),
             ...(e.amendments?.length ? { amendments: e.amendments.map((a) => amendmentView(a, contractUnit(e))) } : {}),
             ...status(e.id),
           })),
@@ -1189,7 +1202,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "today (Europe/Rome) are scheduled, not worked: they come apart in scheduled (hours, days, rows), " +
         "never in total, byContract or rows. Each row says who worked it (who: \"you\" for the owner, else the " +
         "collaborator's name); total and byContract count everyone, byPerson says how much is whose: answer «le " +
-        "mie ore» from you. Actuals; scheduled days apart; the forecast is get_plan.",
+        "mie ore» from you. storedPlannedDays and useDays are the contract-month's for everyone, repeated on " +
+        "each person's row: count them once. Actuals; scheduled days apart; the forecast is get_plan.",
       inputSchema: z.object({
         from: monthInput.optional(),
         to: monthInput.optional(),
@@ -1359,7 +1373,8 @@ export function registerCrmReadTools(server: McpServer): void {
       description:
         "The room for hours on one contract on one day, before log_time: «quante ore posso ancora mettere oggi su " +
         "Dunder?» → client 'Dunder'. Takes log_time's own inputs (client, engagementId as id or name, date, default " +
-        "today in Europe/Rome), so one set of arguments goes to both. Replies with the day on the client (logged, left, " +
+        "today in Europe/Rome), so one set of arguments goes to both. It answers for the owner's hours only: " +
+        "log_time's collaborator does not apply here. Replies with the day on the client (logged, left, " +
         "of 8: other clients' hours that day count only on them), the contract's days and hours left (null with no " +
         "contracted days), the month's planned days with this contract's hours and what is left (null with no plan; past " +
         "it is only a warning), the most that can be added and which limit binds (day, contract or date), and the reason " +

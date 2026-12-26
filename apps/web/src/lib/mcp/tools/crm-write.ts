@@ -259,7 +259,8 @@ const wasRate = (dailyRate: number, unit: "day" | "hour") =>
  * day once their day passes, so an end moved earlier must not read as "nothing more".
  * `lastDay` "" is before any day: a contract closed with no end takes no hours at all.
  */
-function pastTheEnd(
+async function pastTheEnd(
+  userId: string,
   allocations: Allocation[],
   timecards: Timecard[],
   engagementId: string,
@@ -271,6 +272,9 @@ function pastTheEnd(
   // Planned time is stored in days: an hourly contract is told its hours.
   const inUnit = (days: number) => inContractUnit(days, unit)
   const late = timecardsAfterEnd(timecards, engagementId, lastDay)
+  const theirs = late.some((t) => t.collaboratorId)
+  const collaborators = theirs ? await getServerDb().getCollaborators(userId) : []
+  const who = (id: string | null | undefined) => (id ? (collaborators.find((c) => c.id === id)?.name ?? id) : "you")
   return {
     summary:
       (stale.length > 0
@@ -280,8 +284,9 @@ function pastTheEnd(
         : "") +
       (late.length > 0
         ? ` Hours logged ${lastDay ? "after the last day" : "on the contract"}: ${round2(late.reduce((s, t) => s + t.hours, 0))} ` +
-          `(${late.map((t) => t.date).join(", ")}), and they bill once their day passes: ` +
-          "remove them with log_time hours 0 if they did not happen. A collaborator's take collaborator too."
+          `(${late.map((t) => (theirs ? `${t.date} ${who(t.collaboratorId)}` : t.date)).join(", ")}), and they bill once their day passes: ` +
+          "remove them with log_time hours 0 if they did not happen." +
+          (theirs ? " A collaborator's take collaborator too." : "")
         : ""),
     fields: {
       ...(stale.length > 0
@@ -291,7 +296,7 @@ function pastTheEnd(
             ),
           }
         : {}),
-      ...(late.length > 0 ? { hoursAfterEnd: late.map((t) => ({ date: t.date, hours: t.hours })) } : {}),
+      ...(late.length > 0 ? { hoursAfterEnd: late.map((t) => ({ date: t.date, hours: t.hours, who: who(t.collaboratorId) })) } : {}),
     },
   }
 }
@@ -1690,9 +1695,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (stranded) throw new ToolInputError(stranded)
         // Lines added at the end go onto the text as stored at the write (changeSummary), so two calls lose neither.
         const closedLine = closing && input.reason ? `Closed on ${isoDate(new Date())}: ${input.reason}` : null
+        const shorten = "Shorten it with notes (get_engagement fullSummary true returns it whole)"
         const addTo = (current: string | null) => {
-          const text = input.appendNotes ? appendNote(current, input.appendNotes, MAX_SUMMARY, "\n\n") : current
-          return closedLine ? appendNote(text, closedLine, MAX_SUMMARY) : text!
+          const text = input.appendNotes ? appendNote(current, input.appendNotes, MAX_SUMMARY, "\n\n", `${shorten}.`) : current
+          return closedLine ? appendNote(text, closedLine, MAX_SUMMARY, "\n", `${shorten}, or close without reason.`) : text!
         }
         const appends = !!input.appendNotes || (closedLine !== null && notes === undefined)
         if (closedLine && notes !== undefined) notes = addTo(notes)
@@ -1737,7 +1743,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         const hoursAfter = lastDay ?? (closing ? "" : null)
         const past =
           hoursAfter !== null && (closing || endMoved)
-            ? pastTheEnd(
+            ? await pastTheEnd(
+                userId,
                 ...(await Promise.all([
                   endAt ? db().getAllocations(userId, { engagementId: updated.id }) : [],
                   db().getTimecards(userId),
@@ -1915,7 +1922,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         // A removed extension moves the end earlier: what now sits past it still bills.
         const past =
           lastDayNow && endBefore && lastDayNow < endBefore
-            ? pastTheEnd(allocations, timecards, updated.id, updated.endMonth, lastDayNow, unit)
+            ? await pastTheEnd(userId, allocations, timecards, updated.id, updated.endMonth, lastDayNow, unit)
             : { summary: "", fields: {} }
         const burn = computeBurnDown({
           sources: toRevenueSources({ engagements: [updated], opportunities: [], clients, scenario: "committed" }),
@@ -2814,7 +2821,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Records hours actually worked on one contract on one day (a timecard, the actuals): the owner's, or with " +
         "collaborator the hours of one assigned to that contract (by name or id, assign_collaborator; refused " +
-        "otherwise, and outside the months of their assignment), with the same limits, replace rule and dates, " +
+        "otherwise, and outside the weeks of their assignment, as on the Hours page), with the same limits, replace rule and dates, " +
         "and the reply always says whose they are. " +
         "«oggi 6 ore su Dunder» → client 'Dunder', hours 6. date defaults to today (Europe/Rome); " +
         "convert 'yesterday' or 'Monday' to YYYY-MM-DD yourself. hours is the day's TOTAL on that " +
@@ -2829,7 +2836,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "a day per client (over all that client's contracts; another client has its own 8; a collaborator at most " +
         "8 a day over all contracts), and the contract's " +
         "hours never pass its days (a refusal points to amend_contract). Hours past the month's plan are " +
-        "accepted, and the reply carries a warning. Lowering is never refused. Hours never change the plan: to plan days use " +
+        "accepted, and the reply carries a warning. In the reply month counts everyone on the contract, " +
+        "dayTotalHours only that person. Lowering is never refused. Hours never change the plan: to plan days use " +
         "log_allocation. engagementId takes the contract's id or name, picks " +
         "one when the client has several, and reaches a closed contract too (to correct or remove " +
         "its hours); client alone targets active contracts. Replies with the day's total across " +
@@ -2884,7 +2892,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         // The grid's own rule (hoursRefusal). Only new hours and notes are refused: ones stored before
         // a start moved later, or after an end moved earlier, stay removable.
         const refusal = (writes && !clearsNote) || decision === "conflict" ? hoursRefusal(engagement, date, today) : null
-        const removable = stored ? ` The ${plural(stored.hours, "hour", "hours")} already logged can be removed with hours 0.` : ""
+        const again = person ? " and the same collaborator" : ""
+        const removable = stored
+          ? ` The ${plural(stored.hours, "hour", "hours")} already logged${person ? ` (${whose})` : ""} can be removed with hours 0${again}.`
+          : ""
         if (refusal === "closed") {
           throw new ToolInputError(
             `Contract ${contract} is closed with no end: it takes no hours.${removable}` +
@@ -2918,7 +2929,7 @@ export function registerCrmWriteTools(server: McpServer): void {
             )
           }
           const week = weekDays(format(startOfISOWeek(parseISO(date)), "yyyy-MM-dd"))
-          const inWeek = weekPeople({ engagement, assignments: assigned, collaborators: [person], timecards: [], days: week })
+          const inWeek = weekPeople({ engagement, assignments: assigned, collaborators: [person], timecards, days: week })
           if (inWeek.length === 0) {
             throw new ToolInputError(
               person.isActive
@@ -2930,8 +2941,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         }
         if (decision === "conflict") {
           throw new ToolInputError(
-            `${date} on ${contract} already has ${plural(previousHours ?? 0, "hour", "hours")}. If the total is ${input.hours}, ` +
-              `repeat with replace: true; if ${input.hours} are extra, repeat with hours ` +
+            `${date} on ${contract} (${whose}) already has ${plural(previousHours ?? 0, "hour", "hours")}. If the total is ${input.hours}, ` +
+              `repeat with replace: true${again}; if ${input.hours} are extra, repeat with hours ` +
               `${round2((previousHours ?? 0) + input.hours)} and replace: true.`
           )
         }
@@ -2950,7 +2961,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           plannedDays,
         })
         const limit = writes ? limitRefusal(input.hours, previousHours ?? 0, limits) : null
-        if (limit) throw new ToolInputError(`${date} on ${contract}: ${limitMessage(limit, "amend_contract")}`)
+        if (limit) throw new ToolInputError(`${date} on ${contract} (${whose}): ${limitMessage(limit, "amend_contract")}`)
         // The same person's day across all contracts, for the reply.
         const otherHours = sum(timecards.filter((t) => t.date === date && t.engagementId !== engagement.id && mine(t)))
         const overPlan = writes ? planWarning(input.hours, limits) : null
@@ -2983,7 +2994,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           payload: {
             summary:
               `${action} on ${date} for ${clientName}, contract ${contract} (${whose}). ` +
-              `${yearMonth}: ${plural(monthHours, "hour", "hours")}` +
+              `${yearMonth}${restOfMonth.some((t) => !mine(t)) ? ", everyone" : ""}: ${plural(monthHours, "hour", "hours")}` +
               (contractUnit(engagement) === "hour" ? "" : ` = ${plural(round2(hoursToDays(monthHours)), "day", "days")}`) +
               (plannedDays === null
                 ? " (contract closed, outside the plan)."

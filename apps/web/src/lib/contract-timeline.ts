@@ -145,7 +145,8 @@ function quarterOf(ym: string) {
   return { year, q, label: `Q${q} ${year}`, months: quarterMonths(year, q) }
 }
 
-function solutionFor(
+/** The solution and step a contract or deal pays for; else the solution written on the contract. */
+export function solutionFor(
   payer: { type: "contract" | "opportunity"; id: string },
   solutions: Solution[],
   opportunities: Opportunity[],

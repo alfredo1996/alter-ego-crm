@@ -898,7 +898,7 @@ describe("closing a contract without rewriting its months", () => {
     expect(res.isError).toBe(false)
     expect(res.payload.engagement).toMatchObject({ isActive: false, endMonth: null })
     expect(String(res.payload.summary)).toContain("had not started yet: it leaves the plan and takes no hours")
-    expect(res.payload.hoursAfterEnd).toEqual([{ date: first, hours: 8 }])
+    expect(res.payload.hoursAfterEnd).toEqual([{ date: first, hours: 8, who: "you" }])
     expect(String(res.payload.summary)).toContain(`Hours logged on the contract: 8 (${first}), and they bill`)
     expect(await iotaRevenue(month(2))).toBe(0)
 
@@ -927,8 +927,8 @@ describe("closing a contract without rewriting its months", () => {
     ])
     expect(String(res.payload.summary)).toContain("Days still planned after the last month: 15")
     expect(res.payload.hoursAfterEnd).toEqual([
-      { date: day(1), hours: 4 },
-      { date: day(3), hours: 2 },
+      { date: day(1), hours: 4, who: "you" },
+      { date: day(3), hours: 2, who: "you" },
     ])
     expect(String(res.payload.summary)).toContain(
       `Hours logged after the last day: 6 (${day(1)}, ${day(3)}), and they bill once their day passes: ` +
@@ -1213,7 +1213,7 @@ describe("amend_contract", () => {
     expect(payload.engagement).toMatchObject({ lastDay: lastDay(2), budgetDays: 80 })
     expect(payload.endBefore).toBe(lastDay(8))
     expect(String(payload.summary)).toContain(`The end is back to ${lastDay(2)}. Hours logged after the last day: 8 (${month(4)}-03)`)
-    expect(payload.hoursAfterEnd).toEqual([{ date: `${month(4)}-03`, hours: 8 }])
+    expect(payload.hoursAfterEnd).toEqual([{ date: `${month(4)}-03`, hours: 8, who: "you" }])
     expect(await stored(pcm)).toMatchObject({ endMonth: month(2), endDate: lastDay(2) })
   })
 
