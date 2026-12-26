@@ -4,7 +4,7 @@
  * checks the grid shows it and hands Use the right writes. The flow end to end,
  * Undo included, is in e2e/hours.spec.ts.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { toRevenueSources } from "@/lib/engagement-burndown"
@@ -13,6 +13,9 @@ import { monthHours, planCells } from "@/lib/timecards"
 import { PlanGrid } from "../plan-grid"
 
 import type { Allocation, Assignment, Client, Engagement } from "@/types"
+
+const toast = vi.hoisted(() => vi.fn())
+vi.mock("@alter-ego/ui/use-toast", () => ({ toast }))
 
 const contract = (id: string, clientId: string, name: string, startMonth: string) =>
   ({
@@ -720,5 +723,115 @@ describe("PlanGrid with a collaborator on a contract", () => {
       render(<PlanGrid {...props} capacity={[cap("2026-10", 22, "vacation", 0)]} />)
       expect(cell("Acme · Platform", 2)).toHaveTextContent("Use 1 d")
     })
+  })
+})
+
+// A number field holding text that is no number reports "" with badInput: that must not read as "cleared".
+// A negative number is a number, and is refused too. Both keep the stored value and say why.
+describe("a plan field holding no number of days", () => {
+  const onSet = vi.fn()
+  const stored = [{ id: "al1", userId: "u1", engagementId: "e1", yearMonth: "2026-10", days: 7 } as Allocation]
+  const day = (yearMonth: string) => ({ yearMonth, daysOff: 2, reason: null, note: null, availableDays: 20, allocatedDays: 0, remaining: 20, overbooked: false })
+  const any = "Type a number, like 2 or 2.5."
+  const off = "Type a number of days, like 2 or 2.5."
+  const contractCell = /^Acme · Platform, October 2026:/
+  const fields = [
+    ["a contract cell", contractCell, any],
+    ["a collaborator cell", /^of which Giulia Neri .*, October 2026:/, any],
+    ["the Time off cell", /^Time off, October 2026/, off],
+  ] as const
+
+  const open = (name: RegExp, list = engagements) => {
+    toast.mockClear()
+    onSet.mockClear()
+    render(
+      <PlanGrid
+        rows={rowsOf(list)}
+        cells={planCells(list, stored, "2026-10")}
+        allocations={stored}
+        hours={monthHours([], "2026-10-15")}
+        timecards={[]}
+        months={["2026-10"]}
+        today="2026-10-15"
+        pending={false}
+        onSet={onSet}
+        onUse={vi.fn()}
+        assignments={[{ name: "Giulia Neri", assignment: { id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e1", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: { "2026-10": 5 }, createdAt: new Date(), updatedAt: new Date() } }]}
+        onSetAssignment={onSet}
+        capacity={[day("2026-10")]}
+        onSetTimeOff={onSet}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name }))
+    return screen.getByRole("spinbutton")
+  }
+  /** What the browser reports for text such as "7-3": no value, and badInput. */
+  const typeNoNumber = (input: HTMLElement) => {
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput: true } })
+    fireEvent.input(input, { target: { value: "" } })
+  }
+  const typeNegative = (input: HTMLElement) => fireEvent.change(input, { target: { value: "-3" } })
+
+  it.each(
+    fields.flatMap(([what, name, why]) =>
+      ([["no number", typeNoNumber], ["a negative number", typeNegative]] as const).flatMap(([typed, type]) =>
+        (["blur", "Enter"] as const).map((how) => [what, typed, how, type, name, why] as const),
+      ),
+    ),
+  )("%s given %s keeps its value on %s, writes nothing and says why", (_what, _typed, how, type, name, why) => {
+    const input = open(name)
+    type(input)
+    if (how === "blur") fireEvent.blur(input)
+    else fireEvent.keyDown(input, { key: "Enter" })
+    expect(onSet).not.toHaveBeenCalled()
+    expect(screen.queryByRole("spinbutton")).toBeNull()
+    expect(screen.getByRole("button", { name })).toBeInTheDocument()
+    expect(toast).toHaveBeenCalledExactlyOnceWith({ title: why, variant: "destructive" })
+  })
+
+  it("counts the stored days, not the default, in the contract's line while the text is no number", () => {
+    // A budget, so the line under the contract counts what is planned.
+    const input = open(contractCell, [{ ...engagements[0], contractedDays: 1000 }])
+    const line = () => within(input.closest("tr")!).getByRole("rowheader").textContent
+    const before = line()
+    expect(before).toContain("planned")
+    typeNoNumber(input)
+    expect(line()).toBe(before)
+  })
+
+  // Emptying a field that already reads "" changes no value: the browser sends input, React no onChange.
+  it("counts the default in the contract's line once the text that is no number is deleted", () => {
+    const list = [{ ...engagements[0], contractedDays: 1000 }]
+    const line = (input: HTMLElement) => within(input.closest("tr")!).getByRole("rowheader").textContent
+    const emptied = open(contractCell, list)
+    fireEvent.input(emptied, { target: { value: "" } })
+    const cleared = line(emptied)
+    cleanup()
+    const input = open(contractCell, list)
+    expect(line(input)).not.toBe(cleared)
+    typeNoNumber(input)
+    Object.defineProperty(input, "validity", { value: { badInput: false } })
+    fireEvent.input(input, { target: { value: "" } })
+    expect(line(input)).toBe(cleared)
+  })
+
+  it.each([
+    ["7-3", "7", [], any],
+    ["2,5", "2,5", [["e1", "2026-10", 2.5]], null],
+  ] as const)("on a phone, the contract's field given %s shows %s", (typed, shows, writes, why) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    toast.mockClear()
+    onSet.mockClear()
+    render(
+      <PlanGrid rows={rows} cells={planCells(engagements, stored, "2026-10")} allocations={stored}
+        hours={monthHours([], "2026-10-15")} timecards={[]} months={["2026-10"]} today="2026-10-15" pending={false} onSet={onSet} onUse={vi.fn()} />,
+    )
+    const input = screen.getByRole("textbox", { name: "Acme · Platform, October 2026, days" })
+    fireEvent.change(input, { target: { value: typed } })
+    fireEvent.blur(input)
+    expect(input).toHaveValue(shows)
+    expect(onSet.mock.calls).toEqual(writes)
+    expect(toast.mock.calls).toEqual(why ? [[{ title: why, variant: "destructive" }]] : [])
+    vi.unstubAllGlobals()
   })
 })
