@@ -111,6 +111,7 @@ export function SplitEditor({
             size="icon"
             aria-label={t("transactions.splitEditor.remove", { number: index + 1 })}
             className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
+            data-edit
             onClick={() => removeSplit(index)}
           >
             <Trash2 className="h-4 w-4" />

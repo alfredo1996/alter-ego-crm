@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@alter-ego/ui/ui/select"
+import { isLastDayOfMonth } from "date-fns"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
@@ -67,6 +68,14 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
     const parsedAmount = parseFloat(amount)
     if (isNaN(parsedAmount) || parsedAmount <= 0) return
 
+    // A rule keeps the day of its start date. A suggested date that a short month cut (28 February for the
+    // 31st) is only the first one due: the rule starts on the charge that shows the real day.
+    const due = new Date(startDate + "T12:00:00")
+    const cut =
+      startDate === isoDate(subscription.suggestedStartDate) &&
+      isLastDayOfMonth(due) &&
+      subscription.anchorDate.getDate() > due.getDate()
+
     createRecurring.mutate(
       {
         accountId,
@@ -77,7 +86,8 @@ export function MarkAsRecurringDialog({ subscription, onClose }: MarkAsRecurring
         categoryId: categoryId || null,
         frequency,
         interval: 1,
-        startDate: new Date(startDate + "T12:00:00"),
+        startDate: cut ? subscription.anchorDate : due,
+        nextDueDate: due,
       },
       { onSuccess: onClose },
     )

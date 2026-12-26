@@ -1,7 +1,7 @@
 "use client"
 
 
-import { formatDate } from "@alter-ego/kernel/dates"
+import { formatDate, getCurrentMonthRange } from "@alter-ego/kernel/dates"
 import { FilterBar } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
@@ -184,7 +184,7 @@ export function CategoriesShell() {
             {groups.length === 0 ? (
               <p className="py-12 text-center text-muted-foreground">{t("categories.noMatch", { query: query.trim() })}</p>
             ) : (
-              <CategoryList groups={groups} spend={spend} formatOut={formatOut} onEdit={handleEdit} onDelete={setDeletingCategory} onReset={(c) => deleteCategory.mutate(c.id)} />
+              <CategoryList groups={groups} spend={spend} range={getCurrentMonthRange()} formatOut={formatOut} onEdit={handleEdit} onDelete={setDeletingCategory} onReset={(c) => deleteCategory.mutate(c.id)} />
             )}
           </StatusTabs>
         </div>
@@ -196,6 +196,8 @@ export function CategoriesShell() {
         category={editingCategory}
         onSubmit={handleFormSubmit}
         isPending={createCategory.isPending || updateCategory.isPending}
+        // Both names of a built-in one: as stored and as shown in the app's language.
+        takenNames={(categories ?? []).filter((c) => c.id !== editingCategory?.id).flatMap((c) => [c.name, nameOf(c)])}
       />
 
       <AlertDialog

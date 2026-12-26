@@ -49,6 +49,8 @@ interface CategoryFormDialogProps {
   category?: Category | null
   onSubmit: (values: CategoryFormValues) => void
   isPending: boolean
+  /** The names already in use, the edited category's own left out. */
+  takenNames?: string[]
 }
 
 export function CategoryFormDialog({
@@ -57,6 +59,7 @@ export function CategoryFormDialog({
   category,
   onSubmit,
   isPending,
+  takenNames = [],
 }: CategoryFormDialogProps) {
   const t = useTranslations("finance")
   const labels = useFinanceLabels()
@@ -91,6 +94,16 @@ export function CategoryFormDialog({
     }
   }, [open, category, form])
 
+  function submit(values: CategoryFormValues) {
+    const name = values.name.trim().toLowerCase()
+    // A name left as it was is not a new duplicate: the icon or colour of an old one can still change.
+    if (name !== category?.name.trim().toLowerCase() && takenNames.some((taken) => taken.trim().toLowerCase() === name)) {
+      form.setError("name", { message: t("categories.form.nameTaken") })
+    } else {
+      onSubmit(values)
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
@@ -101,7 +114,7 @@ export function CategoryFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
             <FormField
               control={form.control}
               name="name"
@@ -158,6 +171,7 @@ export function CategoryFormDialog({
                             borderColor: field.value === color ? "currentColor" : "transparent",
                           }}
                           aria-label={t("categories.form.pickColor", { color })}
+                          aria-pressed={field.value === color}
                         />
                       ))}
                     </div>

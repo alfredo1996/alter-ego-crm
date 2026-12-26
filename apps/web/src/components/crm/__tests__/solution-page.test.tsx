@@ -4,11 +4,14 @@
  * written, on a contract whose newest status call was green. The router and
  * next/link are faked: Link here runs onNavigate as Next's does, then pushes.
  */
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
 
 
 import { SolutionPage } from "../solution-page"
@@ -25,10 +28,10 @@ const writes = vi.hoisted(() => ({
   deleteJournalEntry: vi.fn(async () => {}),
 }))
 const push = vi.hoisted(() => vi.fn())
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }))
+const nav = vi.hoisted(() => ({ search: "", path: "/solutions/s4", replace: vi.fn() }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: nav.replace }),
-  usePathname: () => "/solutions/s4",
+  usePathname: () => nav.path,
   useSearchParams: () => new URLSearchParams(nav.search),
 }))
 vi.mock("next/link", () => ({
@@ -524,6 +527,24 @@ describe("Edit Details and Delete Solution", () => {
     await waitFor(() => expect(button("More actions")).toHaveFocus())
   })
 
+  it.each([
+    ["one on no contract, one on a contract", [null, "e1"], "1 journal entry only on this solution is deleted with it. 1 journal entry stays on its contract."],
+    ["all on a contract", ["e1", "e1"], "This can't be undone. 2 journal entries stay on their contract."],
+  ])("says which journal entries go with the solution and which stay: %s", async (_, contracts, said) => {
+    const stored = DATA.getJournal
+    DATA.getJournal = contracts.map((engagementId, i) => ({
+      id: `j${i}`, solutionId: "s1", engagementId, clientId: "c1", kind: "work", date: "2026-10-01", text: "Did.", decisions: [], links: [], createdAt: new Date(),
+    }))
+    try {
+      await show()
+      fireEvent.keyDown(button("More actions"), { key: "Enter" })
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Solution" }))
+      expect(await screen.findByRole("alertdialog", { name: "Delete Solution" })).toHaveTextContent(said)
+    } finally {
+      DATA.getJournal = stored
+    }
+  })
+
   it("deletes from More after Delete Solution, goes back to the catalog and says so", async () => {
     await show()
     // Radix opens a menu on pointerdown, or on Enter from the keyboard.
@@ -597,8 +618,11 @@ describe("Steps and History", () => {
 describe("the road", () => {
   const roadOf = () => screen.getByRole("heading", { level: 2, name: "Roadmap" }).closest("section")!
   const nowCard = () => screen.getByRole("heading", { level: 2, name: "MVP on the client's server" }).closest("section")!
+  afterEach(() => vi.useRealTimers())
 
   it("draws a rail of markers, each step with its months and what pays for it, ending at the target", async () => {
+    // Before the Now step's last month is past, so it says nothing is late.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) })
     await withSolution(ROAD, async () => {
       expect(screen.getByText("Step 2 of 5")).toBeInTheDocument()
       const items = within(roadOf()).getAllByRole("listitem")
@@ -632,6 +656,7 @@ describe("the road", () => {
   })
 
   it("gives the Now card the contract's days as the client page counts them, its last call and its open tasks", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) })
     await withSolution(ROAD, async () => {
       const card = nowCard()
       expect(within(card).getByText("6.5 of 11 days used")).toBeInTheDocument()
@@ -805,7 +830,7 @@ describe("the journal", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) }))
   afterEach(() => vi.useRealTimers())
   const entry = (o: Partial<JournalEntry>): JournalEntry => ({
-    id: "j1", userId: "u1", solutionId: "s4", clientId: "c1", kind: "work", date: "2026-10-27", stepTitle: "MVP on the client's server",
+    id: "j1", userId: "u1", solutionId: "s4", engagementId: null, clientId: "c1", kind: "work", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: "MVP on the client's server",
     text: "Loading rewritten as idempotent Cypher.", decisions: [], links: [], next: null, source: null,
     createdAt: new Date(2026, 9, 27), updatedAt: new Date(2026, 9, 27), ...o,
   })
@@ -829,7 +854,7 @@ describe("the journal", () => {
     ]
     await withJournal(entries, async () => {
       expect(rows()).toEqual([
-        "27 OctWork sessionStep 2Loading rewritten as idempotent Cypher.Next: One nightly run.PR #7Filed from Claude Code · guest-360EditDelete",
+        "27 OctWork sessionStep 2Loading rewritten as idempotent Cypher.Next: One nightly run. OpenPR #7Filed from Claude Code · guest-360EditDelete",
         "27 OctDecisionStep 2Spend goes to the booking holder.",
         "25 OctCall: Status callFrom Meetings",
         "22 OctDecisionStep 2Keep the old hotels.EditDelete",
@@ -871,7 +896,7 @@ describe("the journal", () => {
         {
           solutionId: "s4", clientId: "c1", kind: "work", date: format(new Date(), "yyyy-MM-dd"), text: "Installed the stack.",
           stepTitle: "MVP on the client's server", decisions: ["Use the bundle.", "Skip the backup test."],
-          links: ["PR #6", "https://example.com/pull/6"], next: "Test restore.",
+          links: ["PR #6", "https://example.com/pull/6"], next: "Test restore.", engagementId: "e4", time: null, follows: null,
         },
       ])
     })
@@ -955,6 +980,139 @@ describe("the journal", () => {
     })
   })
 
+  it("files a decision with its time, what it continues and replaces, offering only this solution's and this contract's entries", async () => {
+    const entries = [
+      entry({ id: "j1", next: "Pick the store." }),
+      entry({ id: "j2", kind: "decision", date: "2026-10-22", text: "Keep the old hotels.", stepTitle: null }),
+      entry({ id: "j3", solutionId: null, engagementId: "e4", date: "2026-10-23", text: "On the contract." }),
+      entry({ id: "j4", solutionId: "s1", text: "Another solution." }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      await pick(within(dialog).getByRole("combobox", { name: "Type" }), "Decision")
+      expect(within(dialog).queryByRole("textbox", { name: "Decided" })).not.toBeInTheDocument()
+      fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Continues" }), { key: "Enter" })
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+        "Nothing", "27 Oct: Loading rewritten as idempotent Cypher.", "23 Oct: On the contract.", "22 Oct: Keep the old hotels.",
+      ])
+      fireEvent.keyDown(screen.getByRole("option", { name: "27 Oct: Loading rewritten as idempotent Cypher." }), { key: "Enter" })
+      await pick(within(dialog).getByRole("combobox", { name: "Replaces" }), "22 Oct: Keep the old hotels.")
+      fireEvent.change(within(dialog).getByLabelText("Time"), { target: { value: "15:30" } })
+      type(within(dialog).getByRole("textbox", { name: "Decision" }), "Drop the old hotels.")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      await waitFor(() => expect(writes.createJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.createJournalEntry.mock.calls[0]).toMatchObject([
+        "u1",
+        { solutionId: "s4", engagementId: "e4", kind: "decision", time: "15:30", follows: "j1", replaces: "j2", text: "Drop the old hotels." },
+      ])
+    })
+  })
+
+  it("offers under Continues and Replaces what the picked contract allows, and files it on that contract", async () => {
+    const entries = [
+      entry({ id: "j1", solutionId: null, engagementId: "e4", text: "On the MVP contract." }),
+      entry({ id: "j2", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-22", text: "Old pick.", stepTitle: null }),
+      entry({ id: "j3", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-23", time: "09:00", createdAt: new Date(2026, 9, 27, 2), text: "New pick.", stepTitle: null, replaces: "j2" }),
+      entry({ id: "j4", solutionId: null, engagementId: "e2", date: "2026-10-23", time: "18:00", createdAt: new Date(2026, 9, 27, 1), text: "Pilot session." }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      await pick(within(dialog).getByRole("combobox", { name: "Type" }), "Decision")
+      const offered = async (name: string) => {
+        fireEvent.keyDown(within(dialog).getByRole("combobox", { name }), { key: "Enter" })
+        const options = (await screen.findAllByRole("option")).map((o) => o.textContent)
+        fireEvent.keyDown(screen.getByRole("option", { name: "Nothing" }), { key: "Enter" })
+        return options
+      }
+      expect(await offered("Continues")).toEqual(["Nothing", "27 Oct: On the MVP contract."])
+      await pick(within(dialog).getByRole("combobox", { name: "Contract" }), "Search pilot")
+      expect(await offered("Continues")).toEqual(["Nothing", "23 Oct: Pilot session.", "23 Oct: New pick.", "22 Oct: Old pick."])
+      expect(await offered("Replaces")).toEqual(["Nothing", "23 Oct: New pick."])
+      type(within(dialog).getByRole("textbox", { name: "Decision" }), "Ship it.")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      await waitFor(() => expect(writes.createJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.createJournalEntry.mock.calls[0]).toMatchObject(["u1", { engagementId: "e2" }])
+    })
+  })
+
+  const filed = [
+    entry({ id: "j1", text: "First." }),
+    entry({ id: "j2", kind: "decision", date: "2026-10-22", text: "Old pick.", stepTitle: null }),
+    entry({ id: "j3", kind: "decision", engagementId: "e2", date: "2026-10-28", time: "08:15", text: "New pick.", stepTitle: null, follows: "j1", replaces: "j2" }),
+  ]
+  const editNewPick = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Edit decision of 28 Oct/ }))
+    return screen.findByRole("dialog", { name: "Edit Decision" })
+  }
+
+  it("saves an untouched entry with the time, contract and pointers it had", async () => {
+    await withJournal(filed, async () => {
+      const dialog = await editNewPick()
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
+      await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j3", { time: "08:15", engagementId: "e2", follows: "j1", replaces: "j2" }])
+    })
+  })
+
+  it("drops a Continues the new contract no longer shares with the entry", async () => {
+    const entries = [
+      entry({ id: "far", solutionId: "s1", engagementId: "e4", text: "Elsewhere." }),
+      entry({ id: "j2", engagementId: "e4", text: "Followed it.", follows: "far" }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Edit session of 27 Oct: Followed it/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Work Session" })
+      await pick(within(dialog).getByRole("combobox", { name: "Contract" }), "No contract")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
+      await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j2", { engagementId: null, follows: null }])
+    })
+  })
+
+  it("does not offer a decision its own replacement", async () => {
+    await withJournal(filed, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Edit decision of 22 Oct/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Decision" })
+      fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Replaces" }), { key: "Enter" })
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Nothing"])
+    })
+  })
+
+  it("says so and saves nothing when the time is half typed", async () => {
+    await withJournal([], async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      type(within(dialog).getByRole("textbox", { name: "Did" }), "Worked.")
+      // What a browser reports for "10:--": an empty value and badInput.
+      Object.defineProperty(within(dialog).getByLabelText("Time"), "validity", { value: { badInput: true } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Time: invalid time: use HH:MM")
+      expect(writes.createJournalEntry).not.toHaveBeenCalled()
+    })
+  })
+
+  it("says what an entry continues, whether its next step still waits, and what was replaced", async () => {
+    const entries = [
+      entry({ id: "j1", next: "Pick the store." }),
+      entry({ id: "j2", kind: "event", date: "2026-10-28", time: "09:00", text: "Store picked.", follows: "j1", next: "Load it." }),
+      entry({ id: "j3", kind: "decision", date: "2026-10-22", text: "Keep the old hotels.", stepTitle: null }),
+      entry({ id: "j4", kind: "decision", date: "2026-10-23", text: "Drop them.", stepTitle: null, replaces: "j3" }),
+    ]
+    await withJournal(entries, async () => {
+      const row = (text: string) => within(journalOf()).getAllByRole("listitem").find((li) => li.textContent!.includes(text))!
+      expect(row("Store picked.")).toHaveTextContent("Event09:00")
+      expect(row("Store picked.")).toHaveTextContent("Continues 27 Oct: Loading rewritten as idempotent Cypher.")
+      expect(row("Store picked.")).toHaveTextContent("Next: Load it. Open")
+      expect(row("Next: Pick the store.")).toHaveTextContent("Next: Pick the store. Picked up")
+      expect(row("Replaced by")).toHaveTextContent("DecisionReplacedReplaced by 23 Oct: Drop them.")
+      expect(row("Replaces 22 Oct")).toHaveTextContent("Replaces 22 Oct: Keep the old hotels.")
+      fireEvent.click(within(journalOf()).getByRole("button", { name: "Events" }))
+      expect(rows()).toHaveLength(1)
+    })
+  })
+
   it("edits and deletes an entry; a decision taken in a session has no buttons of its own", async () => {
     await withJournal([entry({ decisions: ["Spend goes to the booking holder."] })], async () => {
       fireEvent.click(screen.getByRole("button", { name: "Edit session of 27 Oct: Loading rewritten as idempotent Cypher." }))
@@ -972,16 +1130,120 @@ describe("the journal", () => {
   })
 })
 
+describe("what is late and what comes next", () => {
+  afterEach(() => vi.useRealTimers())
+  const on = (month: number, day: number) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, month - 1, day) })
+  const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!
+  const nowCard = () => section("MVP on the client's server")
+  const nowStepCard = () => within(section("Roadmap")).getByRole("button", { current: "step" })
+  const entry = (id: string, date: string, next: string | null, over: Partial<JournalEntry> = {}): JournalEntry => ({
+    id, userId: "u1", clientId: "c1", solutionId: "s4", engagementId: null, kind: "work", date, time: null, follows: null, replaces: null,
+    stepTitle: null, text: `Worked on ${id}`, decisions: [], links: [], next, source: null, createdAt: new Date(2026, 10, 1), updatedAt: new Date(2026, 10, 1), ...over,
+  })
+  const withJournal = async (entries: JournalEntry[], body: () => Promise<void>) => {
+    const stored = DATA.getJournal
+    DATA.getJournal = entries
+    try {
+      await withSolution(ROAD, body)
+    } finally {
+      DATA.getJournal = stored
+    }
+  }
+  const paidByOpportunity = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type: "opportunity" as const, id: "o1" } } : x)) })
+
+  it("keeps the solution's contract's days and tasks when no contract pays the Now step, and says whose they are", async () => {
+    on(11, 1)
+    await withSolution(paidByOpportunity, async () => {
+      const card = nowCard()
+      expect(within(card).getByText("No contract yet: days and tasks follow once the opportunity is won.")).toBeInTheDocument()
+      expect(within(card).getByText("The solution's contract · Guest MVP · active · last call 25 Oct 2026")).toBeInTheDocument()
+      expect(within(card).getByText("6.5 of 11 days used")).toBeInTheDocument()
+      // Whose days they are comes first for a screen reader too.
+      expect(card.textContent).toMatch(/The solution's contract.*6\.5 of 11 days used/)
+      expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Back up and restore12 Nov", "Handover session20 Nov"])
+      // The road does not give the step days that are not its own.
+      expect(nowStepCard()).not.toHaveTextContent("days used")
+    })
+  })
+
+  it.each([
+    ["contract", "Contract · not found"],
+    ["opportunity", "Opportunity · not found"],
+  ] as const)("says the step's %s is not found when it was deleted, never that there is no contract yet", async (type, said) => {
+    on(11, 1)
+    const gone = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type, id: "gone" } } : x)) })
+    await withSolution(gone, async () => {
+      expect(within(nowCard()).getByText(said)).toBeInTheDocument()
+      expect(nowCard()).not.toHaveTextContent("No contract yet")
+      expect(within(nowCard()).getByText("6.5 of 11 days used")).toBeInTheDocument()
+    })
+  })
+
+  it.each([
+    { day: [11, 30], late: false, overdue: ["Back up and restoreOverdue12 Nov", "Handover sessionOverdue20 Nov"] },
+    { day: [11, 12], late: false, overdue: ["Back up and restore12 Nov", "Handover session20 Nov"] },
+    { day: [12, 1], late: true, overdue: ["Back up and restoreOverdue12 Nov", "Handover sessionOverdue20 Nov"] },
+  ])("says Overdue on a task past its day, and Late on a Now step only after its last month: $day", async ({ day: [m, d], late, overdue }) => {
+    on(m, d)
+    await withSolution(ROAD, async () => {
+      expect(within(nowCard()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(overdue)
+      expect(within(nowCard()).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+      // One on the whole road, and it is the Now step's.
+      expect(within(section("Roadmap")).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+      expect(within(nowStepCard()).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+    })
+  })
+
+  it("shows the next step the newest open thread left, with its date and wait, until something picks it up", async () => {
+    on(11, 11)
+    const open = [entry("a", "2026-11-01", "Ask for the store list"), entry("b", "2026-11-08", "Load the store list"), entry("c", "2026-11-10", null), entry("f", "2026-11-20", "Dated ahead"), entry("g", "2026-11-11", "Another client's step", { solutionId: "s1", clientId: "c2" })]
+    await withJournal(open, async () => {
+      const card = nowCard()
+      expect(within(card).getByText("Left open in the journal").parentElement).toHaveTextContent("Left open in the journalLoad the store list8 Nov · waiting 3 days")
+      expect(card).not.toHaveTextContent("Ask for the store list")
+    })
+    cleanup()
+    // Picked up from an entry on no solution: the older thread is now the newest open one.
+    await withJournal([...open, entry("d", "2026-11-11", null, { follows: "b", solutionId: null, engagementId: "e4" })], async () => {
+      expect(within(nowCard()).getByText("Left open in the journal").parentElement).toHaveTextContent("Ask for the store list1 Nov · waiting 10 days")
+      expect(nowCard()).not.toHaveTextContent("Load the store list")
+    })
+    cleanup()
+    await withJournal([...open.slice(1, 2), entry("e", "2026-11-11", null, { follows: "b" })], async () => {
+      expect(screen.queryByText("Left open in the journal")).not.toBeInTheDocument()
+    })
+  })
+
+  it("shows none of it while presenting", async () => {
+    on(12, 1)
+    nav.search = "?present=1"
+    await withJournal([entry("a", "2026-11-01", "Ask for the store list")], async () => {
+      for (const words of ["Late", "Overdue", "Left open in the journal", "6.5 of 11 days used"]) expect(screen.queryByText(words)).not.toBeInTheDocument()
+    })
+    cleanup()
+    await withSolution(paidByOpportunity, async () => {
+      expect(nowCard()).not.toHaveTextContent("The solution's contract")
+      expect(within(nowCard()).queryByRole("listitem")).not.toBeInTheDocument()
+    })
+  })
+})
+
 describe("Present", () => {
   /** A contract without a name reads as its rate: the money Present must hide. */
   const priced = ROAD
   const withRate = async (body: () => Promise<void>) => {
+    const journal = DATA.getJournal
+    // Most entries are on the solution's contract: its line must not say the rate either.
+    DATA.getJournal = [
+      { id: "p1", userId: "u1", clientId: "c1", solutionId: "s4", engagementId: "e4", kind: "work", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: null, text: "Loaded.", decisions: [], links: [], next: null, source: null, createdAt: new Date(), updatedAt: new Date() },
+    ]
     const stored = DATA.getEngagements
     DATA.getEngagements = (stored as { id: string }[]).map((e) => (e.id === "e4" ? { ...e, name: null } : e))
     try {
       await withSolution(priced, body)
     } finally {
       DATA.getEngagements = stored
+      DATA.getJournal = journal
     }
   }
 
@@ -989,12 +1251,13 @@ describe("Present", () => {
     await withRate(async () => {
       expect(document.body.textContent).toContain("€600")
       fireEvent.click(button("Present"))
-      expect(nav.replace).toHaveBeenLastCalledWith("/solutions/s4?present=1", { scroll: false })
+      expect(window.location.search).toBe("?present=1")
     })
   })
 
   it("holds no € amount and no way to edit, keeps the way back presenting, and Stop Presenting drops it", async () => {
     nav.search = "?present=1"
+    window.history.replaceState(null, "", "/solutions/s4?present=1")
     await withRate(async () => {
       expect(document.body.textContent).not.toContain("€")
       for (const name of [/^Log Work/, /^Edit/, /^Add/, /^Write/, /^More actions/, /^Delete/]) {
@@ -1005,7 +1268,7 @@ describe("Present", () => {
       // The road shows, but its steps open nothing.
       expect(screen.getByRole("heading", { level: 2, name: "Roadmap" })).toBeInTheDocument()
       fireEvent.click(button("Stop Presenting"))
-      expect(nav.replace).toHaveBeenLastCalledWith("/solutions/s4", { scroll: false })
+      expect(window.location.pathname + window.location.search).toBe("/solutions/s4")
     })
   })
 
@@ -1068,4 +1331,38 @@ describe("Present", () => {
       expect(screen.getByText("Nothing logged yet")).toBeInTheDocument()
     })
   })
+})
+
+it("says the solution's name for the tab's title", async () => {
+  const title = renderHook(() => useCurrentRecordTitle())
+  await show()
+  expect(title.result.current).toBe(screen.getByRole("heading", { level: 1 }).textContent)
+})
+
+it("goes back to the list as it was filtered", async () => {
+  // The list, left filtered.
+  Object.assign(nav, { path: "/solutions", search: "status=building" })
+  renderHook(() => useViewParams()).unmount()
+  Object.assign(nav, { path: "/solutions/s4", search: "" })
+  await show()
+  expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", "/solutions?status=building")
+})
+
+it.each([
+  // Left presenting, then stopped on the solution's page.
+  ["status=building&present=1", "", "/solutions?status=building"],
+  // Presenting on the solution's page, the list left filtered.
+  ["status=building", "?present=1", "/solutions?status=building&present=1"],
+])("goes back from a list left at %s, the page at '%s', to %s, Discard Changes too", async (list, page, back) => {
+  Object.assign(nav, { path: "/solutions", search: list })
+  renderHook(() => useViewParams()).unmount()
+  Object.assign(nav, { path: "/solutions/s4", search: page })
+  await show()
+  expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", back)
+  if (page) return
+  fireEvent.click(button("Add Entity"))
+  fireEvent.click(screen.getByRole("link", { name: "Back to Solutions" }))
+  const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
+  fireEvent.click(within(ask).getByRole("button", { name: "Discard Changes" }))
+  expect(push).toHaveBeenCalledWith(back)
 })

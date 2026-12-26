@@ -5,11 +5,12 @@
  */
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { client, contract } from "@/components/crm/__tests__/solution-fixtures"
 import { DeadlinesShell } from "@/components/deadlines/deadlines-shell"
+import { goTo } from "@/test-utils/next-address"
 
 import type { CompanyDeadline, Invoice, Opportunity, Task } from "@/types"
 
@@ -193,7 +194,12 @@ describe("the Deadlines list", () => {
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Calendar" }))
     expect(screen.queryByRole("region", { name: "Overdue" })).toBeNull()
-    fireEvent.click(overdueLink())
+    // The browser's own jump would leave a history entry Next cannot go Back to, so the page scrolls itself.
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView")
+    expect(fireEvent.click(overdueLink())).toBe(false)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(region("Overdue"))
+    expect(region("Overdue")).toHaveFocus()
     expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true")
     expect(rowNames("Overdue")).toHaveLength(2)
 
@@ -202,6 +208,21 @@ describe("the Deadlines list", () => {
     fireEvent.click(overdueLink())
     expect(search()).toHaveValue("")
     expect(rowNames("Overdue")).toHaveLength(2)
+
+    // Already on the list it scrolls once, and past a source filter only when every row is back: before that the
+    // page can be too short to get there.
+    for (const source of ["", "?source=task"]) {
+      act(() => goTo(`/deadlines${source}`))
+      scroll.mockClear()
+      const rowsAtScroll: number[] = []
+      scroll.mockImplementation(function (this: Element) {
+        rowsAtScroll.push(this.querySelectorAll("li").length)
+      })
+      fireEvent.click(overdueLink())
+      expect(rowsAtScroll).toEqual([2])
+      expect(window.location.search).toBe("")
+    }
+    scroll.mockRestore()
   })
 
   it("narrows to a search over titles and clients, and says when nothing matches", async () => {
@@ -263,5 +284,42 @@ describe("the Deadlines list without accounting", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Source" }))
     expect(screen.queryByRole("option", { name: "Invoices" })).toBeNull()
     expect(screen.getByRole("option", { name: "Follow-ups" })).toBeInTheDocument()
+  })
+})
+
+describe("the Deadlines view is in the address", () => {
+  const tab = (name: string) => screen.getByRole("tab", { name })
+  async function source(option: string) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Source" }), { key: "Enter" })
+    fireEvent.keyDown(await screen.findByRole("option", { name: option }), { key: "Enter" })
+  }
+  const day = () => screen.getByRole("button", { name: /^17 October 2026/ })
+
+  it("writes the view, the source and the picked day, the list with every source clean", async () => {
+    await show()
+    fireEvent.mouseDown(tab("Calendar"))
+    await source("Tasks")
+    fireEvent.click(day())
+    expect(window.location.search).toBe("?view=calendar&source=task&day=2026-10-17")
+    fireEvent.mouseDown(tab("List"))
+    await source("All sources")
+    // The list and every source are the defaults; the picked day stays picked, as it did on the page.
+    expect(window.location.search).toBe("?day=2026-10-17")
+  })
+
+  it("opens the address as it was left, on the picked day's month", async () => {
+    goTo("/deadlines?view=calendar&source=manual&day=2026-11-01")
+    await show()
+    expect(tab("Calendar")).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByRole("combobox", { name: "Source" })).toHaveTextContent("Yours")
+    expect(rowNames("Sunday 1 November 2026")).toEqual(["Renew professional insurance"])
+  })
+
+  it("reads a view, a source and a day it does not know as none", async () => {
+    goTo("/deadlines?view=grid&source=nope&day=2026-13-40")
+    await show()
+    expect(tab("List")).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByRole("combobox", { name: "Source" })).toHaveTextContent("Source: All")
+    expect(rowNames("Overdue")).toHaveLength(2)
   })
 })

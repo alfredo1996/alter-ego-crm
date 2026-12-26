@@ -28,6 +28,8 @@ test.describe("Collaborator invoices", () => {
     await create.getByLabel("A month").fill("1000")
     await create.getByLabel("From", { exact: true }).fill(lastMonth)
     await create.getByRole("button", { name: "Create Collaborator" }).click()
+    // It stays open on the new record, for On Contracts.
+    await page.getByRole("dialog", { name: "Edit Collaborator" }).getByRole("button", { name: "Cancel" }).click()
 
     // Nothing invoiced yet: the card names the missing month and the strip adds up the gap.
     const card = page.getByRole("article", { name })
@@ -36,15 +38,14 @@ test.describe("Collaborator invoices", () => {
     await expect(block).toContainText(`${short} not invoiced`)
     await expect(page.getByText("€1,000 not invoiced yet")).toBeVisible()
 
-    await navigateTo(page, "Costs", "/costs")
-    await page.getByRole("button", { name: "Add Cost" }).click()
+    // The missing month opens New Cost filled in.
+    await block.getByRole("link", { name: /add .* cost for/ }).click()
     const cost = page.getByRole("dialog", { name: "New Cost" })
-    await cost.getByLabel("Description").fill("Invoice 14/2026")
-    await cost.getByLabel("Amount Before VAT").fill("1000")
-    await cost.getByRole("combobox", { name: "Collaborator" }).click()
-    await page.getByRole("option", { name }).click()
+    await expect(cost.getByRole("combobox", { name: "Collaborator" })).toContainText(name)
     await expect(cost.getByRole("combobox", { name: "Category" })).toContainText("Collaborators")
-    await cost.getByLabel("For Month").fill(lastMonth)
+    await expect(cost.getByLabel("For Month")).toHaveValue(lastMonth)
+    await expect(cost.getByLabel("Amount Before VAT")).toHaveValue("1000")
+    await cost.getByLabel("Description").fill("Invoice 14/2026")
     await cost.getByLabel("Document (optional)").fill("14/2026")
     await cost.getByRole("button", { name: "Add Cost" }).click()
     await expect(page.getByRole("dialog")).toBeHidden()

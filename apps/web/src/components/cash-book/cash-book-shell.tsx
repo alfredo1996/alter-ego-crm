@@ -18,10 +18,10 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alter-ego/ui/ui/tabs"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addMonths, format, parseISO } from "date-fns"
 import { AlertTriangle, ArrowRight, CircleCheck, MoreHorizontal, Plus } from "lucide-react"
-import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useId, useMemo, useRef, useState } from "react"
 
@@ -91,7 +91,7 @@ type Dialog =
 const sum = (values: number[]) => round2(values.reduce((s, v) => s + v, 0))
 
 const TABS = ["movements", "summary", "centres", "owed", "chase"]
-const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+const YEAR_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/
 
 /**
  * The company's cash book: each account's balance and whether it matches the
@@ -121,14 +121,16 @@ export function CashBookShell() {
   const allLoaded = [invoicesQuery, expensesQuery, movementsQuery, clientsQuery, engagementsQuery].every((q) => q.isSuccess)
 
   const [today] = useState(() => isoDate(new Date()))
-  // Where a link (Month End's) opens the page: a known tab, a month up to this one; anything else is ignored.
-  const params = useSearchParams()
-  const [ym, setYm] = useState(() => {
-    const asked = params.get("month")
-    return asked && YEAR_MONTH.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7)
-  })
-  const [accountId, setAccountId] = useState<string | null>(null)
-  const [tab, setTab] = useState(() => TABS.find((name) => name === params.get("tab")) ?? "movements")
+  // The view is the address: a link (Month End's) and Back land on it, and anything unknown is the default.
+  const [params, go] = useViewParams()
+  const askedMonth = params.get("month")
+  const ym = askedMonth && YEAR_MONTH.test(askedMonth) ? askedMonth : today.slice(0, 7)
+  const accountId = params.get("account")
+  const tab = TABS.find((name) => name === params.get("tab")) ?? "movements"
+  const monthParam = (month: string) => (month === today.slice(0, 7) ? null : month)
+  const tabParam = (next: string) => (next === "movements" ? null : next)
+  const setYm = (month: string) => go({ month: monthParam(month) })
+  const setTab = (next: string) => go({ tab: tabParam(next) })
   const [filters, setFilters] = useState<MovementFilters>(NO_FILTERS)
   const ids = useId()
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -152,8 +154,8 @@ export function CashBookShell() {
     ;(back && back !== document.body && back.isConnected ? back : addButton.current)?.focus()
   }
   // The clicked month, item or figure goes with its tab: the tab takes focus.
-  const show = (next: "movements" | "owed") => {
-    setTab(next)
+  const show = (next: "movements" | "owed", month = ym) => {
+    go({ tab: tabParam(next), month: monthParam(month) })
     ;(next === "owed" ? owedTab : movementsTab).current?.focus()
   }
 
@@ -347,7 +349,7 @@ export function CashBookShell() {
       allLabel={t("cashBook.shell.allAccounts")}
       value={scope}
       options={accounts.map((a) => ({ value: a.id, label: a.name }))}
-      onValueChange={setAccountId}
+      onValueChange={(id) => go({ account: id })}
     />
   )
   const search = (
@@ -519,10 +521,7 @@ export function CashBookShell() {
             today={today}
             ym={ym}
             onMonth={setYm}
-            onShowMonth={(month) => {
-              setYm(month)
-              show("movements")
-            }}
+            onShowMonth={(month) => show("movements", month)}
             accountId={scope}
           />
         </TabsContent>
@@ -560,10 +559,7 @@ export function CashBookShell() {
             onRow={openRow}
             onInvoice={(invoiceId) => setSheet({ kind: "edit", invoiceId })}
             onCost={(expense) => openDialog({ kind: "cost", state: { kind: "edit", expense } })}
-            onMonth={(day) => {
-              setYm(day.slice(0, 7))
-              show("movements")
-            }}
+            onMonth={(day) => show("movements", day.slice(0, 7))}
           />
         </TabsContent>
       </Tabs>

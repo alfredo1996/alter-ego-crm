@@ -1,6 +1,7 @@
 "use client"
 
 
+import { type DateRange } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
@@ -9,6 +10,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 
 import { useCategoryName } from "../../hooks/use-category-name"
+import { transactionsHref } from "../../lib/transactions-href"
 
 import type { Category, CategorySpending, Currency } from "../../types"
 
@@ -18,6 +20,8 @@ interface SpendingByCategoryCardProps {
   categories?: Category[]
   /** "October": the period beside the title. */
   period: string
+  /** The dates of the figures: a row opens the same ones. */
+  range: DateRange
   format: (amount: number, currency?: Currency) => string
   className?: string
 }
@@ -74,7 +78,7 @@ export function Donut({ slices, total, label }: { slices: Slice[]; total: string
   )
 }
 
-export function SpendingByCategoryCard({ categorySpending, categories = [], period, format, className }: SpendingByCategoryCardProps) {
+export function SpendingByCategoryCard({ categorySpending, categories = [], period, range, format, className }: SpendingByCategoryCardProps) {
   const t = useTranslations("finance")
   const nameOf = useCategoryName()
   const categoryOf = (id: string) => categories.find((c) => c.id === id)
@@ -89,7 +93,7 @@ export function SpendingByCategoryCard({ categorySpending, categories = [], peri
     amount: cat.amount,
     percentage: cat.percentage,
     color: HUES[i],
-    href: `/transactions?categoryId=${cat.categoryId}`,
+    href: transactionsHref({ categoryId: cat.categoryId, type: "expense", range }),
   }))
   if (rest.length > 0) {
     slices.push({

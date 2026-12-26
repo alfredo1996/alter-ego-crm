@@ -223,11 +223,20 @@ function ImportList({
     />
   )
 
+  // The choices outlive the dialog's content (Edit hides it), and the guard of DialogContent does not:
+  // back on the list, the list itself holds the dialog open.
+  const touched = added.length > 0 || Object.keys(choices).length > 0 || Object.keys(categories).length > 0
+  const keep = (e: Event) => {
+    if (touched) e.preventDefault()
+  }
+
   return (
     // Not closable while the costs are being written: the loop would go on behind a closed list.
     <Dialog open={!hidden} onOpenChange={(open) => !open && !saving && onClose()}>
     <DialogContent
       size="2xl"
+      onInteractOutside={keep}
+      onEscapeKeyDown={keep}
       className="max-sm:left-0 max-sm:top-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-screen max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none"
     >
       <DialogHeader>

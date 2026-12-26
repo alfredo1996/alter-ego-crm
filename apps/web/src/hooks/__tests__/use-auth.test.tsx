@@ -5,6 +5,7 @@
  * Runs against the real mock backend.
  */
 
+import { lastAddress, useViewParams } from "@alter-ego/ui/use-view-params"
 import { act, render, renderHook, screen } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
@@ -66,6 +67,19 @@ it("refreshUser propagates a changed user to every subscriber", async () => {
   await act(() => result.current.refreshUser())
   expect(screen.getByTestId("a")).toHaveTextContent("Grace")
   expect(screen.getByTestId("b")).toHaveTextContent("Grace")
+})
+
+it("forgets the addresses the last user's pages were seen with", async () => {
+  const user = await getBackend().auth.signIn("ada@example.com", "pw")
+  const { result } = renderHook(() => useAuth())
+  window.history.replaceState(null, "", "/solutions?q=search")
+  renderHook(() => useViewParams())
+  expect(lastAddress("/solutions")).toBe("/solutions?q=search")
+
+  // The mock gives every email the same id.
+  vi.spyOn(getBackend().auth, "getCurrentUser").mockResolvedValue({ ...user, id: "grace" })
+  await act(() => result.current.refreshUser())
+  expect(lastAddress("/solutions")).toBe("/solutions")
 })
 
 it("signUp keeps the display name the backend set after announcing the user", async () => {

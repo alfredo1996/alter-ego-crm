@@ -11,11 +11,12 @@ import { SegmentedProgress } from "@alter-ego/ui/page/progress"
 import { StatusPill, TagList } from "@alter-ego/ui/page/status-pill"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { format } from "date-fns"
 import { Flag, Plus } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
@@ -37,8 +38,10 @@ import {
   SOLUTION_STATUSES,
   contractStateLabel,
   filterSolutions,
+  isStepLate,
   lastActivity,
   missingSections,
+  nowStep,
   roadRow,
   sectionsFor,
   shortDay,
@@ -169,6 +172,8 @@ export function SolutionRow({
 }) {
   const t = useTranslations()
   const road = roadRow(s.steps, opportunities, t)
+  const now = nowStep(s.steps)
+  const late = !presenting && !!now && isStepLate(s.status, now, format(new Date(), "yyyy-MM-dd"))
   const titleId = `solution-${s.id}`
   const trackLabel = road.reached ? t("solutions.row.allDone", { n: road.total }) : t("solutions.row.someDone", { done: road.done, total: road.total })
   return (
@@ -230,6 +235,7 @@ export function SolutionRow({
               {road.now && (
                 <span>
                   <span className="font-semibold text-info-soft-foreground">{t("solutions.row.now")}</span> {road.now.title} {t("solutions.row.nowStep", { number: road.now.number, total: road.total })}
+                  {late && <StatusPill tone="danger" className="ml-2 align-middle">{t("solutionPage.late")}</StatusPill>}
                 </span>
               )}
               {road.next && (
@@ -278,7 +284,7 @@ export function SolutionCatalog() {
   const { data: opportunities = [] } = opportunitiesQuery
   const { data: timecards = [] } = timecardsQuery
   const router = useRouter()
-  const params = useSearchParams()
+  const [params, go] = useViewParams()
   // New Solution; a solution is edited on its own page.
   const [form, setForm] = useState(false)
   // The box holds what is typed; the URL follows it, so a keystroke never waits on the router.
@@ -307,15 +313,6 @@ export function SolutionCatalog() {
   if (gate) return gate
 
   const filters = { ...solutionFilters(params), q: search.trim() || null }
-  const go = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString())
-    for (const [key, value] of Object.entries(patch)) {
-      if (value) next.set(key, value)
-      else next.delete(key)
-    }
-    const query = next.toString()
-    router.replace(query ? `/solutions?${query}` : "/solutions", { scroll: false })
-  }
   const visible = filterSolutions(solutions, filters)
   // Each tab counts what the other filters leave.
   const anyStatus = filterSolutions(solutions, { ...filters, status: null })

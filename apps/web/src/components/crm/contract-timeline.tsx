@@ -7,11 +7,12 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useCallback, useState } from "react"
+import { useCallback } from "react"
 
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
@@ -181,9 +182,13 @@ export function ContractTimeline() {
   const allocationsQuery = useAllocations(user?.id)
   const timecardsQuery = useTimecards(user?.id)
   const solutionsQuery = useSolutions(user?.id)
-  const [shift, setShift] = useState(0)
-  const [grouped, setGrouped] = useState(true)
-  const [pipeline, setPipeline] = useState(true)
+  // The period and the view are the address, so Back returns to them.
+  const [params, go] = useViewParams()
+  const period = params.get("period") ?? ""
+  const shift = /^-?[1-9]\d{0,2}$/.test(period) ? Number(period) : 0
+  const grouped = params.get("group") !== "0"
+  const pipeline = params.get("pipeline") !== "0"
+  const setShift = (next: number) => go({ period: next === 0 ? null : String(next) })
   const scrollToToday = useScrollToToday()
 
   const gate = pageState([
@@ -232,10 +237,10 @@ export function ContractTimeline() {
                 <ChevronRight aria-hidden />
               </Button>
             </div>
-            <Toggle pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Toggle pressed={grouped} onClick={() => go({ group: grouped ? "0" : null })}>
               {t("contracts.groupBy")}
             </Toggle>
-            <Toggle onClick={() => setPipeline(!pipeline)}>
+            <Toggle onClick={() => go({ pipeline: pipeline ? "0" : null })}>
               {pipeline ? t("contracts.hidePipeline") : t("contracts.showPipeline")}
             </Toggle>
           </>

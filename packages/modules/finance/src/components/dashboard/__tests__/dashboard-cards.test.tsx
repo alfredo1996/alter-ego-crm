@@ -72,13 +72,24 @@ describe("UpcomingBillsWidget", () => {
   })
 })
 
+describe("UpcomingBillsWidget, a bill past its date", () => {
+  it.each([
+    [-5, "Overdue 5 days"],
+    [-1, "Overdue 1 day"],
+    [0, "Due today"],
+  ])("%i days away reads %s", (days, words) => {
+    render(<UpcomingBillsWidget format={eur} rules={[rule("Phone", days, 12.99)]} />)
+    expect(screen.getByText(words)).toBeInTheDocument()
+  })
+})
+
 describe("SpendingByCategoryCard", () => {
   const cat = (n: number, amount: number) => ({
     categoryId: `c${n}`, categoryName: `Cat ${n}`, categoryIcon: "x", categoryColor: "#000", amount, percentage: amount,
   })
 
   it("names five categories in distinct hues and folds the rest into one grey line", () => {
-    render(<SpendingByCategoryCard period="October" format={eur} categorySpending={[40, 20, 15, 10, 8, 4, 3].map((a, i) => cat(i + 1, a))} />)
+    render(<SpendingByCategoryCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} period="October" format={eur} categorySpending={[40, 20, 15, 10, 8, 4, 3].map((a, i) => cat(i + 1, a))} />)
     const items = within(screen.getByRole("list")).getAllByRole("listitem")
     expect(items).toHaveLength(6)
     expect(items[5]).toHaveTextContent("Everything else€7.007%")
@@ -88,7 +99,7 @@ describe("SpendingByCategoryCard", () => {
   })
 
   it("says so, in a line, when nothing was spent", () => {
-    render(<SpendingByCategoryCard period="October" format={eur} categorySpending={[]} />)
+    render(<SpendingByCategoryCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} period="October" format={eur} categorySpending={[]} />)
     expect(screen.getByText("No spending recorded in October yet.")).toBeInTheDocument()
   })
 })

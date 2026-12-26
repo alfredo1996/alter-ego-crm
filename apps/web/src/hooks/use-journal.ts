@@ -10,10 +10,19 @@ import {
 } from "./create-crud-hooks"
 
 import type { CreateJournalEntryInput, JournalEntry, UpdateJournalEntryInput } from "@/types"
+import type { QueryClient } from "@tanstack/react-query"
 
 const JOURNAL_KEY = ["journal"] as const
 
 export const useJournal = createListHook(JOURNAL_KEY, (userId) => getBackend().db.getJournal(userId))
+
+/** Read anew: what a delete confirm counts, which chat may have just written. */
+export const fetchJournal = (queryClient: QueryClient, userId: string) =>
+  queryClient.fetchQuery({
+    queryKey: [...JOURNAL_KEY, userId],
+    queryFn: () => getBackend().db.getJournal(userId),
+    staleTime: 0,
+  })
 
 export const useCreateJournalEntry = createMutationHook<CreateJournalEntryInput, JournalEntry>(
   JOURNAL_KEY,

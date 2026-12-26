@@ -39,6 +39,7 @@ import {
   suggestedVat,
 } from "@/lib/invoices"
 import { IVA_RATE } from "@/lib/italian-tax"
+import { byMoment } from "@/lib/journal-threads"
 import { money, monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { formatYearMonth } from "@/lib/mcp/tools/english"
 import {
@@ -2044,7 +2045,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const s = resolveSolution(solutions, clients, input.solution, client?.id)
         const journal = (await db().getJournal(userId))
           .filter((e) => e.solutionId === s.id)
-          .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime())
+          .sort((a, b) => byMoment(b, a))
           .slice(0, JOURNAL_LATEST)
         const card = solutionCard(s, clients, engagements, opportunities)
         // Read from the verbali, as get_client does: the catalog never copies the contract's status.

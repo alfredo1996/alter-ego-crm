@@ -2,13 +2,15 @@
  * The contract's page over the shared fixtures (lib/__tests__/contract-fixtures), on their day. The
  * figures' maths is lib/__tests__/contract-page.test.ts; this is what the page shows and writes.
  */
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "@/components/crm/client-page"
 import { LocaleProvider } from "@/components/locale-provider"
 import { ASSIGNMENTS, CLOSED, COLLABORATORS, FUTURE, GRAPH, INVOICES, RETAINER, TIMECARDS, TODAY } from "@/lib/__tests__/contract-fixtures"
+import { engagementLabel } from "@/lib/engagements"
 import { useSettingsStore } from "@/stores/settings-store"
 
 import { ContractPage } from "../contract-page"
@@ -97,7 +99,7 @@ describe("ContractPage", () => {
     const theirs = {
       left: within(summary).getByText(/days left/i).parentElement!.querySelector("[data-slot=stat-value]")!.textContent,
       toInvoice: within(summary).getByText("Next invoice").parentElement!.querySelector("[data-slot=stat-value]")!.textContent,
-      margin: document.body.textContent!.match(/(€[\d,.]+) on (€[\d,.]+) billed/)!.slice(1),
+      margin: document.body.textContent!.match(/(€[\d,.]+) on (€[\d,.]+) revenue/)!.slice(1),
     }
     cleanup()
 
@@ -110,6 +112,11 @@ describe("ContractPage", () => {
     const [margin, revenue] = theirs.margin.map((s) => `€${Math.round(Number(s.slice(1).replace(/,/g, ""))).toLocaleString("en-US")}`)
     expect(cells).toContain(revenue)
     expect(cells.some((c) => c!.startsWith(margin))).toBe(true)
+  })
+
+  it("says the contract's name for the tab's title", async () => {
+    await show("e1")
+    expect(renderHook(() => useCurrentRecordTitle()).result.current).toBe(engagementLabel(GRAPH))
   })
 
   it("folds a long summary until Read All", async () => {

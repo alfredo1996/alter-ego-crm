@@ -195,6 +195,29 @@ test.describe("CRM", () => {
       await expect(page.getByText(client).first()).toBeVisible()
     })
 
+    test("saving a deal as Won from its form asks for the contract", async ({ page }) => {
+      const client = uniqueName("Edited")
+      const title = uniqueName("Signed by form")
+      await navigateTo(page, "Pipeline", "/pipeline")
+      await createOpportunity(page, client, title)
+      await page.getByRole("button", { name: title, exact: true }).click()
+      const edit = page.getByRole("dialog", { name: "Edit Opportunity" })
+      await edit.getByRole("combobox", { name: "Stage" }).click()
+      await page.getByRole("option", { name: "Won" }).click()
+      await edit.getByRole("button", { name: "Save", exact: true }).click()
+
+      const form = page.getByRole("dialog", { name: "Create Contract" })
+      await expect(edit).toBeHidden()
+      // The closing form hands focus back to its opener: the new dialog keeps it all the same.
+      await expect(form.locator(":focus")).toHaveCount(1)
+      await form.getByRole("button", { name: /^create contract$/i }).click()
+      await expect(form).toBeHidden()
+
+      await navigateTo(page, "Clients", "/clients")
+      await openClient(page, client)
+      await expect(section(page, "Contracts").getByRole("heading", { name: title })).toBeVisible()
+    })
+
     // #154: born with no end, a contract slid a zeroed month's days past the deal forever.
     test("the contract runs for the deal's duration, from this month when the deal has no start", async ({ page }) => {
       const client = uniqueName("Bounded")
@@ -258,6 +281,40 @@ test.describe("CRM", () => {
       await navigateTo(page, "Projections", "/projections")
       await expect(page.getByText(/no active contracts/i)).toBeVisible()
     })
+
+    test("is refused up front with a paid invoice, linked, and the client is put away as Inactive instead", async ({ page }) => {
+      const client = uniqueName("Paying")
+      await page.evaluate(async (name) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const user = (await backend.auth.getCurrentUser())!
+        const account = await backend.db.createCompanyAccount(user.id, { name: "Main Bank", openingBalance: 0, openingDate: new Date(2026, 0, 1) })
+        const { id: clientId } = await backend.db.createClient(user.id, { name })
+        await backend.db.createInvoice(user.id, {
+          clientId, number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: new Date(2026, 6, 15), paidAccountId: account.id,
+        })
+      }, client)
+
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: `More actions for ${client}` }).click()
+      await page.getByRole("menuitem", { name: "Delete Client" }).click()
+      const confirm = page.getByRole("alertdialog", { name: "Delete Client" })
+      await expect(confirm).toContainText("invoices paid into a company account")
+      await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+      await confirm.getByRole("link", { name: "Invoice 7/2026" }).click()
+      await expect(page.getByRole("dialog", { name: "Invoice 7/2026" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toBeHidden()
+
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: `More actions for ${client}` }).click()
+      await page.getByRole("menuitem", { name: "Edit Client" }).click()
+      const edit = page.getByRole("dialog", { name: "Edit Client" })
+      await edit.getByRole("switch", { name: "Active" }).click()
+      await edit.getByRole("button", { name: /^save/i }).click()
+      await expect(edit).toBeHidden()
+      await page.getByRole("tab", { name: "Inactive 1" }).click()
+      await expect(page.getByRole("heading", { name: client })).toBeVisible()
+    })
   })
 
   test.describe("contracts", () => {
@@ -307,6 +364,8 @@ test.describe("CRM", () => {
       await pickOrCreateClient(page, client)
       // A new contract is always active: there is nothing to switch off yet.
       await expect(form.getByRole("switch", { name: "Active" })).toHaveCount(0)
+      // Started before the last day it is closed on below: the default is this month.
+      await form.getByLabel("Start", { exact: true }).fill("2026-08")
       await form.getByRole("button", { name: /^create contract$/i }).click()
       await expect(form).toBeHidden()
 
@@ -462,6 +521,44 @@ test.describe("CRM", () => {
       const row = tasks.getByRole("listitem").filter({ hasText: title })
       await expect(row.getByRole("checkbox", { name: `Reopen task: ${title}` })).toBeChecked()
       await expect(row).toContainText(contract)
+    })
+
+    // #157: the filter is in the address, so leaving for the client and coming Back keeps it.
+    test("the board is still filtered by client after opening the client and going Back", async ({ page }) => {
+      const client = uniqueName("Filtered")
+      const title = uniqueName("Call back")
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: "New Contract", exact: true }).click()
+      const form = page.getByRole("dialog", { name: "New Contract" })
+      await pickOrCreateClient(page, client)
+      await form.getByLabel("Name").fill(uniqueName("Sito"))
+      await form.getByRole("button", { name: /^create contract$/i }).click()
+      await expect(form).toBeHidden()
+
+      await navigateTo(page, "Tasks", "/tasks")
+      await page.getByRole("button", { name: "New Task" }).click()
+      const add = page.getByRole("dialog", { name: "New Task" })
+      await add.getByLabel("Client").click()
+      await page.getByRole("option", { name: client }).click()
+      await add.getByLabel("Title").fill(title)
+      await add.getByRole("button", { name: "Add Task" }).click()
+      await expect(add).toBeHidden()
+
+      const filter = page.getByRole("combobox", { name: "Client" })
+      await filter.click()
+      await page.getByRole("option", { name: client }).click()
+      await expect(page).toHaveURL(/\/tasks\?client=/)
+      const filtered = page.url()
+
+      await page.getByRole("button", { name: title, exact: true }).click()
+      await page.getByRole("dialog").getByRole("link", { name: client }).click()
+      await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible()
+      await expect(page).toHaveTitle(client)
+      await page.goBack()
+
+      await expect(page).toHaveURL(filtered)
+      await expect(filter).toContainText(client)
+      await expect(page.getByRole("article")).toHaveCount(1)
     })
 
     // #164: a prospect with no contract could have no tasks at all.
@@ -714,7 +811,7 @@ test.describe("CRM", () => {
 
       const entry = meetings.getByRole("listitem").filter({ hasText: "Prima call conoscitiva" })
       // The timeline dates it in full.
-      await expect(entry).toContainText(iso(today))
+      await expect(entry).toContainText(format(today, "d MMM yyyy"))
       await expect(entry).toContainText("About the client")
 
       // Deleting the client takes its verbali: the dialog says so.
@@ -829,6 +926,61 @@ test.describe("CRM", () => {
       await page.getByRole("dialog", { name: "Edit Deadline" }).getByRole("button", { name: "Delete Deadline" }).click()
       await page.getByRole("alertdialog", { name: "Delete Deadline" }).getByRole("button", { name: "Delete", exact: true }).click()
       await expect(renamed).toHaveCount(0)
+    })
+
+    // #157: the Overdue link scrolls in code. The browser's own jump left an entry that Back could not leave.
+    test("the Overdue link brings the overdue rows up from the calendar, and Back still changes the page", async ({ page }) => {
+      await navigateTo(page, "Deadlines", "/deadlines")
+      await page.evaluate(
+        async (title) => {
+          const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+          const u = (await backend.auth.getCurrentUser())!.id
+          const add = (days: number) =>
+            backend.db.createCompanyDeadline(u, { title: `${title} ${days}`, date: new Date(Date.now() + days * 864e5), kind: "admin", amount: null, notes: null })
+          // One late, and enough after it that the page can scroll the group to its top.
+          for (const days of [-3, 40, 41, 42, 43, 44, 45, 46, 47]) await add(days)
+          // One late task: the Tasks source filter keeps the group and leaves the page too short to scroll.
+          const client = await backend.db.createClient(u, { name: title })
+          await backend.db.createTask(u, { clientId: client.id, title, dueDate: new Date(Date.now() - 864e5) })
+        },
+        uniqueName("Late"),
+      )
+      // A client-side round trip reads them.
+      await navigateTo(page, "Tasks", "/tasks")
+      await navigateTo(page, "Deadlines", "/deadlines")
+      const size = page.viewportSize()!
+      await page.setViewportSize({ width: size.width, height: 420 })
+
+      const link = page.getByRole("region", { name: "Next 30 days" }).getByRole("link", { name: /^Overdue/ })
+      const overdue = page.getByRole("region", { name: "Overdue" })
+      const heading = overdue.getByRole("heading", { name: "Overdue" })
+      const headingTop = () => heading.evaluate((el) => el.getBoundingClientRect().top)
+      // scroll-mt-20: the group stops 80px under the window's top, clear of a phone's top bar.
+      const expectUnderTheTop = async () => {
+        await expect(overdue).toBeFocused()
+        await expect.poll(headingTop).toBeLessThan(120)
+        expect(await headingTop()).toBeGreaterThan(60)
+        await expect(page).toHaveURL("/deadlines")
+      }
+
+      await page.getByRole("tab", { name: "Calendar" }).click()
+      await link.click()
+      await expectUnderTheTop()
+
+      // On the list behind a source filter, the scroll waits for every row.
+      await page.evaluate(() => {
+        window.scrollTo(0, 0)
+        window.history.replaceState(null, "", "/deadlines?source=task")
+      })
+      await expect(page.getByRole("listitem", { name: /^Late.* -3$/ })).toHaveCount(0)
+      await link.click()
+      await expectUnderTheTop()
+
+      await page.setViewportSize(size)
+      await navigateTo(page, "Tasks", "/tasks")
+      await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible()
+      await page.goBack()
+      await expect(page.getByRole("heading", { level: 1, name: "Deadlines" })).toBeVisible()
     })
   })
 })

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest"
-import { afterAll, vi } from "vitest"
+import { afterAll, afterEach, vi } from "vitest"
 
 import { cancelWindowTimers, trackTimers } from "./vitest.teardown"
 
@@ -10,6 +10,16 @@ import type * as NextIntl from "next-intl"
 // happy-dom down first, the timer fires into a missing `document` and fails the run (#454).
 trackTimers()
 afterAll(cancelWindowTimers)
+
+// The address a page keeps its view in: live in every test, and back to "/" after each.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  // It reads `window` as it loads: a node-environment test gets the real module.
+  ...(typeof window === "undefined" ? {} : await import("./src/test-utils/next-address")),
+}))
+afterEach(() => {
+  if (typeof window !== "undefined") window.history.replaceState(null, "", "/")
+})
 
 // A component that calls useTranslations renders in English without a provider, so a test of a page needs no
 // wrapper; one that wraps in LocaleProvider gets the real hook. The only throw is "no intl context", raised

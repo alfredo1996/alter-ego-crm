@@ -307,6 +307,8 @@ export interface CreateRecurringTransactionInput {
   frequency: RecurringFrequency
   interval?: number
   startDate: Date
+  /** First date to post when it is not `startDate`, whose day of the month the rule keeps */
+  nextDueDate?: Date
   endDate?: Date | null
   loanMeta?: LoanRecurringMeta | null
 }
@@ -514,6 +516,8 @@ export interface SuspectedSubscription {
   suggestedCategoryId: string | null
   /** Prefill for Mark-as-recurring dialog: lastSeen + medianGap */
   suggestedStartDate: Date
+  /** Latest charge on the day of the month it is charged on; a short month can cut that day off `suggestedStartDate` */
+  anchorDate: Date
   /** Median interval in days — exposed for dialog prefill */
   medianGap: number
 }

@@ -57,6 +57,8 @@ export function crmMessages(t: (key: string, values?: Record<string, unknown>) =
     atMostDecisions: (n) => t("consulting.schema.atMostDecisions", { n }),
     atMostLinks: (n) => t("consulting.schema.atMostLinks", { n }),
     decisionOneLine: s("decisionOneLine"),
+    entryNeedsHome: s("entryNeedsHome"),
+    onlyDecisionsReplace: s("onlyDecisionsReplace"),
   }
 }
 

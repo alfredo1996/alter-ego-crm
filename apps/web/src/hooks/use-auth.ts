@@ -1,5 +1,6 @@
 "use client"
 
+import { forgetAddresses } from "@alter-ego/ui/use-view-params"
 import { useSyncExternalStore } from "react"
 
 import { clearHandover } from "@/hooks/use-company-files"
@@ -25,8 +26,11 @@ function setUser(user: User | null) {
   // A new object only on a real change: useSyncExternalStore re-renders (and
   // would loop) whenever getSnapshot returns a different reference.
   if (!state.loading && state.user === user) return
-  // A file left for the other page belongs to the user who left it.
-  if (state.user && state.user.id !== user?.id) clearHandover()
+  // A file left for the other page, and what the pages' addresses held, belong to the user who left.
+  if (state.user && state.user.id !== user?.id) {
+    clearHandover()
+    forgetAddresses()
+  }
   state = { user, loading: false }
   listeners.forEach((listener) => listener())
 }

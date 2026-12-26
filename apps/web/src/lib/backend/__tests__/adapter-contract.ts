@@ -687,6 +687,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         const created = await db.createClient(userId, { name: "Dormant Client" })
         const updated = await db.updateClient(userId, created.id, { isActive: false })
         expect(updated.isActive).toBe(false)
+        await db.updateClient(userId, created.id, { isActive: true })
+        expect((await db.getClients(userId)).find((c) => c.id === created.id)?.isActive).toBe(true)
       })
     })
 
@@ -780,6 +782,11 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect(won.engagementId).toBe(engagement.id)
         expect(won.closedAt).toBeInstanceOf(Date)
         expect(engagement.opportunityId).toBe(opportunity.id)
+      })
+
+      it.each(["won", "lost"] as const)("stamps the close date on a deal created as %s", async (stage) => {
+        const created = await db.createOpportunity(userId, baseInput({ title: "Born closed", stage }))
+        expect(created.closedAt).toBeInstanceOf(Date)
       })
 
       it("records why a deal was lost", async () => {
@@ -1691,20 +1698,39 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         decisions: ["A stay's spend goes to the booking holder."], links: ["PR #7", "https://example.com/pull/8"],
         next: "One nightly run.", source: "Claude Code · guest-360",
       }
+      /** A client of its own with one contract and one solution on it. */
+      async function home(name: string) {
+        const client = await db.createClient(userId, { name })
+        const contract = await db.createEngagement(userId, { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 })
+        const solution = await db.createSolution(userId, { clientId: client.id, engagementId: contract.id, name })
+        const add = (fields: Partial<CreateJournalEntryInput>) =>
+          db.createJournalEntry(userId, { clientId: client.id, date: "2026-11-07", text: "Work", ...fields })
+        const entries = async () =>
+          new Map((await db.getJournal(userId)).map((e) => [e.id, e]))
+        return { client, contract, solution, add, entries }
+      }
 
       it("creates, updates and deletes an entry, every field read back", async () => {
-        const created = await db.createJournalEntry(userId, { solutionId: "journal-s", clientId: "journal-c", ...session })
-        const bare = await db.createJournalEntry(userId, { solutionId: "journal-s", clientId: "journal-c", date: "2026-11-08", text: "Bare" })
-        expect(created).toMatchObject({ userId, solutionId: "journal-s", clientId: "journal-c", ...session })
+        const { client, solution, contract, add } = await home("Journal CRUD")
+        const created = await add({ solutionId: solution.id, ...session })
+        const bare = await add({ solutionId: solution.id, date: "2026-11-08", text: "Bare" })
+        expect(created).toMatchObject({ userId, solutionId: solution.id, clientId: client.id, ...session })
         expect(created.id).toBeTruthy()
         expect(created.createdAt).toBeInstanceOf(Date)
-        expect(bare).toMatchObject({ kind: "work", stepTitle: null, decisions: [], links: [], next: null, source: null })
-        expect((await journalOf("journal-s")).map((e) => e.id).sort()).toEqual([created.id, bare.id].sort())
+        expect(bare).toMatchObject({ kind: "work", engagementId: null, time: null, follows: null, replaces: null, stepTitle: null, decisions: [], links: [], next: null, source: null })
+        expect((await journalOf(solution.id)).map((e) => e.id).sort()).toEqual([created.id, bare.id].sort())
         expect(await db.getJournal(otherUserId)).toEqual([])
 
         const steps: [Parameters<typeof db.updateJournalEntry>[2], Record<string, unknown>][] = [
+          [{ text: "x".repeat(20_000) }, { text: "x".repeat(20_000) }],
           [{ text: "Edited" }, { text: "Edited" }],
           [{ date: "2026-11-06" }, { date: "2026-11-06" }],
+          [{ time: "09:30" }, { time: "09:30" }],
+          [{ follows: bare.id }, { follows: bare.id }],
+          [{ engagementId: contract.id }, { engagementId: contract.id }],
+          [{ follows: null, time: null }, { follows: null, time: null }],
+          [{ solutionId: null }, { solutionId: null, engagementId: contract.id }],
+          [{ solutionId: solution.id, engagementId: null }, { solutionId: solution.id, engagementId: null }],
           [{ stepTitle: null }, { stepTitle: null }],
           [{ decisions: [] }, { decisions: [] }],
           [{ links: ["PR #9"] }, { links: ["PR #9"] }],
@@ -1712,48 +1738,147 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
           [{ source: null }, { source: null }],
         ]
         for (const [input, expected] of steps) {
-          expect(await db.updateJournalEntry(userId, created.id, input), JSON.stringify(input)).toMatchObject(expected)
+          expect(await db.updateJournalEntry(userId, created.id, input), JSON.stringify(input).slice(0, 80)).toMatchObject(expected)
         }
-        const stored = (await journalOf("journal-s")).find((e) => e.id === created.id)
-        expect(stored).toMatchObject({ text: "Edited", date: "2026-11-06", links: ["PR #9"], solutionId: "journal-s", kind: "work" })
+        const stored = (await journalOf(solution.id)).find((e) => e.id === created.id)
+        expect(stored).toMatchObject({ text: "Edited", date: "2026-11-06", links: ["PR #9"], solutionId: solution.id, kind: "work" })
+
+        const old = await add({ solutionId: solution.id, kind: "decision", text: "Old" })
+        const event = await add({ engagementId: contract.id, kind: "event", text: "Went live" })
+        expect(event).toMatchObject({ kind: "event", engagementId: contract.id, solutionId: null })
+        const newer = await add({ solutionId: solution.id, kind: "decision", text: "New" })
+        expect(await db.updateJournalEntry(userId, newer.id, { replaces: old.id })).toMatchObject({ replaces: old.id })
 
         await db.deleteJournalEntry(userId, created.id)
-        expect((await journalOf("journal-s")).map((e) => e.id)).toEqual([bare.id])
-        await db.deleteJournalEntry(userId, bare.id)
+        expect((await journalOf(solution.id)).map((e) => e.id).sort()).toEqual([bare.id, old.id, newer.id].sort())
+        await db.deleteClient(userId, client.id)
       })
 
-      it("deleting a solution deletes its entries, and only its own", async () => {
-        const [doomed, spared] = await Promise.all([
-          db.createSolution(userId, { clientId: "journal-del", name: "Doomed" }),
-          db.createSolution(userId, { clientId: "journal-del", name: "Spared" }),
-        ])
-        await db.createJournalEntry(userId, { solutionId: doomed.id, clientId: "journal-del", date: "2026-11-07", text: "Gone" })
-        const kept = await db.createJournalEntry(userId, { solutionId: spared.id, clientId: "journal-del", date: "2026-11-07", text: "Kept" })
-        await db.deleteSolution(userId, doomed.id)
-        expect(await journalOf(doomed.id)).toEqual([])
-        expect((await journalOf(spared.id)).map((e) => e.id)).toEqual([kept.id])
-        await db.deleteSolution(userId, spared.id)
-        await db.deleteJournalEntry(userId, kept.id)
+      it("refuses an entry with neither a contract nor a solution, or pointing where it can't", async () => {
+        const [mine, other] = [await home("Journal Refusals"), await home("Journal Stranger")]
+        const theirs = await other.add({ solutionId: other.solution.id })
+        const refused: Partial<CreateJournalEntryInput>[] = [
+          {},
+          { engagementId: other.contract.id },
+          { solutionId: other.solution.id },
+          { solutionId: mine.solution.id, follows: theirs.id },
+          { solutionId: mine.solution.id, follows: "nope" },
+          { solutionId: mine.solution.id, replaces: theirs.id, kind: "decision" },
+        ]
+        for (const fields of refused) await expect(mine.add(fields), JSON.stringify(fields)).rejects.toThrow()
+        const own = await mine.add({ solutionId: mine.solution.id })
+        await expect(db.updateJournalEntry(userId, own.id, { solutionId: null })).rejects.toThrow()
+        await db.deleteClient(userId, mine.client.id)
+        await db.deleteClient(userId, other.client.id)
       })
 
-      it("deleting a client deletes the entries of its solutions, and only its own", async () => {
-        const [doomed, spared] = await Promise.all([
-          db.createClient(userId, { name: "Journal Cascade" }),
-          db.createClient(userId, { name: "Journal Bystander" }),
-        ])
-        const [a, b] = await Promise.all([
-          db.createSolution(userId, { clientId: doomed.id, name: "Graph" }),
-          db.createSolution(userId, { clientId: spared.id, name: "Graph" }),
-        ])
-        const entry = (s: typeof a) => db.createJournalEntry(userId, { solutionId: s.id, clientId: s.clientId, date: "2026-11-07", text: "Work" })
-        const [gone, kept] = await Promise.all([entry(a), entry(b)])
+      it("deleting an entry in the middle of a thread points its followers at the one before", async () => {
+        const { client, solution, add, entries } = await home("Journal Thread")
+        const first = await add({ solutionId: solution.id })
+        const middle = await add({ solutionId: solution.id, follows: first.id })
+        const lastA = await add({ solutionId: solution.id, follows: middle.id })
+        const lastB = await add({ solutionId: solution.id, follows: middle.id })
+        await db.deleteJournalEntry(userId, middle.id)
+        const left = await entries()
+        expect([left.has(middle.id), left.get(lastA.id)?.follows, left.get(lastB.id)?.follows]).toEqual([false, first.id, first.id])
+        await db.deleteClient(userId, client.id)
+      })
 
-        await db.deleteClient(userId, doomed.id)
+      it.each(["contract", "solution"] as const)(
+        "deleting a %s keeps the entries that have the other one, and deletes the rest",
+        async (which) => {
+          const { client, contract, solution, add, entries } = await home(`Journal Delete ${which}`)
+          const [gone, kept] = which === "contract"
+            ? [{ engagementId: contract.id }, { solutionId: solution.id }]
+            : [{ solutionId: solution.id }, { engagementId: contract.id }]
+          const both = await add({ ...gone, ...kept })
+          const only = await add({ ...gone, follows: both.id })
+          const after = await add({ ...gone, ...kept, follows: only.id })
+          const beside = await add(kept)
+
+          if (which === "contract") await db.deleteEngagement(userId, contract.id)
+          else await db.deleteSolution(userId, solution.id)
+
+          const left = await entries()
+          const lost = which === "contract" ? "engagementId" : "solutionId"
+          expect(left.has(only.id)).toBe(false)
+          expect([left.get(both.id)?.[lost], left.get(after.id)?.[lost], left.get(after.id)?.follows]).toEqual([null, null, both.id])
+          expect(left.get(beside.id)).toMatchObject(kept)
+          await db.deleteClient(userId, client.id)
+        },
+      )
+
+      it("deleting a client deletes its entries, and only its own", async () => {
+        const [doomed, spared] = [await home("Journal Cascade"), await home("Journal Bystander")]
+        const gone = await doomed.add({ solutionId: doomed.solution.id })
+        const contractOnly = await doomed.add({ engagementId: doomed.contract.id })
+        const kept = await spared.add({ solutionId: spared.solution.id })
+
+        await db.deleteClient(userId, doomed.client.id)
         const left = new Set((await db.getJournal(userId)).map((e) => e.id))
-        expect(left.has(gone.id)).toBe(false)
-        expect(left.has(kept.id)).toBe(true)
-        await db.deleteClient(userId, spared.id)
+        expect([left.has(gone.id), left.has(contractOnly.id), left.has(kept.id)]).toEqual([false, false, true])
+        await db.deleteClient(userId, spared.client.id)
       })
+
+      it("a contract that moves to another client takes its entries, and its solution's, with it", async () => {
+        const { client, contract, solution, add, entries } = await home("Journal Moving")
+        const onContract = await add({ engagementId: contract.id })
+        const onSolution = await add({ solutionId: solution.id })
+        const next = await db.createClient(userId, { name: "Journal Destination" })
+
+        await db.updateEngagement(userId, contract.id, { clientId: next.id })
+        const left = await entries()
+        expect([left.get(onContract.id)?.clientId, left.get(onSolution.id)?.clientId]).toEqual([next.id, next.id])
+
+        await db.deleteClient(userId, client.id)
+        expect((await entries()).has(onSolution.id)).toBe(true)
+        await db.deleteClient(userId, next.id)
+      })
+
+      // The solution is on one contract and the entry also names a second: whichever moves takes the
+      // entry, which lets go of what stayed, so no client's delete takes another's history.
+      it.each([["the other contract", "solutionId"], ["the solution's contract", "engagementId"]] as const)(
+        "moving %s clears the entry's %s and the pointers across the two clients",
+        async (which, cleared) => {
+          const { client, contract, solution, add, entries } = await home(`Journal Split ${cleared}`)
+          const second = await db.createEngagement(userId, { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 })
+          const [moving, staying] = cleared === "solutionId" ? [second, contract] : [contract, second]
+          const stayed = cleared === "solutionId" ? { solutionId: solution.id } : { engagementId: second.id }
+          const left = await add({ ...stayed, kind: "decision" })
+          const both = await add({ engagementId: second.id, solutionId: solution.id, kind: "decision", follows: left.id, replaces: left.id })
+          const behind = await add({ ...stayed, follows: both.id })
+          const next = await db.createClient(userId, { name: `Journal Split To ${cleared}` })
+
+          await db.updateEngagement(userId, moving.id, { clientId: next.id })
+          // The edit form sends clientId on every save.
+          await db.updateEngagement(userId, staying.id, { clientId: client.id })
+
+          const all = await entries()
+          expect(all.get(both.id), which).toMatchObject({ clientId: next.id, [cleared]: null, follows: null, replaces: null })
+          expect(all.get(left.id)).toMatchObject({ clientId: client.id, ...stayed })
+          expect(all.get(behind.id)).toMatchObject({ clientId: client.id, follows: null })
+          await db.deleteClient(userId, client.id)
+          expect((await entries()).has(both.id)).toBe(true)
+          await db.deleteClient(userId, next.id)
+          expect((await entries()).has(both.id)).toBe(false)
+        },
+      )
+
+      // The rules look a parent up for each entry that changes client: 20 lookups a batch on Firestore.
+      it("moves a contract whose entries sit on more solutions than one batch can look up", async () => {
+        const { client, contract, add, entries } = await home("Journal Wide Move")
+        const made: string[] = []
+        for (let i = 0; i < 25; i++) {
+          const solution = await db.createSolution(userId, { clientId: client.id, engagementId: contract.id, name: `Wide ${i}` })
+          made.push((await add({ solutionId: solution.id })).id)
+        }
+        const next = await db.createClient(userId, { name: "Journal Wide Destination" })
+        await db.updateEngagement(userId, contract.id, { clientId: next.id })
+        const all = await entries()
+        expect(made.map((id) => all.get(id)?.clientId)).toEqual(made.map(() => next.id))
+        await db.deleteClient(userId, next.id)
+        await db.deleteClient(userId, client.id)
+      }, 30_000)
     })
 
     // ── Invoices (a customer's record of issued paper) ───────────────────

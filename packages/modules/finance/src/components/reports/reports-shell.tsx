@@ -4,12 +4,12 @@ import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
-import { isThisMonth } from "date-fns"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
+import { isThisMonth, isWithinInterval } from "date-fns"
 import { Repeat, X } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 
 
@@ -47,6 +47,7 @@ import {
   type ReportFilters,
 } from "../../hooks/use-reports"
 import { useAuth } from "../../host"
+import { netWorthTotals } from "../../lib/net-worth"
 
 import type { AnalysisPeriod } from "../../types"
 
@@ -55,22 +56,12 @@ export function ReportsShell() {
   const t = useTranslations("finance")
   const nameOf = useCategoryName()
   const { user } = useAuth()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const [searchParams, go] = useViewParams()
 
   const period: AnalysisPeriod = deserializePeriod(searchParams)
 
-  const setPeriod = useCallback(
-    (next: AnalysisPeriod) => {
-      const params = new URLSearchParams(searchParams.toString())
-      const serialized = serializePeriod(next)
-      // clear old period params then set new ones
-      for (const key of ["p", "y", "m", "n"]) params.delete(key)
-      for (const [k, v] of Object.entries(serialized)) params.set(k, v)
-      router.replace(`?${params.toString()}`, { scroll: false })
-    },
-    [router, searchParams]
-  )
+  // The other period kinds' parameters go; anything else in the address stays.
+  const setPeriod = (next: AnalysisPeriod) => go({ p: null, y: null, m: null, n: null, ...serializePeriod(next) })
 
   // Filters: accountIds and categoryIds from URL params (comma-separated)
   const filters: ReportFilters = {
@@ -78,23 +69,8 @@ export function ReportsShell() {
     categoryIds: searchParams.get("cats")?.split(",").filter(Boolean) || undefined,
   }
 
-  const setFilters = useCallback(
-    (next: ReportFilters) => {
-      const params = new URLSearchParams(searchParams.toString())
-      if (next.accountIds?.length) {
-        params.set("accts", next.accountIds.join(","))
-      } else {
-        params.delete("accts")
-      }
-      if (next.categoryIds?.length) {
-        params.set("cats", next.categoryIds.join(","))
-      } else {
-        params.delete("cats")
-      }
-      router.replace(`?${params.toString()}`, { scroll: false })
-    },
-    [router, searchParams]
-  )
+  const setFilters = (next: ReportFilters) =>
+    go({ accts: next.accountIds?.join(",") || null, cats: next.categoryIds?.join(",") || null })
 
   const { data, isPending, error } = useReports(user?.id, period, filters)
   const [pickedComparison, setComparisonMode] = useState<ComparisonMode>("none")
@@ -107,7 +83,7 @@ export function ReportsShell() {
   // asks for itself, which is the query above (same key, one read).
   const { data: trend, isPending: trendPending, isError: trendFailed } = useReports(user?.id, trendPeriod(period), filters)
 
-  const { data: accounts } = useAccounts(user?.id)
+  const { data: accounts, isPending: accountsPending } = useAccounts(user?.id)
   const { data: categories, isPending: categoriesPending } = useCategories(user?.id)
   const { data: netWorthHistory, isPending: netWorthPending } = useNetWorthHistory(user?.id, 12)
   const { data: budgets, isPending: budgetsPending } = useBudgetsWithSpending(user?.id)
@@ -115,7 +91,7 @@ export function ReportsShell() {
   // One skeleton until the lower sections can render too: Budgets This
   // Period popped in and pushed Net Worth down, which first read "No net worth history
   // yet", and top expenses read "Uncategorized" until categories arrived.
-  if (isPending || trendPending || categoriesPending || netWorthPending || budgetsPending) {
+  if (isPending || trendPending || categoriesPending || netWorthPending || budgetsPending || accountsPending) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -142,6 +118,16 @@ export function ReportsShell() {
   }
 
   const topExpenses = data?.topExpenses ?? []
+  // Today's point is the accounts as they are now, the Dashboard's figure: the day's snapshot may be hours old.
+  const live = accounts?.filter((a) => !a.isArchived) ?? []
+  // Appended last, so the card's one-per-month reading takes it over that snapshot.
+  const worthHistory = netWorthHistory ?? []
+  const worth = accounts?.length
+    ? [...worthHistory, { id: "today", userId: user!.id, date: new Date(), ...netWorthTotals(live) }]
+    : worthHistory
+  // Budget spending is always the running period's, so another period shows no budgets.
+  const range = analysisPeriodToDateRange(period)
+  const shownBudgets = isWithinInterval(new Date(), { start: range.from, end: range.to }) ? (budgets ?? []) : []
   // The tinted column of the chart: the month the page is about, only when it is a month.
   const focus = period.mode === "monthly" ? `${period.year}-${String(period.month).padStart(2, "0")}` : undefined
   const now = new Date()
@@ -219,7 +205,7 @@ export function ReportsShell() {
           { id: "overview", label: t("reports.sections.inOut") },
           { id: "where", label: t("reports.sections.where"), count: data?.categorySpending.length },
           ...(topExpenses.length > 0 ? [{ id: "top", label: t("reports.sections.top"), count: topExpenses.length }] : []),
-          ...(budgets && budgets.length > 0 ? [{ id: "budgets", label: t("reports.sections.budgets"), count: budgets.length }] : []),
+          ...(shownBudgets.length > 0 ? [{ id: "budgets", label: t("reports.sections.budgets"), count: shownBudgets.length }] : []),
           { id: "worth", label: t("reports.sections.worth") },
         ]}
       />
@@ -263,6 +249,8 @@ export function ReportsShell() {
           return { ...c, categoryName: category ? nameOf(category) : c.categoryName === "Uncategorized" ? t("common.uncategorized") : c.categoryName }
         })}
         period={periodLabel(period, t)}
+        range={range}
+        accountIds={filters.accountIds}
         format={format}
       />
 
@@ -272,13 +260,14 @@ export function ReportsShell() {
         accounts={accounts ?? []}
         format={format}
         period={periodLabel(period, t)}
-        range={analysisPeriodToDateRange(period)}
+        range={range}
+        filters={filters}
         totalExpenses={expenses}
       />
 
       <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-        {budgets && budgets.length > 0 && <BudgetsCard budgets={budgets} currency={defaultCurrency} format={format} />}
-        <NetWorthCard data={netWorthHistory ?? []} format={format} whole={formatWhole} compact={formatCompact} />
+        {shownBudgets.length > 0 && <BudgetsCard budgets={shownBudgets} currency={defaultCurrency} format={format} />}
+        <NetWorthCard data={worth} format={format} whole={formatWhole} compact={formatCompact} />
       </div>
     </div>
   )

@@ -1,6 +1,6 @@
 import { formatNumericDate } from "@alter-ego/kernel/dates"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ImportDialog } from "../import-dialog"
@@ -41,10 +41,10 @@ function pick(trigger: HTMLElement, option: string | RegExp) {
   fireEvent.click(screen.getByRole("option", { name: option }))
 }
 
-async function toMapStep(csv = CSV) {
+async function toMapStep(csv = CSV, onOpenChange: (open: boolean) => void = () => {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ImportDialog open onOpenChange={() => {}} accounts={[account]} />
+      <ImportDialog open onOpenChange={onOpenChange} accounts={[account]} />
     </QueryClientProvider>,
   )
   pick(screen.getByRole("combobox"), "Main Checking")
@@ -92,5 +92,19 @@ describe("ImportDialog, a day-first file with decimal-comma amounts", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Import 2 transactions/ }))
     await waitFor(() => expect(createTransaction).toHaveBeenCalledTimes(2))
     expect(createTransaction.mock.calls.map(([, tx]) => tx.date)).toEqual([new Date(2024, 0, 15), new Date(2024, 0, 5)])
+  })
+})
+
+describe("ImportDialog, once the import is done", () => {
+  it.each(["outside press", "Escape"])("closes on an %s", async (way) => {
+    const onOpenChange = vi.fn()
+    await toMapStep(CSV, onOpenChange)
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }))
+    fireEvent.click(await screen.findByRole("button", { name: /Import 2/ }))
+    await screen.findByRole("button", { name: "Done" })
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)))
+    if (way === "Escape") fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    else fireEvent.pointerDown(document.querySelector("[data-state=open].fixed.inset-0")!)
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 })

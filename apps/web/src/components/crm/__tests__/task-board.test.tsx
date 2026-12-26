@@ -3,9 +3,11 @@
  * (columns, cards, the phone's one-column tabs, Done's last ten, the search).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { addDays, format, subDays } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import { goTo } from "@/test-utils/next-address"
 
 import { ALL, NO_CONTRACT, TaskBoard, filterBoardTasks, newTaskInitial } from "../task-board"
 import { client, contract } from "./solution-fixtures"
@@ -249,5 +251,51 @@ describe("the task board", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search tasks" }), { target: { value: "q4" } })
     expect(screen.getAllByRole("article")).toEqual([card("Book forecasting intro call")])
     expect(screen.getByRole("tab", { name: "In Progress 0" })).toBeInTheDocument()
+  })
+})
+
+describe("the board's view is in the address", () => {
+  const chosen = (name: string) => screen.getByRole("combobox", { name })
+  async function pick(label: string, option: string) {
+    fireEvent.keyDown(chosen(label), { key: "Enter" })
+    fireEvent.keyDown(await screen.findByRole("option", { name: option }), { key: "Enter" })
+  }
+
+  it("writes the client, the contract, the label and the phone's column; All leaves it clean", async () => {
+    goTo("/tasks?present=1")
+    await show()
+    await pick("Client", "Nordwind Retail S.p.A.")
+    await pick("Contract", "Product Graph")
+    await pick("Label", "data")
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /In Progress/ }))
+    expect(window.location.search).toBe("?present=1&client=c1&contract=e1&label=data&column=doing")
+    // Another client drops the contract with it.
+    await pick("Client", "All clients")
+    await pick("Label", "All labels")
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /To Do/ }))
+    expect(window.location.search).toBe("?present=1")
+  })
+
+  it("opens the address as it was left, and follows one that changes", async () => {
+    goTo("/tasks?client=c2&column=doing")
+    await show()
+    expect(chosen("Client")).toHaveTextContent("Lumen Srl")
+    expect(titles(column("To Do"))).toEqual(["Book forecasting intro call"])
+    expect(screen.getByRole("tab", { name: /In Progress/ })).toHaveAttribute("aria-selected", "true")
+    act(() => goTo("/tasks?client=c3"))
+    expect(titles(column("To Do"))).toEqual(["Draft Graph RAG proposal"])
+  })
+
+  it.each(["client=nope", "contract=nope", "label=nope", "column=nope", "client=c1&contract=e2"])("reads %s as All", async (query) => {
+    // Another client's contract is as unknown as a made-up one.
+    DATA.getEngagements = [contract("e1", "c1", "Product Graph"), contract("e2", "c2", "Forecasting")]
+    goTo(`/tasks?${query}`)
+    await show()
+    const own = query.startsWith("client=c1")
+    if (own) expect(column("In Progress")).toHaveTextContent("Load store hierarchy")
+    else expect(titles(column("To Do"))).toEqual(["Book forecasting intro call", "Draft Graph RAG proposal"])
+    expect(chosen("Client")).toHaveTextContent(own ? "Nordwind Retail S.p.A." : "Client: All")
+    expect(chosen("Contract")).toHaveTextContent("Contract: All")
+    expect(screen.getByRole("tab", { name: /To Do/ })).toHaveAttribute("aria-selected", "true")
   })
 })

@@ -1,3 +1,4 @@
+import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addMonths, format } from "date-fns"
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { LocaleProvider } from "@/components/locale-provider"
 import { useSettingsStore } from "@/stores/settings-store"
+import { goTo } from "@/test-utils/next-address"
 
 import { ProjectionsShell } from "../projections-shell"
 
@@ -79,11 +81,6 @@ vi.mock("@/lib/backend", () => ({
   }),
 }))
 vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/",
-}))
 
 beforeEach(() => {
   data.current = fresh()
@@ -101,6 +98,7 @@ const renderPage = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ProjectionsShell />
+      <Toaster />
     </QueryClientProvider>,
   )
 const money = (n: number) => `€${n.toLocaleString("en-IE")}`
@@ -274,6 +272,43 @@ it("the sheet's Undo puts the last cell change back, from the keyboard", async (
   expect(within(sheet).queryByRole("button", { name: "Undo" })).toBeNull()
 })
 
+// Undo belongs to the contract cell's write: after another write it would revert the older edit, so it goes,
+// in the sheet's footer and on its toast (outside the open sheet, so `hidden`).
+const undoButtons = () => screen.queryAllByRole("button", { name: "Undo", hidden: true })
+const undoFor = async () => {
+  const { sheet, input } = await openCell()
+  fireEvent.change(input, { target: { value: "20" } })
+  fireEvent.keyDown(input, { key: "Enter" })
+  return sheet
+}
+
+it.each([
+  ["a collaborator's days", () => new RegExp(`^of which Giulia Neri .*, ${at(1)}:`)],
+  ["time off", () => new RegExp(`^Time off, ${at(1)}`)],
+])("the sheet's Undo is gone after %s change", async (_what, name) => {
+  const sheet = await undoFor()
+  await within(sheet).findByRole("button", { name: "Undo" })
+  expect(undoButtons()).toHaveLength(2)
+  fireEvent.click(within(sheet).getByRole("button", { name: name() }))
+  fireEvent.change(within(sheet).getByRole("spinbutton"), { target: { value: "1" } })
+  fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
+  await waitFor(() => expect(undoButtons()).toHaveLength(0))
+})
+
+it("a contract cell's write that lands after a collaborator's change offers no Undo", async () => {
+  let release = () => {}
+  hold.set("createAllocation", new Promise<void>((resolve) => (release = resolve)))
+  const sheet = await undoFor()
+  fireEvent.click(within(sheet).getByRole("button", { name: new RegExp(`^of which Giulia Neri .*, ${at(1)}:`) }))
+  fireEvent.change(within(sheet).getByRole("spinbutton"), { target: { value: "1" } })
+  fireEvent.keyDown(within(sheet).getByRole("spinbutton"), { key: "Enter" })
+  release()
+  await waitFor(() => expect(valueOf("Net, next 6 months")).toBe(money(SIX + 5000)))
+  // The late write still says it saved, with nothing to undo.
+  expect(await screen.findByText("Days saved")).toBeInTheDocument()
+  expect(undoButtons()).toHaveLength(0)
+})
+
 // ─── Rent (#85): its own line, from the leases' signed dates ─────────────────
 const day = (n: number, d = "01") => `${ym(n)}-${d}`
 // Rent 500 + 100 contribution = 600 a month, from last month to three months ahead: it runs in the shown months 0, 1, 2 and 3.
@@ -394,6 +429,34 @@ it("does not take off a payment dated next month: it is not in today's balance y
   expect(valueOf(endOf(5))).toBe(money(8000 + 5 * (5000 - 1280) + 3 * 600))
   fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
   expect(screen.queryByText(/was paid in advance/)).toBeNull()
+})
+
+const pressed = (name: string | RegExp) => screen.getByRole("button", { name })
+
+it("keeps the horizon, what to count and Month by Month in the address, the default clean", async () => {
+  goTo("/projections?edit=0")
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  fireEvent.click(pressed("12 months"))
+  fireEvent.click(pressed("With Pipeline"))
+  fireEvent.click(pressed(/^Month by Month/))
+  expect(window.location.search).toBe("?edit=0&months=12&count=weighted&by=month")
+  fireEvent.click(pressed("6 months"))
+  fireEvent.click(pressed("Committed"))
+  fireEvent.click(pressed(/^Month by Month/))
+  expect(window.location.search).toBe("?edit=0")
+})
+
+it.each([
+  ["?months=12&count=weighted&by=month", "12 months", "With Pipeline", "true"],
+  ["?months=7&count=all&by=week", "6 months", "Committed", "false"],
+])("opens %s", async (search, months, count, unfolded) => {
+  goTo(`/projections${search}`)
+  renderPage()
+  await screen.findByRole("heading", { level: 1, name: "Projections" })
+  expect(pressed(months)).toHaveAttribute("aria-pressed", "true")
+  expect(pressed(count)).toHaveAttribute("aria-pressed", "true")
+  expect(pressed(/^Month by Month/)).toHaveAttribute("aria-expanded", unfolded)
 })
 
 it("a link with ?open=plan opens the sheet and drops the parameter", async () => {
