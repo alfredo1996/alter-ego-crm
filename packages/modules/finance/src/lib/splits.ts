@@ -1,4 +1,17 @@
-import type { Transaction } from "../types"
+import type { Transaction, TransactionSplit } from "../types"
+
+/**
+ * Why these rows cannot be saved on a transaction of `amount`, or null when they can: every row needs a category
+ * and an amount, and together they make the whole amount, or the rest would be in no category.
+ */
+export function splitProblem(amount: number, splits: TransactionSplit[]): "row" | "total" | null {
+  if (splits.some((s) => !s.categoryId || !(s.amount > 0))) return "row"
+  return splitsMakeAmount(amount, splits) ? null : "total"
+}
+
+export function splitsMakeAmount(amount: number, splits: TransactionSplit[]): boolean {
+  return Math.abs(amount - splits.reduce((sum, s) => sum + s.amount, 0)) < 0.005
+}
 
 /**
  * Returns a map of categoryId → amount for a transaction.

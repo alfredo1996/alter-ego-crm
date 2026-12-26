@@ -46,7 +46,7 @@ beforeEach(() => {
     getTimecards: [hours("e1", 64), hours("e2", 16)],
     getInvoices: [invoice],
   })
-  answers = { status: { state: "connected", company: "Lumen Data" }, options: ready, create: created, send: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } }, i1: { state: "linked", url: "https://fic.test/d", vatMismatch: null } }
+  answers = { status: { state: "connected", company: "Lumen Data" }, options: ready, create: created, send: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } }, refresh: { invoices: [] }, i1: { state: "linked", url: "https://fic.test/d", vatMismatch: null } }
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`)
     const key = url.split("?")[0].split("/").pop()!
@@ -198,6 +198,27 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const block = await open({ fic: { documentId: 901, createdAt: at, sentAt: null } })
     expect(await within(block).findByRole("button", { name: "Send to Fatture in Cloud" })).toBeInTheDocument()
     expect(within(screen.getByRole("dialog")).getByLabelText("Net amount")).toBeEnabled()
+  })
+
+  it("shows a rejected one's code, reason and date, asked again when the sheet opens", async () => {
+    const sdi = { status: "discarded", reason: "Invalid VAT number", code: "00305", date: "2026-12-16", checkedAt: at }
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, sdi } })
+    expect(within(block).getByText("Rejected by SDI")).toBeInTheDocument()
+    expect(within(block).getByText("16 Dec 2026")).toBeInTheDocument()
+    expect(within(block).getByText("Code 00305: Invalid VAT number")).toBeInTheDocument()
+    expect(within(block).getByText("Correct it in Fatture in Cloud and send it again there. The status here follows by itself; the invoice still counts as unpaid.")).toBeInTheDocument()
+    expect(within(block).getByRole("link", { name: "Open in Fatture in Cloud" })).toHaveAttribute("href", "https://secure.fattureincloud.it/")
+    expect(within(block).getByText("Look for number 14 there.")).toBeInTheDocument()
+    await vi.waitFor(() => expect(calls).toContain("POST /api/fic/refresh"))
+    expect(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/fic/refresh")?.[1]?.body).toBe('{"invoiceId":"i1"}')
+  })
+
+  it("shows a sent one's status, and the last one when the refresh fails", async () => {
+    answers.refresh = undefined
+    const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: at }
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, sdi } })
+    expect(within(block).getByText("SDI · Sent 31 Dec")).toBeInTheDocument()
+    expect(await within(block).findByText("Couldn't reach Fatture in Cloud: showing the status of 31 Dec, 00:00")).toBeInTheDocument()
   })
 
   it("links to Settings and offers no button when not connected", async () => {

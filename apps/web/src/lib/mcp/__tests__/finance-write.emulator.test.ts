@@ -352,6 +352,34 @@ describe("update_transaction", () => {
     expect(await balanceOf(checkingId)).toBe(4975)
   })
 
+  it("refuses an amount the stored splits do not add up to, and writes nothing", async () => {
+    const id = await seedExpense()
+    await admin.updateTransaction(userId, id, {
+      splits: [{ id: "s1", categoryId: "c1", amount: 8 }, { id: "s2", categoryId: "c2", amount: 12 }],
+    })
+    const { isError, payload } = await callTool("update_transaction", { confirm: true, id, amount: 25 })
+
+    expect(isError).toBe(true)
+    expect(String(payload.error)).toBe(
+      "This transaction is split across categories and its parts add up to €20.00, not €25.00. Change the amount and the split together in the app."
+    )
+    expect(await balanceOf(checkingId)).toBe(4980)
+  })
+
+  it("refuses it with a stored row of zero, and after a trip through a transfer", async () => {
+    const id = await seedExpense()
+    await admin.updateTransaction(userId, id, {
+      splits: [{ id: "s1", categoryId: "c1", amount: 20 }, { id: "s2", categoryId: "c2", amount: 0 }],
+    })
+    expect((await callTool("update_transaction", { confirm: true, id, amount: 25 })).isError).toBe(true)
+
+    const moved = await callTool("update_transaction", { confirm: true, id, type: "transfer", toAccount: "Libretto", amount: 25 })
+    expect(moved.isError).toBe(false)
+    const back = await callTool("update_transaction", { confirm: true, id, type: "expense" })
+    expect(back.isError).toBe(true)
+    expect(String(back.payload.error)).toContain("add up to €20.00, not €25.00")
+  })
+
   it("moves the money when the account changes", async () => {
     const id = await seedExpense()
     await callTool("update_transaction", { confirm: true, id, account: "Libretto" })

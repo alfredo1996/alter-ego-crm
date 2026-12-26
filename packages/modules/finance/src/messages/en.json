@@ -486,7 +486,9 @@
         "remaining": "{amount} remaining",
         "notePlaceholder": "Note...",
         "remove": "Remove split {number}",
-        "add": "Add Split"
+        "add": "Add Split",
+        "totalError": "The splits must add up to the amount.",
+        "rowError": "Each row needs a category and an amount above zero."
       },
       "combobox": {
         "select": "Select category...",

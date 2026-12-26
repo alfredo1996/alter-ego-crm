@@ -502,6 +502,19 @@ export interface InvoiceFic {
   createdAt: Date
   /** When it was sent to SDI; null = created, not sent. */
   sentAt: Date | null
+  /** What SDI said, as last read; absent = never read. */
+  sdi?: InvoiceSdi | null
+}
+
+export interface InvoiceSdi {
+  /** Fatture in Cloud's `ei_status`; `lib/fic/sdi.ts` puts it into words. */
+  status: string
+  /** The rejection's, for a discarded one. */
+  reason: string | null
+  code: string | null
+  /** YYYY-MM-DD */
+  date: string | null
+  checkedAt: Date
 }
 
 // ─── Company Expense Types ──────────────────────────────────────────────────

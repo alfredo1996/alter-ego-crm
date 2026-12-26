@@ -31,7 +31,8 @@ export const ficOptionsSchema = z.discriminatedUnion("state", [
 export type FicOptions = z.infer<typeof ficOptionsSchema>
 
 const date = z.string().transform((s) => new Date(s))
-const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable() })
+const sdi = z.object({ status: z.string(), reason: z.string().nullable(), code: z.string().nullable(), date: z.string().nullable(), checkedAt: date })
+const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable(), sdi: sdi.nullable().optional() })
 
 /** The VAT recorded in the app and the one Fatture in Cloud computed (null: it gave none), when they differ. */
 const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
@@ -72,6 +73,12 @@ export const ficSendSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("gone") }),
 ])
 export type FicSent = z.infer<typeof ficSendSchema>
+
+/** What the page sends it: the invoice whose sheet is open, to be read first. */
+export const ficRefreshBodySchema = z.object({ invoiceId: z.string().optional() })
+
+/** `POST /api/fic/refresh`: the invoices it wrote, as they are now linked (null: the document is gone). */
+export const ficRefreshSchema = z.object({ invoices: z.array(z.object({ id: z.string(), fic: link.nullable() })) })
 
 /** The body of `create`: what the review decided. The amounts are the invoice's, checked against the lines. */
 export const ficCreateBodySchema = z.object({

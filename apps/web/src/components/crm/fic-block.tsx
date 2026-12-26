@@ -1,18 +1,21 @@
 "use client"
 
 import { formatDate, isoDate } from "@alter-ego/kernel/dates"
+import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { toast } from "@alter-ego/ui/use-toast"
+import { cn } from "@alter-ego/ui/utils"
 import { AlertCircle, AlertTriangle, Check } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState, type ReactNode } from "react"
 
-import { useFicCreate, useFicDocument, useFicOptions, useFicSend, FicCallError } from "@/hooks/use-fic-invoice"
+import { SdiChip, SdiReadLine } from "@/components/crm/fic-sdi"
+import { useFicCreate, useFicDocument, useFicOptions, useFicRefresh, useFicSend, FicCallError } from "@/hooks/use-fic-invoice"
 import { useFicStatus } from "@/hooks/use-fic-status"
 import { invoiceLines, matchVatType } from "@/lib/fic/invoice"
 import { eurCents, invoiceTotal, type ClientBilling } from "@/lib/invoices"
@@ -95,6 +98,8 @@ export function FicBlock(props: Props) {
   const status = useFicStatus()
   const connected = status.data?.state === "connected"
   const document = useFicDocument(invoice.id, connected && fic !== null)
+  const refresh = useFicRefresh(!!fic?.sentAt, invoice.id)
+  const rejected = !!fic?.sentAt && fic.sdi?.status === "discarded"
   const [dialog, setDialog] = useState<"review" | "confirm" | null>(null)
   const linked = fic && document.data?.state === "linked" ? document.data : null
   const elsewhere = document.data?.state === "other_company"
@@ -107,10 +112,30 @@ export function FicBlock(props: Props) {
   )
 
   let body: ReactNode
-  if (fic?.sentAt) {
+  if (fic?.sentAt && rejected) {
+    const { reason, code, date } = fic.sdi!
+    body = (
+      <>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusPill tone="danger" className="border-destructive bg-card">{t("invoices.sdi.rejectedTitle")}</StatusPill>
+          {date && <span className="text-meta text-muted-foreground">{day(new Date(`${date}T00:00:00`))}</span>}
+        </div>
+        {reason && <p className="text-sm">{code ? t("invoices.sdi.codeReason", { code, reason }) : reason}</p>}
+        <p className="text-sm text-muted-foreground">{t("invoices.sdi.rejectedHint")}</p>
+        {elsewhere && otherCompany}
+        <div>
+          <a href={FIC_WEB} target="_blank" rel="noreferrer" className={LINK}>
+            {t("invoices.sdi.openThere")}
+          </a>
+          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.lookFor", { number: invoice.number })}</p>
+        </div>
+      </>
+    )
+  } else if (fic?.sentAt) {
     body = (
       <>
         <p className="text-sm">{t("invoices.fic.sentOn", { date: day(fic.sentAt) })}</p>
+        <SdiChip invoice={invoice} />
         {elsewhere && otherCompany}
         <DocumentLinks url={linked?.url} number={invoice.number} />
       </>
@@ -149,11 +174,15 @@ export function FicBlock(props: Props) {
   }
 
   return (
-    <section aria-label={t("invoices.fic.title")} className="flex flex-col gap-3">
+    <section
+      aria-label={t("invoices.fic.title")}
+      className={cn("flex flex-col gap-3", rejected && "rounded-xl border border-destructive bg-danger-soft p-4")}
+    >
       <h3 className="border-b border-hairline pb-2 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">
         {t("invoices.fic.title")}
       </h3>
       {body}
+      {refresh.error && <SdiReadLine refresh={refresh} invoices={[invoice]} />}
       {dirty && !fic?.sentAt && connected && <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.saveFirst")}</p>}
       {dialog && <SendDialog {...props} step={dialog} onClose={() => setDialog(null)} />}
     </section>

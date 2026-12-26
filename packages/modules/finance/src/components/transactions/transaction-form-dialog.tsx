@@ -38,6 +38,7 @@ import { useFormResolver } from "../../hooks/use-form-resolver"
 import { useMerchantNormalization } from "../../hooks/use-merchant-normalization"
 import { useDescriptionSuggestions } from "../../hooks/use-transactions"
 import { useAuth } from "../../host"
+import { splitProblem } from "../../lib/splits"
 import { DESCRIPTION_MAX, NOTES_MAX, transactionFormSchema, type TransactionFormValues } from "../../schemas"
 import { CategoryChip } from "../categories/category-chip"
 
@@ -85,6 +86,7 @@ export function TransactionFormDialog({
   const { data: descriptionSuggestions } = useDescriptionSuggestions(user?.id)
   const [splitMode, setSplitMode] = useState(false)
   const [splits, setSplits] = useState<TransactionSplit[]>([])
+  const [splitsRefused, setSplitsRefused] = useState(false)
 
   const form = useForm<TransactionFormValues>({
     resolver,
@@ -148,9 +150,13 @@ export function TransactionFormDialog({
         setSplitMode(false)
         setSplits([])
       }
+      setSplitsRefused(false)
       clearSuggestion()
     }
   }, [open, transaction, accounts, form]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Said after a refused save, and gone as soon as the rows are fixed.
+  const problem = splitsRefused && splits.length > 0 ? splitProblem(amount || 0, splits) : null
 
   const suggestedCategory = suggestedCategoryId
     ? categories.find((c) => c.id === suggestedCategoryId)
@@ -173,7 +179,9 @@ export function TransactionFormDialog({
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit((values) => {
-            if (splitMode && splits.length > 0) {
+            // A transfer has no category, so rows left from before the type changed are not saved.
+            if (values.type !== "transfer" && splitMode && splits.length > 0) {
+              if (splitProblem(values.amount, splits)) return setSplitsRefused(true)
               onSubmit({ ...values, categoryId: undefined, splits })
             } else {
               onSubmit({ ...values, splits: [] })
@@ -336,6 +344,7 @@ export function TransactionFormDialog({
                     onClick={() => {
                       setSplitMode(false)
                       setSplits([])
+                      setSplitsRefused(false)
                     }}
                   >
                     {t("transactions.form.singleCategory")}
@@ -345,6 +354,7 @@ export function TransactionFormDialog({
                   splits={splits}
                   totalAmount={amount || 0}
                   onChange={setSplits}
+                  error={problem && (problem === "row" ? t("transactions.splitEditor.rowError") : t("transactions.splitEditor.totalError"))}
                   categories={
                     transactionType === "income"
                       ? categories.filter((c) => c.group === "income")

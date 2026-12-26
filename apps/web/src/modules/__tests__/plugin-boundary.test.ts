@@ -15,6 +15,7 @@ describe("which plugin a file belongs to", () => {
     ["lib/projections.ts", "consulting"],
     ["components/crm/client-page.tsx", "consulting"],
     ["components/crm/invoice-sheet.tsx", "accounting"],
+    ["components/crm/fic-sdi.tsx", "accounting"],
     ["components/cash-book/cash-book-shell.tsx", "accounting"],
     ["components/rent/rent-route.tsx", "rent"],
     ["hooks/use-invoices.ts", "accounting"],

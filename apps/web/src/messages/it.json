@@ -348,6 +348,30 @@
     "untagged": "Senza centro"
   },
   "invoices": {
+    "sdi": {
+      "status": {
+        "waiting": "In attesa dello SDI",
+        "sent": "Inviata {date}",
+        "notDelivered": "Non consegnata: nel cassetto fiscale del cliente",
+        "rejected": "Scartata dallo SDI · correggila in Fatture in Cloud",
+        "error": "Errore · inviala di nuovo da Fatture in Cloud",
+        "missing": "Fattura mancante · controllala in Fatture in Cloud",
+        "notSent": "Non inviata",
+        "accepted": "Accettata dal cliente",
+        "customerRejected": "Rifiutata dal cliente · correggila in Fatture in Cloud",
+        "noResponse": "Nessuna risposta dal cliente · chiedi al cliente",
+        "unknown": "Stato sconosciuto"
+      },
+      "chip": "SDI · {status}",
+      "byHand": "Registrata a mano, non inviata da qui",
+      "readAt": "Stato SDI da Fatture in Cloud, letto all'apertura di questa pagina · {ago}",
+      "unreachable": "Fatture in Cloud non raggiungibile: ecco lo stato del {time}",
+      "unreachableNever": "Fatture in Cloud non raggiungibile.",
+      "rejectedTitle": "Scartata dallo SDI",
+      "codeReason": "Codice {code}: {reason}",
+      "rejectedHint": "Correggila in Fatture in Cloud e inviala di nuovo da lì. Lo stato qui si aggiorna da solo; la fattura resta da pagare.",
+      "openThere": "Apri in Fatture in Cloud"
+    },
     "fic": {
       "title": "Fatture in Cloud",
       "notSent": "Non ancora inviata. Inviala per creare lì la fattura elettronica, controllarla e passarla allo SDI.",
@@ -683,7 +707,8 @@
       "recordCredit": "Registra nota di credito",
       "deleteTitle": "{kind, select, credit {Eliminare la nota di credito {number}?} other {Eliminare la fattura {number}?}}",
       "deleteBody": "{kind, select, credit {Rimuove solo la copia nell'app; la nota di credito nel tuo software di fatturazione non viene toccata.} other {Rimuove solo la copia nell'app; la fattura nel tuo software di fatturazione non viene toccata.}}",
-      "deleteEffect": "Da fatturare per {name} passa da {from} a {to}."
+      "deleteEffect": "Da fatturare per {name} passa da {from} a {to}.",
+      "deleteCredits": "{count, plural, one {La nota di credito {numbers} degli stessi mesi resta: senza questa fattura riduce da sola quanto {name} deve. Elimina anche quella se correggeva solo questa fattura.} other {Le note di credito {numbers} degli stessi mesi restano: senza questa fattura riducono da sole quanto {name} deve. Elimina anche quelle se correggevano solo questa fattura.}}"
     }
   },
   "files": {
