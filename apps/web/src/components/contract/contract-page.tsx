@@ -8,7 +8,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 
 import { ContractBillingSection } from "@/components/contract/contract-billing"
 import { ContractNumbersStrip } from "@/components/contract/contract-figures"
@@ -18,6 +18,7 @@ import { ContractSolution, solutionOf } from "@/components/contract/contract-sol
 import { ContractSummary } from "@/components/contract/contract-summary"
 import { ContractTasks } from "@/components/contract/contract-tasks"
 import { ContractTerms } from "@/components/contract/contract-terms"
+import { DayByDay, type DayByDayHandle } from "@/components/contract/day-by-day"
 import { useContractActions } from "@/components/crm/contract-card"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
@@ -26,6 +27,7 @@ import { useClients } from "@/hooks/use-clients"
 import { useCollaborators } from "@/hooks/use-collaborators"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
+import { useJournal } from "@/hooks/use-journal"
 import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
@@ -33,6 +35,7 @@ import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { contractFigures } from "@/lib/contract-page"
 import { engagementLabel } from "@/lib/engagements"
+import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { isModuleOn } from "@/modules"
@@ -55,6 +58,9 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const opportunitiesQuery = useOpportunities(userId)
   const tasksQuery = useTasks(userId)
   const meetingsQuery = useMeetings(userId)
+  // The whole journal, read once: threads and replaced decisions reach past this contract.
+  const journalQuery = useJournal(userId)
+  const day = useRef<DayByDayHandle>(null)
   const clients = clientsQuery.data ?? []
   const engagements = engagementsQuery.data ?? []
   const invoices = invoicing ? (invoicesQuery.data ?? []) : []
@@ -66,7 +72,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
 
   const gate = pageState([
     clientsQuery, engagementsQuery, ...(invoicing ? [invoicesQuery] : []), allocationsQuery, timecardsQuery,
-    assignmentsQuery, collaboratorsQuery, solutionsQuery, opportunitiesQuery, tasksQuery, meetingsQuery,
+    assignmentsQuery, collaboratorsQuery, solutionsQuery, opportunitiesQuery, tasksQuery, meetingsQuery, journalQuery,
   ])
   const loaded = gate === null
   useEffect(() => {
@@ -97,11 +103,16 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const opportunity = opportunities.find((o) => o.id === engagement.opportunityId)
   const figures = contractFigures({ engagement, engagements, timecards, invoices, allocations, assignments, collaborators: collaboratorsQuery.data ?? [], today })
 
+  const journal = journalQuery.data ?? []
+  const meetings = meetingsQuery.data ?? []
+  const threads = openThreads(journal, today).filter((x) => x.entry.engagementId === engagement.id)
+  const collaborators = collaboratorsQuery.data ?? []
+  const solution = solutionOf(engagement.id, solutions, opportunities)
   const meetingsHref = `/clients/${engagement.clientId}#meetings`
-  const call = healthByContract(meetingsQuery.data ?? []).get(engagement.id)
+  const call = healthByContract(meetings).get(engagement.id)
   const open = sortTasks(tasks.filter((k) => k.engagementId === engagement.id && !k.isDone))
   const overdue = open.filter((k) => isTaskOverdue(k))
-  const day = (d: Date) => formatMeetingDate(isoDate(d), "d MMM")
+  const shortDate = (d: Date) => formatMeetingDate(isoDate(d), "d MMM")
   const signals: Signal[] = []
   if (figures.state === "future") {
     signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: formatYearMonth(engagement.startMonth!, "MMMM") }) })
@@ -111,7 +122,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
       call?.health
         ? {
             key: "call",
-            href: meetingsHref,
+            href: "#day",
             tone: MEETING_HEALTH[call.health].tone,
             text: t("contractPage.signals.call", { health: t(`consulting.health.${call.health}`), date: formatMeetingDate(call.date, "d MMM") }),
           }
@@ -119,9 +130,9 @@ export function ContractPage({ contractId }: { contractId: string }) {
     )
   }
   if (overdue.length) {
-    signals.push({ key: "overdue", href: "#tasks", tone: "danger", text: t("contractPage.signals.overdue", { n: overdue.length, date: day(overdue[0].dueDate!) }) })
+    signals.push({ key: "overdue", href: "#tasks", tone: "danger", text: t("contractPage.signals.overdue", { n: overdue.length, date: shortDate(overdue[0].dueDate!) }) })
   } else if (open.length) {
-    signals.push({ key: "tasks", href: "#tasks", text: t("contractPage.signals.open", { n: open.length, due: open[0].dueDate ? day(open[0].dueDate) : "none" }) })
+    signals.push({ key: "tasks", href: "#tasks", text: t("contractPage.signals.open", { n: open.length, due: open[0].dueDate ? shortDate(open[0].dueDate) : "none" }) })
   }
   if (invoicing && figures.due.length) {
     signals.push({ key: "due", href: "#billing", tone: "warning", text: t("contractPage.signals.due", { n: figures.due.length }) })
@@ -129,9 +140,36 @@ export function ContractPage({ contractId }: { contractId: string }) {
     signals.push({ key: "billed", href: "#billing", tone: "success", text: t("contractPage.signals.allInvoiced") })
   }
 
-  // The page's sections, in order: a new one (Day by Day) is one entry here.
+  if (threads.length) {
+    signals.push({ key: "threads", href: "#day", tone: "info", text: t("contractPage.signals.thread", { n: threads.length, days: threads[0].days }) })
+  }
+
+  // The page's sections, in order.
   const sections = [
-    { id: "numbers", label: t("contractPage.numbers.title"), node: <ContractNumbers figures={figures} invoicing={invoicing} /> },
+    {
+      id: "day",
+      label: t("contractPage.day.title"),
+      count: journal.filter((x) => x.engagementId === engagement.id).length + meetings.filter((m) => m.engagementId === engagement.id).length || undefined,
+      node: (
+        <DayByDay
+          ref={day}
+          userId={userId}
+          engagement={engagement}
+          today={today}
+          client={client}
+          figures={figures}
+          meetings={meetings}
+          journal={journal}
+          solutionId={solution?.clientId === engagement.clientId ? solution.id : null}
+          timecards={timecards}
+          engagements={engagements}
+          allocations={allocations}
+          assignments={assignments}
+          collaborators={collaborators}
+        />
+      ),
+    },
+    { id: "numbers", label: t("contractPage.numbers.title"), node: <ContractNumbers figures={figures} invoicing={invoicing} onMonth={(ym) => day.current?.showMonth(ym)} /> },
     ...(invoicing
       ? [{
           id: "billing",
@@ -163,7 +201,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   return (
     // Keyed by the contract: the folds and the open quarter start over on another one.
     <div key={engagement.id} className="flex flex-col gap-6">
-      <ContractHeader engagement={engagement} client={client} opportunity={opportunity} figures={figures} actions={contracts.actions} signals={signals} />
+      <ContractHeader engagement={engagement} client={client} opportunity={opportunity} figures={figures} actions={contracts.actions} signals={signals} onAdd={() => day.current?.add()} />
       <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <ContractSummary userId={userId} engagement={engagement} timecards={timecards} today={today} />
         <ContractNumbersStrip engagement={engagement} figures={figures} invoicing={invoicing} />

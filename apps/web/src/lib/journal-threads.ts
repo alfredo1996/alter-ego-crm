@@ -73,6 +73,23 @@ export function linkOptions(entries: JournalEntry[], home: JournalHome, selfId: 
   return entries.filter((e) => !after.has(e.id) && sharesHome(e, home))
 }
 
+/**
+ * What a form offers for Continues or Replaces, newest first: linkOptions (for Replaces, the decisions
+ * nothing has replaced yet). What an edited entry already points at stays offered, wherever that entry
+ * is now, until its contract changes: the adapters then check the pointer again.
+ */
+export function pointerOptions(entries: JournalEntry[], home: JournalHome, editing: JournalEntry | null, key: "follows" | "replaces"): JournalEntry[] {
+  const selfId = editing?.id ?? null
+  const kept = editing && home.engagementId === editing.engagementId ? editing[key] : null
+  const others = entries.filter((e) => e.id !== selfId)
+  const near = new Set(
+    linkOptions(entries, home, selfId, key)
+      .filter((e) => key === "follows" || (e.kind === "decision" && !replacementOf(others, e.id)))
+      .map((e) => e.id),
+  )
+  return others.filter((e) => near.has(e.id) || e.id === kept).sort((a, b) => byMoment(b, a))
+}
+
 export type JournalChange = Partial<Pick<JournalEntry, "engagementId" | "solutionId" | "clientId" | "follows" | "replaces">>
 
 /**

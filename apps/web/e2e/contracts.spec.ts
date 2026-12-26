@@ -112,4 +112,43 @@ test.describe("Contracts", () => {
     expect(today.x).toBeGreaterThanOrEqual(scroller.x + 168)
     expect(today.x + today.width).toBeLessThanOrEqual(scroller.x + scroller.width)
   })
+
+  test("hours, an event and a decision added to one day are listed under it, fold, and are found from another month", async ({ page }) => {
+    await seed(page)
+    await navigateTo(page, "Contracts", "/contracts")
+    await page.getByRole("region", { name: "Timeline" }).getByRole("link", { name: CONTRACT, exact: true }).click()
+    const story = page.getByRole("region", { name: "Day by Day" })
+    const long = `Retry the load three times\n\n${"One missed file is normal on a Monday. ".repeat(8)}Alert after the third.`
+
+    await story.getByRole("button", { name: "Add to a Day" }).first().click()
+    const add = story.getByRole("group", { name: "Add to a Day" })
+    await add.getByRole("textbox", { name: "Hours" }).fill("8")
+    await add.getByRole("combobox", { name: "Type" }).click()
+    await page.getByRole("option", { name: "Event" }).click()
+    await add.getByRole("textbox", { name: /^Text\./ }).fill("Export missing overnight")
+    await add.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(add).toBeHidden()
+
+    const day = story.getByRole("article").filter({ hasText: "Export missing overnight" })
+    await day.getByRole("button", { name: /^Add to / }).click()
+    await add.getByRole("combobox", { name: "Type" }).click()
+    await page.getByRole("option", { name: "Decision" }).click()
+    await add.getByRole("textbox", { name: /^Text\./ }).fill(long)
+    await add.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(add).toBeHidden()
+
+    await expect(day.getByRole("listitem")).toHaveText("8 hYou")
+    await expect(day.getByRole("heading", { level: 4 })).toHaveText(["Retry the load three times", "Export missing overnight"])
+    await expect(day).not.toContainText("Alert after the third.")
+    await day.getByRole("button", { name: "Read All" }).click()
+    await expect(day).toContainText("Alert after the third.")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+    const last = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    await story.getByRole("button", { name: new RegExp(`^${last}:`) }).click()
+    await expect(day).toHaveCount(0)
+    await story.getByRole("searchbox").fill("third")
+    await expect(story.getByRole("heading", { name: "“third” in every month · 1" })).toBeVisible()
+    await expect(story.getByRole("heading", { level: 4 })).toHaveText(["Retry the load three times"])
+  })
 })

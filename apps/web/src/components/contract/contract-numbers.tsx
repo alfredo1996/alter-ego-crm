@@ -23,7 +23,12 @@ const CELL = "px-1 sm:px-1.5 text-right tabular-nums whitespace-nowrap"
 const WIDE = "max-sm:hidden"
 
 /** The table by quarter, each quarter opening its months, with a total. */
-export function ContractNumbers({ figures, invoicing }: { figures: ContractFigures; invoicing: boolean }) {
+export function ContractNumbers({ figures, invoicing, onMonth }: {
+  figures: ContractFigures
+  invoicing: boolean
+  /** A month opens its days in Day by Day. */
+  onMonth: (yearMonth: string) => void
+}) {
   const t = useTranslations()
   const { quarters, currentMonth, unit, sum, sumHasPlan, state } = figures
   const keyOf = (q: { year: number; quarter: number }) => `${q.year}-${q.quarter}`
@@ -134,8 +139,17 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
                 ? q.months.map((m) => (
                     <TableRow key={m.yearMonth}>
                       <th scope="row" className="pr-1 pl-5 text-left font-normal whitespace-nowrap">
-                        <span className="max-sm:hidden">{formatYearMonth(m.yearMonth, "MMMM")}</span>
-                        <span className="sm:hidden">{formatYearMonth(m.yearMonth, "MMM")}</span>
+                        <a
+                          href="#day"
+                          className="inline-flex min-h-7 items-center underline underline-offset-4 pointer-coarse:min-h-11"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            onMonth(m.yearMonth)
+                          }}
+                        >
+                          <span className="max-sm:hidden">{formatYearMonth(m.yearMonth, "MMMM")}</span>
+                          <span className="sm:hidden">{formatYearMonth(m.yearMonth, "MMM")}</span>
+                        </a>
                       </th>
                       {cells(m, m.yearMonth > currentMonth, m.yearMonth)}
                     </TableRow>
