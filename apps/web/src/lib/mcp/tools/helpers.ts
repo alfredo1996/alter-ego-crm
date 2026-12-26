@@ -1508,7 +1508,9 @@ export function findEntry(pool: JournalEntry[], book: JournalBook, query: string
     ? pool.filter((e) => {
         if ((day && e.date !== day) || (weekday >= 0 && parseISO(e.date).getDay() !== weekday)) return false
         const names = entryNames(e, book)
+        // A part after a hyphen is a word too: "invoice" is in "e-invoice".
         const hay = tokens(foldText([e.kind, e.text, ...e.decisions, e.next, names.client, names.contract, names.solution].join(" ")))
+          .flatMap((t) => [t, ...t.split("-").slice(1)])
         return words.every((w) => hay.some((t) => t.startsWith(w)))
       })
     : []

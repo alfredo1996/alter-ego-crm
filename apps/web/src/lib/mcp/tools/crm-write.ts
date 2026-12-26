@@ -5072,14 +5072,6 @@ export function registerCrmWriteTools(server: McpServer): void {
         const filedOn = contract ?? (s && (paidOn(payer?.type === "contract" ? payer.id : null) ?? paidOn(s.engagementId))) ?? null
         const home = { solutionId: s?.id ?? null, engagementId: filedOn?.id ?? null }
 
-        const follows = input.follows ? linked(book, home, null, "follows", input.follows) : null
-        // Already replaced: this may be the same call again, which the identical entry below answers.
-        const taken = input.replaces ? replacementOf(book.journal, input.replaces) : null
-        const replaces = !input.replaces
-          ? null
-          : taken
-            ? (book.journal.find((e) => e.id === input.replaces) ?? null)
-            : linked(book, home, null, "replaces", input.replaces)
         // The registered name of the OAuth client; stdio and API keys have none.
         const oauthId = ctx.http?.authInfo?.clientId
         const client = oauthId && oauthId !== "api-key" ? await getOAuthClient(oauthId).catch(() => null) : null
@@ -5090,11 +5082,11 @@ export function registerCrmWriteTools(server: McpServer): void {
           date,
           time: input.time ?? null,
           stepTitle: step?.title ?? null,
-          follows: follows?.id ?? null,
-          replaces: replaces?.id ?? null,
+          follows: null as string | null,
+          replaces: null as string | null,
           source: journalSource(client?.clientName, input.source),
         }
-        const docs = texts.map((text) =>
+        const drafts = texts.map((text) =>
           valid(createJournalEntrySchema, {
             ...base,
             text,
@@ -5104,7 +5096,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           })
         )
         // Identical in every field the caller gives (not the source): a repeated call, not a second piece of work.
-        const same = (e: JournalEntry, doc: (typeof docs)[number]) =>
+        const same = (e: JournalEntry, doc: (typeof drafts)[number]) =>
           [
             ...(["kind", "date", "time", "text", "decisions", "links", "next", "follows", "replaces", "engagementId", "solutionId"] as const),
             ...(input.step === undefined ? [] : (["stepTitle"] as const)),
@@ -5112,8 +5104,35 @@ export function registerCrmWriteTools(server: McpServer): void {
               const empty = key === "decisions" || key === "links" ? [] : null
               return JSON.stringify(e[key] ?? empty) === JSON.stringify(doc[key] ?? empty)
             })
-        // Refused with the reason, unless what replaced it is this very entry.
-        if (taken && !same(taken, docs[0])) linked(book, home, null, "replaces", input.replaces!)
+        const target = (id: string | null) => book.journal.find((e) => e.id === id) ?? null
+        const fits = (id: string | null, query: string | undefined) => {
+          if (!query) return true
+          const named = target(id)
+          try {
+            return !!findEntry(named ? [named] : [], book, query, today)
+          } catch {
+            return false
+          }
+        }
+        // The same call again, after a timeout. Its words would now resolve elsewhere (what they named is taken,
+        // and the new entry may carry them too), so the entry it made answers for them. An id goes the same way.
+        const twin =
+          input.follows || input.replaces
+            ? book.journal.find(
+                (e) =>
+                  same(e, { ...drafts[0], follows: input.follows ? e.follows : null, replaces: input.replaces ? e.replaces : null }) &&
+                  fits(e.follows, input.follows) &&
+                  fits(e.replaces, input.replaces)
+              )
+            : undefined
+        const pointer = (key: "follows" | "replaces") => {
+          const query = input[key]
+          if (!query) return null
+          return twin ? target(twin[key]) : linked(book, home, null, key, query)
+        }
+        const follows = pointer("follows")
+        const replaces = pointer("replaces")
+        const docs = drafts.map((d) => ({ ...d, follows: follows?.id ?? null, replaces: replaces?.id ?? null }))
         const created: JournalEntry[] = []
         const already: JournalEntry[] = []
         for (const doc of docs) {

@@ -457,6 +457,66 @@ describe("references, repeats and homes", () => {
     expect(await refusal("update_work", { entry: old, replaces: next })).toContain("already replaces this one")
   })
 
+  it.each<[string, (old: string) => string]>([
+    ["an id", (old) => old],
+    ["words", () => "quux"],
+    ["words that name the kind", () => "the decision about quux"],
+  ])("files a replacing decision once when the call is repeated, replaces given as %s", async (how, ref) => {
+    const did = `Use vendor quux, ${how}.`
+    // Its own contract, so the words fit one standing decision.
+    const clientId = (await admin.getClients(userId)).find((c) => c.name === "Cirrus")!.id
+    const engagementId = (await admin.createEngagement(userId, { clientId, name: `Retry ${how}`, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 })).id
+    const call = { engagementId, date: monday, kind: "decision", did }
+    const old = await filed({ ...call, did: "Use our own quux." })
+    const next = await filed({ ...call, replaces: ref(old) })
+    const before = (await journal()).length
+    const again = await callTool("log_work", { ...call, replaces: ref(old) })
+    expect(again.payload.summary).toContain("Nothing written. Already filed")
+    expect(again.payload.entries[0].id).toBe(next)
+    expect((await journal()).length).toBe(before)
+    // A true second decision, by its text or its hour, still goes in.
+    const other = await filed({ ...call, did: "Use no quux.", replaces: "quux" })
+    expect((await stored(other))?.replaces).toBe(next)
+    const timed = await filed({ ...call, time: "10:00", replaces: "no quux" })
+    expect((await stored(timed))?.replaces).toBe(other)
+  })
+
+  it("files a pick-up once when the call is repeated, follows given in words", async () => {
+    const open = await filed({ engagementId: "Ops", date: monday, did: "Import stalls vortal.", next: "Fix the import." })
+    const call = { engagementId: "Ops", date: tuesday, did: "Import fixed vortal.", follows: "vortal" }
+    const done = await filed(call)
+    const before = (await journal()).length
+    const again = await callTool("log_work", call)
+    expect(again.payload.summary).toContain("Nothing written. Already filed")
+    expect(again.payload.entries[0].id).toBe(done)
+    expect((await stored(done))?.follows).toBe(open)
+    expect((await journal()).length).toBe(before)
+  })
+
+  it.each([
+    ["invoice", "Built the e-invoice wobble.", "Reviewed invoice wobble layout."],
+    ["model", "Sketched the data-model frob.", "Reviewed the model frob."],
+  ])("lists both entries when %s also sits after a hyphen", async (word, hyphenated, plain) => {
+    await filed({ engagementId: "Ops", date: monday, did: hyphenated })
+    await filed({ engagementId: "Ops", date: monday, did: plain })
+    const before = await journal()
+    const tag = plain.includes("wobble") ? "wobble" : "frob"
+    expect(await refusal("update_work", { entry: `the ${word} ${tag} one`, next: "Ship" })).toContain("2 entries match")
+    expect(await journal()).toEqual(before)
+  })
+
+  it("files a solution alone on its own contract when no contract pays the step", async () => {
+    const clientId = (await admin.createClient(userId, { name: "Dorado" })).id
+    const own = (await admin.createEngagement(userId, { clientId, name: "Retainer", dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 })).id
+    const step = { goal: null, outcome: null, doneOn: null, toMonth: null, fromMonth: "2026-10" } as const
+    const solutionId = (
+      await admin.createSolution(userId, { clientId, name: "Own home", engagementId: own, steps: [{ ...step, title: "Trial", state: "now", paidBy: null }] })
+    ).id
+    const { payload } = await callTool("log_work", { solution: "Own home", did: "Tried it." })
+    expect(payload.summary).toContain("It is on contract Dorado · Retainer too.")
+    expect(await stored(payload.entries[0].id)).toMatchObject({ solutionId, engagementId: own, stepTitle: "Trial" })
+  })
+
   it("writes what differs, and only once what repeats", async () => {
     const call = { engagementId: "Ops", date: monday, did: "Standup.", next: "n1" }
     const first = await filed(call)
