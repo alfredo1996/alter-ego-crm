@@ -19,8 +19,8 @@ describe("MonthlySummaryCard", () => {
     render(<MonthlySummaryCard {...base} />)
     expect(screen.getByText("This month in").nextSibling).toHaveTextContent("+€3200")
     expect(screen.getByText("This month in").nextSibling!.firstChild).toHaveClass("text-money-in")
-    expect(screen.getByText("This month out").nextSibling).toHaveTextContent("−€1312")
-    expect(screen.getByText("This month out").nextSibling!.firstChild).toHaveClass("text-money-out")
+    expect(screen.getByRole("link", { name: /^This month out/ })).toHaveTextContent("−€1312")
+    expect(screen.getByRole("link", { name: /^This month out/ }).firstChild).toHaveClass("text-money-out")
   })
 
   it("says how last month closed, from its own totals", () => {

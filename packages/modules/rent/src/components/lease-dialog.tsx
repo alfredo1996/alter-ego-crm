@@ -215,6 +215,7 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
                         variant="outline"
                         size="sm"
                         aria-label={t("lease.removeAgreed", { month: monthLabel(`${m}-01`) })}
+                        data-edit
                         onClick={() => setAgreed((old) => withoutMonth(old, m))}
                       >
                         {t("lease.remove")}

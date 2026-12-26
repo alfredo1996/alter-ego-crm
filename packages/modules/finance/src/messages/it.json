@@ -213,6 +213,7 @@
         "inAll": "in tutto",
         "later": "{date} · tra {days} giorni",
         "today": "Scade oggi",
+        "overdue": "{days, plural, one {In ritardo di # giorno} other {In ritardo di # giorni}}",
         "tomorrow": "Domani",
         "inDays": "Tra {days} giorni"
       },
@@ -404,6 +405,7 @@
       "transfers": "Trasferimenti",
       "match": "<n>{count}</n> su <n>{total}</n> corrispondono",
       "dateRange": "{from} – {to}",
+      "splitsLeftOut": "Le spese suddivise non compaiono nel filtro per categoria.",
       "removeDates": "Rimuovi filtro: Date {range}",
       "dates": "Date · {range}",
       "clearAll": "Cancella tutto",
@@ -765,7 +767,8 @@
         "group": "Gruppo",
         "color": "Colore",
         "pickColor": "Scegli il colore {color}",
-        "create": "Crea categoria"
+        "create": "Crea categoria",
+        "nameTaken": "Esiste già una categoria con questo nome"
       }
     },
     "goals": {

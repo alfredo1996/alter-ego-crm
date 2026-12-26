@@ -213,6 +213,7 @@
         "inAll": "in all",
         "later": "{date} · in {days} days",
         "today": "Due today",
+        "overdue": "{days, plural, one {Overdue # day} other {Overdue # days}}",
         "tomorrow": "Tomorrow",
         "inDays": "In {days} days"
       },
@@ -404,6 +405,7 @@
       "transfers": "Transfers",
       "match": "<n>{count}</n> of <n>{total}</n> match",
       "dateRange": "{from} to {to}",
+      "splitsLeftOut": "Split purchases are not listed under a category.",
       "removeDates": "Remove filter: Dates {range}",
       "dates": "Dates · {range}",
       "clearAll": "Clear All",
@@ -765,7 +767,8 @@
         "group": "Group",
         "color": "Color",
         "pickColor": "Select color {color}",
-        "create": "Create Category"
+        "create": "Create Category",
+        "nameTaken": "A category with this name already exists"
       }
     },
     "goals": {

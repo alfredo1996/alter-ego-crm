@@ -150,7 +150,10 @@ test.describe("Rent", () => {
     await expect(page.getByRole("listbox")).toBeHidden()
     await expect(leaseDialog).toBeVisible()
     await expect(property).toHaveValue("Via Nuova")
+    // No list left to close: the dialog holds typed text, so Escape keeps it and Cancel closes.
     await page.keyboard.press("Escape")
+    await expect(property).toHaveValue("Via Nuova")
+    await leaseDialog.getByRole("button", { name: "Cancel" }).click()
     await expect(leaseDialog).toBeHidden()
   })
 })

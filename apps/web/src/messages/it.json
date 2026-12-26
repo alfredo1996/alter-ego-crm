@@ -670,6 +670,8 @@
       "beforeVat": "Prima dell'IVA.",
       "notCovered": "Non coperto dalle altre fatture in questi mesi: {amount}",
       "notYetInvoiced": "Non ancora fatturato in questi mesi: {amount}",
+      "inProgress": "{month} è ancora in corso: {hours} h registrate finora",
+      "inProgressLeft": "{month} è ancora in corso: {hours} h registrate finora, {amount} da fatturare",
       "lessThanHours": "{amount} in meno rispetto alle ore: {amount} restano da fatturare.",
       "moreThanHours": "{amount} in più rispetto alle ore: conta come fatturato oltre le ore.",
       "moreThanNet": "Più dell'imponibile della {number} ({amount}).",
@@ -2541,7 +2543,8 @@
     "menu": {
       "more": "Altre azioni per {title}",
       "edit": "Modifica opportunità",
-      "delete": "Elimina opportunità"
+      "delete": "Elimina opportunità",
+      "createContract": "Crea contratto"
     },
     "card": {
       "overdue": "In ritardo",
@@ -2996,7 +2999,7 @@
     "since": "Cliente da {month}",
     "vat": "P. IVA <mono>{vat}</mono>",
     "moreActions": "Altre azioni",
-    "marginLine": "{margin} su {revenue} fatturati",
+    "marginLine": "{margin} su {revenue} di ricavi",
     "unpaid": "{n, plural, one {# fattura non pagata} other {# fatture non pagate}}, {late} · <link>Vedi fatture</link>",
     "lastMeeting": "Ultimo incontro{health, select, none {} other { {health}}} · {date}",
     "noneOverdue": "nessuna scaduta",
@@ -3044,6 +3047,7 @@
       "noHours": "Ancora nessuna ora registrata: registrale in Ore, oppure chiedi a Claude (log_time).",
       "noEnded": "Ancora nessun mese concluso registrato.",
       "allInvoiced": "I mesi conclusi sono tutti fatturati.",
+      "monthInvoiced": "{month} è tutto fatturato",
       "ahead": "Fatturati {amount} in più delle ore, di solito una fattura anticipata.",
       "closesAt": " A piano {month} chiude a {amount} il {day}.",
       "net": "{amount} netti"

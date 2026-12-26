@@ -98,6 +98,7 @@ export function PriceChangesField({
                 variant="ghost"
                 size="sm"
                 aria-label={t("costs.changes.removeFrom", { month: mon(c.from) })}
+                data-edit
                 onClick={() => onChange(changes.filter((x) => x !== c))}
               >
                 {t("costs.changes.remove")}
