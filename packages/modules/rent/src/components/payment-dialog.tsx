@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
+import { toast } from "@alter-ego/ui/use-toast"
 import { parseISO } from "date-fns"
 import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
@@ -72,16 +73,17 @@ function PaymentForm({ lease, tenant, month: opened, cellFor, months, accounts, 
   const [errors, setErrors] = useState<Record<string, string>>({})
   // Set once some rows are saved and others not: saving again would write the first ones twice.
   const [partial, setPartial] = useState(false)
-  const { busy, error, run } = useSubmit(() => {
-    onSaved()
-    onClose()
-  })
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }))
 
   const rent = toAmount(v.rent) ?? 0
   const contribution = toAmount(v.contribution) ?? 0
   const offset = v.offsetOn ? (toAmount(v.offset) ?? 0) : 0
   const total = Math.round((rent + contribution) * 100) / 100
+  const { busy, error, run } = useSubmit(() => {
+    toast({ title: t("payment.recorded", { amount: eurShort(total), tenant, month: fullMonth(v.month) }) })
+    onSaved()
+    onClose()
+  })
 
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()

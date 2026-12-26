@@ -180,6 +180,9 @@ test.describe("Italiano: Affitti", () => {
     await tenantDialog.getByRole("button", { name: "Salva" }).click()
     await expect(tenantDialog).toBeHidden()
 
+    // The tenant goes straight on to a lease; close it, to see the empty form and its errors.
+    await page.getByRole("dialog", { name: "Nuovo contratto" }).getByRole("button", { name: "Annulla" }).click()
+
     // A lease in a new house: the form with its errors, and the property list offering to add the name.
     await page.getByRole("button", { name: "Nuovo contratto" }).click()
     const leaseDialog = page.getByRole("dialog", { name: "Nuovo contratto" })
