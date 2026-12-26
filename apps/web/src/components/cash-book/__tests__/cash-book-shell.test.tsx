@@ -634,7 +634,7 @@ describe("CashBookShell, costs and loans", () => {
     ["", "October 2026"],
     ["&period=year", "Year 2026"],
   ])("opens Cost Centres from a link on the period it asks for (%s)", async (query, pressed) => {
-    url.search = `?tab=centres${query}`
+    goTo(`/cash-book?tab=centres${query}`)
     await show()
     const panel = within(await screen.findByRole("tabpanel", { name: "Cost Centres" }))
     expect(panel.getByRole("button", { pressed: true })).toHaveTextContent(pressed)
