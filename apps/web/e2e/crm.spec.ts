@@ -933,7 +933,7 @@ test.describe("CRM", () => {
 
     // #157: the Overdue link scrolls in code. The browser's own jump left an entry that Back could not leave.
     test("the Overdue link brings the overdue rows up from the calendar, and Back still changes the page", async ({ page }) => {
-      await navigateTo(page, "Deadlines", "/deadlines")
+      // Written before any page reads the deadlines: a page keeps what it read for a minute.
       await page.evaluate(
         async (title) => {
           const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
@@ -948,8 +948,6 @@ test.describe("CRM", () => {
         },
         uniqueName("Late"),
       )
-      // A client-side round trip reads them.
-      await navigateTo(page, "Tasks", "/tasks")
       await navigateTo(page, "Deadlines", "/deadlines")
       const size = page.viewportSize()!
       await page.setViewportSize({ width: size.width, height: 420 })
