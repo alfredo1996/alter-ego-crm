@@ -8,12 +8,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { toast } from "@alter-ego/ui/use-toast"
 import { useTranslations } from "next-intl"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { useCreateJournalEntry, useUpdateJournalEntry } from "@/hooks/use-journal"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
-import { linkOptions, replacementOf } from "@/lib/journal-threads"
+import { byMoment, linkOptions, replacementOf } from "@/lib/journal-threads"
 import { entryName, linesOf, stepNumberOf } from "@/lib/solution-journal"
 import { nowStep } from "@/lib/solutions"
 import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, journalEntrySchemas } from "@/types/schemas"
@@ -59,6 +59,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const isDecision = kind === "decision"
   const [contract, setContract] = useState((editing ? editing.engagementId : solution.engagementId) ?? NONE)
   const [time, setTime] = useState(editing?.time ?? "")
+  const timeInput = useRef<HTMLInputElement>(null)
   const [follows, setFollows] = useState(editing?.follows ?? NONE)
   const [replaces, setReplaces] = useState(editing?.replaces ?? NONE)
   const now = nowStep(solution.steps)
@@ -74,15 +75,15 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const saving = create.isPending || update.isPending
   const engagementId = contract === NONE ? null : contract
   const solutionId = editing ? editing.solutionId : solution.id
-  // What it already points at stays offered, wherever that entry is now.
-  const options = (kept: string | null | undefined, offered: (e: JournalEntry) => boolean) => {
-    const near = new Set(linkOptions(entries, { engagementId, solutionId }, editing?.id ?? null).filter(offered).map((e) => e.id))
-    return entries
-      .filter((e) => e.id !== editing?.id && (near.has(e.id) || e.id === kept))
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.getTime() - a.createdAt.getTime())
+  // What it already points at stays offered, wherever that entry is now, until the contract changes:
+  // the adapters then check the pointer again.
+  const options = (key: "follows" | "replaces", offered: (e: JournalEntry) => boolean) => {
+    const kept = engagementId === editing?.engagementId ? editing[key] : null
+    const near = new Set(linkOptions(entries, { engagementId, solutionId }, editing?.id ?? null, key).filter(offered).map((e) => e.id))
+    return entries.filter((e) => e.id !== editing?.id && (near.has(e.id) || e.id === kept)).sort((a, b) => byMoment(b, a))
   }
-  const followOptions = options(editing?.follows, () => true)
-  const replaceOptions = options(editing?.replaces, (e) => e.kind === "decision" && !replacementOf(entries.filter((x) => x.id !== editing?.id), e.id))
+  const followOptions = options("follows", () => true)
+  const replaceOptions = options("replaces", (e) => e.kind === "decision" && !replacementOf(entries.filter((x) => x.id !== editing?.id), e.id))
   // A pick the contract no longer allows reads as none.
   const picked = (value: string, list: JournalEntry[]) => (list.some((e) => e.id === value) ? value : NONE)
   const followsId = picked(follows, followOptions)
@@ -93,6 +94,10 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const textLabel = isDecision ? t("decision") : kind === "event" ? t("happened") : t("did")
 
   async function submit() {
+    // A half-typed time reads as "", which would save as no time at all.
+    if (timeInput.current?.validity.badInput) {
+      return setErrors([`${t("time")}: ${messages.invalidTime.charAt(0).toLowerCase()}${messages.invalidTime.slice(1)}`])
+    }
     const stepTitle = step === NO_STEP ? null : (solution.steps[Number(step) - 1]?.title ?? null)
     // An entry whose step left the road keeps the title it was filed under unless another is picked.
     const kept = editing?.stepTitle && step === NO_STEP && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : stepTitle
@@ -170,7 +175,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
           </div>
           <div className="space-y-2">
             <Label htmlFor="log-time">{t("time")}</Label>
-            <Input id="log-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            <Input ref={timeInput} id="log-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </div>
         </div>
         <div className="space-y-2">

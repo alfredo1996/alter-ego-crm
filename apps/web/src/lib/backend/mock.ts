@@ -6,7 +6,7 @@ import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC
 import { byActiveThenName } from "@/lib/collaborators"
 import { CONTRACT_HAS_HOURS, normalizeAmendments } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
-import { assertJournalLinks, journalCascade } from "@/lib/journal-threads"
+import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   capacityDocSchema,
@@ -784,9 +784,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     if (input.clientId !== undefined) {
       const clientId = input.clientId
       const moving = new Set([...solutions.values()].filter((x) => x.userId === userId && x.engagementId === engagementId).map((x) => x.id))
-      changeJournal(userId, (j) =>
-        (j.engagementId === engagementId || (j.solutionId !== null && moving.has(j.solutionId))) && j.clientId !== clientId ? { clientId } : null,
-      )
+      changeJournal(userId, journalMove(engagementId, moving, clientId))
       for (const [id, t] of tasks) {
         if (t.engagementId === engagementId) tasks.set(id, { ...t, clientId: input.clientId })
       }

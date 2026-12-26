@@ -41,6 +41,21 @@ describe("threads", () => {
     expect(openThreads(all, "2026-11-10").map((t) => [t.entry.id, t.days])).toEqual([["b", 9], ["d", 2], ["z", 1]])
   })
 
+  it("orders one day by the entry's time, not by when it was typed in", () => {
+    const day = [entry("late", { next: "n", time: "17:00" }), entry("early", { next: "n", time: "09:00", createdAt: new Date(1) })]
+    expect(openThreads(day, "2026-11-10").map((t) => t.entry.id)).toEqual(["early", "late"])
+  })
+
+  it.each([["as written", false], ["reversed", true]])("reads a decision replaced twice by its later replacement, entries %s", (_, reversed) => {
+    const twice = [entry("p", { kind: "decision" }), entry("q", { kind: "decision", replaces: "p" }), entry("r", { kind: "decision", replaces: "p", date: "2026-11-02" })]
+    expect(currentDecision(reversed ? twice.reverse() : twice, "p")?.id).toBe("r")
+  })
+
+  it("offers to replace no decision that takes over from the edited one, however far down", () => {
+    const line = [entry("p"), entry("q", { replaces: "p" }), entry("r", { replaces: "q" }), entry("s")]
+    expect(linkOptions(line, { solutionId: "s1", engagementId: null }, "p", "replaces").map((e) => e.id)).toEqual(["s"])
+  })
+
   it("reads a missing pointer as a thread that starts there", () => {
     expect(all.map((e) => previousEntry(all, e)?.id ?? null)).toEqual([null, "a", "a", null, "y", "x", null])
   })

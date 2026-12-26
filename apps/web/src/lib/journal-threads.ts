@@ -11,6 +11,10 @@ export type JournalHome = Pick<JournalEntry, "engagementId" | "solutionId">
 export const sharesHome = (a: JournalHome, b: JournalHome): boolean =>
   (!!a.engagementId && a.engagementId === b.engagementId) || (!!a.solutionId && a.solutionId === b.solutionId)
 
+/** Ascending: the day, then the hour (none reads as the start of the day), then the order of writing. */
+export const byMoment = (a: JournalEntry, b: JournalEntry): number =>
+  a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? "") || a.createdAt.getTime() - b.createdAt.getTime()
+
 /** The entry this one continues; null when it names none, itself, or one that is gone. */
 export function previousEntry(entries: JournalEntry[], entry: JournalEntry): JournalEntry | null {
   return entries.find((e) => e.id === entry.follows && e.id !== entry.id) ?? null
@@ -31,13 +35,14 @@ export const daysWaiting = (date: string, today: string): number => Math.max(0, 
 export function openThreads(entries: JournalEntry[], today: string): { entry: JournalEntry; days: number }[] {
   return entries
     .filter((e) => threadState(entries, e) === "open")
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort(byMoment)
     .map((entry) => ({ entry, days: daysWaiting(entry.date, today) }))
 }
 
 /** The decision that took over from this one; null while it stands. */
 export function replacementOf(entries: JournalEntry[], id: string): JournalEntry | null {
-  return entries.find((e) => e.replaces === id && e.id !== id) ?? null
+  // The latest, should two ever name the same one: the answer must not depend on the order read.
+  return entries.filter((e) => e.replaces === id && e.id !== id).sort(byMoment).at(-1) ?? null
 }
 
 /** The decision that stands today in the line this one belongs to. */
@@ -53,13 +58,13 @@ export function currentDecision(entries: JournalEntry[], id: string): JournalEnt
   return current
 }
 
-/** What an entry may continue or replace: the others of its contract or solution, without the ones that follow it. */
-export function linkOptions(entries: JournalEntry[], home: JournalHome, selfId: string | null): JournalEntry[] {
+/** What an entry may continue or replace: the others of its contract or solution, without the ones that come after it by `key`. */
+export function linkOptions(entries: JournalEntry[], home: JournalHome, selfId: string | null, key: "follows" | "replaces" = "follows"): JournalEntry[] {
   const after = new Set(selfId ? [selfId] : [])
   for (let grew = after.size > 0; grew; ) {
     grew = false
     for (const e of entries) {
-      if (e.follows && after.has(e.follows) && !after.has(e.id)) {
+      if (e[key] && after.has(e[key]) && !after.has(e.id)) {
         after.add(e.id)
         grew = true
       }
@@ -76,11 +81,11 @@ export type JournalChange = Partial<Pick<JournalEntry, "engagementId" | "solutio
  */
 export function journalCascade(
   entries: JournalEntry[],
-  change: (e: JournalEntry) => "delete" | JournalChange | null,
+  change: (e: JournalEntry, byId: ReadonlyMap<string, JournalEntry>) => "delete" | JournalChange | null,
 ): { deletes: string[]; updates: { id: string; fields: JournalChange }[] } {
-  const changes = entries.map((e) => [e, change(e)] as const)
-  const gone = new Set(changes.filter(([, c]) => c === "delete").map(([e]) => e.id))
   const byId = new Map(entries.map((e) => [e.id, e]))
+  const changes = entries.map((e) => [e, change(e, byId)] as const)
+  const gone = new Set(changes.filter(([, c]) => c === "delete").map(([e]) => e.id))
   const survivor = (from: string, key: "follows" | "replaces"): string | null => {
     const seen = new Set<string>()
     let id: string | null = from
@@ -102,6 +107,30 @@ export function journalCascade(
     return Object.keys(fields).length ? [{ id: e.id, fields }] : []
   })
   return { deletes: [...gone], updates }
+}
+
+/**
+ * A contract moving to another client with its solutions (`moving`): their entries go along. An entry
+ * that also names what stays lets go of it, and no pointer is left across the two clients.
+ */
+export function journalMove(engagementId: string, moving: ReadonlySet<string>, clientId: string): Parameters<typeof journalCascade>[1] {
+  const onContract = (e: JournalEntry) => e.engagementId === engagementId
+  const onSolution = (e: JournalEntry) => !!e.solutionId && moving.has(e.solutionId)
+  const clientAfter = (e: JournalEntry) => (onContract(e) || onSolution(e) ? clientId : e.clientId)
+  return (e, byId) => {
+    const fields: JournalChange = {}
+    // Filtered on the stored client: the edit form sends clientId on every save.
+    if (clientAfter(e) !== e.clientId) {
+      fields.clientId = clientId
+      if (e.solutionId && !onSolution(e)) fields.solutionId = null
+      if (e.engagementId && !onContract(e)) fields.engagementId = null
+    }
+    for (const key of ["follows", "replaces"] as const) {
+      const target = e[key] ? byId.get(e[key]) : undefined
+      if (target && clientAfter(target) !== clientAfter(e)) fields[key] = null
+    }
+    return Object.keys(fields).length ? fields : null
+  }
 }
 
 /**

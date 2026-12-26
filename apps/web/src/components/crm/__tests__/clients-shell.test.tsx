@@ -372,6 +372,11 @@ describe("describeClientDeletion", () => {
   })
 
   // A solution's nine sections and data model go with it: counted, and no charge to the plan.
+  it("counts the journal entries that are on no solution", () => {
+    expect(describeClientDeletion(t, "Acme", 0, 0, 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 journal entry on no solution.')
+    expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0, 0, 0, 2)).toContain("1 contract and 2 journal entries on no solution")
+  })
+
   it("counts solutions", () => {
     expect(describeClientDeletion(t, "Acme", 1, 0, 0, 0, 0, 2)).toContain("1 contract and 2 solutions")
     expect(describeClientDeletion(t, "Acme", 0, 0, 0, 0, 0, 1)).toBe('"Acme" is deleted along with 1 solution.')

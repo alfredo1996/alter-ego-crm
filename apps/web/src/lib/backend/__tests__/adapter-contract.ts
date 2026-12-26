@@ -1795,6 +1795,51 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect((await entries()).has(onSolution.id)).toBe(true)
         await db.deleteClient(userId, next.id)
       })
+
+      // The solution is on one contract and the entry also names a second: whichever moves takes the
+      // entry, which lets go of what stayed, so no client's delete takes another's history.
+      it.each([["the other contract", "solutionId"], ["the solution's contract", "engagementId"]] as const)(
+        "moving %s clears the entry's %s and the pointers across the two clients",
+        async (which, cleared) => {
+          const { client, contract, solution, add, entries } = await home(`Journal Split ${cleared}`)
+          const second = await db.createEngagement(userId, { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 })
+          const [moving, staying] = cleared === "solutionId" ? [second, contract] : [contract, second]
+          const stayed = cleared === "solutionId" ? { solutionId: solution.id } : { engagementId: second.id }
+          const left = await add({ ...stayed, kind: "decision" })
+          const both = await add({ engagementId: second.id, solutionId: solution.id, kind: "decision", follows: left.id, replaces: left.id })
+          const behind = await add({ ...stayed, follows: both.id })
+          const next = await db.createClient(userId, { name: `Journal Split To ${cleared}` })
+
+          await db.updateEngagement(userId, moving.id, { clientId: next.id })
+          // The edit form sends clientId on every save.
+          await db.updateEngagement(userId, staying.id, { clientId: client.id })
+
+          const all = await entries()
+          expect(all.get(both.id), which).toMatchObject({ clientId: next.id, [cleared]: null, follows: null, replaces: null })
+          expect(all.get(left.id)).toMatchObject({ clientId: client.id, ...stayed })
+          expect(all.get(behind.id)).toMatchObject({ clientId: client.id, follows: null })
+          await db.deleteClient(userId, client.id)
+          expect((await entries()).has(both.id)).toBe(true)
+          await db.deleteClient(userId, next.id)
+          expect((await entries()).has(both.id)).toBe(false)
+        },
+      )
+
+      // The rules look a parent up for each entry that changes client: 20 lookups a batch on Firestore.
+      it("moves a contract whose entries sit on more solutions than one batch can look up", async () => {
+        const { client, contract, add, entries } = await home("Journal Wide Move")
+        const made: string[] = []
+        for (let i = 0; i < 25; i++) {
+          const solution = await db.createSolution(userId, { clientId: client.id, engagementId: contract.id, name: `Wide ${i}` })
+          made.push((await add({ solutionId: solution.id })).id)
+        }
+        const next = await db.createClient(userId, { name: "Journal Wide Destination" })
+        await db.updateEngagement(userId, contract.id, { clientId: next.id })
+        const all = await entries()
+        expect(made.map((id) => all.get(id)?.clientId)).toEqual(made.map(() => next.id))
+        await db.deleteClient(userId, next.id)
+        await db.deleteClient(userId, client.id)
+      }, 30_000)
     })
 
     // ── Invoices (a customer's record of issued paper) ───────────────────

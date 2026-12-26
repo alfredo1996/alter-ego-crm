@@ -2641,7 +2641,8 @@
       "tasks": "{n, plural, one {# task} other {# tasks}}",
       "meetings": "{n, plural, one {# meeting} other {# meetings}}",
       "invoices": "{n, plural, one {# invoice} other {# invoices}}",
-      "solutions": "{n, plural, one {# solution} other {# solutions}}"
+      "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "journal": "{n, plural, one {# journal entry on no solution} other {# journal entries on no solution}}"
     },
     "card": {
       "more": "More actions for {name}",
@@ -3676,9 +3677,10 @@
       "description": "\"{title}\" is removed from the road. This can't be undone."
     },
     "deleteSolution": {
-      "description": "\"{name}\" is deleted, with its nine sections, its data model and its journal. This can't be undone.",
+      "description": "\"{name}\" is deleted, with its nine sections and its data model. This can't be undone.",
       "toast": "Solution \"{name}\" deleted.",
-      "journal": "{n, plural, one {# journal entry only on this solution is deleted with it.} other {# journal entries only on this solution are deleted with it.}}"
+      "journal": "{n, plural, one {# journal entry only on this solution is deleted with it.} other {# journal entries only on this solution are deleted with it.}}",
+      "kept": "{n, plural, one {# journal entry stays on its contract.} other {# journal entries stay on their contract.}}"
     },
     "discard": {
       "title": "Discard Changes",

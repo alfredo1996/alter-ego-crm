@@ -44,7 +44,7 @@ import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, storedFiles } from "@/lib/invoice-files"
-import { assertJournalLinks, journalCascade } from "@/lib/journal-threads"
+import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   assignmentFields,
@@ -614,12 +614,13 @@ function createFirebaseAuthAdapter(): AuthAdapter {
 // batches commit in parallel, far faster than one round trip per document.
 async function commitInChunks(
   refs: DocumentReference<unknown>[],
-  write: (batch: WriteBatch, ref: DocumentReference<unknown>) => void
+  write: (batch: WriteBatch, ref: DocumentReference<unknown>) => void,
+  size = 500
 ): Promise<void> {
   const commits: Promise<void>[] = []
-  for (let i = 0; i < refs.length; i += 500) {
+  for (let i = 0; i < refs.length; i += size) {
     const batch = writeBatch(getFirebaseDb())
-    for (const ref of refs.slice(i, i + 500)) write(batch, ref)
+    for (const ref of refs.slice(i, i + size)) write(batch, ref)
     commits.push(batch.commit())
   }
   await Promise.all(commits)
@@ -650,7 +651,11 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
     return doc(db, `users/${userId}/${colName}/${docId}`)
   }
 
-  /** A delete or a move applied to the journal, pointers included (lib/journal-threads). One batch up to 500 writes. */
+  /**
+   * A delete or a move applied to the journal, pointers included (lib/journal-threads). One batch up
+   * to 500 writes; a move goes 20 at a time, since the rules look up a parent for each new clientId
+   * and Firestore allows 20 lookups a batch.
+   */
   async function changeJournal(userId: string, change: Parameters<typeof journalCascade>[1]): Promise<void> {
     const snap = await getDocs(col(userId, "journal"))
     const { deletes, updates } = journalCascade(snap.docs.map((d) => mapJournalEntry(docData(d))), change)
@@ -662,6 +667,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
         if (fields) batch.update(ref, { ...fields, updatedAt: now() })
         else batch.delete(ref)
       },
+      updates.some((u) => u.fields.clientId !== undefined) ? 20 : 500,
     )
   }
 
@@ -1307,9 +1313,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
         const clientId = input.clientId
         const moved = await getDocs(query(col(userId, "solutions"), where("engagementId", "==", engagementId)))
         const moving = new Set(moved.docs.map((d) => d.id))
-        await changeJournal(userId, (j) =>
-          (j.engagementId === engagementId || (j.solutionId !== null && moving.has(j.solutionId))) && j.clientId !== clientId ? { clientId } : null,
-        )
+        await changeJournal(userId, journalMove(engagementId, moving, clientId))
       }
       const snap = await readBack(ref)
       return mapEngagement(docData(snap))

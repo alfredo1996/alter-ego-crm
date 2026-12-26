@@ -61,6 +61,11 @@ describe("journalItems", () => {
     expect(ids(filter)).toEqual(expected)
   })
 
+  it("puts the later time of a day first, whichever was written first", () => {
+    const day = [entry({ id: "late", time: "15:00", createdAt: at(1) }), entry({ id: "early", time: "09:00", createdAt: at(2) })]
+    expect(journalItems({ ...input, entries: day, meetings: [], steps: [] }).map((i) => i.id)).toEqual(["late", "early"])
+  })
+
   it("a done step is dated by the day it was done", () => {
     expect(journalItems(input, "steps")[0]).toMatchObject({ type: "step", date: "2026-09-12", number: 1 })
   })

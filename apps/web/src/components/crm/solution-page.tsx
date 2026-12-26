@@ -354,6 +354,7 @@ function SolutionBody({
   const pipeline = pipelineSteps(solution.steps, opportunities)
   /** Entries on no contract go with the solution (lib/journal-threads). */
   const onlyHere = journal.filter((e) => e.solutionId === solution.id && !e.engagementId).length
+  const onContracts = journal.filter((e) => e.solutionId === solution.id && e.engagementId).length
   /** The solution's own contract and the contracts its steps follow: their meetings are the Journal's calls. */
   const journalContracts = solutionContractIds(solution, opportunities)
   /** The client's contracts and open opportunities: what a step can be paid by. */
@@ -1208,6 +1209,7 @@ function SolutionBody({
         description={[
           t("solutionPage.deleteSolution.description", { name: solution.name }),
           ...(onlyHere > 0 ? [t("solutionPage.deleteSolution.journal", { n: onlyHere })] : []),
+          ...(onContracts > 0 ? [t("solutionPage.deleteSolution.kept", { n: onContracts })] : []),
         ].join(" ")}
         confirmLabel={t("solutionPage.page.deleteSolution")}
         isPending={remove.isPending}

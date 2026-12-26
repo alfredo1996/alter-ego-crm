@@ -25,7 +25,7 @@ import { ContractMarginTable, MarginPill, type ContractMargin } from "@/componen
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
-import { useJournal } from "@/hooks/use-journal"
+import { fetchJournal, useJournal } from "@/hooks/use-journal"
 import { fetchTimecards, useTimecards } from "@/hooks/use-timecards"
 import {
   allocationsAfterEnd,
@@ -92,7 +92,6 @@ export function useContractActions({
   const createEngagement = useCreateEngagement(userId)
   const updateEngagement = useUpdateEngagement(userId)
   const deleteEngagement = useDeleteEngagement(userId)
-  const journal = useJournal(userId).data ?? []
   const queryClient = useQueryClient()
   const t = useTranslations()
 
@@ -123,6 +122,7 @@ export function useContractActions({
   // Only the dialogs read the hours (past a new end, the rate lock, a delete, a reprice); a page that
   // never shows them never waits for them. The client page has them already, from the same query.
   const { data: timecards = [] } = useTimecards(asked || editingEngagement ? userId : undefined)
+  const { data: journal = [] } = useJournal(asked ? userId : undefined)
 
   function ask(action: ContractAction, engagement: Engagement, from: HTMLElement | null) {
     if (!userId) return
@@ -133,6 +133,7 @@ export function useContractActions({
     setAsked({ action, engagement, ask, status: "loading" })
     Promise.all([
       fetchTimecards(queryClient, userId),
+      fetchJournal(queryClient, userId),
       queryClient.refetchQueries({ queryKey: ["invoices", userId] }, { throwOnError: true }),
     ]).then(
       () => settle("open"),

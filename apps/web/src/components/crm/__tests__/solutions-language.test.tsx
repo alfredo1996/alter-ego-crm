@@ -140,7 +140,7 @@ describe.each([
       moves: ["Anticipa", "Posticipa"], del: "Elimina passo", titleError: "Dai un nome al passo", outcomeError: "Di' com'è andata per segnare il passo Fatto", nowError: "Il passo 2 è Adesso: segnalo Fatto o impostalo a Dopo prima",
       delText: "\"MVP on the client's server\" viene tolto dal percorso. Non si può annullare.",
     },
-    del: { menu: "Elimina soluzione", text: "\"Guest 360\" viene eliminata, con le sue nove sezioni, il suo modello dati e il suo diario. Non si può annullare." },
+    del: { menu: "Elimina soluzione", text: "\"Guest 360\" viene eliminata, con le sue nove sezioni e il suo modello dati. Non si può annullare." },
   },
   {
     language: "en" as const, back: "Back to Solutions", pills: ["Building", "Product"], meta: ["at risk on 20 Oct 2026", "Last meeting 25 Oct · "],
@@ -157,7 +157,7 @@ describe.each([
       moves: ["Move Earlier", "Move Later"], del: "Delete Step", titleError: "Name the step", outcomeError: "Say what came of it to mark the step Done", nowError: "Step 2 is Now: mark it Done or set it to Next first",
       delText: "\"MVP on the client's server\" is removed from the road. This can't be undone.",
     },
-    del: { menu: "Delete Solution", text: "\"Guest 360\" is deleted, with its nine sections, its data model and its journal. This can't be undone." },
+    del: { menu: "Delete Solution", text: "\"Guest 360\" is deleted, with its nine sections and its data model. This can't be undone." },
   },
 ])("a solution's page under $language", (w) => {
   it("reads its way back, pills, meta line and actions in the language", async () => {

@@ -524,16 +524,19 @@ describe("Edit Details and Delete Solution", () => {
     await waitFor(() => expect(button("More actions")).toHaveFocus())
   })
 
-  it("says how many journal entries go with the solution: the ones on no contract", async () => {
+  it.each([
+    ["one on no contract, one on a contract", [null, "e1"], "1 journal entry only on this solution is deleted with it. 1 journal entry stays on its contract."],
+    ["all on a contract", ["e1", "e1"], "This can't be undone. 2 journal entries stay on their contract."],
+  ])("says which journal entries go with the solution and which stay: %s", async (_, contracts, said) => {
     const stored = DATA.getJournal
-    DATA.getJournal = [{ id: "j1", solutionId: "s1", engagementId: null }, { id: "j2", solutionId: "s1", engagementId: "e1" }].map((e) => ({
-      ...e, clientId: "c1", kind: "work", date: "2026-10-01", text: e.id, decisions: [], links: [], createdAt: new Date(),
+    DATA.getJournal = contracts.map((engagementId, i) => ({
+      id: `j${i}`, solutionId: "s1", engagementId, clientId: "c1", kind: "work", date: "2026-10-01", text: "Did.", decisions: [], links: [], createdAt: new Date(),
     }))
     try {
       await show()
       fireEvent.keyDown(button("More actions"), { key: "Enter" })
       fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Solution" }))
-      expect(await screen.findByRole("alertdialog", { name: "Delete Solution" })).toHaveTextContent("1 journal entry only on this solution is deleted with it.")
+      expect(await screen.findByRole("alertdialog", { name: "Delete Solution" })).toHaveTextContent(said)
     } finally {
       DATA.getJournal = stored
     }
@@ -999,6 +1002,90 @@ describe("the journal", () => {
     })
   })
 
+  it("offers under Continues and Replaces what the picked contract allows, and files it on that contract", async () => {
+    const entries = [
+      entry({ id: "j1", solutionId: null, engagementId: "e4", text: "On the MVP contract." }),
+      entry({ id: "j2", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-22", text: "Old pick.", stepTitle: null }),
+      entry({ id: "j3", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-23", text: "New pick.", stepTitle: null, replaces: "j2" }),
+      entry({ id: "j4", solutionId: null, engagementId: "e2", date: "2026-10-24", text: "Pilot session." }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      await pick(within(dialog).getByRole("combobox", { name: "Type" }), "Decision")
+      const offered = async (name: string) => {
+        fireEvent.keyDown(within(dialog).getByRole("combobox", { name }), { key: "Enter" })
+        const options = (await screen.findAllByRole("option")).map((o) => o.textContent)
+        fireEvent.keyDown(screen.getByRole("option", { name: "Nothing" }), { key: "Enter" })
+        return options
+      }
+      expect(await offered("Continues")).toEqual(["Nothing", "27 Oct: On the MVP contract."])
+      await pick(within(dialog).getByRole("combobox", { name: "Contract" }), "Search pilot")
+      expect(await offered("Continues")).toEqual(["Nothing", "24 Oct: Pilot session.", "23 Oct: New pick.", "22 Oct: Old pick."])
+      expect(await offered("Replaces")).toEqual(["Nothing", "23 Oct: New pick."])
+      type(within(dialog).getByRole("textbox", { name: "Decision" }), "Ship it.")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      await waitFor(() => expect(writes.createJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.createJournalEntry.mock.calls[0]).toMatchObject(["u1", { engagementId: "e2" }])
+    })
+  })
+
+  const filed = [
+    entry({ id: "j1", text: "First." }),
+    entry({ id: "j2", kind: "decision", date: "2026-10-22", text: "Old pick.", stepTitle: null }),
+    entry({ id: "j3", kind: "decision", engagementId: "e2", date: "2026-10-28", time: "08:15", text: "New pick.", stepTitle: null, follows: "j1", replaces: "j2" }),
+  ]
+  const editNewPick = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Edit decision of 28 Oct/ }))
+    return screen.findByRole("dialog", { name: "Edit Decision" })
+  }
+
+  it("saves an untouched entry with the time, contract and pointers it had", async () => {
+    await withJournal(filed, async () => {
+      const dialog = await editNewPick()
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
+      await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j3", { time: "08:15", engagementId: "e2", follows: "j1", replaces: "j2" }])
+    })
+  })
+
+  it("drops a Continues the new contract no longer shares with the entry", async () => {
+    const entries = [
+      entry({ id: "far", solutionId: "s1", engagementId: "e4", text: "Elsewhere." }),
+      entry({ id: "j2", engagementId: "e4", text: "Followed it.", follows: "far" }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Edit session of 27 Oct: Followed it/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Work Session" })
+      await pick(within(dialog).getByRole("combobox", { name: "Contract" }), "No contract")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
+      await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j2", { engagementId: null, follows: null }])
+    })
+  })
+
+  it("does not offer a decision its own replacement", async () => {
+    await withJournal(filed, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Edit decision of 22 Oct/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Decision" })
+      fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Replaces" }), { key: "Enter" })
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Nothing"])
+    })
+  })
+
+  it("says so and saves nothing when the time is half typed", async () => {
+    await withJournal([], async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      type(within(dialog).getByRole("textbox", { name: "Did" }), "Worked.")
+      // What a browser reports for "10:--": an empty value and badInput.
+      Object.defineProperty(within(dialog).getByLabelText("Time"), "validity", { value: { badInput: true } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent("Time: invalid time: use HH:MM")
+      expect(writes.createJournalEntry).not.toHaveBeenCalled()
+    })
+  })
+
   it("says what an entry continues, whether its next step still waits, and what was replaced", async () => {
     const entries = [
       entry({ id: "j1", next: "Pick the store." }),
@@ -1040,12 +1127,18 @@ describe("Present", () => {
   /** A contract without a name reads as its rate: the money Present must hide. */
   const priced = ROAD
   const withRate = async (body: () => Promise<void>) => {
+    const journal = DATA.getJournal
+    // Most entries are on the solution's contract: its line must not say the rate either.
+    DATA.getJournal = [
+      { id: "p1", userId: "u1", clientId: "c1", solutionId: "s4", engagementId: "e4", kind: "work", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: null, text: "Loaded.", decisions: [], links: [], next: null, source: null, createdAt: new Date(), updatedAt: new Date() },
+    ]
     const stored = DATA.getEngagements
     DATA.getEngagements = (stored as { id: string }[]).map((e) => (e.id === "e4" ? { ...e, name: null } : e))
     try {
       await withSolution(priced, body)
     } finally {
       DATA.getEngagements = stored
+      DATA.getJournal = journal
     }
   }
 

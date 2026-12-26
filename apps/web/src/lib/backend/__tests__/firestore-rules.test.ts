@@ -1145,7 +1145,8 @@ describe("journal validation", () => {
     for (const bad of [
       { kind: "call" }, { kind: null }, { solutionId: "" }, { solutionId: null }, { solutionId: null, engagementId: null }, { clientId: "" },
       { engagementId: "" }, { engagementId: 3 }, { engagementId: "x".repeat(201) }, { time: "9:30" }, { time: "24:00" }, { time: 930 },
-      { follows: "" }, { follows: "x".repeat(201) }, { replaces: "j1" }, { kind: "event", replaces: "j1" },
+      { follows: "" }, { follows: "x".repeat(201) }, { follows: 3 }, { replaces: "j1" }, { kind: "event", decisions: [], replaces: "j1" },
+      ...["", 3, "x".repeat(201)].map((replaces) => ({ kind: "decision", decisions: [], replaces })),
       { date: "2026-02-30x" }, { date: "7 Nov" }, { userId: OTHER },
     ]) {
       await expect(setDoc(mine("journal"), validJournalEntry(bad)), JSON.stringify(bad)).rejects.toThrow()
@@ -1194,7 +1195,8 @@ describe("journal validation", () => {
   })
   it("never lets an update change the kind, or the client on its own", async () => {
     const ref = mine("journal")
-    await setDoc(ref, validJournalEntry())
+    // No decisions on it, so only the lock on kind refuses the change.
+    await setDoc(ref, validJournalEntry({ decisions: [] }))
     await updateDoc(ref, { text: "Edited" })
     await expect(updateDoc(ref, { kind: "decision" })).rejects.toThrow()
     await expect(updateDoc(ref, { clientId: "c2" })).rejects.toThrow()

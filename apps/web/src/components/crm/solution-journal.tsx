@@ -65,7 +65,8 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
   }
 
   const head = (label: string, chip?: React.ReactNode, entry?: JournalEntry) => {
-    const contract = entry?.engagementId ? engagements.find((e) => e.id === entry.engagementId) : undefined
+    // Never presenting: a contract with no name is labelled by its rate.
+    const contract = !readOnly && entry?.engagementId ? engagements.find((e) => e.id === entry.engagementId) : undefined
     return (
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">{label}</span>
