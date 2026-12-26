@@ -354,9 +354,26 @@ function SolutionBody({
   const cardUnit = cardContract ? contractUnit(cardContract) : "day"
   const cardLine = cardUsage ? t("solutionPage.now.used", { unit: cardUnit, used: decimal(inContractUnit(cardUsage.used, cardUnit)), total: countIn(cardUsage.total, cardUnit) }) : null
   const cardTasks = cardContract ? sortTasks(tasks.filter((x) => !x.isDone && x.engagementId === cardContract.id)) : []
+  const cardDays = present ? null : cardUsage ? (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-medium tabular-nums">{cardLine}</p>
+      <ProgressBar value={cardUsage.used / cardUsage.total} tone={isOverBudget(cardUsage) ? "danger" : "default"} label={t("solutionPage.now.barLabel", { unit: cardUnit })} />
+    </div>
+  ) : (
+    <p className="text-sm font-medium">{t("solutionPage.now.tm")}</p>
+  )
+  const cardContractLine = cardContract && (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span>
+        {t(nowContract ? "solutionPage.now.contract" : "solutionPage.now.solutionContract", { rest: `${present ? "" : `${engagementLabel(cardContract)} · `}${contractStateLabel(cardContract, t).toLowerCase()}` })}
+        {cardCall && t("solutionPage.now.lastCall", { date: formatMeetingDate(cardCall.date) })}
+      </span>
+      {cardHealth?.health && <StatusDot tone={MEETING_HEALTH[cardHealth.health].tone}>{t(`consulting.health.${cardHealth.health}`)}</StatusDot>}
+    </div>
+  )
   const late = !present && !!now && isStepLate(solution.status, now, today)
   // The whole journal: an entry picked up from elsewhere is no longer open.
-  const leftOpen = present ? undefined : openThreads(journal, today).filter(({ entry }) => entry.solutionId === solution.id).at(-1)
+  const leftOpen = present ? undefined : openThreads(journal, today).filter(({ entry }) => entry.solutionId === solution.id && entry.date <= today).at(-1)
   const pipeline = pipelineSteps(solution.steps, opportunities)
   /** Entries on no contract go with the solution (lib/journal-threads). */
   const onlyHere = journal.filter((e) => e.solutionId === solution.id && !e.engagementId).length
@@ -1005,32 +1022,16 @@ function SolutionBody({
           )}
           {!nowContract && (
             <p className="text-sm">
-              {nowPayer ? t("solutionPage.now.noContract") : t("solutionPage.now.nobody")}
+              {t(nowPayer?.type === "contract" ? "solutionPage.road.contractGone" : nowPayer ? "solutionPage.now.noContract" : "solutionPage.now.nobody")}
             </p>
           )}
           {cardContract && (
             <>
               {/* Another contract than the step's is named first, so its days are not read as the step's. */}
-              <div className={cn("flex gap-1.5", nowContract ? "flex-col" : "flex-col-reverse")}>
-                {present ? null : cardUsage ? (
-                  <div className="flex flex-col gap-1.5">
-                    <p className="text-sm font-medium tabular-nums">{cardLine}</p>
-                    <ProgressBar
-                      value={cardUsage.used / cardUsage.total}
-                      tone={isOverBudget(cardUsage) ? "danger" : "default"}
-                      label={t("solutionPage.now.barLabel", { unit: cardUnit })}
-                    />
-                  </div>
-                ) : (
-                  <p className="text-sm font-medium">{t("solutionPage.now.tm")}</p>
-                )}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span>
-                    {t(nowContract ? "solutionPage.now.contract" : "solutionPage.now.solutionContract", { rest: `${present ? "" : `${engagementLabel(cardContract)} · `}${contractStateLabel(cardContract, t).toLowerCase()}` })}
-                    {cardCall && t("solutionPage.now.lastCall", { date: formatMeetingDate(cardCall.date) })}
-                  </span>
-                  {cardHealth?.health && <StatusDot tone={MEETING_HEALTH[cardHealth.health].tone}>{t(`consulting.health.${cardHealth.health}`)}</StatusDot>}
-                </div>
+              <div className="flex flex-col gap-1.5">
+                {!nowContract && cardContractLine}
+                {cardDays}
+                {nowContract && cardContractLine}
               </div>
               <div className="flex flex-col gap-2">
                 <p className="text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t("solutionPage.now.openTasks")}</p>

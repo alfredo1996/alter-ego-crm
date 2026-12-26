@@ -130,11 +130,16 @@ describe("the Solutions catalog", () => {
     { today: new Date(2026, 11, 1), status: "building" as const, late: 1 },
     { today: new Date(2026, 11, 1), status: "delivered" as const, late: 0 },
     { today: new Date(2026, 11, 1), status: "retired" as const, late: 0 },
-  ])("says Late on a row whose Now step is past its last month: $status on $today", async ({ today, status, late }) => {
+    { today: new Date(2026, 11, 1), status: "proposed" as const, late: 1 },
+    { today: new Date(2026, 11, 1), status: "building" as const, late: 0, open: true },
+    { today: new Date(2026, 11, 1), status: "building" as const, late: 0, search: "?present=1" },
+  ])("says Late on a row whose Now step is past its last month: $status on $today $search", async ({ today, status, late, open, search }) => {
     vi.useFakeTimers({ toFake: ["Date"], now: today })
     try {
-      await withData({ getSolutions: [solution({ ...ROAD, status })] }, async () => {
-        await show()
+      // `open`: the Now step has no last month.
+      const steps = open ? ROAD.steps.map((x) => (x.state === "now" ? { ...x, toMonth: null } : x)) : ROAD.steps
+      await withData({ getSolutions: [solution({ ...ROAD, status, steps })] }, async () => {
+        await show(search)
         expect(within(card("Guest 360")).queryAllByText("Late")).toHaveLength(late)
       })
     } finally {

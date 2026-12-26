@@ -285,7 +285,7 @@ export function pipelineSteps(
 
 /**
  * The row's days column: the days (hours on an hourly contract) the Now step's contract has used, or the
- * solution's own when no step is Now, then the steps an open opportunity pays for: "6.5 of 11 days · 2 steps
+ * solution's own when no step is Now or its contract is gone, then the steps an open opportunity pays for: "6.5 of 11 days · 2 steps
  * in the pipeline". Either part alone when the other is missing; null with neither.
  */
 export function usageSummary(
@@ -298,8 +298,7 @@ export function usageSummary(
 ): string | null {
   const now = nowStep(solution.steps)
   const payer = now && stepContract(now, opportunities)
-  const id = payer?.type === "contract" ? payer.id : solution.engagementId
-  const contract = engagements.find((e) => e.id === id)
+  const contract = (payer?.type === "contract" ? engagements.find((e) => e.id === payer.id) : undefined) ?? engagements.find((e) => e.id === solution.engagementId)
   const usage = contract && stepUsage(contract, timecards, today)
   const unit = contract ? contractUnit(contract) : "day"
   const days = usage && `${t("solutions.usage.of", { used: decimal(inContractUnit(usage.used, unit)), total: countIn(usage.total, unit) })}${isOverBudget(usage) ? t("solutions.usage.over") : ""}`
