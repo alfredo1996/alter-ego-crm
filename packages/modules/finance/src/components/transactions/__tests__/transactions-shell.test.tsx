@@ -23,11 +23,6 @@ vi.mock("../../../host", async (importOriginal) => ({
     }),
   }),
 }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: () => {} }),
-  useSearchParams: () => new URLSearchParams(query),
-}))
-let query = ""
 
 // 30 expenses of 1 to 30 euros, newest first: the first page of 25 holds 6 to 30.
 const rows = Array.from({ length: 30 }, (_, i) => ({
@@ -43,7 +38,7 @@ rows.sort((a, b) => b.date.getTime() - a.date.getTime())
 beforeEach(() => useFinanceSettingsStore.setState({ defaultCurrency: "EUR" }))
 afterEach(() => {
   cleanup()
-  query = ""
+  window.history.replaceState(null, "", "/transactions")
 })
 
 describe("TransactionsShell category filter", () => {
@@ -51,7 +46,7 @@ describe("TransactionsShell category filter", () => {
     { url: "categoryId=c1", says: 1 },
     { url: "", says: 0 },
   ])("on '$url' says split purchases are left out $says time(s)", async ({ url, says }) => {
-    query = url
+    window.history.replaceState(null, "", `/transactions?${url}`)
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <TransactionsShell />

@@ -26,10 +26,6 @@ vi.mock("@/lib/backend", async () => {
 const off = vi.hoisted(() => new Set<string>())
 vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-}))
 
 const U = "u1"
 const db = createMockAdapter().db

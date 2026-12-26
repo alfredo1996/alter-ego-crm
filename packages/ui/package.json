@@ -11,6 +11,7 @@
     "./labels": "./src/labels.tsx",
     "./record-title": "./src/record-title.ts",
     "./use-toast": "./src/use-toast.ts",
+    "./use-view-params": "./src/use-view-params.ts",
     "./utils": "./src/utils.ts",
     "./tokens.css": "./src/tokens.css"
   },

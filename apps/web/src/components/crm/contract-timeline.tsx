@@ -11,6 +11,7 @@ import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
@@ -26,7 +27,6 @@ import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import {
   WINDOW_MONTHS,
   contractTimeline,

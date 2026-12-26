@@ -472,6 +472,47 @@ test.describe("Client billing", () => {
     await expect(deadline.getByRole("button", { name: "Mark Unpaid" })).toBeVisible()
   })
 
+  test("a filter asks the server for nothing: with its requests blocked, the page and its data stay", async ({ page }) => {
+    const client = uniqueName("Offline")
+    await seed(page, {
+      client,
+      invoices: [
+        { number: "31", yearMonth: ym(2), amount: 100, vat: 0, dueDate: format(subDays(new Date(), 5), "yyyy-MM-dd") },
+        { number: "32", yearMonth: ym(3), amount: 200, vat: 0, paidDate: format(subDays(new Date(), 1), "yyyy-MM-dd") },
+      ],
+    })
+    await navigateTo(page, "Invoices", "/invoices")
+    await expect(invoiceRow(page, "31")).toBeVisible()
+
+    // Past the age at which the router stops trusting what it has cached of the page, as on a tab left open.
+    await page.evaluate(() => {
+      const now = Date.now
+      Date.now = () => now() + 60 * 60 * 1000
+    })
+    // Next's own page requests. One that fails makes its router load the whole page again, and the mock session with it.
+    await page.route("**/*", (route) => (route.request().headers()["rsc"] ? route.abort() : route.fallback()))
+
+    await page.getByRole("tab", { name: /^Paid/ }).click()
+    await expect(page).toHaveURL(/\/invoices\?status=paid$/)
+    await expect(invoiceRow(page, "32")).toBeVisible()
+    await expect(invoiceRow(page, "31")).toBeHidden()
+
+    // The pill empties the search and brings the table, out of sight on a short window, into view.
+    const search = page.getByRole("searchbox", { name: "Search invoices" })
+    await search.fill("nobody")
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(page.locator("#invoices")).not.toBeInViewport()
+    await page.getByRole("link", { name: "1 overdue" }).click()
+    await expect(page).toHaveURL(/\/invoices\?status=overdue#invoices$/)
+    await expect(search).toHaveValue("")
+    await expect(invoiceRow(page, "31")).toBeVisible()
+    await expect(page.locator("#invoices")).toBeInViewport()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/invoices\?status=paid$/)
+    await expect(invoiceRow(page, "32")).toBeVisible()
+  })
+
   test("the client page and its sheet fit a phone", async ({ page }) => {
     const client = uniqueName("Phone")
     const longName = "Operator platform engineering and support"
