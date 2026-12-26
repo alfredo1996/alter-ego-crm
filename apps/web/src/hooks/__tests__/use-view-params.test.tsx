@@ -1,7 +1,8 @@
+import { lastAddress, useViewParams } from "@alter-ego/ui/use-view-params"
 import { act, renderHook } from "@testing-library/react"
 import { expect, it } from "vitest"
 
-import { lastAddress, useViewParams } from "@/hooks/use-view-params"
+
 import { goTo } from "@/test-utils/next-address"
 
 it("adds a second write to the first, when it comes before the page has read the first one back", () => {

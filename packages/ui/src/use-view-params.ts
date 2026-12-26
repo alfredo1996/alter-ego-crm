@@ -3,6 +3,8 @@
 import { usePathname, useSearchParams } from "next/navigation"
 import { useEffect } from "react"
 
+import type { MouseEvent } from "react"
+
 const lastSearch = new Map<string, string>()
 
 /** The address a page was last seen with, for a link back to it: `path` alone when it was never seen. */
@@ -39,4 +41,14 @@ export function useViewParams() {
     window.history.replaceState(null, "", query ? `${window.location.pathname}?${query}` : window.location.pathname)
   }
   return [params, go] as const
+}
+
+/**
+ * For a <Link> to another view of the page at hand: a plain click pushes its address, so Back returns, without asking
+ * the server for it. A modified click keeps the browser's own meaning (new tab). Scrolling is the caller's.
+ */
+export function pushInPlace(event: MouseEvent<HTMLAnchorElement>): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  window.history.pushState(null, "", event.currentTarget.getAttribute("href"))
 }

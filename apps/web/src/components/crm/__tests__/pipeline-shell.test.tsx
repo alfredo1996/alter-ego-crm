@@ -8,30 +8,15 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { addDays, startOfDay, subDays } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { goTo } from "@/test-utils/next-address"
+
 import { PipelineShell } from "../pipeline-shell"
 import { client, contract } from "./solution-fixtures"
 
 import type { Opportunity } from "@/types"
 
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 
 const at = new Date(2026, 0, 1)
@@ -55,8 +40,7 @@ vi.mock("@/lib/backend", () => ({
 }))
 
 beforeEach(() => {
-  url.search = ""
-  replace.mockClear()
+  goTo("/pipeline")
   DATA.getClients = [client("c1", "Nordwind Retail S.p.A."), client("c2", "Lumen Srl"), client("c3", "Vela Analytics Srl")]
   DATA.getEngagements = [contract("e1", "c1", "Product Graph")]
   DATA.getOpportunities = DEALS
@@ -64,7 +48,7 @@ beforeEach(() => {
 
 async function show(search = "") {
   cleanup()
-  url.search = search
+  goTo(`/pipeline${search}`)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PipelineShell />
@@ -120,7 +104,7 @@ describe("the Pipeline page", () => {
   it("narrows by stage through ?stage=, and by a search over titles and clients", async () => {
     await show()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Lead 2" }), { button: 0 })
-    expect(replace).toHaveBeenLastCalledWith("/pipeline?stage=lead", { scroll: false })
+    expect(address()).toBe("/pipeline?stage=lead")
     expect(await screen.findByRole("tab", { name: "Lead 2", selected: true })).toBeInTheDocument()
     expect(cards()).toEqual(["BI Dashboard Refresh", "Demand Forecasting PoC"])
     expect(screen.queryByRole("region", { name: "Closed" })).toBeNull()
@@ -205,7 +189,7 @@ describe("the closed deals on the All tab", () => {
     await show()
     expect(names()).toEqual(["Product Graph", "Created Won", "Warehouse Dashboard", "Lost 4", "Lost 3", "Lost 2"])
     fireEvent.click(screen.getByRole("button", { name: "View All Closed (12)" }))
-    expect(replace).toHaveBeenCalledWith("/pipeline?stage=closed", { scroll: false })
+    expect(address()).toBe("/pipeline?stage=closed")
     expect(rows()).toHaveLength(12)
     expect(screen.queryByRole("button", { name: /View All Closed/ })).toBeNull()
   })

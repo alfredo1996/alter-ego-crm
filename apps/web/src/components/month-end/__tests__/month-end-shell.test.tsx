@@ -12,6 +12,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 
+import { goTo } from "@/test-utils/next-address"
+
 import { MonthEndShell } from "../month-end-shell"
 
 import type { CompanyAccount, CompanyExpense, CompanyMovement, Engagement, Invoice, Timecard } from "@/types"
@@ -72,26 +74,8 @@ function reset() {
   })
 }
 
-/** The URL's search, as the router keeps it: replace and a link both change it, and the page re-reads it. */
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
@@ -114,8 +98,7 @@ beforeAll(() => vi.setSystemTime(new Date(2026, 9, 10, 12)))
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
   reset()
-  url.search = ""
-  replace.mockClear()
+  goTo("/month-end")
   saveBlob.mockReset()
   off.clear()
 })
@@ -258,7 +241,7 @@ describe("MonthEndShell", () => {
     expect(screen.getByRole("button", { name: "Next month" })).toBeDisabled()
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
     expect(verdict()).toHaveTextContent("August 2026: 1 step to do (Invoices)")
-    expect(replace).toHaveBeenLastCalledWith("/month-end?month=2026-08", { scroll: false })
+    expect(address()).toBe("/month-end?month=2026-08")
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
     expect(verdict()).toHaveTextContent("July 2026 is closed: every required step is done.")
     expect(screen.getByRole("button", { name: "Previous month" })).toBeDisabled()
@@ -307,7 +290,7 @@ describe("MonthEndShell", () => {
 
   it("says why a step has nothing to check: no hours before the first month with hours", async () => {
     DATA.getCompanyAccounts = [{ ...MAIN, openingDate: d("2026-06-01") }]
-    url.search = "?month=2026-06"
+    goTo("/month-end?month=2026-06")
     await show()
     const hours = stepCard("Hours")
     expect(hours.getByText("Not Needed")).toBeInTheDocument()
@@ -326,7 +309,7 @@ describe("MonthEndShell", () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
     expect(verdict()).toHaveTextContent("August 2026")
-    act(() => url.set(""))
+    act(() => goTo("/month-end"))
     expect(verdict()).toHaveTextContent("September 2026: 2 steps to do (Hours, Invoices)")
   })
 
@@ -394,7 +377,7 @@ describe("MonthEndShell", () => {
       ["?month=2026-01", "July 2026"],
       ["?month=garbage", "September 2026"],
     ]) {
-      url.search = search
+      goTo(`/month-end${search}`)
       await show()
       expect(verdict()).toHaveTextContent(shown)
       cleanup()

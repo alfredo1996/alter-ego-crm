@@ -4,12 +4,12 @@ import { formatDate as fmtDate } from "@alter-ego/kernel/dates"
 import { FilterBar, FilterSelect } from "@alter-ego/ui/page/filter-bar"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { isThisMonth } from "date-fns"
 import { Repeat, X } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 
 
@@ -55,22 +55,12 @@ export function ReportsShell() {
   const t = useTranslations("finance")
   const nameOf = useCategoryName()
   const { user } = useAuth()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const [searchParams, go] = useViewParams()
 
   const period: AnalysisPeriod = deserializePeriod(searchParams)
 
-  const setPeriod = useCallback(
-    (next: AnalysisPeriod) => {
-      const params = new URLSearchParams(searchParams.toString())
-      const serialized = serializePeriod(next)
-      // clear old period params then set new ones
-      for (const key of ["p", "y", "m", "n"]) params.delete(key)
-      for (const [k, v] of Object.entries(serialized)) params.set(k, v)
-      router.replace(`?${params.toString()}`, { scroll: false })
-    },
-    [router, searchParams]
-  )
+  // The other period kinds' parameters go; anything else in the address stays.
+  const setPeriod = (next: AnalysisPeriod) => go({ p: null, y: null, m: null, n: null, ...serializePeriod(next) })
 
   // Filters: accountIds and categoryIds from URL params (comma-separated)
   const filters: ReportFilters = {
@@ -78,23 +68,8 @@ export function ReportsShell() {
     categoryIds: searchParams.get("cats")?.split(",").filter(Boolean) || undefined,
   }
 
-  const setFilters = useCallback(
-    (next: ReportFilters) => {
-      const params = new URLSearchParams(searchParams.toString())
-      if (next.accountIds?.length) {
-        params.set("accts", next.accountIds.join(","))
-      } else {
-        params.delete("accts")
-      }
-      if (next.categoryIds?.length) {
-        params.set("cats", next.categoryIds.join(","))
-      } else {
-        params.delete("cats")
-      }
-      router.replace(`?${params.toString()}`, { scroll: false })
-    },
-    [router, searchParams]
-  )
+  const setFilters = (next: ReportFilters) =>
+    go({ accts: next.accountIds?.join(",") || null, cats: next.categoryIds?.join(",") || null })
 
   const { data, isPending, error } = useReports(user?.id, period, filters)
   const [pickedComparison, setComparisonMode] = useState<ComparisonMode>("none")

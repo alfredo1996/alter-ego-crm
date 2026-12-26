@@ -6,13 +6,13 @@
  */
 import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 
-import { useViewParams } from "@/hooks/use-view-params"
 
 import { SolutionPage } from "../solution-page"
 import { CHURN, DATA, GRAPH, ROAD, SEARCH, solution } from "./solution-fixtures"
@@ -992,12 +992,13 @@ describe("Present", () => {
     await withRate(async () => {
       expect(document.body.textContent).toContain("€600")
       fireEvent.click(button("Present"))
-      expect(nav.replace).toHaveBeenLastCalledWith("/solutions/s4?present=1", { scroll: false })
+      expect(window.location.search).toBe("?present=1")
     })
   })
 
   it("holds no € amount and no way to edit, keeps the way back presenting, and Stop Presenting drops it", async () => {
     nav.search = "?present=1"
+    window.history.replaceState(null, "", "/solutions/s4?present=1")
     await withRate(async () => {
       expect(document.body.textContent).not.toContain("€")
       for (const name of [/^Log Work/, /^Edit/, /^Add/, /^Write/, /^More actions/, /^Delete/]) {
@@ -1008,7 +1009,7 @@ describe("Present", () => {
       // The road shows, but its steps open nothing.
       expect(screen.getByRole("heading", { level: 2, name: "Roadmap" })).toBeInTheDocument()
       fireEvent.click(button("Stop Presenting"))
-      expect(nav.replace).toHaveBeenLastCalledWith("/solutions/s4", { scroll: false })
+      expect(window.location.pathname + window.location.search).toBe("/solutions/s4")
     })
   })
 

@@ -13,10 +13,12 @@ const subscribe = (listener: () => void) => {
 }
 
 // Next patches the history the same way, so a write from the page itself renders its readers.
-const replaceState = window.history.replaceState.bind(window.history)
-window.history.replaceState = (data, unused, url) => {
-  replaceState(data, unused, url)
-  listeners.forEach((listener) => listener())
+for (const method of ["pushState", "replaceState"] as const) {
+  const write = window.history[method].bind(window.history)
+  window.history[method] = (data, unused, url) => {
+    write(data, unused, url)
+    listeners.forEach((listener) => listener())
+  }
 }
 
 /** Goes to `url` as a link on the page would. */

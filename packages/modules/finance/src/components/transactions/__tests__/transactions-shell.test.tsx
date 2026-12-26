@@ -23,10 +23,6 @@ vi.mock("../../../host", async (importOriginal) => ({
     }),
   }),
 }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: () => {} }),
-  useSearchParams: () => new URLSearchParams(),
-}))
 
 // 30 expenses of 1 to 30 euros, newest first: the first page of 25 holds 6 to 30.
 const rows = Array.from({ length: 30 }, (_, i) => ({
