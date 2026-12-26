@@ -36,6 +36,7 @@ import { ClientLink, ContractLink, toastContractCreated } from "@/components/ent
 import { useAuth } from "@/hooks/use-auth"
 import { useClients, useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useEngagements } from "@/hooks/use-engagements"
+import { useOpenFromQuery } from "@/hooks/use-open-from-query"
 import {
   useCreateOpportunity,
   useDeleteOpportunity,
@@ -138,6 +139,20 @@ export function PipelineShell() {
           }
         : null,
     [converting],
+  )
+
+  // `?deal=<id>`, a link to one deal: its edit dialog, once the page has its data. An id that is not
+  // there opens nothing. Only `deal` leaves the address, so the filters stay.
+  useOpenFromQuery(
+    clientsQuery.isSuccess && opportunitiesQuery.isSuccess && engagementsQuery.isSuccess,
+    (id) => {
+      const deal = opportunities.find((o) => o.id === id)
+      if (!deal) return
+      setEditing(deal)
+      setFormOpen(true)
+    },
+    "deal",
+    () => go({ deal: null }),
   )
 
   // All three, or every card reads "—" until the clients land, and a won deal's contract.

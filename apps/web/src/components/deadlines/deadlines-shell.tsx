@@ -607,11 +607,16 @@ function Row({ item, client, today, onOpen, onToggle, markPaid, paidOn }: RowPro
 
   let action: ReactNode
   if (item.source === "crm" || item.source === "milestone") {
-    const deal = item.source === "crm"
+    const [href, text] =
+      item.source === "crm"
+        ? [`/pipeline?client=${item.clientId}&deal=${item.opportunityId}`, t("deadlines.row.openDeal")]
+        : item.engagementId
+          ? [`/contracts/${item.engagementId}`, t("consulting.common.openContract")]
+          : ["/projections", t("deadlines.row.openProjections")]
     action = (
       <Button asChild variant="ghost" className={QUIET}>
-        <Link href={deal ? `/pipeline?client=${item.clientId}` : "/projections"} aria-describedby={titleId}>
-          {label(deal ? t("deadlines.row.openDeal") : t("deadlines.row.openProjections"))}
+        <Link href={href} aria-describedby={titleId}>
+          {label(text)}
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </Button>

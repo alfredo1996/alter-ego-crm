@@ -121,7 +121,7 @@ function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: n
   const after = bar.toEdge ? "" : afterWord(t, bar)
   const open = bar.toEdge
   // A contract has a page of its own; a deal is worked in the pipeline.
-  const href = bar.kind === "contract" ? `/contracts/${bar.id}` : "/pipeline"
+  const href = bar.kind === "contract" ? `/contracts/${bar.id}` : `/pipeline?client=${bar.clientId}&deal=${bar.id}`
   return (
     <div className="grid grid-cols-[168px_minmax(0,1fr)] border-t border-hairline sm:grid-cols-[280px_minmax(0,1fr)]">
       <div className="sticky left-0 z-10 flex min-w-0 flex-col justify-center gap-0.5 border-r border-hairline bg-card px-4 py-2.5 md:border-r-0">

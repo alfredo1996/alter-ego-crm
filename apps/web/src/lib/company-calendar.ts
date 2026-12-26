@@ -49,6 +49,10 @@ export interface CalendarItem {
   taskId?: string
   /** Present for follow-ups and contract budgets: whose it is, so the UI can link the client. */
   clientId?: string
+  /** Present only for follow-ups: the deal to chase. */
+  opportunityId?: string
+  /** Present only for the budget of a contract that exists. A burn-down can be a deal's, which is no contract and has none. */
+  engagementId?: string
 }
 
 export interface BuildCompanyCalendarInput {
@@ -115,6 +119,7 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
       // A follow-up is never "done": it either happens and moves, or it is overdue.
       isDone: false,
       clientId: opportunity.clientId,
+      opportunityId: opportunity.id,
     })
   }
 
@@ -132,6 +137,7 @@ export function buildCompanyCalendar(input: BuildCompanyCalendarInput): Calendar
       amount: null,
       isDone: date < today,
       clientId: engagement?.clientId,
+      engagementId: engagement?.id,
     })
   }
 
