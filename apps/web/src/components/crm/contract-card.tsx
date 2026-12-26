@@ -52,7 +52,7 @@ import {
 } from "@/lib/engagements"
 import { eurCents } from "@/lib/invoices"
 import { MEETING_HEALTH, formatMeetingDate } from "@/lib/meetings"
-import { lastLoggableDay, weekMonday } from "@/lib/timecards"
+import { weekMonday } from "@/lib/timecards"
 import { say, sentenceCase, type Translator } from "@/lib/translate"
 
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
@@ -318,18 +318,24 @@ export function useContractActions({
 }
 
 /**
+ * The Hours week for one contract: this one, or else the first week of a contract
+ * that has not started, or the last week of one past its end and not closed.
+ */
+function logTimeHref(engagement: Engagement): string {
+  const { id, startMonth } = engagement
+  const now = new Date()
+  const end = contractEndDate(engagement)
+  const day =
+    startMonth && startMonth > isoDate(now).slice(0, 7) ? `${startMonth}-01`
+    : end && end < weekMonday(null, now) ? end
+    : null
+  return `/hours?${day ? `week=${weekMonday(day, now)}&` : ""}contract=${id}`
+}
+
+/**
  * The days line under the name: "8 days/month × €520 · 80 days · runs out Apr 2027", then each later
  * refill and the newest rate. One text node: tests and people read it as one sentence.
  */
-/** The Hours week for one contract: this one, or the first of a contract that has not started yet, if it takes hours already. */
-function logTimeHref({ id, startMonth }: Engagement): string {
-  const now = new Date()
-  const today = isoDate(now)
-  const first = `${startMonth}-01`
-  const later = !!startMonth && startMonth > today.slice(0, 7) && first <= lastLoggableDay(today)
-  return `/hours?${later ? `week=${weekMonday(first, now)}&` : ""}contract=${id}`
-}
-
 function metaLine(t: Translator, engagement: Engagement, exhaustionMonth: string | null, currentMonth: string, runsOut: string | null): string {
   const s = say(t)
   const total = contractDays(engagement)

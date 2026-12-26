@@ -9,7 +9,7 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { addMonths, format } from "date-fns"
+import { addMonths, endOfMonth, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "@/components/crm/client-page"
@@ -105,14 +105,19 @@ it.each([
   expect(screen.getByRole("link", { name })).toHaveAttribute("href", href)
 })
 
-it("Log Time on a contract not started yet names its first week", async () => {
+it.each([
+  ["not started yet, its first week", 1, "startMonth"],
+  // Past the 3 months hours go ahead: the Hours page says so for that week.
+  ["starting past what Hours takes, its first week", 5, "startMonth"],
+  ["ended but not closed, its last week", -2, "endMonth"],
+] as const)("Log Time on a contract %s", async (_label, offset, field) => {
   const saved = DATA.getEngagements as object[]
-  const next = addMonths(now, 1)
-  DATA.getEngagements = [{ ...saved[0], startMonth: format(next, "yyyy-MM") }]
+  const month = format(addMonths(now, offset), "yyyy-MM")
+  DATA.getEngagements = [{ ...saved[0], [field]: month }]
   try {
     await renderPage()
-    const monday = weekMonday(`${format(next, "yyyy-MM")}-01`, now)
-    expect(screen.getByRole("link", { name: "Log Time" })).toHaveAttribute("href", `/hours?week=${monday}&contract=e1`)
+    const day = field === "startMonth" ? `${month}-01` : isoDate(endOfMonth(addMonths(now, offset)))
+    expect(screen.getByRole("link", { name: "Log Time" })).toHaveAttribute("href", `/hours?week=${weekMonday(day, now)}&contract=e1`)
   } finally {
     DATA.getEngagements = saved
   }
