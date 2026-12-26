@@ -184,8 +184,8 @@ describe("BillingShell for the company", () => {
     expect(numbers()).toEqual(["NC 1/2026", "16/2026", "17/2026", "15/2026"])
 
     // A deep link to a customer: only its invoices, the select saying whose.
-    goTo("/invoices?customer=c3")
-    expect(await screen.findByRole("combobox", { name: "Customer" })).toHaveTextContent("Customer: Gamma")
+    act(() => goTo("/invoices?customer=c3"))
+    expect(screen.getByRole("combobox", { name: "Customer" })).toHaveTextContent("Customer: Gamma")
     expect(numbers()).toEqual(["15/2026"])
   })
 

@@ -171,15 +171,8 @@ function weekResultTile(page: Page, tile: string) {
 async function openLastWeek(page: Page) {
   await navigateTo(page, "Hours", "/hours")
   await expect(page.getByRole("heading", { name: "Hours", level: 1 })).toBeVisible()
-  return previousWeek(page)
-}
-
-/** One week back, drawn: its address can change before its cells do, and a value typed then is lost. */
-async function previousWeek(page: Page) {
-  const link = page.getByRole("link", { name: "Previous week" })
-  const from = (await link.getAttribute("href")) as string
-  await link.click()
-  await expect(link).not.toHaveAttribute("href", from)
+  await page.getByRole("link", { name: "Previous week" }).click()
+  await expect(page).toHaveURL(/\/hours\?week=\d{4}-\d{2}-\d{2}$/)
   return new URL(page.url()).searchParams.get("week") as string
 }
 
@@ -500,10 +493,9 @@ test.describe("Hours", () => {
     // Next walks up to the week holding the last day that takes hours, then stops.
     const next = page.getByRole("link", { name: "Next week" })
     for (let i = 0; i < 15 && (await next.count()) > 0; i++) {
-      const { pathname, search } = new URL(page.url())
+      const url = page.url()
       await next.click()
-      // The new week is drawn, not only its address: until then Next is still the old week's.
-      await expect(page.getByRole("link", { name: "Previous week" })).toHaveAttribute("href", pathname + search)
+      await expect(page).not.toHaveURL(url)
       await expect(row).toBeVisible()
     }
     await expect(page.getByRole("button", { name: "Next week" })).toBeDisabled()
@@ -554,7 +546,10 @@ test.describe("Hours", () => {
     // Back to a week wholly inside last month.
     let monday = ""
     for (let i = 0; i < 10 && !(monday.startsWith(lastMonth) && shiftWeekEnd(monday).startsWith(lastMonth)); i++) {
-      monday = await previousWeek(page)
+      const url = page.url()
+      await page.getByRole("link", { name: "Previous week" }).click()
+      await expect(page).not.toHaveURL(url)
+      monday = new URL(page.url()).searchParams.get("week") as string
     }
     expect(monday.startsWith(lastMonth)).toBe(true)
 

@@ -6,8 +6,12 @@
  * e2e/hours.spec.ts.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+
+import { goTo } from "@/test-utils/next-address"
+import { withoutWaiting } from "@/test-utils/without-waiting"
 
 import { TimecardWeek } from "../timecard-week"
 
@@ -39,8 +43,6 @@ const DATA: Record<string, unknown> = {
 const setTimecard = vi.fn()
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
-let search = new URLSearchParams()
-vi.mock("next/navigation", () => ({ useSearchParams: () => search }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
     db: new Proxy(
@@ -59,7 +61,7 @@ afterAll(() => vi.useRealTimers())
 // Braces: a function returned from beforeEach runs as its cleanup, and this one is the mock.
 beforeEach(() => {
   setTimecard.mockReset().mockResolvedValue({})
-  search = new URLSearchParams()
+  goTo("/hours")
 })
 
 function renderGrid() {
@@ -74,6 +76,18 @@ function renderGrid() {
 const note = (contract: string, day: string) => screen.findByRole("button", { name: `Note for Acme · ${contract}, ${day}` })
 const hours = (contract: string, day: string) =>
   screen.findByRole("textbox", { name: new RegExp(`^Acme · ${contract}, ${day}`) })
+
+it("draws the week a link opens at once, so hours typed right after are that week's", async () => {
+  renderGrid()
+  await hours("Platform", "Monday 14 Sep")
+  await withoutWaiting(() => screen.getByRole("link", { name: "Next week" }).click())
+  expect(window.location.search).toBe("?week=2026-09-21")
+  expect(screen.queryByRole("textbox", { name: /Monday 14 Sep/ })).toBeNull()
+  const monday = await hours("Platform", "Monday 21 Sep")
+  fireEvent.change(monday, { target: { value: "3" } })
+  fireEvent.blur(monday)
+  await waitFor(() => expect(setTimecard).toHaveBeenCalledWith("u1", expect.objectContaining({ date: "2026-09-21", hours: 3 })))
+})
 
 describe("the week's result cards", () => {
   const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards }
@@ -450,7 +464,7 @@ describe("the month's plan", () => {
 
   it("reads a past month's plan as log_time does: a contract with no start still has its default", async () => {
     vi.setSystemTime(new Date(2026, 10, 7, 12))
-    search = new URLSearchParams({ week: "2026-10-26" })
+    goTo("/hours?week=2026-10-26")
     DATA.getEngagements = [{ ...contract("e1", "Platform", null), defaultDaysPerMonth: 1 }]
     DATA.getTimecards = [timecard("e1", "2026-10-29", 6, null)]
     DATA.getAllocations = []
@@ -540,7 +554,7 @@ it("names the client and each contract as links, and the client's row still fold
   expect(within(table).queryByRole("link", { name: "Platform" })).toBeNull()
 })
 
-/** A contract's Log Time: /hours?contract=<id>. The address is the real one, as the page reads it after arriving. */
+/** A contract's Log Time: /hours?contract=<id>. */
 describe("arriving for one contract", () => {
   const saved = { getClients: DATA.getClients, getEngagements: DATA.getEngagements, getCollaborators: [], getAssignments: [] }
   const scrolled: (string | null)[] = []
@@ -557,8 +571,7 @@ describe("arriving for one contract", () => {
     window.history.replaceState(null, "", "/")
   })
   function arrive(query: string) {
-    window.history.replaceState(null, "", `/hours?${query}`)
-    search = new URLSearchParams(query)
+    goTo(`/hours?${query}`)
     return renderGrid()
   }
 
@@ -590,16 +603,10 @@ describe("arriving for one contract", () => {
   })
 
   it("does it once: another week does not take the focus again", async () => {
-    const view = arrive("contract=e1")
+    arrive("contract=e1")
     const cell = await hours("Platform", "Tuesday 15 Sep")
     await waitFor(() => expect(cell).toHaveFocus())
-    search = new URLSearchParams("week=2026-09-07")
-    window.history.replaceState(null, "", "/hours?week=2026-09-07")
-    view.rerender(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <TimecardWeek />
-      </QueryClientProvider>,
-    )
+    act(() => goTo("/hours?week=2026-09-07"))
     await hours("Platform", "Monday 7 Sep")
     expect(document.body).toHaveFocus()
     expect(scrolled).toHaveLength(1)

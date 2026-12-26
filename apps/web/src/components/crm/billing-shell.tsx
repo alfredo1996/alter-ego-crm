@@ -12,7 +12,7 @@ import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { badgeVariants } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
-import { pushInPlace, useViewParams } from "@alter-ego/ui/use-view-params"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { format, subMonths } from "date-fns"
 import { ChevronRight, Plus } from "lucide-react"
@@ -49,7 +49,7 @@ import {
 
 import type { ClientBilling } from "@/lib/invoices"
 import type { Client, Engagement, Invoice } from "@/types"
-import type { ReactNode } from "react"
+import type { MouseEvent, ReactNode } from "react"
 
 /**
  * Bar labels between md and lg: "€11K". Twelve columns beside the sidebar are too narrow for
@@ -96,7 +96,7 @@ export function BillingShell() {
   const { data: engagements = [] } = engagementsQuery
   const { data: invoices = [] } = invoicesQuery
   const { data: timecards = [] } = timecardsQuery
-  const [params, go] = useViewParams()
+  const [params, go, push] = useViewParams()
   // The one editor: every entry point sets this, nothing edits inline.
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   // Back from an invoice's file lands on that invoice.
@@ -188,7 +188,10 @@ export function BillingShell() {
         currentMonth={currentMonth}
         readyFrom={ready.from}
         // The link sets the Overdue tab and drops the customer; the search is state, so it goes here.
-        onOverdue={() => setSearch("")}
+        onOverdue={(e) => {
+          setSearch("")
+          push(e)
+        }}
       />
 
       <section id="ready" aria-labelledby="ready-title" className="flex scroll-mt-20 flex-col gap-4">
@@ -318,8 +321,8 @@ function Summary({
   currentMonth: string
   /** What the Ready cards below hold: its figure says "See below". */
   readyFrom: ReadyFrom
-  /** Clears the search, so the Overdue tab the link opens lists every overdue invoice. */
-  onOverdue: () => void
+  /** Opens the Overdue tab in place, with no search left, so it lists every overdue invoice. */
+  onOverdue: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   // Clients with hours logged: the only ones with a balance to speak of.
   const t = useTranslations()
@@ -342,8 +345,7 @@ function Summary({
     <Link
       href="/invoices?status=overdue#invoices"
       onClick={(e) => {
-        onOverdue()
-        pushInPlace(e)
+        onOverdue(e)
         // Again when the tab has rendered (the effect above); this one is for a click already on that address.
         // Not on a modified click: that one opens a new tab, and this page stays where it is.
         if (e.defaultPrevented) document.getElementById("invoices")?.scrollIntoView()

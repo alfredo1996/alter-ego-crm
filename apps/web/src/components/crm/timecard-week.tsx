@@ -13,12 +13,11 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
-import { pushInPlace } from "@alter-ego/ui/use-view-params"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { Fragment, useEffect, useId, useRef, useState } from "react"
 
@@ -197,8 +196,7 @@ export function TimecardWeek() {
   const allocationsQuery = useAllocations(user?.id)
   const assignmentsQuery = useAssignments(user?.id)
   const collaboratorsQuery = useCollaborators(user?.id)
-  const search = useSearchParams()
-  const weekParam = search.get("week")
+  const [params, go, push] = useViewParams()
 
   const gate = pageState([engagementsQuery, clientsQuery, timecardsQuery, allocationsQuery, assignmentsQuery, collaboratorsQuery])
   if (gate) return gate
@@ -208,7 +206,7 @@ export function TimecardWeek() {
   const now = new Date()
   const today = isoDate(now)
   const thisMonday = weekMonday(null, now)
-  const monday = weekMonday(weekParam, now)
+  const monday = weekMonday(params.get("week"), now)
   const lastDay = lastLoggableDay(today)
   const lastMonday = weekMonday(lastDay, now)
   const days = weekDays(monday)
@@ -258,7 +256,7 @@ export function TimecardWeek() {
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/hours" onClick={pushInPlace}>{t("timecardWeek.thisWeek")}</Link>
+                    <Link href="/hours" onClick={push}>{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
@@ -269,7 +267,7 @@ export function TimecardWeek() {
                   // Up to the week holding the last day that takes hours.
                   nextHref={monday < lastMonday ? `/hours?week=${shiftDays(monday, 7)}` : undefined}
                   nextLabel={t("timecardWeek.next")}
-                  onLinkClick={pushInPlace}
+                  onLinkClick={push}
                 />
               </>
             }
@@ -286,7 +284,8 @@ export function TimecardWeek() {
               {/* Keyed by week: drafts and the chosen day belong to the week they were made in. */}
               <WeekGrid
                 key={monday}
-                arriveAt={search.get("contract")}
+                arriveAt={params.get("contract")}
+                onArrived={() => go({ contract: null })}
                 userId={user?.id}
                 days={days}
                 today={today}
@@ -310,6 +309,7 @@ export function TimecardWeek() {
 
 function WeekGrid({
   arriveAt,
+  onArrived,
   userId,
   days,
   today,
@@ -325,6 +325,8 @@ function WeekGrid({
 }: {
   /** The contract the address names, whose row takes the focus. */
   arriveAt: string | null
+  /** Takes the contract out of the address, once it is read. */
+  onArrived: () => void
   userId: string | undefined
   days: string[]
   today: string
@@ -492,10 +494,8 @@ function WeekGrid({
   useEffect(() => {
     if (arrived.current) return
     arrived.current = true
-    const url = new URL(window.location.href)
-    if (!url.searchParams.has("contract")) return
-    url.searchParams.delete("contract")
-    window.history.replaceState(null, "", url)
+    if (arriveAt === null) return
+    onArrived()
     if (!arrival) return
     const cell = document.getElementById(cellId(lines.findIndex((l) => l.e.id === arrival.contractId), arrival.day))
     cell?.scrollIntoView({ block: "center" })
