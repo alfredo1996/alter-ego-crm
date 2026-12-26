@@ -395,3 +395,10 @@ it("does not take off a payment dated next month: it is not in today's balance y
   fireEvent.click(screen.getByRole("button", { name: /^Month by Month/ }))
   expect(screen.queryByText(/was paid in advance/)).toBeNull()
 })
+
+it("a link with ?open=plan opens the sheet and drops the parameter", async () => {
+  window.history.replaceState(null, "", "/projections?open=plan")
+  renderPage()
+  expect(await screen.findByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
+  expect(window.location.search).toBe("")
+})
