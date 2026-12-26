@@ -829,6 +829,8 @@ describe("hoursWaiting", () => {
     ["timecards out of order, oldest first on each side of the window", {}, [on("2026-11-02"), on("2026-03-02"), on("2026-10-05"), on("2026-02-02")], ["2026-10", "2026-11"], ["2026-02", "2026-03"]],
     ["a contract ended before the grid's months", { endMonth: "2026-06" }, [on("2026-05-04")], [], ["2026-05"]],
     ["a contract ended in them", { endMonth: "2026-10" }, [on("2026-10-05")], ["2026-10"], []],
+    ["a contract with no row in the sheet, hours logged after its end", { endMonth: "2026-09" }, [on("2026-10-05")], [], ["2026-10"]],
+    ["the month just before the grid's months", {}, [on("2026-09-07")], [], ["2026-09"]],
   ])("%s", (_, over, timecards, plan, monthEnd) => {
     expect(hoursWaiting({ engagement: contract(over), allocations: [], timecards, today: "2026-12-20" })).toEqual({ plan, monthEnd })
   })
