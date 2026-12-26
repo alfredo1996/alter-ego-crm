@@ -459,7 +459,8 @@ export function MonthEndShell() {
         )
       )
     }
-    const week = `/hours?week=${firstMonday(month)}`
+    // The month's first week, on the contract the item names.
+    const week = `/hours?week=${firstMonday(month)}&contract=${item.ref}`
     const pending = setMonthDays.isPending
     switch (item.kind) {
       case "hours_use": {

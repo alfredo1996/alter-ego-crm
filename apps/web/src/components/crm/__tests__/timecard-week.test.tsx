@@ -542,7 +542,7 @@ it("names the client and each contract as links, and the client's row still fold
 
 /** A contract's Log Time: /hours?contract=<id>. The address is the real one, as the page reads it after arriving. */
 describe("arriving for one contract", () => {
-  const saved = { getEngagements: DATA.getEngagements }
+  const saved = { getClients: DATA.getClients, getEngagements: DATA.getEngagements, getCollaborators: [], getAssignments: [] }
   const scrolled: (string | null)[] = []
   beforeEach(() => {
     scrolled.length = 0
@@ -605,9 +605,34 @@ describe("arriving for one contract", () => {
     expect(scrolled).toHaveLength(1)
   })
 
-  it("ignores a contract it does not have", async () => {
+  it("focuses its row past a collaborator's row above it", async () => {
+    DATA.getCollaborators = [{ id: "g", userId: "u1", name: "Giulia Neri", dailyRate: 320, isActive: true, createdAt: at, updatedAt: at }]
+    DATA.getAssignments = [{ id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e2", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: {}, createdAt: at, updatedAt: at }]
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+    expect(screen.getAllByRole("textbox", { name: /Ended.*Tuesday 15 Sep/ })).toHaveLength(2)
+  })
+
+  it("keeps its client folded on later visits, whatever else is folded now", async () => {
+    DATA.getClients = [...(saved.getClients as object[]), { ...(saved.getClients as object[])[0], id: "c2", name: "Beta" }]
+    DATA.getEngagements = [contract("e1", "Platform", null), { ...contract("e4", "Portal", null), clientId: "c2" }]
+    localStorage.setItem("hours:collapsed-clients", JSON.stringify(["c1"]))
+    arrive("contract=e1")
+    const cell = await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(cell).toHaveFocus())
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Beta 1 contract" }))
+    expect(JSON.parse(localStorage.getItem("hours:collapsed-clients")!)).toEqual(["c1", "c2"])
+    // Folding and unfolding it by hand still counts.
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Acme 1 contract" }))
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Acme 1 contract" }))
+    expect(JSON.parse(localStorage.getItem("hours:collapsed-clients")!)).toEqual(["c2"])
+  })
+
+  it("ignores a contract it does not have, and drops it from the address", async () => {
     arrive("contract=nope")
     await hours("Platform", "Tuesday 15 Sep")
+    await waitFor(() => expect(window.location.pathname + window.location.search).toBe("/hours"))
     expect(document.body).toHaveFocus()
     expect(scrolled).toEqual([])
   })

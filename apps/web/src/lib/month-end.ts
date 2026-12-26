@@ -165,7 +165,10 @@ export interface MonthEndItem {
   record?: CashRow["source"]
   /** chase: what is wrong with it, which picks the words of its fix. */
   chase?: ChaseItem["kind"]
-  /** The month the action opens when it is not the month being closed: a later bank check's. */
+  /**
+   * The month the action opens when it is not the month being closed: a later bank check's.
+   * chase, a balance below zero: the month of that day, whichever it is.
+   */
   month?: string
   /** hours_use: the days Use writes, the month's hours. */
   days?: number
@@ -579,7 +582,8 @@ function chaseRecord(c: ChaseItem): { record: CashRow["source"]; ref: string; am
     case "no_document":
       return { record: "expense", ref: c.expense.id, amount: round2(c.expense.amount + (c.expense.vat ?? 0)) }
     default:
-      return { record: c.row.source, ref: c.row.sourceId, amount: Math.abs(c.row.delta) }
+      // An invoice keeps its sign, a credit note's minus; the other records' rows go either way.
+      return { record: c.row.source, ref: c.row.sourceId, amount: c.row.source === "invoice" ? c.row.delta : Math.abs(c.row.delta) }
   }
 }
 

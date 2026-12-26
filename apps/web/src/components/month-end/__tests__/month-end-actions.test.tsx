@@ -113,7 +113,7 @@ describe("Month End's fixes", () => {
     await show()
     const hoursCard = within(card("Hours"))
     expect(hoursCard.getByText("Bottega Rossi · Support: no hours logged")).toBeInTheDocument()
-    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/hours?week=2026-09-07")
+    expect(hoursCard.getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", `/hours?week=2026-09-07&contract=${rossi.engagementId}`)
     fireEvent.click(hoursCard.getByRole("button", { name: "No Work" }))
     await badge("Hours", "Done")
     expect(within(card("Hours")).getByText("Bottega Rossi · Support: no work (0 days)")).toBeInTheDocument()
@@ -426,6 +426,45 @@ describe("Month End's To Chase", () => {
     fireEvent.click(opener)
     const dialog = within(await screen.findByRole("dialog", { name: title }))
     if (description) expect(dialog.getByLabelText(/^Description/)).toHaveValue(description)
+  })
+
+  it.each([
+    ["Fix Date", "Desk rent, ~12/09/2026, €40.00, date estimated"],
+    ["Open", "Second loan, 15/06/2026, €300.00, before Main Bank opened"],
+  ])("gives %s its focus back when the dialog closes", async (button, text) => {
+    await chaseBook()
+    await show()
+    const opener = chaseRow(text).getByRole("button", { name: button })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it("gives Pay its focus back when the dialog closes", async () => {
+    await chaseBook()
+    await db.createCompanyExpense(U, { description: "Office INV 41", category: "other", amount: 500, date: d("2026-09-05"), documentRef: "INV 41" })
+    await show()
+    const opener = within(card("Supplier Invoices Owed")).getByRole("button", { name: "Pay" })
+    opener.focus()
+    fireEvent.click(opener)
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it("gives focus back to Check Balance when a bank line's dialog closes over it", async () => {
+    await db.createCompanyAccount(U, { name: "Main Bank", openingBalance: 0, openingDate: d("2026-09-01") })
+    await show()
+    fireEvent.click(within(card("Bank")).getByRole("button", { name: "Check Balance" }))
+    const check = await screen.findByRole("dialog", { name: "Check Balance" })
+    const bal = (cd: string, amt: string, dt: string) =>
+      `<Bal><Tp><CdOrPrtry><Cd>${cd}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amt}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${dt}</Dt></Dt></Bal>`
+    const xml = `<?xml version="1.0"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>${bal("OPBD", "0.00", "2026-09-01")}${bal("CLBD", "75.00", "2026-09-30")}<Ntry><Amt Ccy="EUR">75.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-09-10</Dt></BookgDt><NtryDtls><TxDtls><RmtInf><Ustrd>Refund</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry></Stmt></BkToCstmrStmt></Document>`
+    fireEvent.change(within(check).getByLabelText("Bank Statement", { selector: "input" }), { target: { files: [new File([xml], "s.xml", { type: "application/xml" })] } })
+    fireEvent.click(await within(check).findByRole("button", { name: "Add to Cash Book" }))
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Add Movement" }), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add Movement" })).toBeNull())
+    await waitFor(() => expect(check).toHaveFocus())
   })
 
   it("links a balance below zero to the account's movements of that month", async () => {

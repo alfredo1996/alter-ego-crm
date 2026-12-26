@@ -215,7 +215,7 @@ describe("MonthEndShell", () => {
     DATA.getTimecards = (DATA.getTimecards as Timecard[]).filter((t) => !(t.engagementId === "e2" && t.date.startsWith("2026-09")))
     await show()
     // The month's first Monday, not 31 August: the week shown is September's own.
-    expect(stepCard("Hours").getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", "/hours?week=2026-09-07")
+    expect(stepCard("Hours").getByRole("link", { name: "Log Hours" })).toHaveAttribute("href", expect.stringMatching(/^\/hours\?week=2026-09-07&contract=.+/))
     cleanup()
 
     DATA.getCompanyAccounts = [MAIN]

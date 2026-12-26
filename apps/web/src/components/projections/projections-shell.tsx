@@ -202,9 +202,14 @@ export function ProjectionsShell() {
   const endBalance = runway.rows.at(-1)
 
   // Hours and a contract's page link here to change the plan: /projections?edit=1.
-  useOpenFromQuery(engagementsQuery.isSuccess, (edit) => {
-    if (edit === "1") setEditing(true)
-  }, "edit")
+  useOpenFromQuery(
+    engagementsQuery.isSuccess,
+    (edit) => {
+      if (edit === "1") setEditing(true)
+    },
+    "edit",
+    () => go({ edit: null }),
+  )
   const gate = pageState([
     clientsQuery,
     engagementsQuery,

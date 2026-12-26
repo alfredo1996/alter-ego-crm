@@ -171,8 +171,15 @@ function weekResultTile(page: Page, tile: string) {
 async function openLastWeek(page: Page) {
   await navigateTo(page, "Hours", "/hours")
   await expect(page.getByRole("heading", { name: "Hours", level: 1 })).toBeVisible()
-  await page.getByRole("link", { name: "Previous week" }).click()
-  await expect(page).toHaveURL(/\/hours\?week=\d{4}-\d{2}-\d{2}$/)
+  return previousWeek(page)
+}
+
+/** One week back, drawn: its address can change before its cells do, and a value typed then is lost. */
+async function previousWeek(page: Page) {
+  const link = page.getByRole("link", { name: "Previous week" })
+  const from = (await link.getAttribute("href")) as string
+  await link.click()
+  await expect(link).not.toHaveAttribute("href", from)
   return new URL(page.url()).searchParams.get("week") as string
 }
 
@@ -547,10 +554,7 @@ test.describe("Hours", () => {
     // Back to a week wholly inside last month.
     let monday = ""
     for (let i = 0; i < 10 && !(monday.startsWith(lastMonth) && shiftWeekEnd(monday).startsWith(lastMonth)); i++) {
-      const url = page.url()
-      await page.getByRole("link", { name: "Previous week" }).click()
-      await expect(page).not.toHaveURL(url)
-      monday = new URL(page.url()).searchParams.get("week") as string
+      monday = await previousWeek(page)
     }
     expect(monday.startsWith(lastMonth)).toBe(true)
 

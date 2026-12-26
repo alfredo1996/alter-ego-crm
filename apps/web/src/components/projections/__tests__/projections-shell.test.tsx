@@ -474,11 +474,18 @@ it.each([
   expect(pressed(/^Month by Month/)).toHaveAttribute("aria-expanded", unfolded)
 })
 
-it("a link with ?edit=1 opens Edit Plan and drops the parameter", async () => {
-  window.history.replaceState(null, "", "/projections?edit=1")
+it("a link with ?edit=1 opens Edit Plan and drops only that parameter", async () => {
+  window.history.replaceState(null, "", "/projections?months=12&edit=1")
   renderPage()
   expect(await screen.findByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
-  expect(window.location.search).toBe("")
+  expect(window.location.search).toBe("?months=12")
+})
+
+it("opens no Edit Plan for another value of edit", async () => {
+  window.history.replaceState(null, "", "/projections?edit=0")
+  renderPage()
+  await screen.findByRole("heading", { name: "Contracts" })
+  expect(screen.queryByRole("dialog")).toBeNull()
 })
 
 const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))

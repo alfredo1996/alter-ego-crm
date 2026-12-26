@@ -196,6 +196,16 @@ describe("a link to one deal (?deal=)", () => {
     expect(address()).toBe(left)
   })
 
+  it.each([
+    ["the deal's title", "?deal=o1", () => screen.getByRole("button", { name: "Demand Forecasting PoC" })],
+    ["the page's title, its card filtered out", "?client=c3&deal=o1", () => screen.getByRole("heading", { name: "Pipeline", level: 1 })],
+  ])("leaves focus on %s when closed", async (_, search, target) => {
+    await show(search)
+    fireEvent.keyDown(await screen.findByRole("dialog", { name: "Edit Opportunity" }), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(target()).toHaveFocus())
+  })
+
   it("opens nothing for a deal that is not there, and drops it from the address", async () => {
     await show("?client=c2&deal=ghost")
     await waitFor(() => expect(address()).toBe("/pipeline?client=c2"))

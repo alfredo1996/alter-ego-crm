@@ -115,10 +115,22 @@ export function PipelineShell() {
   // No DialogTrigger on these dialogs, and a menu item is gone by the time its dialog closes:
   // focus goes back by hand to the button that opened one (the More button for a menu item).
   const opener = useRef<HTMLElement | null>(null)
+  // A deal opened by ?deal= has no button to go back to: its title on the board, else the page's.
+  const linked = useRef<string | null>(null)
   const restoreFocus = (event: Event) => {
-    if (!opener.current?.isConnected) return
+    if (opener.current?.isConnected) {
+      event.preventDefault()
+      return opener.current.focus()
+    }
+    if (opener.current || !linked.current) return
     event.preventDefault()
-    opener.current.focus()
+    const heading = document.querySelector("h1")
+    heading?.setAttribute("tabindex", "-1")
+    // The first that takes focus: a closed deal is drawn twice, and one of the two is hidden.
+    for (const el of [...document.querySelectorAll<HTMLElement>(`[data-deal="${CSS.escape(linked.current)}"]`), heading]) {
+      el?.focus()
+      if (document.activeElement === el) break
+    }
   }
 
   // One object per deal: the contract form resets whenever this changes, losing what was typed.
@@ -148,6 +160,7 @@ export function PipelineShell() {
     (id) => {
       const deal = opportunities.find((o) => o.id === id)
       if (!deal) return
+      linked.current = id
       setEditing(deal)
       setFormOpen(true)
     },
@@ -615,7 +628,7 @@ function DealCard({ opportunity: o, clientName, clientId, overdue, onEdit, onWin
         </StatusPill>
       </div>
       <h3 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em] sm:text-[19px]">
-        <button type="button" aria-haspopup="dialog" onClick={(e) => onEdit(e.currentTarget)} className={TITLE_BUTTON}>
+        <button type="button" data-deal={o.id} aria-haspopup="dialog" onClick={(e) => onEdit(e.currentTarget)} className={TITLE_BUTTON}>
           {o.title}
         </button>
       </h3>
@@ -724,7 +737,7 @@ function ClosedDeals({ deals, clientName, clientId, contractOf, onCreateContract
           {deals.map((o) => (
             <TableRow key={o.id}>
               <TableHead scope="row" className="h-[52px] text-sm font-medium tracking-normal text-foreground normal-case">
-                <button type="button" aria-haspopup="dialog" onClick={(e) => onEdit(o, e.currentTarget)} className={TITLE_BUTTON}>
+                <button type="button" data-deal={o.id} aria-haspopup="dialog" onClick={(e) => onEdit(o, e.currentTarget)} className={TITLE_BUTTON}>
                   {o.title}
                 </button>
               </TableHead>
@@ -751,6 +764,7 @@ function ClosedDeals({ deals, clientName, clientId, contractOf, onCreateContract
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <button
                     type="button"
+                    data-deal={o.id}
                     aria-haspopup="dialog"
                     onClick={(e) => onEdit(o, e.currentTarget)}
                     className={cn(TITLE_BUTTON, "text-[15px] font-medium")}

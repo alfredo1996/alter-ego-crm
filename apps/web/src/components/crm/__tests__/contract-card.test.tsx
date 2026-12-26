@@ -13,6 +13,7 @@ import { addMonths, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "@/components/crm/client-page"
+import { weekMonday } from "@/lib/timecards"
 
 const reads = vi.hoisted(() => ({
   calls: {} as Record<string, number>,
@@ -102,6 +103,19 @@ it.each([
 ])("%s names what it is about", async (name, href) => {
   await renderPage()
   expect(screen.getByRole("link", { name })).toHaveAttribute("href", href)
+})
+
+it("Log Time on a contract not started yet names its first week", async () => {
+  const saved = DATA.getEngagements as object[]
+  const next = addMonths(now, 1)
+  DATA.getEngagements = [{ ...saved[0], startMonth: format(next, "yyyy-MM") }]
+  try {
+    await renderPage()
+    const monday = weekMonday(`${format(next, "yyyy-MM")}-01`, now)
+    expect(screen.getByRole("link", { name: "Log Time" })).toHaveAttribute("href", `/hours?week=${monday}&contract=e1`)
+  } finally {
+    DATA.getEngagements = saved
+  }
 })
 
 describe("The contract dialogs", () => {

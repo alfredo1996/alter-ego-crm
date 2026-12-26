@@ -530,6 +530,15 @@ describe("To Chase and Deadlines", () => {
     ])
   })
 
+  it.each([
+    ["no account", { paidDate: d("2026-09-10") }, "Invoice NC 3/2026 paid on 10/09/2026, -€122.00, no account"],
+    ["before the opening", { paidDate: d("2026-06-15"), paidAccountId: "main" }, "-€122.00, before Main Bank opened"],
+  ])("keeps a credit note's minus: %s", (_, over, words) => {
+    const credit = invoice({ id: "nc", number: "NC 3/2026", yearMonth: "2026-06", amount: -100, vat: -22, ...over })
+    const data = base({ accounts: [MAIN], invoices: [...paidInvoices(), credit] })
+    expect(sept(data).steps.chase.items.find((i) => i.ref === "nc")?.text).toContain(words)
+  })
+
   it("has nothing to chase without company accounts", () => {
     expect(sept(base()).steps.chase.status).toBe("na")
   })

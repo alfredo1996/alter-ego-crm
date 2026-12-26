@@ -84,6 +84,15 @@ const dayTint = (date: string, today: string) =>
 /** The clients folded in the week of hours: a per-viewer convenience, in this browser only. */
 const COLLAPSED_KEY = "hours:collapsed-clients"
 
+function readFolded(): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")
+    return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [])
+  } catch {
+    return new Set()
+  }
+}
+
 /** `items` by client id, in first-seen order: two clients that share a name never interleave. */
 function groupByClient<T>(items: T[], clientOf: (item: T) => string): [string, T[]][] {
   const groups = new Map<string, T[]>()
@@ -358,13 +367,10 @@ function WeekGrid({
   const [shown, setShown] = useState(arrival?.day ?? Math.max(0, days.indexOf(today)))
   // Folded clients. The grid renders only in the browser, once the data is in.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    try {
-      const ids: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")
-      // The client arrived for is open for this visit.
-      return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== arrival?.clientId) : [])
-    } catch {
-      return new Set()
-    }
+    const folded = readFolded()
+    // The client arrived for is open for this visit.
+    if (arrival) folded.delete(arrival.clientId)
+    return folded
   })
 
   const byCell = new Map(timecards.map((c) => [timecardId(c.engagementId, c.date, c.collaboratorId), c]))
@@ -551,14 +557,18 @@ function WeekGrid({
   function fold(ids: string[], shut: boolean) {
     // A value typed into a cell is saved before its row goes.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
-    const next = new Set(collapsed)
-    for (const id of ids) {
-      if (shut) next.add(id)
-      else next.delete(id)
+    const change = (from: Set<string>) => {
+      const next = new Set(from)
+      for (const id of ids) {
+        if (shut) next.add(id)
+        else next.delete(id)
+      }
+      return next
     }
-    setCollapsed(next)
+    setCollapsed(change(collapsed))
     try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]))
+      // Changed from what is stored, not from what shows: a client unfolded on arrival stays folded there.
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...change(readFolded())]))
     } catch {
       // Blocked storage: the fold lasts until the page is left.
     }
