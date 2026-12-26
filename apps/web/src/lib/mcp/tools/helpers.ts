@@ -239,8 +239,9 @@ export function resolveTask(tasks: Task[], query: string): Task {
   ]) {
     if (match.length === 1) return match[0]
     if (match.length > 1) {
+      const listed = match.map((t) => `${t.title} (id ${t.id}${t.dueDate ? `, due ${isoDate(t.dueDate)}` : ""})`)
       throw new ToolInputError(
-        `Several tasks match "${query}": ${match.map((t) => t.title).join(", ")}. Be more specific.`
+        `Several tasks match "${query}": ${listed.join("; ")}. Pass the id; list_tasks shows the client and contract of each.`
       )
     }
   }
