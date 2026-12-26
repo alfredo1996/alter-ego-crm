@@ -131,7 +131,7 @@ describe.each([
     road: ["Percorso", "Passo 2 di 5", "Fatto", "Adesso", "Dopo", "Più avanti", "Contratto · chiuso", "Trattativa · Proposta", "15 questions answered"], addStep: "Aggiungi passo",
     now: ["Adesso · Passo 2", "6,5 di 11 giorni usati", "Contratto · Guest MVP · attivo · ultima chiamata 25 ott 2026", "Attività aperte", "Back up and restore12 nov", "Apri in Attività"],
     pipeline: ["Prossimi passi in pipeline", "Ogni passo indica la trattativa che c'è dietro. Una volta vinta, il passo segue il suo contratto: giorni, fatture e andamento.", "Apri in Pipeline"],
-    journal: ["Diario", "Sessioni di lavoro, chiamate, decisioni e passi, dai più recenti.", "Passo 1 fatto: Proof of concept"], filters: ["Tutto", "Lavoro", "Chiamate", "Decisioni", "Passi"],
+    journal: ["Diario", "Sessioni di lavoro, chiamate, decisioni, eventi e passi, dai più recenti.", "Passo 1 fatto: Proof of concept"], filters: ["Tutto", "Lavoro", "Chiamate", "Decisioni", "Eventi", "Passi"],
     know: ["Cosa sappiamo", "0 di 7 sezioni scritte", "Ancora da scrivere:", "Perché il cliente la voleva, e cosa doveva cambiare per lui?", "Scrivi Scopo e obiettivo", "La sezione che la pre-vendita legge per prima. Non ancora scritta."],
     model: { title: "Modello dati", view: "Vista del modello dati", tabs: ["Grafo", "Entità", "Relazioni"], empty: "Ancora nessuna entità: aggiungile in Entità, poi come sono collegate.", choices: "Scelte di modellazione" },
     step: {
@@ -140,7 +140,7 @@ describe.each([
       moves: ["Anticipa", "Posticipa"], del: "Elimina passo", titleError: "Dai un nome al passo", outcomeError: "Di' com'è andata per segnare il passo Fatto", nowError: "Il passo 2 è Adesso: segnalo Fatto o impostalo a Dopo prima",
       delText: "\"MVP on the client's server\" viene tolto dal percorso. Non si può annullare.",
     },
-    del: { menu: "Elimina soluzione", text: "\"Guest 360\" viene eliminata, con le sue nove sezioni, il suo modello dati e il suo diario. Non si può annullare." },
+    del: { menu: "Elimina soluzione", text: "\"Guest 360\" viene eliminata, con le sue nove sezioni e il suo modello dati. Non si può annullare." },
   },
   {
     language: "en" as const, back: "Back to Solutions", pills: ["Building", "Product"], meta: ["at risk on 20 Oct 2026", "Last meeting 25 Oct · "],
@@ -148,7 +148,7 @@ describe.each([
     road: ["Roadmap", "Step 2 of 5", "Done", "Now", "Next", "Later", "Contract · closed", "Opportunity · Proposal", "15 questions answered"], addStep: "Add Step",
     now: ["Now · Step 2", "6.5 of 11 days used", "Contract · Guest MVP · active · last call 25 Oct 2026", "Open tasks", "Back up and restore12 Nov", "Open in Tasks"],
     pipeline: ["Next Steps in the Pipeline", "Each step names the opportunity behind it. Once won, the step follows its contract: days, invoices and health.", "Open in Pipeline"],
-    journal: ["Journal", "Work sessions, calls, decisions and steps, newest first.", "Step 1 done: Proof of concept"], filters: ["All", "Work", "Calls", "Decisions", "Steps"],
+    journal: ["Journal", "Work sessions, calls, decisions, events and steps, newest first.", "Step 1 done: Proof of concept"], filters: ["All", "Work", "Calls", "Decisions", "Events", "Steps"],
     know: ["What We Know", "0 of 7 sections written", "Still to write:", "Why did the client want it, and what had to change for them?", "Write Purpose and Target", "The section pre-sales reads first. Not written yet."],
     model: { title: "Data Model", view: "Data model view", tabs: ["Graph", "Entities", "Relations"], empty: "No entities yet: add them under Entities, then how they relate.", choices: "Modelling choices" },
     step: {
@@ -157,7 +157,7 @@ describe.each([
       moves: ["Move Earlier", "Move Later"], del: "Delete Step", titleError: "Name the step", outcomeError: "Say what came of it to mark the step Done", nowError: "Step 2 is Now: mark it Done or set it to Next first",
       delText: "\"MVP on the client's server\" is removed from the road. This can't be undone.",
     },
-    del: { menu: "Delete Solution", text: "\"Guest 360\" is deleted, with its nine sections, its data model and its journal. This can't be undone." },
+    del: { menu: "Delete Solution", text: "\"Guest 360\" is deleted, with its nine sections and its data model. This can't be undone." },
   },
 ])("a solution's page under $language", (w) => {
   it("reads its way back, pills, meta line and actions in the language", async () => {

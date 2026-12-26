@@ -5,6 +5,7 @@ import { seedSummaries } from "./helpers/summaries-seed"
 import { signIn, navigateTo, openEditPlan, uniqueName } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
+import type { Locator } from "@playwright/test"
 
 /**
  * The shared phone fixes, checked where they were broken (mobile audit,
@@ -181,6 +182,42 @@ test.describe("Mobile", () => {
     await control.scrollIntoViewIfNeeded()
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
+
+  test("the small links, the deadline titles and the arrows are a full touch target, and an empty day offers no note", async ({ page }) => {
+    await seedDemo(page)
+    const size = async (control: Locator) => {
+      await control.scrollIntoViewIfNeeded()
+      return (await control.boundingBox())!
+    }
+    await openDemoPage(page, { path: "/costs", nav: "Costs" })
+    for (const name of ["Open Owed & Held", "Go to the Shareholder Loan"]) {
+      const box = await size(page.getByRole("link", { name }))
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.width).toBeGreaterThanOrEqual(44)
+    }
+    await openDemoPage(page, { path: "/deadlines", nav: "Deadlines" })
+    const titles = page.getByRole("main").getByRole("button", { name: /^(VAT Q3 payment|Renew professional insurance|File F24 for withholding)$/ })
+    await expect(titles.first()).toBeVisible()
+    for (const title of await titles.all()) expect((await size(title)).height).toBeGreaterThanOrEqual(44)
+    await openDemoPage(page, { path: "/rent", nav: "Rent" })
+    expect((await size(page.getByRole("main").getByRole("link", { name: "Cost Centres" }).first())).height).toBeGreaterThanOrEqual(44)
+    // Left alone: a ready card's chevron is small, its hit area is the whole row.
+    await openDemoPage(page, { path: "/invoices", nav: "Invoices" })
+    const chevron = await size(page.getByRole("button", { name: /^Create Invoice for / }).first())
+    await page.mouse.click(chevron.x - 150, chevron.y + chevron.height / 2)
+    await expect(page.getByRole("dialog")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await openDemoPage(page, { path: "/hours", nav: "Hours" })
+    const cell = page.getByRole("textbox", { name: /^Lumen Srl · Retainer, / })
+    await cell.fill("")
+    await cell.press("Tab")
+    const noteButton = page.getByRole("button", { name: /^Note for Lumen Srl · Retainer, / })
+    await expect(noteButton).toHaveCount(0)
+    await cell.fill("2")
+    await cell.press("Tab")
+    await expect(noteButton).toBeVisible()
   })
 
   // ── Personal Finance ─────────────────────────────────────────────────────────

@@ -320,7 +320,12 @@ export function ImportDialog({ open, onOpenChange, accounts }: ImportDialogProps
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent
+        className="max-w-2xl"
+        // Imported already: nothing is left to lose, so the dialog's guard does not hold it.
+        onInteractOutside={() => importDone && handleClose(false)}
+        onEscapeKeyDown={() => importDone && handleClose(false)}
+      >
         <DialogHeader>
           <DialogTitle>
             {step === "upload" && t("transactions.csv.stepUpload")}

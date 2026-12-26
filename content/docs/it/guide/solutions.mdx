@@ -24,6 +24,10 @@ Nove sezioni contengono il testo: purpose, requirements, KPIs, sources, model, a
 
 Il **grafo del modello dati** è un elenco di entità (ciascuna con la sua fonte, il sistema del cliente da cui viene, e note) e di relazioni tra due entità. Una relazione che nomina un'entità mancante viene rifiutata, e salvare il modello sostituisce tutto.
 
-**Log Work** registra una sessione nel diario: cosa è stato fatto, le decisioni (ciascuna su una riga), i link, il passo successivo, sulla tappa attuale. Le voci si modificano e si eliminano nella pagina. Lasciare la pagina con modifiche non salvate chiede conferma.
+**Log Work** aggiunge una voce al diario: una sessione di lavoro, una decisione o un evento, con la data, l'ora se serve e il contratto a cui si riferisce. Una sessione di lavoro raccoglie cosa è stato fatto, le decisioni (ciascuna su una riga), i link e il passo successivo, sulla tappa attuale.
+
+**Continua** collega una voce a una precedente della stessa soluzione o dello stesso contratto. Un passo successivo risulta **Aperto** finché qualcosa non lo continua, poi **Ripreso**; una voce senza passo successivo chiude il filo. Una decisione può **sostituirne** una precedente, che da quel momento risulta **Sostituita**.
+
+Le voci si modificano e si eliminano nella pagina. Eliminarne una non spezza il filo: ciò che la continuava ora continua quella precedente. Eliminando un contratto o una soluzione si eliminano le voci che sono solo sue, e restano quelle che hanno anche l'altro; la conferma dice quante se ne vanno. Un contratto spostato a un altro cliente porta con sé le sue voci. Lasciare la pagina con modifiche non salvate chiede conferma.
 
 Strumenti: `list_solutions`, `get_solution`, `create_solution`, `update_solution`, `log_work`.

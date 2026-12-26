@@ -116,6 +116,13 @@ describe("formatShortDate", () => {
 })
 
 describe("advanceDate", () => {
+  it.each([
+    ["monthly", new Date(2026, 0, 31), new Date(2026, 1, 28)],
+    ["yearly", new Date(2024, 1, 29), new Date(2025, 1, 28)],
+  ])("stays in the target month from a day it does not have (%s)", (frequency, from, to) => {
+    expect(advanceDate(from, frequency, 1)).toEqual(to)
+  })
+
   it("advances by days", () => {
     const result = advanceDate(new Date(2024, 0, 1), "daily", 3)
     expect(result.getDate()).toBe(4)

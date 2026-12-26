@@ -8,7 +8,7 @@ import { useElementWidth } from "@/hooks/use-element-width"
 
 import { abbreviate } from "./axis-money"
 
-const PAD = { top: 16, right: 16, bottom: 30, left: 52 }
+const PAD = { top: 16, right: 24, bottom: 30, left: 52 }
 const DEFAULT_W = 700
 const CHART_H = 200
 const LABEL_ROOM = 44

@@ -252,6 +252,28 @@ describe("BillingShell for the company", () => {
     }
   })
 
+  it("offers only what a part invoice leaves of the month being worked", async () => {
+    const saved = { ...DATA }
+    DATA.getTimecards = [
+      ...(DATA.getTimecards as object[]),
+      { id: "e1_2026-09-10", userId: "u1", engagementId: "e1", date: "2026-09-10", hours: 8, notes: null, createdAt: at, updatedAt: at },
+    ]
+    DATA.getInvoices = [
+      ...(DATA.getInvoices as object[]),
+      ...[["i5", "2026-08", 1500], ["i6", "2026-09", 200]].map(([id, yearMonth, amount]) => (
+        { id, userId: "u1", clientId: "c1", engagementId: null, number: `${id}/2026`, yearMonth, amount, vat: 0, dueDate: null, paidDate: null, createdAt: at, updatedAt: at }
+      )),
+    ]
+    try {
+      renderShell()
+      await screen.findByRole("heading", { name: "Invoices", level: 1 })
+      expect(figure("Logged in September")).toHaveTextContent("€500.00")
+      expect(within(card("ready")).getByRole("listitem")).toHaveTextContent("Acme€300.00 + VATSep 2026 · 8 h · Platform")
+    } finally {
+      Object.assign(DATA, saved)
+    }
+  })
+
   it("says so in one line when nothing is ready", async () => {
     const saved = { ...DATA }
     DATA.getTimecards = []

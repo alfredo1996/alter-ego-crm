@@ -670,6 +670,8 @@
       "beforeVat": "Before VAT.",
       "notCovered": "Not covered by your other invoices in these months: {amount}",
       "notYetInvoiced": "Not yet invoiced in these months: {amount}",
+      "inProgress": "{month} is still in progress: {hours} h logged so far",
+      "inProgressLeft": "{month} is still in progress: {hours} h logged so far, {amount} left to invoice",
       "lessThanHours": "{amount} less than the hours: {amount} stays to invoice.",
       "moreThanHours": "{amount} more than the hours: counts as invoiced beyond the hours.",
       "moreThanNet": "More than {number}'s net ({amount}).",
@@ -1948,7 +1950,7 @@
       "helpAccount": "{refund, select, yes {Money back into} other {Paid from}} {account}: a row in the Cash Book and its balance.",
       "helpCard": "Paid with your own card: the SRL owes it to you (SRL Owes You). No company account moves.",
       "helpUnpaidDoc": "A supplier invoice to pay later: it shows in You Owe Suppliers. Pay it in the Cash Book with Supplier Invoice Payment.",
-      "helpUnpaid": "Not paid from a company account. For a supplier invoice to pay later, add its number under Document: it then shows in You Owe Suppliers.",
+      "helpUnpaid": "Not paid from a company account. Add the supplier's document number: the cost then shows in You Owe Suppliers.",
       "helpNoAccounts": "Add your company accounts in the Cash Book to say which one paid.",
       "helpWhichAccount": "Which account paid it, or your own card.",
       "descPay": "A payment of \"{name}\": the Plan counts it instead of the estimate.",
@@ -2000,7 +2002,8 @@
       "estimate": "Recurring Estimate",
       "estimateHint": "The Plan counts it every period, until a payment stands for it.",
       "filesRemoved": "Its {count} invoice {count, plural, one {file is} other {files are}} removed when you save.",
-      "notes": "Notes (optional)"
+      "notes": "Notes (optional)",
+      "needDocument": "Enter the document number, so the cost shows in You Owe Suppliers. Paid already? Change Paid From."
     },
     "nounRecurring": "Recurring Cost",
     "recurring": {
@@ -2444,7 +2447,9 @@
       "atMostDays": "At most 31 days a month",
       "atMostDecisions": "At most {n} decisions",
       "atMostLinks": "At most {n} links",
-      "decisionOneLine": "A decision is one line"
+      "decisionOneLine": "A decision is one line",
+      "entryNeedsHome": "Pick a contract or a solution",
+      "onlyDecisionsReplace": "Only a decision replaces another"
     },
     "clientPicker": {
       "choose": "Choose or type a client",
@@ -2541,7 +2546,8 @@
     "menu": {
       "more": "More actions for {title}",
       "edit": "Edit Opportunity",
-      "delete": "Delete Opportunity"
+      "delete": "Delete Opportunity",
+      "createContract": "Create Contract"
     },
     "card": {
       "overdue": "Overdue",
@@ -2639,7 +2645,11 @@
       "tasks": "{n, plural, one {# task} other {# tasks}}",
       "meetings": "{n, plural, one {# meeting} other {# meetings}}",
       "invoices": "{n, plural, one {# invoice} other {# invoices}}",
-      "solutions": "{n, plural, one {# solution} other {# solutions}}"
+      "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "hasCash": "This client has invoices paid into a company account, so it can't be deleted: your Cash Book balances would change. Mark these invoices unpaid first: ",
+      "hasFic": "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client: ",
+      "invoice": "Invoice {number}",
+      "journal": "{n, plural, one {# journal entry on no solution} other {# journal entries on no solution}}"
     },
     "card": {
       "more": "More actions for {name}",
@@ -2687,7 +2697,8 @@
       "contact": "Contact person",
       "contactPlaceholder": "e.g. Maria Rossi",
       "phone": "Phone",
-      "create": "Create Client"
+      "create": "Create Client",
+      "active": "Active"
     }
   },
   "contracts": {
@@ -2824,7 +2835,8 @@
       "closeIt": "{sentence} Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.{leftover}",
       "closedAlready": "{sentence} It is closed already, which keeps them as history.{leftover}",
       "lateHours": " {last, select, yes {{total} h dated after its last day} other {With no last day, all {total} h}} ({range}) still bill once their day passes: clear them on Hours if they won’t happen{deletable, select, yes {, and it can then be deleted.} other {.}}",
-      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in Edit Plan on Projections if they won’t happen."
+      "lateDays": " {unit, select, hour {{n} hours} other {{n} days}} planned after {month} still count as revenue: zero them in Edit Plan on Projections if they won’t happen.",
+      "journal": "{n, plural, one {# journal entry only on this contract is deleted with it.} other {# journal entries only on this contract are deleted with it.}}"
     },
     "bar": {
       "label": "{unit, select, hour {Contract hours by month.} other {Contract days by month.}}",
@@ -2996,7 +3008,7 @@
     "since": "Client since {month}",
     "vat": "VAT <mono>{vat}</mono>",
     "moreActions": "More actions",
-    "marginLine": "{margin} on {revenue} billed",
+    "marginLine": "{margin} on {revenue} revenue",
     "unpaid": "{n, plural, one {# invoice} other {# invoices}} unpaid, {late} · <link>See Invoices</link>",
     "lastMeeting": "Last meeting{health, select, none {} other { {health}}} · {date}",
     "noneOverdue": "none overdue",
@@ -3044,6 +3056,7 @@
       "noHours": "No hours logged yet: log them on Hours, or ask Claude (log_time).",
       "noEnded": "No ended month logged yet.",
       "allInvoiced": "Ended months are all invoiced.",
+      "monthInvoiced": "{month} is all invoiced",
       "ahead": "Invoiced {amount} more than the hours, usually an invoice in advance.",
       "closesAt": " At plan {month} closes at {amount} on {day}.",
       "net": "{amount} net"
@@ -3118,7 +3131,7 @@
     "titleEdit": "Edit Work Session",
     "titleDecision": "Edit Decision",
     "descEdit": "Entry of {date} on {name}.",
-    "descNew": "A work session on {name}. It is dated today unless you change the date.",
+    "descNew": "A journal entry on {name}. It is dated today unless you change the date.",
     "date": "Date",
     "did": "Did",
     "decision": "Decision",
@@ -3133,7 +3146,22 @@
     "stepOption": "{n}. {title}{now, select, yes { (Now)} other {}}",
     "saveEntry": "Save Entry",
     "saved": "Entry saved.",
-    "logged": "Work logged."
+    "logged": "Work logged.",
+    "titleEvent": "Edit Event",
+    "happened": "What happened",
+    "added": "Entry added.",
+    "kind": "Type",
+    "kinds": {
+      "work": "Work",
+      "decision": "Decision",
+      "event": "Event"
+    },
+    "time": "Time",
+    "contract": "Contract",
+    "noContract": "No contract",
+    "continues": "Continues",
+    "replaces": "Replaces",
+    "nothing": "Nothing"
   },
   "timecards": {
     "weekLabel": "Week {week} · {from} – {to}",
@@ -3225,7 +3253,9 @@
     },
     "delete": {
       "title": "Delete Collaborator",
-      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan."
+      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan.",
+      "hasDays": "“{name}” has days logged, so they can't be deleted.{active, select, yes { Make them Inactive instead.} other { They are already Inactive.}}",
+      "makeInactive": "Make Inactive"
     },
     "type": {
       "freelancer": "Freelancer",
@@ -3268,10 +3298,12 @@
       "missing": "{n, plural, one {{months} not invoiced} other {{months} not invoiced}}",
       "all": "All invoiced",
       "of": "{invoiced} of {plan}",
-      "earlier": "{title}: {gap} not invoiced ({months})",
+      "earlier": "{title}: {gap} not invoiced (<months></months>)",
       "soFar": "Q{q} so far",
       "last": "Last quarter",
-      "quarter": "Q{q}"
+      "quarter": "Q{q}",
+      "add": "{value}: add {name}'s cost for {month}",
+      "open": "{ref}: open the cost"
     },
     "form": {
       "newTitle": "New Collaborator",
@@ -3658,8 +3690,10 @@
       "description": "\"{title}\" is removed from the road. This can't be undone."
     },
     "deleteSolution": {
-      "description": "\"{name}\" is deleted, with its nine sections, its data model and its journal. This can't be undone.",
-      "toast": "Solution \"{name}\" deleted."
+      "description": "\"{name}\" is deleted, with its nine sections and its data model. This can't be undone.",
+      "toast": "Solution \"{name}\" deleted.",
+      "journal": "{n, plural, one {# journal entry only on this solution is deleted with it.} other {# journal entries only on this solution are deleted with it.}}",
+      "kept": "{n, plural, one {# journal entry stays on its contract.} other {# journal entries stay on their contract.}}"
     },
     "discard": {
       "title": "Discard Changes",
@@ -3691,7 +3725,7 @@
     },
     "journal": {
       "title": "Journal",
-      "description": "Work sessions, calls, decisions and steps, newest first.",
+      "description": "Work sessions, calls, decisions, events and steps, newest first.",
       "show": "Show",
       "older": "Show Older",
       "today": "Today",
@@ -3704,8 +3738,8 @@
       "call": "Call: {title}",
       "fromMeetings": "From Meetings",
       "stepDone": "Step {number} done: {title}",
-      "edit": "{what, select, decision {Edit decision of {name}} other {Edit session of {name}}}",
-      "delete": "{what, select, decision {Delete decision of {name}} other {Delete session of {name}}}",
+      "edit": "{what, select, decision {Edit decision of {name}} event {Edit event of {name}} other {Edit session of {name}}}",
+      "delete": "{what, select, decision {Delete decision of {name}} event {Delete event of {name}} other {Delete session of {name}}}",
       "editShort": "Edit",
       "deleteShort": "Delete",
       "deleteDecision": "Delete Decision",
@@ -3716,15 +3750,25 @@
         "work": "Work",
         "calls": "Calls",
         "decisions": "Decisions",
-        "steps": "Steps"
+        "steps": "Steps",
+        "events": "Events"
       },
       "empty": {
         "all": "Nothing is logged yet. Log Work adds the first entry.",
         "work": "No work sessions yet.",
         "calls": "No calls yet. Calls are the meetings of its contract and of the contracts its steps follow.",
         "decisions": "No decisions yet.",
-        "steps": "No step is Done yet."
-      }
+        "steps": "No step is Done yet.",
+        "events": "No events yet."
+      },
+      "event": "Event",
+      "continues": "Continues {name}",
+      "replaces": "Replaces {name}",
+      "replacedBy": "Replaced by {name}",
+      "replaced": "Replaced",
+      "open": "Open",
+      "pickedUp": "Picked up",
+      "deleteEvent": "Delete Event"
     },
     "graph": {
       "summary": "Data model graph: {entities}, {relations}",
@@ -3813,6 +3857,7 @@
       "timeOffDays": "Time off, {month}: {n, plural, one {# day} other {# days}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Time off, {month}: none. Click to type days off",
       "timeOffBad": "Type a number of days, like 2 or 2.5.",
+      "notANumber": "Type a number, like 2 or 2.5.",
       "available": "Available",
       "availableHint": "weekdays less time off",
       "youPlan": "You plan",

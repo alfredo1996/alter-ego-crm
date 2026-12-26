@@ -180,6 +180,9 @@ test.describe("Italiano: Affitti", () => {
     await tenantDialog.getByRole("button", { name: "Salva" }).click()
     await expect(tenantDialog).toBeHidden()
 
+    // The tenant goes straight on to a lease; close it, to see the empty form and its errors.
+    await page.getByRole("dialog", { name: "Nuovo contratto" }).getByRole("button", { name: "Annulla" }).click()
+
     // A lease in a new house: the form with its errors, and the property list offering to add the name.
     await page.getByRole("button", { name: "Nuovo contratto" }).click()
     const leaseDialog = page.getByRole("dialog", { name: "Nuovo contratto" })
@@ -272,8 +275,8 @@ test.describe("Italiano: Affitti", () => {
     await expect(link.getByRole("combobox", { name: "Per il mese" })).toBeVisible()
     await expect(link.getByText("Parte")).toBeVisible()
     expect(await englishLeft(page, own)).toEqual([])
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("Escape")
+    // A filled dialog stays open on Escape: it closes by its X.
+    await movement.getByRole("button", { name: "Chiudi" }).click()
 
     await navigateTo(page, "Costi", "/costs")
     await page.getByRole("button", { name: "Aggiungi costo", exact: true }).click()

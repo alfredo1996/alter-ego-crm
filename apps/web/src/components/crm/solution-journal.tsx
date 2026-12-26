@@ -9,9 +9,12 @@ import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { useDeleteJournalEntry } from "@/hooks/use-journal"
+import { engagementLabel } from "@/lib/engagements"
+import { previousEntry, replacementOf, threadState } from "@/lib/journal-threads"
 import { MEETING_HEALTH } from "@/lib/meetings"
 import {
   JOURNAL_FILTERS,
+  entryName,
   isWebLink,
   journalItems,
   stepNumberOf,
@@ -21,7 +24,7 @@ import {
 import { shortDay } from "@/lib/solutions"
 
 import type { Translator } from "@/lib/translate"
-import type { JournalEntry, Meeting, Solution } from "@/types"
+import type { Engagement, JournalEntry, Meeting, Solution } from "@/types"
 
 const PAGE = 10
 
@@ -34,6 +37,8 @@ interface Props {
   meetings: Meeting[]
   /** The contracts its steps follow: their meetings are the calls. */
   contractIds: string[]
+  /** Every contract, to name the one an entry is on. */
+  engagements: Engagement[]
   userId: string | undefined
   today: string
   onEdit: (entry: JournalEntry) => void
@@ -41,8 +46,8 @@ interface Props {
   readOnly?: boolean
 }
 
-/** The Journal: work sessions, decisions, the calls of its contracts and its Done steps, newest first. */
-export function SolutionJournal({ solution, entries, meetings, contractIds, userId, today, onEdit, readOnly }: Props) {
+/** The Journal: work sessions, decisions, events, the calls of its contracts and its Done steps, newest first. */
+export function SolutionJournal({ solution, entries, meetings, contractIds, engagements, userId, today, onEdit, readOnly }: Props) {
   const t = useTranslations()
   const [filter, setFilter] = useState<JournalFilter>("all")
   const [shown, setShown] = useState(PAGE)
@@ -59,26 +64,62 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, user
     )
   }
 
-  const head = (label: string, chip?: React.ReactNode) => (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-sm font-semibold">{label}</span>
-      {chip}
-    </div>
-  )
+  const head = (label: string, chip?: React.ReactNode, entry?: JournalEntry) => {
+    // Never presenting: a contract with no name is labelled by its rate.
+    const contract = !readOnly && entry?.engagementId ? engagements.find((e) => e.id === entry.engagementId) : undefined
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold">{label}</span>
+        {entry?.time && <span className="text-xs text-muted-foreground tabular-nums">{entry.time}</span>}
+        {chip}
+        {contract && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{engagementLabel(contract)}</span>}
+      </div>
+    )
+  }
+
+  const note = (text: string) => <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
+
+  /** What it continues and, on a decision, what it replaces or was replaced by. */
+  const links = (entry: JournalEntry) => {
+    const previous = previousEntry(entries, entry)
+    const replaced = entries.find((e) => e.id === entry.replaces && e.id !== entry.id)
+    const replacement = replacementOf(entries, entry.id)
+    return (
+      <>
+        {previous && note(t("solutionPage.journal.continues", { name: entryName(previous) }))}
+        {replaced && note(t("solutionPage.journal.replaces", { name: entryName(replaced) }))}
+        {replacement && note(t("solutionPage.journal.replacedBy", { name: entryName(replacement) }))}
+      </>
+    )
+  }
+
+  /** The next step, with whether it still waits. */
+  const next = (entry: JournalEntry) =>
+    entry.next && (
+      <p className="text-[15px] [overflow-wrap:anywhere]">
+        <span className="font-medium">{t("solutionPage.journal.next")}</span> {entry.next}{" "}
+        <span className="inline-block rounded-md border border-hairline px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
+          {t(threadState(entries, entry) === "pickedUp" ? "solutionPage.journal.pickedUp" : "solutionPage.journal.open")}
+        </span>
+      </p>
+    )
+
+  const deleteTitle = {
+    work: t("solutionPage.journal.deleteSession"),
+    decision: t("solutionPage.journal.deleteDecision"),
+    event: t("solutionPage.journal.deleteEvent"),
+  }[deleting?.kind ?? "work"]
 
   const line = (item: JournalItem): Omit<TimelineItem, "key" | "date"> => {
-    if (item.type === "work") {
+    if (item.type === "work" || item.type === "event") {
       const { entry } = item
       return {
         content: (
           <div className="flex min-w-0 flex-col gap-1.5">
-            {head(t("solutionPage.journal.workSession"), stepChip(entry.stepTitle))}
+            {head(t(item.type === "event" ? "solutionPage.journal.event" : "solutionPage.journal.workSession"), stepChip(entry.stepTitle), entry)}
+            {links(entry)}
             <p className="text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{entry.text}</p>
-            {entry.next && (
-              <p className="text-[15px] [overflow-wrap:anywhere]">
-                <span className="font-medium">{t("solutionPage.journal.next")}</span> {entry.next}
-              </p>
-            )}
+            {next(entry)}
             {(entry.links.length > 0 || entry.source) && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 {entry.links.map((l, i) =>
@@ -97,7 +138,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, user
             )}
           </div>
         ),
-        actions: entryActions(entry, "session"),
+        actions: entryActions(entry, item.type === "event" ? "event" : "session"),
       }
     }
     if (item.type === "decision") {
@@ -105,8 +146,19 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, user
       return {
         content: (
           <div className="flex min-w-0 flex-col gap-1.5">
-            {head(t("solutionPage.journal.decision"), stepChip(item.stepTitle))}
-            <p className="text-[15px] leading-relaxed [overflow-wrap:anywhere]">{item.text}</p>
+            {head(
+              t("solutionPage.journal.decision"),
+              <>
+                {stepChip(item.stepTitle)}
+                {own && replacementOf(entries, item.entry.id) && (
+                  <span className="rounded-md border border-hairline px-1.5 py-0.5 text-xs text-muted-foreground">{t("solutionPage.journal.replaced")}</span>
+                )}
+              </>,
+              item.entry,
+            )}
+            {own && links(item.entry)}
+            <p className="text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{item.text}</p>
+            {own && next(item.entry)}
             {own && item.entry.source && <span className="text-sm text-muted-foreground">{t("solutionPage.journal.filedFrom", { source: item.entry.source })}</span>}
           </div>
         ),
@@ -139,8 +191,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, user
 
   function entryActions(entry: JournalEntry, what: string) {
     if (readOnly) return null
-    // The day as shown and the start of the text: two entries of one day stay apart.
-    const name = `${shortDay(new Date(`${entry.date}T00:00:00`))}: ${entry.text.length > 40 ? `${entry.text.slice(0, 40).trimEnd()}...` : entry.text}`
+    const name = entryName(entry)
     return (
       <div className="flex gap-1">
         <Button variant="ghost" size="sm" aria-label={t("solutionPage.journal.edit", { what, name })} onClick={() => onEdit(entry)}>
@@ -189,9 +240,9 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, user
       <ConfirmDeleteDialog
         open={deleting !== null}
         onOpenChange={(o) => !o && setDeleting(null)}
-        title={deleting?.kind === "decision" ? t("solutionPage.journal.deleteDecision") : t("solutionPage.journal.deleteSession")}
+        title={deleteTitle}
         description={t("solutionPage.journal.deleteDescription", { date: deleting?.date ?? "" })}
-        confirmLabel={deleting?.kind === "decision" ? t("solutionPage.journal.deleteDecision") : t("solutionPage.journal.deleteSession")}
+        confirmLabel={deleteTitle}
         isPending={remove.isPending}
         onConfirm={() => {
           const id = deleting!.id

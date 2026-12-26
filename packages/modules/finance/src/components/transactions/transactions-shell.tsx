@@ -309,6 +309,8 @@ export function TransactionsShell() {
           categories={categories ?? []}
           tags={tags ?? []}
         />
+        {/* A budget or a breakdown also counts a split's part; this filter matches a transaction's own category. */}
+        {filters.categoryId && <p className="text-[13px] text-muted-foreground">{t("transactions.splitsLeftOut")}</p>}
         <StatusTabs
           aria-label={t("transactions.typeTabs")}
           value={filters.type ?? "all"}

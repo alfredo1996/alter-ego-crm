@@ -115,6 +115,7 @@
     "payment": {
       "title": "Registra pagamento",
       "forMonth": "Per il mese",
+      "recorded": "Registrati {amount} per {tenant}, {month}.",
       "forMonthHint": "Il mese che questo pagamento copre, qualunque sia il giorno in cui è arrivato.",
       "account": "Conto",
       "pickAccount": "Scegli un conto",
@@ -165,6 +166,7 @@
       "pickTenant": "Scegli un inquilino",
       "addTenantFirst": "Aggiungi prima un inquilino",
       "property": "Immobile",
+      "roomTaken": "Già affittata a {names} in queste date. Puoi salvare comunque.",
       "propertyHint": "Scegli un immobile o scrivi un nuovo nome per aggiungerlo. È anche il centro di costo.",
       "room": "Camera (facoltativo)",
       "rent": "Affitto mensile",

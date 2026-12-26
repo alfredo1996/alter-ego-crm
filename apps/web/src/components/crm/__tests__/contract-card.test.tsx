@@ -62,6 +62,8 @@ vi.mock("@/lib/backend", () => ({
             if (answer === "fail") return Promise.reject(new Error("offline"))
             if (answer === "hold") return new Promise((resolve) => reads.held.push(() => resolve([])))
           }
+          // The page's own first read of the journal answers; a scripted Error fails the dialog's.
+          if (name === "getJournal" && DATA[name] instanceof Error) return reads.calls[name] > 1 ? Promise.reject(DATA[name]) : Promise.resolve([])
           return Promise.resolve(DATA[name] ?? (name.endsWith("Settings") ? null : []))
         },
       },
@@ -88,7 +90,7 @@ async function renderPage() {
 const button = (name: string) => screen.getByRole("button", { name, hidden: true })
 const more = () => button("More actions for Migration")
 /** Edit Contract and Delete Contract: the card's More menu, opened from the keyboard as Radix allows in jsdom. */
-async function menu(item: "Edit Contract" | "Delete Contract") {
+async function menu(item: "Edit Contract" | "Delete Contract" | "Close Contract") {
   more().focus()
   fireEvent.keyDown(more(), { key: "Enter" })
   fireEvent.click(await screen.findByRole("menuitem", { name: item }))
@@ -170,6 +172,36 @@ describe("The contract dialogs", () => {
   })
 })
 
+describe("Delete Contract", () => {
+  it("says how many journal entries are only on it, and go with it", async () => {
+    const entry = (id: string, solutionId: string | null) => ({ id, engagementId: "e1", solutionId })
+    DATA.getJournal = [entry("j1", null), entry("j2", null), entry("j3", "s1")]
+    try {
+      await renderPage()
+      await menu("Delete Contract")
+      const dialog = await screen.findByRole("alertdialog", { name: "Delete Contract" })
+      expect(dialog).toHaveTextContent("So do its invoices. 2 journal entries only on this contract are deleted with it.")
+    } finally {
+      delete DATA.getJournal
+    }
+  })
+})
+
+describe("Delete Contract without a journal read", () => {
+  it("opens nothing when the journal can't be read: the confirm could not say what goes", async () => {
+    DATA.getJournal = new Error("offline")
+    try {
+      await renderPage()
+      await menu("Delete Contract")
+      await waitFor(() => expect(reads.calls.getJournal).toBeGreaterThan(0))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    } finally {
+      delete DATA.getJournal
+    }
+  })
+})
+
 describe("Close Contract", () => {
   // Hours make Delete a Close; the contract has no start, so it closes on today.
   const contract = (DATA.getEngagements as Record<string, unknown>[])[0]
@@ -189,7 +221,7 @@ describe("Close Contract", () => {
   it("refuses a close that ends before an amendment, and names the fix", async () => {
     contract.amendments = [amendment(nextMonth)]
     await renderPage()
-    await menu("Delete Contract")
+    await menu("Close Contract")
     const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
     expect(dialog).toHaveTextContent(
       `The end moves before the ${format(addMonths(now, 1), "MMM yyyy")} amendment: it would never apply. Remove it with Amend Contract first.`,
@@ -203,7 +235,7 @@ describe("Close Contract", () => {
   ])("closes on today with %s", async (_label, amendments) => {
     contract.amendments = amendments
     await renderPage()
-    await menu("Delete Contract")
+    await menu("Close Contract")
     const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
     expect(dialog).not.toHaveTextContent("would never apply")
     fireEvent.click(within(dialog).getByRole("button", { name: "Close Contract" }))
