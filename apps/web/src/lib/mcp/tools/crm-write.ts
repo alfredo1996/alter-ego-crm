@@ -29,6 +29,7 @@ import {
   statementLabel,
   supplierDocuments,
 } from "@/lib/cash-book"
+import { repriceWarnings } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { bankFeeNumbers, defaultMovement, defaultTransfer, isDefaultLoan } from "@/lib/default-description"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
@@ -53,6 +54,7 @@ import {
   runOutMonth,
   timecardsAfterEnd,
   toContractUnit,
+  uncappedError,
 } from "@/lib/engagements"
 import { checkInvoiceFile, INVOICE_FILE_MAX_BYTES } from "@/lib/invoice-files"
 import {
@@ -476,10 +478,17 @@ const dateOf = (day: string) => new Date(`${day}T00:00:00`)
  * The shared zod schema, which firestore.rules mirrors: the Admin SDK skips the
  * rules, so this is where a write is refused, in words.
  */
-function valid<S extends z.ZodType>(schema: S, value: z.input<S>): z.output<S> {
+function valid<S extends z.ZodType>(schema: S, value: z.input<S>, names?: Record<string, string>): z.output<S> {
   const parsed = schema.safeParse(value)
-  if (!parsed.success) throw new ToolInputError(parsed.error.issues.map((i) => i.message).join("; "))
-  return parsed.data
+  if (parsed.success) return parsed.data
+  // With `names` (schema field to argument name), each message says which argument, and how long a too long one was.
+  const said = parsed.error.issues.map(({ code, path, message }) => {
+    if (!names || path.length === 0) return message
+    const at = path.reduce<unknown>((v, k) => (v as Record<PropertyKey, unknown>)?.[k], value)
+    const name = [names[String(path[0])] ?? String(path[0]), ...path.slice(1).map((k) => Number(k) + 1)].join(" ")
+    return `${name}${code === "too_big" && typeof at === "string" ? ` is ${at.length} characters` : ""}: ${message}`
+  })
+  throw new ToolInputError(said.join("; "))
 }
 
 /** The cash book as the page reads it: every source, its rows, and those that reach a balance. */
@@ -1614,11 +1623,16 @@ export function registerCrmWriteTools(server: McpServer): void {
         "the two. An end (a close's too) in a month before an amendment's is refused: remove that amendment " +
         "first (amend_contract remove). dailyRate fixes a typo in the signed day rate, and only before any " +
         "hours are logged on the contract: after that it is refused, and the change is an amendment (amend_contract) from a month on, so " +
-        "invoiced months keep their price. A contract's status (green/yellow/red) is not a contract field: record it with " +
+        "invoiced months keep their price. The other terms of the page's Edit Contract are corrected here too: startMonth " +
+        "(YYYY-MM), defaultDaysPerMonth, contractedDays (the signed budget, without amendments' days; null = no cap, refused " +
+        "when amendments added days) and vatApplicable, days counted in hours on an hourly contract; the reply says which " +
+        "months a change reprices. The client of a contract is changed on the contract page, not here: client only narrows " +
+        "the search. An argument this tool does not take is refused. " +
+        "A contract's status (green/yellow/red) is not a contract field: record it with " +
         "log_meeting. Replies with the contract's label before and after, its client, what changed, its " +
         "lastDay (the last day hours can be logged), and the replaced notes as notesBefore (an unreplaced summary " +
         "comes shortened).",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         engagementId: z.string().optional(),
         client: z.string().min(1).optional(),
         name: z.string().trim().max(120).nullable().optional(),
@@ -1631,15 +1645,29 @@ export function registerCrmWriteTools(server: McpServer): void {
         reason: z.string().trim().min(1).max(500).optional(),
         unit: contractUnitSchema.optional(),
         dailyRate: z.number().positive().max(MAX_AMENDMENT_RATE).optional(),
+        startMonth: monthInput.optional(),
+        // As create_contract: in the contract's unit.
+        defaultDaysPerMonth: z.number().min(0).max(31 * HOURS_PER_DAY).optional(),
+        contractedDays: z.number().positive().nullable().optional(),
+        vatApplicable: z.boolean().optional(),
+      }, {
+        // Dropped in silence, an unknown argument reads as done.
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `update_engagement takes no ${issue.keys.join(", ")}: nothing was written. The client of a contract is changed on the contract page.`
+            : undefined,
       }),
     },
     async (input, ctx) =>
       audited(ctx, "update_engagement", input, async (userId) => {
         // Kept off the Zod schema for the same reason as update_task's guard.
-        if ([input.name, input.notes, input.appendNotes, input.active, input.endDate, input.endMonth, input.dailyRate].every((v) => v === undefined)) {
+        // Which contract and why are not changes.
+        const lookup = ["engagementId", "client", "unit", "reason"]
+        if (Object.entries(input).every(([key, v]) => v === undefined || lookup.includes(key))) {
           throw new ToolInputError(
-            "Nothing to change: pass name, notes, appendNotes, active, endDate, endMonth or dailyRate " +
-              "(a new rate from a month, more days or a renewal: amend_contract)."
+            "Nothing to change: pass name, notes, appendNotes, active, endDate, endMonth, dailyRate, startMonth, " +
+              "defaultDaysPerMonth, contractedDays or vatApplicable (a new rate from a month, more days or a renewal: " +
+              "amend_contract). The client is changed on the contract page."
           )
         }
         if (input.endDate && input.endMonth) throw new ToolInputError("Pass endDate or endMonth, not both.")
@@ -1669,6 +1697,15 @@ export function registerCrmWriteTools(server: McpServer): void {
           )
         }
 
+        const startMonth = input.startMonth ? normalizeMonth(input.startMonth) : undefined
+        const terms = fromContractUnit({ unit, rate: 0, contracted: input.contractedDays ?? null, perMonth: input.defaultDaysPerMonth ?? 0 })
+        const contractedDays = input.contractedDays === undefined ? undefined : terms.contractedDays
+        const perMonth = input.defaultDaysPerMonth === undefined ? undefined : terms.defaultDaysPerMonth
+        if (perMonth !== undefined) assertFitsMonth(perMonth, unit)
+        // As the Edit dialog, by the same rule.
+        const uncapped = contractedDays === null ? uncappedError(engagement, null, "chat") : null
+        if (uncapped) throw new ToolInputError(uncapped)
+
         // "" clears like null: an empty name would otherwise be stored and still read as unnamed.
         const name = input.name === undefined ? undefined : input.name || null
         let notes = input.notes === undefined ? undefined : input.notes || null
@@ -1690,16 +1727,23 @@ export function registerCrmWriteTools(server: McpServer): void {
           input.endDate ? endFields(input.endDate)
           : input.endMonth ? { endMonth: normalizeMonth(input.endMonth), endDate: null }
           : reopening ? endFields(null)
-          : closing ? endFields(closingEndDate(engagement, today))
+          : closing ? endFields(closingEndDate({ ...engagement, startMonth: startMonth ?? engagement.startMonth }, today))
           : undefined
-        if (end?.endMonth && engagement.startMonth && end.endMonth < engagement.startMonth) {
-          // Advising an end from the start on would bill a month of a contract that never ran.
-          const neverStarted = closing && engagement.startMonth > today.slice(0, 7)
+        const start = startMonth ?? engagement.startMonth
+        const lastMonth = end ? end.endMonth : (engagement.endDate?.slice(0, 7) ?? engagement.endMonth)
+        if (!end && startMonth && lastMonth && lastMonth < startMonth) {
           throw new ToolInputError(
-            `End date ${input.endDate ?? end.endMonth} is before the contract's start (${engagement.startMonth}): ` +
+            `Start month ${startMonth} is after the contract's last month (${lastMonth}): pass endDate or endMonth too, from ${startMonth} on.`
+          )
+        }
+        if (end?.endMonth && start && end.endMonth < start) {
+          // Advising an end from the start on would bill a month of a contract that never ran.
+          const neverStarted = closing && start > today.slice(0, 7)
+          throw new ToolInputError(
+            `End date ${input.endDate ?? end.endMonth} is before the contract's start (${start}): ` +
               (neverStarted
                 ? "to close a contract that has not started yet, omit endDate."
-                : `pass an endDate from ${engagement.startMonth}-01 on.`)
+                : `pass an endDate from ${start}-01 on.`)
           )
         }
         // As Edit and Close in the app: MCP writes through the Admin SDK, past the rules.
@@ -1708,8 +1752,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         // Lines added at the end go onto the text as stored at the write (changeSummary), so two calls lose neither.
         const closedLine = closing && input.reason ? `Closed on ${isoDate(new Date())}: ${input.reason}` : null
         const shorten = "Shorten it with notes (get_engagement fullSummary true returns it whole)"
+        // The same call again, after a timeout: the paragraph is already the last one.
+        const ends = (text: string | null) => text === input.appendNotes || !!text?.endsWith(`\n\n${input.appendNotes}`)
         const addTo = (current: string | null) => {
-          const text = input.appendNotes ? appendNote(current, input.appendNotes, MAX_SUMMARY, "\n\n", `${shorten}.`) : current
+          const text = input.appendNotes && !ends(current) ? appendNote(current, input.appendNotes, MAX_SUMMARY, "\n\n", `${shorten}.`) : current
           return closedLine ? appendNote(text, closedLine, MAX_SUMMARY, "\n", `${shorten}, or close without reason.`) : text!
         }
         const appends = !!input.appendNotes || (closedLine !== null && notes === undefined)
@@ -1719,6 +1765,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         const changes = {
           ...(name !== undefined && name !== engagement.name ? { name } : {}),
           ...(dailyRate !== undefined ? { dailyRate } : {}),
+          ...(input.vatApplicable !== undefined && input.vatApplicable !== engagement.vatApplicable ? { vatApplicable: input.vatApplicable } : {}),
+          ...(contractedDays !== undefined && contractedDays !== engagement.contractedDays ? { contractedDays } : {}),
+          ...(perMonth !== undefined && perMonth !== engagement.defaultDaysPerMonth ? { defaultDaysPerMonth: perMonth } : {}),
+          ...(startMonth !== undefined && startMonth !== engagement.startMonth ? { startMonth } : {}),
           ...(notes !== undefined && notes !== engagement.notes ? { notes } : {}),
           ...(isActive !== undefined && isActive !== engagement.isActive ? { isActive } : {}),
           ...(end && end.endMonth !== engagement.endMonth ? { endMonth: end.endMonth } : {}),
@@ -1738,11 +1788,30 @@ export function registerCrmWriteTools(server: McpServer): void {
         const clientName = clients.find((c) => c.id === updated.clientId)?.name ?? updated.clientId
         const lastDay = contractEndDate(updated)
         const endMoved = "endMonth" in changes || "endDate" in changes
+        const added = appended !== null && appended.after !== appended.before
+        const repriced = (["dailyRate", "vatApplicable", "contractedDays", "defaultDaysPerMonth", "startMonth"] as const).some((k) => k in changes)
+        const warnings = repriced
+          ? repriceWarnings({
+              engagement,
+              before: engagement,
+              after: updated,
+              allocations: await db().getAllocations(userId, { engagementId: updated.id }),
+              currentMonth: today.slice(0, 7),
+            }, undefined, "chat")
+          : []
+        const budget = (days: number | null) => (days === null ? "no cap" : qtyText(days, unit))
+        const vat = (on: boolean) => (on ? "on" : "off")
         const changed = [
           "name" in changes ? (updated.name ? `renamed "${updated.name}"` : "name removed") : null,
           "dailyRate" in changes ? `signed rate ${rateText(updated.dailyRate, unit)} (was ${wasRate(engagement.dailyRate, unit)})` : null,
+          "vatApplicable" in changes ? `VAT ${vat(updated.vatApplicable)} (was ${vat(engagement.vatApplicable)})` : null,
+          "contractedDays" in changes ? `signed ${budget(updated.contractedDays)} (was ${budget(engagement.contractedDays)})` : null,
+          "defaultDaysPerMonth" in changes
+            ? `${qtyText(updated.defaultDaysPerMonth, unit)}/month (was ${qtyText(engagement.defaultDaysPerMonth, unit)})`
+            : null,
+          "startMonth" in changes ? `starts ${updated.startMonth} (was ${engagement.startMonth ?? "not set"})` : null,
           "notes" in changes ? (updated.notes ? `notes updated (${updated.notes.length} characters)` : "notes removed") : null,
-          appended ? `added to the notes (now ${appended.after.length} characters)` : null,
+          added ? `added to the notes (now ${appended.after.length} characters)` : null,
           "isActive" in changes ? (updated.isActive ? "reopened" : "closed") : null,
           endMoved ? (lastDay ? `ends on ${lastDay}` : "end removed") : null,
         ].filter(Boolean)
@@ -1769,16 +1838,19 @@ export function registerCrmWriteTools(server: McpServer): void {
             : { summary: "", fields: {} }
         // A replaced text, or a close's line: the old one comes back whole. An added paragraph does not resend the rest.
         const resent = "notes" in changes || (appended !== null && !input.appendNotes)
+        const nothing = changed.length === 0
         return {
           payload: {
-            summary:
-              `Contract ${before} (${clientName}): ${changed.join(", ")}` +
+            summary: nothing
+              ? `Nothing written. The notes of contract ${before} already end with that paragraph.`
+              : `Contract ${before} (${clientName}): ${changed.join(", ")}` +
               (after !== before ? `. Now named ${after}.` : ".") +
               (closing
                 ? endAt
                   ? ` The months up to ${endAt} stay in revenue. No hours can be logged after ${lastDay}.`
                   : " It had not started yet: it leaves the plan and takes no hours."
                 : "") +
+              warnings.map((w) => ` ${w}`).join("") +
               past.summary,
             engagement: {
               id: updated.id,
@@ -1795,12 +1867,12 @@ export function registerCrmWriteTools(server: McpServer): void {
               // A replace cannot be undone from the audit (it keeps params only), so hand back the old text.
               ...(resent ? { notesBefore: appended ? appended.before : engagement.notes } : {}),
             },
-            changed: ["name", "dailyRate", "notes", "isActive", "endMonth", "endDate"].filter(
-              (k) => k in changes || (k === "notes" && appended !== null),
+            changed: ["name", "dailyRate", "vatApplicable", "contractedDays", "defaultDaysPerMonth", "startMonth", "notes", "isActive", "endMonth", "endDate"].filter(
+              (k) => k in changes || (k === "notes" && added),
             ),
             ...past.fields,
           },
-          documentIds: [updated.id],
+          documentIds: nothing ? [] : [updated.id],
         }
       })
   )
@@ -1828,7 +1900,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "expansion is an open opportunity, mark it won with move_opportunity and do not convert it, or its days " +
         "count twice. More days in a month: log_allocation. Cutting days: update_engagement with an earlier end. A " +
         "typo in the signed rate: update_engagement dailyRate before any hours, else an amendment from the start " +
-        "month. engagementId takes the contract's id or name; client narrows the search, and alone is enough for a " +
+        "month; one in the signed days, days per month, start month or VAT: update_engagement. engagementId takes the contract's id or name; client narrows the search, and alone is enough for a " +
         "client with one contract. A contract signed in hours (unit hour) takes dailyRate as the hourly rate and " +
         "addDays as hours, and its replies say hourlyRate, contractedHours, budgetHours and addedHours. " +
         "Replies with the contract's signed dailyRate and contractedDays, rateNow (the " +
@@ -3058,7 +3130,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "and decisions; add nothing the user did not say. Follow-ups are tasks: call add_task for each. " +
         "Only calls that already happened; a future call is add_task with a dueDate. date defaults to today " +
         "(Europe/Rome); convert relative dates to YYYY-MM-DD and times to HH:MM yourself. A meeting recorded " +
-        "by mistake: delete_meeting.",
+        "by mistake: delete_meeting. The same call as the last one filed there (after a timeout) writes nothing " +
+        "and returns that one.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         engagementId: z.string().min(1).nullable().optional(),
@@ -3089,6 +3162,27 @@ export function registerCrmWriteTools(server: McpServer): void {
         })
         if (!parsed.success) throw new ToolInputError(parsed.error.issues[0].message)
         refuseFutureMeeting(parsed.data.date)
+        // The same call again, after a timeout: it repeats the last one filed there. With another meeting
+        // since, the same words are news (a status that went red, green, red).
+        const same = meetings
+          .filter((m) => m.clientId === clientId && m.engagementId === parsed.data.engagementId)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+        if (same && (["date", "time", "health", "text"] as const).every((k) => (same[k] ?? null) === (parsed.data[k] ?? null))) {
+          const card = meetingCard(same, clients, engagements)
+          const current = engagement ? stated(healthByContract(meetings).get(engagement.id)) : null
+          return {
+            payload: {
+              summary:
+                `Nothing written. Already filed: meeting on ${same.date}${same.time ? ` at ${same.time}` : ""} for ${card.client ?? clientId}` +
+                (engagement ? `, contract ${card.engagementLabel}` : " (client-level)") +
+                ". update_meeting changes it. If there were two calls, give it another time.",
+              meeting: card,
+              previousHealth: current,
+              contractHealth: current,
+            },
+            documentIds: [],
+          }
+        }
 
         const created = await db().createMeeting(userId, parsed.data)
         const card = meetingCard(created, clients, engagements)
@@ -5002,7 +5096,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         kind: z.enum(["work", "decision", "event"]).optional(),
         date: dayInput.optional(),
         time: z.string().optional(),
-        // Lengths are checked by the shared schema, which names them.
+        // Lengths are checked by the shared schema; valid() names the argument.
         did: z.string().optional(),
         decisions: z.array(z.string()).optional(),
         links: z.array(z.string()).optional(),
@@ -5026,7 +5120,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (input.replaces && kind !== "decision") throw new ToolInputError("Only a decision replaces one: pass kind decision.")
         const texts = kind === "decision" && !did ? decisions : [did!]
         if (texts.length > 1 && (input.follows || input.replaces)) throw new ToolInputError("follows and replaces take one decision per call.")
-        valid(journalLines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, "decisions"), decisions)
+        valid(z.object({ decisions: journalLines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, "decisions") }), { decisions }, {})
         const today = isoDateInRome(new Date())
         const date = input.date ?? today
         if (date > today) {
@@ -5094,7 +5188,7 @@ export function registerCrmWriteTools(server: McpServer): void {
             ...(kind === "work" && { decisions }),
             ...(kind !== "decision" && { links: input.links ?? [] }),
             next: input.next?.trim() || null,
-          })
+          }, { text: "did" })
         )
         // Identical in every field the caller gives (not the source): a repeated call, not a second piece of work.
         const same = (e: JournalEntry, doc: (typeof drafts)[number]) =>
@@ -5142,20 +5236,21 @@ export function registerCrmWriteTools(server: McpServer): void {
           else created.push(await db().createJournalEntry(userId, doc))
         }
 
-        const taskContract = s ? (payer?.type === "contract" ? payer.id : null) : contract!.id
+        const taskContract = contract?.id ?? (payer?.type === "contract" ? payer.id : null)
         const open = taskContract ? tasks.filter((t) => !t.isDone && t.engagementId === taskContract) : []
         const where = !s
           ? `contract ${contractLabel(contract!, clients)}`
           : `${s.name}, ${step ? `step ${at + 1} ${step.title}` : "no step (none is Now)"}`
-        const place = step ? "step" : "contract"
-        const tail =
-          s && !step
+        const listed = (place: string) =>
+          ` ${plural(open.length, "open task", "open tasks")} on this ${place}: ${open.map((t) => t.title).sort().join(", ")}.`
+        // A contract that was named answers for itself; a solution alone, for the contract that pays its step.
+        const tail = contract
+          ? open.length ? listed("contract") : s ? " No open tasks on this contract." : ""
+          : !step
             ? ""
-            : s && payer?.type !== "contract"
+            : payer?.type !== "contract"
               ? " No contract pays for this step, so no tasks to list."
-              : open.length === 0
-                ? s ? " No open tasks on this step." : ""
-                : ` ${plural(open.length, "open task", "open tasks")} on this ${place}: ${open.map((t) => t.title).sort().join(", ")}.`
+              : open.length ? listed("step") : " No open tasks on this step."
         const twice = already.length
           ? ` Already filed: ${already.map(entryLine).join("; ")}, not written again. update_work changes it. If it happened twice, give it a time.`
           : ""
@@ -5265,7 +5360,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           follows: pointer("follows"),
           replaces: pointer("replaces"),
         }
-        const parsed = valid(updateJournalEntrySchema, given)
+        const parsed = valid(updateJournalEntrySchema, given, {})
         const changed = Object.entries(parsed).filter(
           ([key, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(entry[key as keyof JournalEntry])
         )

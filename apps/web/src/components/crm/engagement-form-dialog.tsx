@@ -26,8 +26,8 @@ import { type Resolver, useForm, useWatch } from "react-hook-form"
 import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
+import { repriceWarnings } from "@/lib/contract-page"
 import { useCrmMessages } from "@/lib/crm-messages"
-import { monthsFrom } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
   closingEndDate,
@@ -41,9 +41,9 @@ import {
   rateSteps,
   timecardsAfterEnd,
   toContractUnit,
+  uncappedError,
   unitNoun,
 } from "@/lib/engagements"
-import { monthRun } from "@/lib/invoices"
 import { type createEngagementSchema, engagementSchemas } from "@/types/schemas"
 
 import type { Allocation, Client, Engagement, Timecard } from "@/types"
@@ -137,7 +137,6 @@ export function EngagementFormDialog({
   const contractedDays = useWatch({ control: form.control, name: "contractedDays" }) ?? null
   const daysPerMonth = useWatch({ control: form.control, name: "defaultDaysPerMonth" })
   const today = isoDate(new Date())
-  const currentMonth = today.slice(0, 7)
   // Closing a contract that has not started leaves it with no end: any month would bill.
   const notStarted = !!startMonth && startMonth > today.slice(0, 7)
   const end = contractEndDate({ endMonth: endMonth ?? null, endDate: endDate ?? null })
@@ -152,45 +151,29 @@ export function EngagementFormDialog({
   const amendments = engagement?.amendments ?? []
   const addedDays = contractDays({ contractedDays: 0, amendments }) ?? 0
   const addedShown = inContractUnit(addedDays, unit)
-  // What changing a term reprices: every month since the start the plan holds, so only on a started contract.
-  const own = engagement ? allocations.filter((a) => a.engagementId === engagement.id) : []
-  const anchor = startMonth ?? own.map((a) => a.yearMonth).sort()[0]
-  const started = !!engagement && !!anchor && anchor <= currentMonth
-  // The past months Days/month still prices: no stored row (never confirmed with Use), up to the end.
-  const unconfirmed = started
-    ? monthsFrom(anchor, differenceInCalendarMonths(parseYearMonth(currentMonth), parseYearMonth(anchor))).filter(
-        (m) => (!endMonth || m <= endMonth) && !own.some((a) => a.yearMonth === m),
-      )
-    : []
   const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
-  const startsBefore = startMonth ? amendments.filter((a) => a.from < startMonth) : []
   // Refused, as Close and update_engagement refuse it.
   const endsBeforeError = endBeforeAmendmentError({ amendments }, endMonth ?? null, "app", t)
   // Against the values the form opened with: before the reset lands they equal the empty form's, so nothing flashes.
   const opened = form.formState.defaultValues
-  const signedDays = opened?.contractedDays ?? null
-  const repriceWarnings = !engagement || !started
-    ? []
-    : [
-        dailyRate !== opened?.dailyRate && t("contractForm.warn.rate"),
-        vatApplicable !== opened?.vatApplicable && t("contractForm.warn.vat"),
-        daysPerMonth !== opened?.defaultDaysPerMonth &&
-          unconfirmed.length > 0 &&
-          t("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) }),
-        contractedDays !== signedDays &&
-          (contractedDays === null || (signedDays !== null && contractedDays > signedDays)
-            ? t("contractForm.warn.raise")
-            : t("contractForm.warn.lower", { noun })),
-        startsBefore.length > 0 &&
-          t("contractForm.warn.start", { months: startsBefore.map((a) => mon(a.from)).join(", "), n: startsBefore.length }),
-      ].filter((w): w is string => !!w)
+  const repriceList = engagement
+    ? repriceWarnings(
+        {
+          engagement,
+          before: { ...opened, contractedDays: opened?.contractedDays },
+          after: { dailyRate, vatApplicable, defaultDaysPerMonth: daysPerMonth, contractedDays, startMonth, endMonth },
+          allocations,
+          currentMonth: today.slice(0, 7),
+        },
+        t,
+      )
+    : []
 
   function submit(values: FormValues) {
-    // Added days need a budget to add to: amendContract never adds them to time and materials either.
-    if (values.contractedDays === null && addedDays > 0) {
-      form.setError("contractedDays", {
-        message: t("contractForm.cannotBeTm", { added: addedShown, noun }),
-      })
+    // Added days need a budget to add to, as update_engagement says.
+    const uncapped = engagement && values.contractedDays === null ? uncappedError(engagement, null, "app", t) : null
+    if (uncapped) {
+      form.setError("contractedDays", { message: uncapped })
       return
     }
     if (endsBeforeError) {
@@ -562,9 +545,9 @@ export function EngagementFormDialog({
               )}
             />
 
-            {repriceWarnings.length > 0 && (
+            {repriceList.length > 0 && (
               <ul className="space-y-1 text-xs text-info-soft-foreground">
-                {repriceWarnings.map((w) => (
+                {repriceList.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>

@@ -5,7 +5,7 @@
  * Runs under the Firebase emulator (vitest.emulator.ts).
  */
 import { isoDate } from "@alter-ego/kernel/dates"
-import { addMonths, format, subDays, subMonths } from "date-fns"
+import { addMonths, format, parseISO, subDays, subMonths } from "date-fns"
 import { createUserWithEmailAndPassword } from "firebase/auth"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -374,5 +374,150 @@ describe("delete_meeting", () => {
     const rows = await audit("delete_meeting", 3)
     expect(rows.map((r) => [r.result, r.preview ?? false])).toEqual([["ok", true], ["ok", false], ["error", false]])
     expect(rows[1].documentIds).toEqual([call])
+  })
+})
+
+/** The refusal of the input schema: plain text, not the tools' JSON. */
+async function schemaRefusal(name: string, args: Record<string, unknown>): Promise<string> {
+  const res = await mcp(rpcRequest(writeBearer, name, args))
+  const dataLine = (await res.text()).split("\n").find((l) => l.startsWith("data: "))!
+  const rpc = JSON.parse(dataLine.slice(6)) as { result: { isError?: boolean; content: [{ text: string }] } }
+  expect(rpc.result.isError).toBe(true)
+  return rpc.result.content[0].text
+}
+
+describe("update_engagement, the Edit form's terms", () => {
+  const mon = (ym: string) => format(parseISO(`${ym}-01`), "MMM yyyy")
+  let vela = ""
+  const make = async (name: string, extra: Record<string, unknown> = {}) =>
+    (await admin.createEngagement(userId, { clientId: vela, name, vatApplicable: true, dailyRate: 500, contractedDays: 40, defaultDaysPerMonth: 8, startMonth: prev, ...extra })).id
+  beforeAll(async () => {
+    vela = (await admin.createClient(userId, { name: "Vela" })).id
+  })
+
+  it("changes start month, days per month, signed days and VAT, with the form's repricing warnings", async () => {
+    const id = await make("Terms")
+    const { isError, payload } = await callTool("update_engagement", {
+      engagementId: id, startMonth: older, contractedDays: 60, vatApplicable: false, defaultDaysPerMonth: 5,
+    })
+    expect(isError).toBe(false)
+    expect(await contractOf(id)).toMatchObject({ startMonth: older, contractedDays: 60, vatApplicable: false, defaultDaysPerMonth: 5 })
+    expect(payload.changed).toEqual(["vatApplicable", "contractedDays", "defaultDaysPerMonth", "startMonth"])
+    expect(payload.summary).toBe(
+      `Contract Terms (Vela): VAT off (was on), signed 60 days (was 40 days), 5 days/month (was 8 days), starts ${older} (was ${prev}).` +
+        " Changes VAT on every month since the start; a VAT change is usually a new contract." +
+        ` Changed every past month not confirmed with Use: ${mon(older)}–${mon(prev)}. To keep them as they were, set 8 days/month again, confirm them in Edit Plan on Projections, then change it.` +
+        " Months that ran over budget can bill again."
+    )
+  })
+
+  it("takes hours on an hourly contract, and clears the budget", async () => {
+    const id = await make("Hours terms", { unit: "hour", startMonth: next })
+    await callTool("update_engagement", { engagementId: id, contractedDays: 80, defaultDaysPerMonth: 40 })
+    expect(await contractOf(id)).toMatchObject({ contractedDays: 10, defaultDaysPerMonth: 5 })
+    await callTool("update_engagement", { engagementId: id, contractedDays: null })
+    expect((await contractOf(id)).contractedDays).toBeNull()
+  })
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, string]>([
+    ["no cap over added days", { amendments: [{ from: today.slice(0, 7), dailyRate: null, addedDays: 10, lastDay: null, lastDayBefore: null, note: null }] }, { contractedDays: null },
+      "Amendments add 10 days to this budget, so it can't become time and materials. Remove them with amend_contract remove first."],
+    ["a start after the end", { endMonth: today.slice(0, 7) }, { startMonth: next },
+      `Start month ${next} is after the contract's last month (${today.slice(0, 7)}): pass endDate or endMonth too, from ${next} on.`],
+    ["more days a month than one holds", {}, { defaultDaysPerMonth: 40 }, "A month holds at most 31 days: 40 days is more."],
+  ])("refuses %s, and writes nothing", async (label, stored, args, message) => {
+    const id = await make(label)
+    if (Object.keys(stored).length) await admin.updateEngagement(userId, id, stored)
+    const before = await contractOf(id)
+    expect(await refusal("update_engagement", { engagementId: id, ...args })).toBe(message)
+    expect(await contractOf(id)).toEqual(before)
+  })
+
+  it("names an argument it does not take instead of dropping it, and says where the client is changed", async () => {
+    const id = await make("Strict")
+    const error = await schemaRefusal("update_engagement", { engagementId: id, clientId: orsa, name: "Moved" })
+    expect(error).toContain("update_engagement takes no clientId: nothing was written. The client of a contract is changed on the contract page.")
+    expect((await contractOf(id)).name).toBe("Strict")
+    expect(await refusal("update_engagement", { engagementId: id })).toContain("The client is changed on the contract page.")
+  })
+
+  it("does not add the same paragraph twice", async () => {
+    const id = await make("Retry", { notes: "Start." })
+    await callTool("update_engagement", { engagementId: id, appendNotes: "Go live in March." })
+    const again = await callTool("update_engagement", { engagementId: id, appendNotes: "Go live in March." })
+    expect(again.isError).toBe(false)
+    expect(again.payload.summary).toBe("Nothing written. The notes of contract Retry already end with that paragraph.")
+    expect(again.payload.changed).toEqual([])
+    expect((await contractOf(id)).notes).toBe("Start.\n\nGo live in March.")
+  })
+})
+
+describe("log_meeting, the same call again", () => {
+  it("writes nothing and returns the one already there", async () => {
+    const args = { engagementId: retainer, date: `${prev}-12`, time: "10:30", health: "yellow", text: "Tests slip two weeks." }
+    const first = await callTool("log_meeting", args)
+    const again = await callTool("log_meeting", args)
+    expect(again.isError).toBe(false)
+    expect(again.payload.meeting.id).toBe(first.payload.meeting.id)
+    expect(again.payload.summary).toBe(
+      `Nothing written. Already filed: meeting on ${prev}-12 at 10:30 for Nordwind, contract Retainer. update_meeting changes it. If there were two calls, give it another time.`
+    )
+    const other = await callTool("log_meeting", { ...args, time: "16:00" })
+    expect(other.payload.meeting.id).not.toBe(first.payload.meeting.id)
+    expect((await admin.getMeetings(userId)).filter((m) => m.engagementId === retainer)).toHaveLength(2)
+  })
+})
+
+describe("log_meeting, a status said again after another meeting", () => {
+  it("writes it, so the status changes back, and a retry of that one writes nothing", async () => {
+    const clientId = (await admin.createClient(userId, { name: "Faro" })).id
+    const id = (await admin.createEngagement(userId, { clientId, name: "Flapping", vatApplicable: true, dailyRate: 500, defaultDaysPerMonth: 5 })).id
+    const say = (health: string, text: string) => callTool("log_meeting", { engagementId: id, date: `${prev}-12`, health, text })
+    await say("red", "Down.")
+    await say("green", "Up.")
+    expect((await say("red", "Down.")).payload.contractHealth.health).toBe("red")
+    expect((await say("red", "Down.")).payload.summary).toMatch(/^Nothing written/)
+    expect((await admin.getMeetings(userId)).filter((m) => m.engagementId === id)).toHaveLength(3)
+  })
+})
+
+describe("list_meetings past the reply size", () => {
+  const long = "x".repeat(20_000)
+  let ids: string[] = []
+  let id = ""
+  beforeAll(async () => {
+    const clientId = (await admin.createClient(userId, { name: "Molo" })).id
+    id = (await admin.createEngagement(userId, { clientId, name: "Long calls", vatApplicable: true, dailyRate: 500, defaultDaysPerMonth: 5 })).id
+    ids = []
+    for (const day of ["01", "02", "03"]) {
+      ids.push((await admin.createMeeting(userId, { clientId, engagementId: id, date: `${older}-${day}`, time: null, health: null, text: long })).id)
+    }
+  })
+
+  it("shortens the texts after the first ones, and returns one whole by id", async () => {
+    const { payload } = await callTool("list_meetings", { engagementId: id })
+    expect(payload.meetings.map((m: Payload) => m.text)).toEqual([
+      long,
+      ...[ids[1], ids[0]].map((m) => `${long.slice(0, 500)}… [shortened: 20000 characters in all, list_meetings with meeting "${m}" returns it whole]`),
+    ])
+    const one = await callTool("list_meetings", { meeting: ids[0] })
+    expect(one.payload.meeting).toMatchObject({ id: ids[0], text: long })
+    expect(await refusal("list_meetings", { meeting: "nope" })).toBe('No meeting has the id "nope". list_meetings gives them.')
+  })
+
+  it("get_engagement points at that call", async () => {
+    const { payload } = await callTool("get_engagement", { engagementId: id })
+    expect(payload.lastMeeting.text).toContain(`list_meetings with meeting "${ids[2]}" returns it whole`)
+  })
+})
+
+describe("get_engagement, who is on the contract", () => {
+  it("lists collaborators with rate and days a month in the contract's unit, as the Terms do", async () => {
+    expect((await callTool("get_engagement", { engagementId: graph })).payload.collaborators).toEqual([
+      { name: "Gina Grey", dailyRate: 320, defaultDaysPerMonth: 2, from: prev, until: null },
+    ])
+    expect((await callTool("get_engagement", { engagementId: hourly })).payload.collaborators).toEqual([
+      { name: "Bea Blu", hourlyRate: 37.5, defaultHoursPerMonth: 16, from: prev, until: null },
+    ])
   })
 })

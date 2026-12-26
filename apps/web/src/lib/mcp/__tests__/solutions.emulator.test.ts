@@ -351,6 +351,11 @@ describe("list_solutions and get_solution", () => {
     expect(out.sections.map((s: Payload) => s.key)).toEqual(["purpose", "history"])
   })
 
+  it("leaves the journal out unless the sections ask for it", async () => {
+    expect(await callTool("get_solution", { solution: graphId, sections: ["purpose"] })).not.toHaveProperty("journal")
+    expect((await callTool("get_solution", { solution: graphId, sections: ["purpose", "journal"] })).journal).toEqual(expect.any(Array))
+  })
+
   it("refuses an unknown section key, listing the nine", async () => {
     const result = await rpc("get_solution", { solution: graphId, sections: ["purpose", "budget"] })
     expect(result.isError).toBe(true)
@@ -543,6 +548,31 @@ describe("log_work", () => {
         decisions: ["A stay's spend goes to the booking holder."], next: "One nightly run.", source: "Claude · guest-360",
       },
     ])
+  })
+
+  it("lists the open tasks of the contract it is filed on, whether or not the step is paid", async () => {
+    const contract = await callTool("log_work", { solution: "Other journal", engagementId: contractId, did: "Mapped the sources." })
+    expect(contract.summary).toContain(" 2 open tasks on this contract: Backup test, Nightly run.")
+    expect(contract.openTasks.map((t: { title: string }) => t.title).sort()).toEqual(["Backup test", "Nightly run"])
+  })
+
+  it("marks a replaced decision in get_solution's journal, with the time and what replaced it", async () => {
+    const file = async (args: Record<string, unknown>) =>
+      (await callTool("log_work", { solution: "Other journal", kind: "decision", ...args })).entries[0].id as string
+    const nightly = await file({ did: "Load nightly." })
+    const hourly = await file({ did: "Load hourly.", time: "16:00", replaces: nightly })
+    const { journal } = await callTool("get_solution", { solution: "Other journal" })
+    const byId = (id: string) => journal.find((e: Payload) => e.id === id)
+    expect(byId(nightly)).toMatchObject({ replacedBy: hourly })
+    expect(byId(hourly)).toMatchObject({ time: "16:00", replaces: nightly, replacedBy: null })
+  })
+
+  it("shortens a long text in get_solution's journal, saying how to read it whole", async () => {
+    const id = (await callTool("log_work", { solution: "Other journal", did: "y".repeat(600) })).entries[0].id as string
+    const { journal } = await callTool("get_solution", { solution: "Other journal" })
+    expect(journal.find((e: Payload) => e.id === id).text).toBe(
+      `${"y".repeat(500)}… [shortened: 600 characters in all, list_work with entry returns it whole]`
+    )
   })
 
   it("files on a step named by number or title, and a decision alone becomes a decision entry", async () => {
