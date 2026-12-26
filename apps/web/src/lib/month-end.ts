@@ -21,6 +21,7 @@ import {
   statementCheck,
   statementLabel,
   supplierDocuments,
+  round2,
   toChase,
 } from "@/lib/cash-book"
 import { toRevenueSources } from "@/lib/engagement-burndown"
@@ -40,7 +41,7 @@ import { estimateCovered, estimateRuns, priceIn } from "@/lib/projection"
 import { hoursLine, monthHours, planCells } from "@/lib/timecards"
 import { english, type Translator } from "@/lib/translate"
 
-import type { ChaseItem, StatementCheck } from "@/lib/cash-book"
+import type { CashRow, ChaseItem, StatementCheck } from "@/lib/cash-book"
 import type { InvoiceStatus } from "@/lib/invoices"
 import type { ModuleId } from "@/modules"
 import type {
@@ -156,9 +157,14 @@ export interface MonthEndItem {
   /**
    * The record the action is about: the contract (hours), the client
    * (hours_outside and invoices), the account, the invoice (waiting), the cost
-   * (supplier, recurring) or the deadline.
+   * (supplier, recurring) or the deadline. chase: the record to fix (`record`
+   * says which kind), or the account that went below zero.
    */
   ref: string | null
+  /** chase: what `ref` is; absent for a balance below zero, which is no single record. */
+  record?: CashRow["source"]
+  /** chase: what is wrong with it, which picks the words of its fix. */
+  chase?: ChaseItem["kind"]
   /** The month the action opens when it is not the month being closed: a later bank check's. */
   month?: string
   /** hours_use: the days Use writes, the month's hours. */
@@ -563,20 +569,35 @@ function bankStep(ctx: Context, end: string): MonthEndStep {
   )
 }
 
+/** The record a To Chase item is fixed in, and its amount; a balance below zero is no single record. */
+function chaseRecord(c: ChaseItem): { record: CashRow["source"]; ref: string; amount: number } | null {
+  switch (c.kind) {
+    case "negative":
+      return null
+    case "no_account":
+      return { record: "invoice", ref: c.invoice.id, amount: invoiceTotal(c.invoice) }
+    case "no_document":
+      return { record: "expense", ref: c.expense.id, amount: round2(c.expense.amount + (c.expense.vat ?? 0)) }
+    default:
+      return { record: c.row.source, ref: c.row.sourceId, amount: Math.abs(c.row.delta) }
+  }
+}
+
 function chaseText(t: Translator, c: ChaseItem, accountName: (id: string) => string): string {
+  const amount = eurCents(chaseRecord(c)?.amount ?? 0)
   switch (c.kind) {
     case "negative":
       return t("monthEnd.item.chaseNegative", { account: accountName(c.accountId), day: dayLabel(c.day), balance: eurCents(c.balance) })
     case "no_account":
-      return t("monthEnd.item.chaseNoAccount", { number: c.invoice.number, day: dayLabel(chaseDay(c)) })
+      return t("monthEnd.item.chaseNoAccount", { number: c.invoice.number, day: dayLabel(chaseDay(c)), amount })
     case "no_document":
-      return t("monthEnd.item.chaseNoDocument", { description: c.expense.description, day: dayLabel(chaseDay(c)) })
+      return t("monthEnd.item.chaseNoDocument", { description: c.expense.description, day: dayLabel(chaseDay(c)), amount })
     case "estimated":
-      return t("monthEnd.item.chaseEstimated", { description: c.row.description, day: dayLabel(c.row.day) })
+      return t("monthEnd.item.chaseEstimated", { description: c.row.description, day: dayLabel(c.row.day), amount })
     case "before_opening":
-      return t("monthEnd.item.chaseBeforeOpening", { description: c.row.description, day: dayLabel(c.row.day), account: accountName(c.row.accountId) })
+      return t("monthEnd.item.chaseBeforeOpening", { description: c.row.description, day: dayLabel(c.row.day), account: accountName(c.row.accountId), amount })
     case "unassigned":
-      return t("monthEnd.item.chaseUnassigned", { description: c.row.description, day: dayLabel(c.row.day) })
+      return t("monthEnd.item.chaseUnassigned", { description: c.row.description, day: dayLabel(c.row.day), amount })
   }
 }
 
@@ -585,7 +606,17 @@ function chaseStep(ctx: Context, end: string): MonthEndStep {
   if (ctx.data.accounts.length === 0) return NA
   const { t } = ctx.w
   const accountName = (id: string) => ctx.data.accounts.find((a) => a.id === id)?.name ?? t("costs.shell.accountGone")
-  return step(ctx.chase.filter((c) => chaseDay(c) <= end).map((c) => item("chase", "todo", chaseText(t, c, accountName), null, null)))
+  return step(
+    ctx.chase
+      .filter((c) => chaseDay(c) <= end)
+      .map((c) => {
+        const at = chaseRecord(c)
+        const fix: MonthEndItem = { ...item("chase", "todo", chaseText(t, c, accountName), null, at?.ref ?? null), chase: c.kind }
+        if (at) return { ...fix, record: at.record }
+        // A balance below zero: the account's movements of that month.
+        return c.kind === "negative" ? { ...fix, ref: c.accountId, month: c.day.slice(0, 7) } : fix
+      }),
+  )
 }
 
 /** Deadlines the owner wrote, dated up to the month end and not done. */

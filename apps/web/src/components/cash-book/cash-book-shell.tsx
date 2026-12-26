@@ -39,6 +39,7 @@ import {
   type MovementFilters,
 } from "@/components/cash-book/movements-tab"
 import { OwedHeldTab } from "@/components/cash-book/owed-held-tab"
+import { payPreset, recordDialog } from "@/components/cash-book/record-dialog"
 import { SummaryTab } from "@/components/cash-book/summary-tab"
 import { UndoImportDialog } from "@/components/cash-book/undo-import-dialog"
 import { CompanyExpenseFormDialog, type CostDialogState } from "@/components/company-expenses/company-expense-form-dialog"
@@ -183,16 +184,9 @@ export function CashBookShell() {
   // A chip left on a deleted account falls back to every account.
   const scope = accounts.some((a) => a.id === accountId) ? accountId : null
   const openRow = (row: CashRow) => {
-    if (row.source === "invoice") return setSheet({ kind: "edit", invoiceId: row.sourceId })
-    if (row.source === "expense") {
-      const expense = expenses.find((e) => e.id === row.sourceId)
-      return expense && openDialog({ kind: "cost", state: { kind: "edit", expense } })
-    }
-    if (row.source === "loan") {
-      const loan = loans.find((l) => l.id === row.sourceId)
-      return loan && openDialog({ kind: "loan", loan })
-    }
-    openDialog({ kind: "movement", movement: movements.find((m) => m.id === row.sourceId) ?? null })
+    const next = recordDialog(row.source, row.sourceId, { expenses, loans, movements })
+    if (next?.kind === "invoice") return setSheet(next.state)
+    if (next) openDialog(next)
   }
   const costCentres = costCentresOf(movements, expenses)
   const chase = toChase({ accounts, rows, invoices, expenses }).filter(
@@ -536,20 +530,7 @@ export function CashBookShell() {
             expenses={expenses}
             loans={loans}
             movements={movements}
-            onPay={(bill) =>
-              openDialog({
-                kind: "movement",
-                movement: null,
-                preset: {
-                  direction: "out",
-                  type: "supplier_payment",
-                  expenseId: bill.expense.id,
-                  amount: bill.owed,
-                  documentRef: bill.expense.documentRef,
-                  project: bill.expense.project,
-                },
-              })
-            }
+            onPay={(bill) => openDialog({ kind: "movement", movement: null, preset: payPreset(bill) })}
           />
         </TabsContent>
         <TabsContent value="chase" className="mt-0">
