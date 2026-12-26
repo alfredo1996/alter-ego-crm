@@ -56,7 +56,7 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 |---|---|---|
 | `list_clients` | lettura | I clienti con il valore mensile dei contratti e le opportunità aperte. |
 | `get_client` | lettura | Un cliente per intero: contratti, addendum, trattative aperte, stato e giornate recenti. |
-| `get_engagement` | lettura | Un ingaggio intero: sommario, giornate, importi, ultimi giorni lavorati, attività, fatture, soluzione e ultima chiamata. |
+| `get_engagement` | lettura | Un ingaggio intero: sommario, giornate, importi, collaboratori, ultimi giorni lavorati, attività, fatture, soluzione e ultima chiamata. |
 | `get_pipeline` | lettura | La pipeline per fase con valori mensili e pesati per probabilità. |
 | `get_revenue` | lettura | Ricavi per un intervallo di mesi, per mese, trimestre o cliente: maturati, fatturati o incassati. |
 | `list_deadlines` | lettura | Le scadenze che hai inserito, la più vicina prima, con indicatore di ritardo. |
@@ -66,9 +66,9 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `list_tasks` | lettura | Le attività per colonna, cliente e contratto, con indicatore di ritardo. |
 | `list_time` | lettura | Le ore lavorate dai timesheet, con giornate da 8 ore. |
 | `get_hours_left` | lettura | Lo spazio per le ore su un contratto in un giorno, prima di registrarle. |
-| `list_meetings` | lettura | Le call, dalla più recente, e lo stato di salute di ogni contratto. |
+| `list_meetings` | lettura | Le call, dalla più recente, e lo stato di salute di ogni contratto; una risposta lunga abbrevia i testi più vecchi, e una call si legge intera con il suo id. |
 | `list_solutions` | lettura | Il catalogo delle soluzioni, una riga per soluzione, con il suo percorso a tappe. |
-| `get_solution` | lettura | Una soluzione per intero: sezioni, percorso, modello dati e sezioni mancanti. |
+| `get_solution` | lettura | Una soluzione per intero: sezioni, percorso, modello dati, sezioni mancanti e le ultime voci del diario, con le decisioni sostituite segnate. |
 | `log_allocation` | scrittura | Imposta o aggiunge le giornate lavorate o pianificate per un cliente in un mese. |
 | `move_opportunity` | scrittura | Sposta un'opportunità in un'altra fase; persa richiede un motivo. |
 | `create_opportunity` | scrittura | Crea un'opportunità in pipeline per un cliente. |
@@ -76,7 +76,7 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `block_capacity` | scrittura | Blocca giorni di ferie in un mese prima di venderli. |
 | `convert_to_engagement` | scrittura | Trasforma un'opportunità vinta in un contratto attivo. |
 | `create_contract` | scrittura | Crea un contratto per un cliente direttamente, senza trattativa. |
-| `update_engagement` | scrittura | Modifica o chiude un contratto e ne tiene il sommario; una nuova tariffa o più giornate sono un addendum. |
+| `update_engagement` | scrittura | Modifica o chiude un contratto, condizioni comprese, e ne tiene il sommario; una nuova tariffa da un mese o più giornate sono un addendum. Il cliente si cambia dalla pagina del contratto. |
 | `amend_contract` | scrittura | Registra una modifica datata a un contratto firmato: tariffa, giornate, fine. |
 | `add_note` | scrittura | Aggiunge una nota datata a un cliente o a un'opportunità. |
 | `add_task` | scrittura | Aggiunge un'attività per un cliente, facoltativamente su un contratto. |
@@ -87,13 +87,13 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `complete_deadline` | scrittura | Spunta una scadenza salvata, o la riapre. |
 | `schedule_follow_up` | scrittura | Imposta o sposta la prossima azione su un'opportunità aperta. |
 | `log_time` | scrittura | Registra le ore lavorate su un contratto in un giorno, le tue o quelle di un collaboratore assegnato. |
-| `log_meeting` | scrittura | Registra il verbale di una call e, se vuoi, lo stato di salute del contratto. |
+| `log_meeting` | scrittura | Registra il verbale di una call e, se vuoi, lo stato di salute del contratto; la stessa call inviata due volte viene registrata una sola volta. |
 | `update_meeting` | scrittura | Corregge una call: ora, data, stato di salute o testo. |
 | `delete_meeting` | scrittura | Cancella una chiamata registrata per errore; prima mostra un'anteprima. |
 | `create_solution` | scrittura | Aggiunge una soluzione al catalogo. |
 | `update_solution` | scrittura | Modifica una sezione, il modello dati, il percorso o lo stato di una soluzione. |
 | `log_work` | scrittura | Aggiunge una voce al diario di un contratto o di una soluzione, in qualunque giorno fino a oggi. |
-| `list_work` | lettura | Il diario di tutti i progetti, con le ore degli stessi giorni e ciò che è ancora aperto. |
+| `list_work` | lettura | Il diario di tutti i progetti, con le ore degli stessi giorni e ciò che è ancora aperto; le call sono in `list_meetings`. |
 | `update_work` | scrittura | Modifica una voce del diario. |
 | `delete_work` | scrittura | Cancella una voce del diario registrata per errore; prima mostra un'anteprima. |
 | `add_collaborator` | scrittura | Aggiunge un collaboratore, con un compenso fisso facoltativo. |

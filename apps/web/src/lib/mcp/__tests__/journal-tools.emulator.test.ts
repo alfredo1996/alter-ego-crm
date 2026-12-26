@@ -173,6 +173,15 @@ describe("log_work", () => {
     expect((await journal()).length).toBe(before)
   })
 
+  it.each<[Record<string, unknown>, string]>([
+    [{ did: "x".repeat(20_001) }, "did is 20001 characters: At most 20000 characters"],
+    [{ did: "x", next: "n".repeat(501) }, "next is 501 characters: At most 500 characters"],
+    [{ did: "x", decisions: ["short", "d".repeat(501)] }, "decisions 2 is 501 characters: At most 500 characters"],
+    [{ did: "x", links: ["l".repeat(2001)] }, "links 1 is 2001 characters: At most 300 characters"],
+  ])("names the field a too long text is in, and its length (%#)", async (args, said) => {
+    expect(await refusal("log_work", { engagementId: "Support", ...args })).toBe(said)
+  })
+
   it("continues an entry found by a word, which closes its thread", async () => {
     const open = await filed({ engagementId: "Support", date: ago(10), did: "Backup fails at night.", next: "Fix the backup." })
     const before = await callTool("list_work", { open: true })
@@ -266,6 +275,12 @@ describe("list_work", () => {
     expect(payload.entries.map((e: Payload) => e.id)).toEqual([id])
   })
 
+  it("searches the source too, as the contract page does", async () => {
+    const id = await filed({ engagementId: "Audit", date: ago(15), did: "Mapped.", source: "guest-graph" })
+    const { payload } = await callTool("list_work", { search: "guest-graph" })
+    expect(payload.entries.map((e: Payload) => e.id)).toEqual([id])
+  })
+
   it("searches a word ignoring case and accents, and combines with the kind", async () => {
     const { payload } = await callTool("list_work", { search: "QUALITA", kind: "event" })
     expect(payload.entries.map((e: Payload) => e.id)).toEqual([longId])
@@ -328,6 +343,11 @@ describe("update_work", () => {
     const entry = (await journal()).find((e) => e.text === "Fixed it.")!
     expect(await refusal("update_work", { entry: entry.id, ...fields })).toContain(said)
     expect(await stored(entry.id)).toEqual(entry)
+  })
+
+  it("names the field a too long text is in, and its length", async () => {
+    const entry = (await journal()).find((e) => e.text === "Fixed it.")!
+    expect(await refusal("update_work", { entry: entry.id, text: "x".repeat(20_001) })).toBe("text is 20001 characters: At most 20000 characters")
   })
 
   it("refuses a loop in a thread", async () => {

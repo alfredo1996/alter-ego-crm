@@ -3,12 +3,16 @@
  * burn-down the client page runs, value and collaborators' cost are marginTable's, and the invoices are
  * clientBilling's split by contract (contractBilling).
  */
+import { formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
+import { differenceInCalendarMonths } from "date-fns"
+
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth } from "@/lib/engagements"
-import { contractBilling } from "@/lib/invoices"
+import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth, unitNoun } from "@/lib/engagements"
+import { contractBilling, monthRun } from "@/lib/invoices"
 import { WHOLE_PLAN_MONTHS } from "@/lib/timecards"
+import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, Collaborator, Engagement, Invoice, Timecard } from "@/types"
 
@@ -18,6 +22,49 @@ const HORIZON_MONTHS = 36
 const OPEN_MONTHS_AHEAD = 6
 
 const round2 = (n: number) => Math.round(n * 100) / 100 + 0
+
+type Priced = { dailyRate?: number; vatApplicable?: boolean; defaultDaysPerMonth?: number; contractedDays?: number | null }
+
+/**
+ * What a change of terms reprices, in the Edit dialog's words, which update_engagement replies with
+ * too: every month since the start the plan holds, so only on a started contract. `before` and `after`
+ * are in one unit, the form's or the stored days.
+ */
+export function repriceWarnings(
+  { engagement, before, after, allocations, currentMonth }: {
+    engagement: Pick<Engagement, "id" | "unit" | "amendments">
+    before: Priced
+    after: Priced & { startMonth?: string | null; endMonth?: string | null }
+    allocations: Allocation[]
+    currentMonth: string
+  },
+  t: Translator = english,
+): string[] {
+  const own = allocations.filter((a) => a.engagementId === engagement.id)
+  const anchor = after.startMonth ?? own.map((a) => a.yearMonth).sort()[0]
+  if (!anchor || anchor > currentMonth) return []
+  // The past months Days/month still prices: no stored row (never confirmed with Use), up to the end.
+  const unconfirmed = monthsFrom(anchor, differenceInCalendarMonths(parseYearMonth(currentMonth), parseYearMonth(anchor))).filter(
+    (m) => (!after.endMonth || m <= after.endMonth) && !own.some((a) => a.yearMonth === m),
+  )
+  const startsBefore = after.startMonth ? (engagement.amendments ?? []).filter((a) => a.from < after.startMonth!) : []
+  const signed = before.contractedDays ?? null
+  const contracted = after.contractedDays ?? null
+  const tr = say(t)
+  return [
+    after.dailyRate !== before.dailyRate && tr("contractForm.warn.rate"),
+    after.vatApplicable !== before.vatApplicable && tr("contractForm.warn.vat"),
+    after.defaultDaysPerMonth !== before.defaultDaysPerMonth &&
+      unconfirmed.length > 0 &&
+      tr("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) }),
+    contracted !== signed &&
+      (contracted === null || (signed !== null && contracted > signed)
+        ? tr("contractForm.warn.raise")
+        : tr("contractForm.warn.lower", { noun: unitNoun(contractUnit(engagement)) })),
+    startsBefore.length > 0 &&
+      tr("contractForm.warn.start", { months: startsBefore.map((a) => formatYearMonth(a.from, "MMM yyyy")).join(", "), n: startsBefore.length }),
+  ].filter((w): w is string => !!w)
+}
 
 /** A month, a quarter or the whole contract. Days are unrounded, money is net. */
 export type ContractFiguresLine = {

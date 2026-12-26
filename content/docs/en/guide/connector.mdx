@@ -56,7 +56,7 @@ Some write tools **preview first**, as the tables below mark: called without `co
 |---|---|---|
 | `list_clients` | read | Clients with their monthly contract value and open opportunities. |
 | `get_client` | read | One client whole: contracts, amendments, open deals, status and recent days. |
-| `get_engagement` | read | One contract whole: summary, days, money, last days worked, tasks, invoices, solution and last call. |
+| `get_engagement` | read | One contract whole: summary, days, money, collaborators, last days worked, tasks, invoices, solution and last call. |
 | `get_pipeline` | read | The pipeline by stage with monthly and probability-weighted values. |
 | `get_revenue` | read | Revenue for a window of months, by month, quarter or client, accrued, invoiced or paid. |
 | `list_deadlines` | read | The deadlines you stored, soonest first, with an overdue flag. |
@@ -66,9 +66,9 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `list_tasks` | read | To-dos by board column, client and contract, with an overdue flag. |
 | `list_time` | read | Hours worked from the timecards, with days at 8 hours each. |
 | `get_hours_left` | read | The room for hours on one contract on one day, before logging. |
-| `list_meetings` | read | The calls, newest first, and the health of each contract. |
+| `list_meetings` | read | The calls, newest first, and the health of each contract; a long reply shortens the older texts, and one call is read whole by its id. |
 | `list_solutions` | read | The solution catalog, one row per solution, with its road of steps. |
-| `get_solution` | read | One solution whole: sections, road, data model and missing sections. |
+| `get_solution` | read | One solution whole: sections, road, data model, missing sections and the latest journal entries, replaced decisions marked. |
 | `log_allocation` | write | Sets or adds the days worked or planned for a client in a month. |
 | `move_opportunity` | write | Moves an opportunity to another stage; lost needs a reason. |
 | `create_opportunity` | write | Creates a pipeline opportunity for a client. |
@@ -76,7 +76,7 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `block_capacity` | write | Blocks days off in a month before they are sold. |
 | `convert_to_engagement` | write | Turns a won opportunity into an active contract. |
 | `create_contract` | write | Creates a contract for a client directly, with no deal behind it. |
-| `update_engagement` | write | Edits or closes a contract and keeps its summary; a new rate or more days is an amendment. |
+| `update_engagement` | write | Edits or closes a contract, its terms included, and keeps its summary; a new rate from a month or more days is an amendment. The client is changed on the contract page. |
 | `amend_contract` | write | Records a dated change to a signed contract: rate, days, end. |
 | `add_note` | write | Appends a dated note to a client or opportunity. |
 | `add_task` | write | Adds a to-do for a client, optionally on one contract. |
@@ -87,13 +87,13 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `complete_deadline` | write | Ticks off a stored deadline, or reopens it. |
 | `schedule_follow_up` | write | Sets or moves the next action on an open opportunity. |
 | `log_time` | write | Records the hours worked on a contract on one day, yours or an assigned collaborator's. |
-| `log_meeting` | write | Records the minutes of a call, and optionally the contract's health. |
+| `log_meeting` | write | Records the minutes of a call, and optionally the contract's health; the same call sent twice is filed once. |
 | `update_meeting` | write | Corrects a meeting: time, date, health or text. |
 | `delete_meeting` | write | Deletes a meeting recorded by mistake; previews first. |
 | `create_solution` | write | Adds a solution to the catalog. |
 | `update_solution` | write | Edits one section, the data model, the road or the status of a solution. |
 | `log_work` | write | Files a journal entry on a contract or a solution, on any day up to today. |
-| `list_work` | read | The journal across projects, with the hours of the same days, and what is still open. |
+| `list_work` | read | The journal across projects, with the hours of the same days, and what is still open; calls are in `list_meetings`. |
 | `update_work` | write | Changes a journal entry. |
 | `delete_work` | write | Deletes a journal entry filed by mistake; previews first. |
 | `add_collaborator` | write | Adds a collaborator, with an optional fixed fee. |

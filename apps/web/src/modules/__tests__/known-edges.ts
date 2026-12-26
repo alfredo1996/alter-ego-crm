@@ -65,7 +65,6 @@ export const KNOWN_EDGES: string[] = [
   "consulting:components/crm/clients-shell.tsx -> accounting:lib/invoices.ts",
   "consulting:components/crm/collaborators-shell.tsx -> accounting:hooks/use-company-expenses.ts",
   "consulting:components/crm/contract-card.tsx -> accounting:lib/invoices.ts",
-  "consulting:components/crm/engagement-form-dialog.tsx -> accounting:lib/invoices.ts",
   "consulting:components/crm/timecard-week.tsx -> accounting:lib/invoices.ts",
   "consulting:components/deadlines/deadlines-shell.tsx -> accounting:components/crm/invoice-sheet.tsx",
   "consulting:components/deadlines/deadlines-shell.tsx -> accounting:components/crm/invoice-table.tsx",

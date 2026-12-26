@@ -290,6 +290,28 @@ export function endBeforeAmendmentError(
 }
 
 /**
+ * Why a budget cannot be cleared to time and materials, or null: added days need a budget
+ * to add to, and amendContract never adds them to one that has none. `contracted` is the
+ * signed budget after the change. Edit and update_engagement both refuse it.
+ */
+export function uncappedError(
+  e: { unit?: ContractUnit | null; amendments?: readonly Pick<ContractAmendment, "addedDays">[] },
+  contracted: number | null,
+  via: "app" | "chat",
+  t: Translator = english,
+): string | null {
+  const added = contractDays({ contractedDays: 0, amendments: e.amendments }) ?? 0
+  if (contracted !== null || added <= 0) return null
+  const unit = contractUnit(e)
+  const n = inContractUnit(added, unit)
+  if (via === "app") return say(t)("contractForm.cannotBeTm", { added: n, noun: unitNoun(unit) })
+  return (
+    `Amendments add ${n} ${unitNoun(unit)} to this budget, so it can't become time and materials. ` +
+    "Remove them with amend_contract remove first."
+  )
+}
+
+/**
  * "10 days/month × €700" — how a contract was told apart before it had a name.
  * The signed rate, never an amendment's: a contract's identity must not rename itself.
  */
