@@ -1904,7 +1904,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "client with one contract. A contract signed in hours (unit hour) takes dailyRate as the hourly rate and " +
         "addDays as hours, and its replies say hourlyRate, contractedHours, budgetHours and addedHours. " +
         "Replies with the contract's signed dailyRate and contractedDays, rateNow (the " +
-        "rate in force this month), budgetDays (signed plus added), lastDay and exhaustionMonth (null once the days worked pass the budget), the amendment " +
+        "rate in force this month, or in the start month before the contract starts), budgetDays (signed plus added), lastDay and exhaustionMonth (null once the days worked pass the budget), the amendment " +
         "(amendmentBefore when it replaced or removed one), the whole list, and what it changes, with warnings in " +
         "the summary.",
       inputSchema: z.object({

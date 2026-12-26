@@ -1375,6 +1375,20 @@ describe("clientBilling: under an invoice whose period is still running", () => 
     expect(effects.toInvoiceDelta).toBe(2000)
   })
 
+  it("gives one split for two overlapping running invoices, whichever was recorded first", () => {
+    // October can take only from the first invoice, so November takes from the one that starts later.
+    const quarterly = quarter(6000, { id: "a", number: "7/2026" })
+    const later = inv("2027-01", 6000, { id: "b", clientId: "c", number: "8/2026", fromMonth: "2026-11" })
+    const days = [tc("2026-10-05", 96), tc("2026-11-05", 96)]
+    const splits = [[1, 2], [2, 1]].map(([a, b]) => {
+      const invoices = [{ ...quarterly, createdAt: new Date(2026, 9, a) }, { ...later, createdAt: new Date(2026, 9, b) }]
+      const billing = bill({ engagements: [{ ...E1, startMonth: "2026-10" }], timecards: days, invoices, today: "2026-12-16" })
+      return billing.months.filter((m) => m.logged).map((m) => [m.yearMonth, m.unbilled, m.provisional, m.covering.map((i) => i.number).join()])
+    })
+    expect(splits[0]).toEqual([["2026-11", 0, 2000, "8/2026"], ["2026-10", 2000, 2000, "7/2026"]])
+    expect(splits[1]).toEqual(splits[0])
+  })
+
   it("tells €640 of a quarter at €14,000 with €14,640 worked, the client table's last row", () => {
     // 29.28 days at €500: €5,000 in October and November, €4,640 so far in December.
     const days = [tc("2026-10-05", 80), tc("2026-11-05", 80), tc("2026-12-07", 74.24)]

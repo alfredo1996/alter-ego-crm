@@ -379,12 +379,15 @@ export function clientBilling(input: {
   // And no more than the months not ended hold net: a credit note on them gives less back, and what this month has
   // logged already keeps its part. Nor more than all of them can move together, credit notes off: one that shares
   // only some of the ended months still counts against the rest.
+  // ponytail: what moves back onto a partly logged first month pays no other, yet counts here; with a credit note that
+  // part is told when the period ends. Take that month's surplus off the limit if it ever shows.
   const runsTo = [...movable.keys()].filter((i) => i.amount > 0 && periodMonths(i)[0] < currentMonth).map((i) => i.yearMonth).sort().at(-1) ?? ""
   const held = months.filter((m) => m.yearMonth >= currentMonth && m.yearMonth <= runsTo)
   const together = [...movable].reduce((sum, [i, x]) => (periodMonths(i)[0] < currentMonth ? sum + x : sum), 0)
   let limit = Math.max(0, Math.min(together, held.reduce((sum, m) => sum + m.invoiced, 0) - (held.find((m) => m.yearMonth === currentMonth)?.logged ?? 0)))
   for (const m of [...open].reverse()) {
-    const running = m.invoices.filter((i) => movable.has(i))
+    // The invoice that starts latest gives first: an older month can take only from one that reaches it.
+    const running = m.invoices.filter((i) => movable.has(i)).sort((a, b) => periodMonths(b)[0].localeCompare(periodMonths(a)[0]))
     // A running credit note takes its own share off.
     const room = Math.max(0, Math.min(limit, running.reduce((sum, i) => sum + movable.get(i)!, 0)))
     const told = round2(m.unbilled - room)

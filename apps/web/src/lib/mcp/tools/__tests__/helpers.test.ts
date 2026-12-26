@@ -13,6 +13,7 @@ import {
   appendNote,
   bookFigures,
   capacityForMonths,
+  contractTerms,
   costCentreLabel,
   figureChanges,
   figureLine,
@@ -1286,6 +1287,19 @@ describe("planMonths", () => {
 
   it("a payment of no estimate moves its own month", () => {
     expect(planMonths([at("2026-04-10", null)], [quarterly])).toEqual(["2026-04"])
+  })
+})
+
+describe("contractTerms", () => {
+  it("reads the rate of a contract not started yet at its start month, as list_clients does", () => {
+    const e = {
+      dailyRate: 500, defaultDaysPerMonth: 6, contractedDays: null, startMonth: "2027-02",
+      amendments: [{ from: "2027-02", dailyRate: 550, addedDays: null, lastDay: null, lastDayBefore: null, note: null }],
+    }
+    expect(contractTerms(e, "2026-12")).toMatchObject({ dailyRate: 500, rateNow: 550 })
+    // Started: the month asked.
+    expect(contractTerms({ ...e, startMonth: "2026-10" }, "2026-12").rateNow).toBe(500)
+    expect(contractTerms({ ...e, startMonth: "2026-10" }, "2027-02").rateNow).toBe(550)
   })
 })
 

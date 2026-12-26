@@ -164,7 +164,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "List Clients",
       description:
         "Lists CRM clients with their monthly contract value (€/month from active engagements, at the day rate " +
-        "in force this month) and " +
+        "in force this month, or at the start month's for a contract not started yet) and " +
         "open opportunity count. Use to find a client's exact name/id before other calls, or to answer " +
         "'which clients do I have?'.",
       inputSchema: z.object({ includeArchived: z.boolean().optional() }),
@@ -363,7 +363,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "end month, lastDay — the last day hours can be logged — and exhaustion month: null once the days worked pass the budget), open opportunities, and recent explicit month allocations. " +
         "Each contract carries its status (health green/yellow/red, from its latest meeting that " +
         "states one; healthAsOf is the day it was stated) and lastMeetingDate; list_meetings has the " +
-        "calls. dailyRate and contractedDays are the signed terms; rateNow is the day rate in force this month, " +
+        "calls. dailyRate and contractedDays are the signed terms; rateNow is the day rate in force this month (the start month's before the contract starts), " +
         "budgetDays the signed days plus every amendment's, and amendments (when there are any) lists the dated " +
         "changes as recorded (from, dailyRate, addedDays, lastDay, note): what each addendum said. " +
         "A contract signed in hours (unit \"hour\") says hourlyRate, defaultHoursPerMonth, contractedHours and " +
