@@ -114,6 +114,14 @@ export function nowStep(steps: SolutionStep[]): SolutionStep | undefined {
 }
 
 /**
+ * Late: the Now step of a solution still being worked on, once its last month is before today's
+ * ("YYYY-MM-DD"). A step with no last month is never late.
+ */
+export function isStepLate(status: Solution["status"], step: Pick<SolutionStep, "state" | "toMonth">, today: string): boolean {
+  return (status === "proposed" || status === "building") && step.state === "now" && !!step.toMonth && step.toMonth < today.slice(0, 7)
+}
+
+/**
  * One row of the Solutions list, read off the road: steps done of the total, the Now step, and what comes
  * after it (the next open step, "The target" after the last). Every step done is Reached: the last day
  * a step was marked Done and its outcome.
