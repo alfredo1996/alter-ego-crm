@@ -48,6 +48,12 @@ describe("InOutChart", () => {
     expect(labels(container)).toEqual(expect.arrayContaining(["€2,850", "€1,489"]))
   })
 
+  it("takes its height from the first draw, before its width is measured", () => {
+    const { container } = render(<InOutChart months={four} format={eur} whole={whole} compact={compact} />)
+    const svg = container.querySelector("svg")!
+    expect(svg.style.height).toBe(`${svg.getAttribute("viewBox")!.split(" ")[3]}px`)
+  })
+
   it("is one picture with the whole story as its name", () => {
     const { container } = render(<InOutChart months={four} format={eur} whole={whole} compact={compact} />)
     expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe(

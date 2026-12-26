@@ -15,6 +15,7 @@ import {
 } from "@alter-ego/ui/ui/alert-dialog"
 import { Button } from "@alter-ego/ui/ui/button"
 import { toast } from "@alter-ego/ui/use-toast"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { format } from "date-fns"
 import { AlertTriangle, ArrowRight, FileUp, Plus } from "lucide-react"
 import Link from "next/link"
@@ -100,9 +101,8 @@ export function CompanyExpensesShell() {
   const [deleteTarget, setDeleteTarget] = useState<CompanyExpense | null>(null)
   const [deleteLoanTarget, setDeleteLoanTarget] = useState<CompanyLoan | null>(null)
   const [search, setSearch] = useState("")
-  const [category, setCategory] = useState<string | null>(null)
-  const [centre, setCentre] = useState<string | null>(null)
-  const [paidFilter, setPaidFilter] = useState<string | null>(null)
+  // The filters are the address, so Back returns to the same list.
+  const [params, go] = useViewParams()
   // No DialogTrigger: focus goes back to the button that opened a dialog.
   const opener = useRef<HTMLElement | null>(null)
   const remember = (from?: HTMLElement | null) => {
@@ -181,6 +181,18 @@ export function CompanyExpensesShell() {
     }
   }
 
+  const categories = [...new Set(oneOff.map((e) => e.category))]
+  const centres = [...new Set(oneOff.map((e) => e.project).filter((p): p is string => !!p))].sort()
+  const paidOptions = [
+    ...accounts.map((a) => ({ value: a.id, label: a.name })),
+    ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: t("costs.loans.yourCard") }] : []),
+    ...(owedDocs.length > 0 ? [{ value: OWED, label: t("costs.shell.owedToSupplier") }] : []),
+  ]
+  // A value no option has (an old link, a deleted account) is no filter.
+  const known = (key: string, values: string[]) => values.find((v) => v === params.get(key)) ?? null
+  const category = known("category", categories)
+  const centre = known("centre", centres)
+  const paidFilter = known("paid", paidOptions.map((o) => o.value))
   const needle = search.trim().toLowerCase()
   const matching = oneOff.filter(
     (e) =>
@@ -193,12 +205,8 @@ export function CompanyExpensesShell() {
   const filters = [category, centre, paidFilter].filter((f) => f !== null).length
   const showAll = () => {
     setSearch("")
-    setCategory(null)
-    setCentre(null)
-    setPaidFilter(null)
+    go({ category: null, centre: null, paid: null })
   }
-  const categories = [...new Set(oneOff.map((e) => e.category))]
-  const centres = [...new Set(oneOff.map((e) => e.project).filter((p): p is string => !!p))].sort()
   const first = oneOff.length ? oneOff.reduce((a, b) => (a.date < b.date ? a : b)).date : null
   const since = first ? formatDate(first, first.getFullYear() === today.getFullYear() ? "MMMM" : "MMM yyyy") : null
 
@@ -371,7 +379,7 @@ export function CompanyExpensesShell() {
                 allLabel={t("costs.shell.allCategories")}
                 value={category}
                 options={categories.map((c) => ({ value: c, label: categoryText(t, c as CompanyExpenseCategory) }))}
-                onValueChange={setCategory}
+                onValueChange={(v) => go({ category: v })}
               />
               {centres.length > 0 && (
                 <FilterSelect
@@ -379,19 +387,15 @@ export function CompanyExpensesShell() {
                   allLabel={t("costs.shell.allCentres")}
                   value={centre}
                   options={centres.map((c) => ({ value: c, label: c }))}
-                  onValueChange={setCentre}
+                  onValueChange={(v) => go({ centre: v })}
                 />
               )}
               <FilterSelect
                 label={t("costs.form.paidFrom")}
                 allLabel={t("costs.shell.anywhere")}
                 value={paidFilter}
-                options={[
-                  ...accounts.map((a) => ({ value: a.id, label: a.name })),
-                  ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: t("costs.loans.yourCard") }] : []),
-                  ...(owedDocs.length > 0 ? [{ value: OWED, label: t("costs.shell.owedToSupplier") }] : []),
-                ]}
-                onValueChange={setPaidFilter}
+                options={paidOptions}
+                onValueChange={(v) => go({ paid: v })}
               />
             </FilterBar>
             <CostTable

@@ -823,6 +823,17 @@ describe("the Cash Book's view is in the address", () => {
     expect(screen.getByRole("combobox", { name: "Account" })).toHaveTextContent("Second Bank")
   })
 
+  it("keeps the Cost Centres period in the address, the month's left out", async () => {
+    goTo("/cash-book?tab=centres")
+    await show()
+    const year = screen.getByRole("button", { name: "Year 2026" })
+    fireEvent.click(year)
+    expect(window.location.search).toBe("?tab=centres&period=year")
+    expect(year).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(screen.getByRole("button", { name: "October 2026" }))
+    expect(window.location.search).toBe("?tab=centres")
+  })
+
   it("follows a link to a tab while already on the page", async () => {
     await show()
     chosen("Movements")

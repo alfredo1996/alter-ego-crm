@@ -327,3 +327,21 @@ describe("the page column", () => {
     expect(main.style.getPropertyValue("--area-label")).toBe("")
   })
 })
+
+// A plain <a href="#x"> leaves a history entry with no state, and Next ignores Back to such an entry.
+it("gives a section link's history entry a state, and leaves one that has its own", () => {
+  window.history.replaceState(null, "", "/contracts/c1#solution")
+  const write = vi.spyOn(window.history, "replaceState")
+  const view = render(<AppMain>x</AppMain>)
+  window.dispatchEvent(new Event("hashchange"))
+  expect(write.mock.calls).toEqual([[null, "", window.location.href]])
+  write.mockClear()
+  window.history.pushState({ __NA: true }, "", "/contracts/c1#terms")
+  window.dispatchEvent(new Event("hashchange"))
+  view.unmount()
+  window.history.pushState(null, "", "/contracts/c1#day")
+  window.dispatchEvent(new Event("hashchange"))
+  expect(write).not.toHaveBeenCalled()
+  write.mockRestore()
+  window.history.replaceState(null, "", "/")
+})

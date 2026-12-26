@@ -122,7 +122,8 @@ export function PipelineShell() {
       event.preventDefault()
       return opener.current.focus()
     }
-    if (opener.current || !linked.current) return
+    // Back with the deal still open: the previous page is already drawn, and its h1 would scroll it to the top.
+    if (opener.current || !linked.current || window.location.pathname !== "/pipeline") return
     event.preventDefault()
     const heading = document.querySelector("h1")
     heading?.setAttribute("tabindex", "-1")

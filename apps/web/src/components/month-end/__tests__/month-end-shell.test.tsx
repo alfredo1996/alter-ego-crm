@@ -440,3 +440,13 @@ it("offers Open Contract beside a contract's hours line", async () => {
   const links = await stepCard("Hours").findAllByRole("link", { name: "Open Contract" })
   expect(links.map((l) => l.getAttribute("href"))).toContain("/contracts/e1")
 })
+
+it("leads hours logged before a contract starts to that contract, once", async () => {
+  Object.assign(DATA, {
+    getEngagements: [engagement("e1", "c1", 10), { ...engagement("e9", "c1", 2), name: "Audit", startMonth: "2026-10" }],
+    getTimecards: hoursIn("e9", "2026-09", 1),
+  })
+  await show()
+  const line = (await stepCard("Hours").findByText(/Audit: 1 d logged outside the plan/)).closest("li")!
+  expect(within(line).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([["Set Start Month", "/contracts/e9"]])
+})

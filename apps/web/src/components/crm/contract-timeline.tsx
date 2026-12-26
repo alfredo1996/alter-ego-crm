@@ -130,7 +130,9 @@ function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: n
             {bar.name}
           </ContractLink>
         ) : (
-          <span className="truncate text-sm font-medium">{bar.name}</span>
+          <Link href={href} className="block truncate rounded-sm text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-1">
+            {bar.name}
+          </Link>
         )}
         <span className="truncate text-xs text-muted-foreground">
           {showClient && (

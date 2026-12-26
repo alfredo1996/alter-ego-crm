@@ -4,10 +4,10 @@ import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusPill, type Tone } from "@alter-ego/ui/page/status-pill"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
-import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useId, useMemo, useState } from "react"
+import { useId, useMemo } from "react"
 
 import { UNTAGGED, costCentreTotals, monthEnd } from "@/lib/cash-book"
 import { centreText, resultText } from "@/lib/cash-words"
@@ -35,8 +35,8 @@ export function CostCentresTab({
 }) {
   const t = useTranslations()
   // Rent's link asks for the year (?period=year): its figures are a year's.
-  const params = useSearchParams()
-  const [period, setPeriod] = useState<"month" | "year">(() => (params.get("period") === "year" ? "year" : "month"))
+  const [params, go] = useViewParams()
+  const period = params.get("period") === "year" ? "year" : "month"
   const year = ym.slice(0, 4)
   const from = period === "month" ? `${ym}-01` : `${year}-01-01`
   const to = period === "month" ? monthEnd(ym) : `${year}-12-31`
@@ -56,7 +56,7 @@ export function CostCentresTab({
               key={p}
               type="button"
               aria-pressed={period === p}
-              onClick={() => setPeriod(p)}
+              onClick={() => go({ period: p === "year" ? "year" : null })}
               className={cn(
                 "min-h-9 rounded-lg px-3 text-[13px] text-subtle-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none pointer-coarse:min-h-11",
                 period === p && "bg-background font-medium text-foreground shadow-xs",

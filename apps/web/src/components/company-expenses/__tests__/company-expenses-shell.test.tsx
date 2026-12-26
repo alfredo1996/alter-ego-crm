@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { strToU8, zipSync } from "fflate"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -178,6 +178,33 @@ describe("CompanyExpensesShell", () => {
     expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
     await pick(screen.getAllByRole("combobox", { name: "Paid From" })[0].parentElement!, "Paid From", "Your card")
     expect(within(screen.getByRole("table")).queryByText("Renovation")).not.toBeInTheDocument()
+    expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
+  })
+
+  it("keeps its filters in the address, the defaults out of it, so Back finds the same list", async () => {
+    await show()
+    const combo = (label: string) => screen.getAllByRole("combobox", { name: label })[0]
+    const choose = (label: string, option: string) => pick(combo(label).parentElement!, label, option)
+    await choose("Category", "Other")
+    await choose("Cost Centre", "Flat Rental")
+    await choose("Paid From", "Your card")
+    expect(window.location.search).toBe("?category=other&centre=Flat+Rental&paid=owner")
+    cleanup()
+    await show()
+    expect(combo("Category")).toHaveTextContent("Other")
+    expect(combo("Cost Centre")).toHaveTextContent("Flat Rental")
+    expect(combo("Paid From")).toHaveTextContent("Your card")
+    fireEvent.change(screen.getAllByRole("searchbox", { name: "Search costs" })[0], { target: { value: "zzz" } })
+    fireEvent.click(await screen.findByRole("button", { name: "Show All" }))
+    expect(window.location.search).toBe("")
+    expect(combo("Category")).toHaveTextContent("Category: All")
+  })
+
+  it("reads a filter it does not know as none", async () => {
+    window.history.replaceState(null, "", "/costs?category=nope&centre=nope&paid=nope")
+    await show()
+    expect(screen.getAllByRole("combobox", { name: "Category" })[0]).toHaveTextContent("Category: All")
+    expect(screen.getAllByRole("combobox", { name: "Paid From" })[0]).toHaveTextContent("Paid From: All")
     expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
   })
 

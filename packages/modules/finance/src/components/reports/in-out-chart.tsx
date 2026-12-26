@@ -64,7 +64,7 @@ export function InOutChart({ months, focusMonth, focusLabel, format: fmt, whole,
 
   return (
     <div ref={measure} className="w-full">
-      <svg viewBox={`0 0 ${totalW} ${base + PAD.bottom}`} role="img" aria-label={t("reports.overview.chartLabel", { story })} className="block w-full">
+      <svg viewBox={`0 0 ${totalW} ${base + PAD.bottom}`} role="img" aria-label={t("reports.overview.chartLabel", { story })} className="block w-full" style={{ height: base + PAD.bottom }}>
         {months.map((m, i) =>
           m.month === focusMonth ? (
             <rect key={m.month} x={PAD.left + i * colW + 4} y={4} width={colW - 8} height={base - 4} rx={8} className="fill-muted" />

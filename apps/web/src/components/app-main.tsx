@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { Suspense, useLayoutEffect } from "react"
+import { Suspense, useEffect, useLayoutEffect } from "react"
 
 import { useIsPresenting } from "@/hooks/use-present"
 import { areaOf } from "@/lib/nav"
@@ -44,6 +44,15 @@ export function AppMain({ className, children }: { className?: string; children:
       delete root.dataset.takeArea
     }
   }, [area])
+  // A section link (<a href="#x">) makes a history entry with no state, and Next's Back ignores such an entry: the
+  // address changed and the page stayed. Next's replaceState writes its own state on it.
+  useEffect(() => {
+    const adopt = () => {
+      if (!window.history.state) window.history.replaceState(null, "", window.location.href)
+    }
+    window.addEventListener("hashchange", adopt)
+    return () => window.removeEventListener("hashchange", adopt)
+  }, [])
   // The label is a CSS string: JSON.stringify quotes it and escapes what a name may hold.
   const style = area ? ({ "--area-label": JSON.stringify(t(`nav.group.${area}`)) } as CSSProperties) : undefined
   return (

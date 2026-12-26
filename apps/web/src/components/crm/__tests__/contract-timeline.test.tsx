@@ -94,7 +94,7 @@ it("a client with only a deal counts no contracts", async () => {
 it("a contract opens its page from its name and its bar, a deal itself in the pipeline", async () => {
   const t = timeline(await show())
   for (const name of ["Guest MVP", /^Guest MVP, Acme Retail/]) expect(t.getByRole("link", { name })).toHaveAttribute("href", "/contracts/e1")
-  expect(t.getByRole("link", { name: /^Front-desk card, Acme Retail/ })).toHaveAttribute("href", "/pipeline?client=c1&deal=o1")
+  for (const name of ["Front-desk card", /^Front-desk card, Acme Retail/]) expect(t.getByRole("link", { name })).toHaveAttribute("href", "/pipeline?client=c1&deal=o1")
   expect(t.queryByRole("table")).toBeNull()
   // The panel is gone, and with it the only reason to read invoices or calls here.
   expect(calls).toContain("getSolutions")
