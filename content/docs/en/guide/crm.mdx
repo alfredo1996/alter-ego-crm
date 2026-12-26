@@ -20,7 +20,7 @@ Tools: `get_pipeline`, `create_opportunity`, `move_opportunity`, `convert_to_eng
 
 **Clients** lists who you work for and what is signed and owed. The connector refuses a second client with the same name, in any case. Open a client for its contracts, open opportunities, notes and the calls logged with it. Logging an opportunity for a name that does not exist creates the client.
 
-Tools: `list_clients`, `get_client`, `create_client`, `add_note`, `log_meeting`, `update_meeting`, `list_meetings`.
+Tools: `list_clients`, `get_client`, `create_client`, `add_note`, `log_meeting`, `update_meeting`, `delete_meeting`, `list_meetings`.
 
 ## Contracts and Amendments
 
@@ -43,7 +43,7 @@ Closing a contract keeps what it already earned: months up to its end still coun
 
 Hours worked go in a timecard, by week. The 8-hour day holds: at most 8 hours a day for one client across its contracts, hours never pass a contract's days, and a contract closed with no end takes none. New hours are accepted from the contract's start month, up to 3 months ahead.
 
-Tools: `convert_to_engagement`, `create_contract`, `update_engagement`, `amend_contract`, `log_time`, `list_time`, `get_hours_left`.
+Tools: `convert_to_engagement`, `create_contract`, `update_engagement`, `amend_contract`, `log_time`, `list_time`, `get_hours_left`, `get_engagement`.
 
 ## Contracts Timeline
 

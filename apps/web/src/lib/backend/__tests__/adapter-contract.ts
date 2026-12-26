@@ -868,6 +868,22 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect(created.summaryUpdatedAt).toBeInstanceOf(Date)
       })
 
+      it("changes the summary atomically: appends at the same moment all land, a refused one writes nothing", async () => {
+        const terms = { clientId, dailyRate: 60, vatApplicable: true, defaultDaysPerMonth: 10 }
+        const { id } = await db.createEngagement(userId, terms)
+        const read = async () => (await db.getEngagements(userId)).find((e) => e.id === id)!
+        const add = (line: string) => db.changeSummary(userId, id, (s) => (s ? `${s}\n${line}` : line))
+        expect(await add("a")).toEqual({ before: null, after: "a" })
+        await Promise.all(["b", "c", "d"].map(add))
+        const stored = await read()
+        expect(stored.notes!.split("\n").sort()).toEqual(["a", "b", "c", "d"])
+        expect(stored.summaryUpdatedAt).toBeInstanceOf(Date)
+
+        await expect(db.changeSummary(userId, id, () => { throw new Error("no") })).rejects.toThrow("no")
+        expect((await read()).notes).toBe(stored.notes)
+        await expect(db.changeSummary(userId, "no-such-contract", (s) => s ?? "")).rejects.toThrow()
+      })
+
       it("lists engagements for user only", async () => {
         await db.createEngagement(userId, {
           clientId,

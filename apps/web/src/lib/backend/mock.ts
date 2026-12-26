@@ -426,6 +426,17 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     return { before, after }
   },
 
+  async changeSummary(userId: string, engagementId: string, change: (current: string | null) => string) {
+    const e = engagements.get(engagementId)
+    if (!e || e.userId !== userId) throw new Error("Engagement not found")
+    const before = e.notes
+    const after = change(before)
+    if (summaryChanges(before, after)) {
+      engagements.set(engagementId, { ...e, notes: after, summaryUpdatedAt: new Date(), updatedAt: new Date() })
+    }
+    return { before, after }
+  },
+
   async deleteCompanyExpense(userId: string, expenseId: string): Promise<void> {
     const e = companyExpenses.get(expenseId)
     if (!e || e.userId !== userId) return

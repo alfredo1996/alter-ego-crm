@@ -56,6 +56,7 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 |---|---|---|
 | `list_clients` | lettura | I clienti con il valore mensile dei contratti e le opportunità aperte. |
 | `get_client` | lettura | Un cliente per intero: contratti, addendum, trattative aperte, stato e giornate recenti. |
+| `get_engagement` | lettura | Un ingaggio intero: sommario, giornate, importi, ultimi giorni lavorati, attività, fatture, soluzione e ultima chiamata. |
 | `get_pipeline` | lettura | La pipeline per fase con valori mensili e pesati per probabilità. |
 | `get_revenue` | lettura | Ricavi per un intervallo di mesi, per mese, trimestre o cliente: maturati, fatturati o incassati. |
 | `list_deadlines` | lettura | Le scadenze che hai inserito, la più vicina prima, con indicatore di ritardo. |
@@ -75,7 +76,7 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `block_capacity` | scrittura | Blocca giorni di ferie in un mese prima di venderli. |
 | `convert_to_engagement` | scrittura | Trasforma un'opportunità vinta in un contratto attivo. |
 | `create_contract` | scrittura | Crea un contratto per un cliente direttamente, senza trattativa. |
-| `update_engagement` | scrittura | Modifica o chiude un contratto; una nuova tariffa o più giornate sono un addendum. |
+| `update_engagement` | scrittura | Modifica o chiude un contratto e ne tiene il sommario; una nuova tariffa o più giornate sono un addendum. |
 | `amend_contract` | scrittura | Registra una modifica datata a un contratto firmato: tariffa, giornate, fine. |
 | `add_note` | scrittura | Aggiunge una nota datata a un cliente o a un'opportunità. |
 | `add_task` | scrittura | Aggiunge un'attività per un cliente, facoltativamente su un contratto. |
@@ -85,9 +86,10 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `add_deadline` | scrittura | Salva una data che l'app non può ricavare da sola. |
 | `complete_deadline` | scrittura | Spunta una scadenza salvata, o la riapre. |
 | `schedule_follow_up` | scrittura | Imposta o sposta la prossima azione su un'opportunità aperta. |
-| `log_time` | scrittura | Registra le ore lavorate su un contratto in un giorno. |
+| `log_time` | scrittura | Registra le ore lavorate su un contratto in un giorno, le tue o quelle di un collaboratore assegnato. |
 | `log_meeting` | scrittura | Registra il verbale di una call e, se vuoi, lo stato di salute del contratto. |
 | `update_meeting` | scrittura | Corregge una call: ora, data, stato di salute o testo. |
+| `delete_meeting` | scrittura | Cancella una chiamata registrata per errore; prima mostra un'anteprima. |
 | `create_solution` | scrittura | Aggiunge una soluzione al catalogo. |
 | `update_solution` | scrittura | Modifica una sezione, il modello dati, il percorso o lo stato di una soluzione. |
 | `log_work` | scrittura | Registra una sessione di lavoro nel diario di una soluzione. |

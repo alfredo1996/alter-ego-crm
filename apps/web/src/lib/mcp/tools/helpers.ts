@@ -709,14 +709,19 @@ export function amendmentView<A extends { dailyRate: number | null; addedDays: n
  * Appends a note line to an entity's single `notes` field. The 1000-char cap
  * mirrors the Firestore rules limit — erroring beats silent truncation.
  */
-export function appendNote(existing: string | null, line: string, max = 1000): string {
-  const combined = existing ? `${existing}\n${line}` : line
+export function appendNote(existing: string | null, line: string, max = 1000, separator = "\n"): string {
+  const combined = existing ? `${existing}${separator}${line}` : line
   if (combined.length > max) {
     throw new ToolInputError(
       `The notes would exceed ${max} characters (${combined.length}). Shorten the existing notes in the web app.`
     )
   }
   return combined
+}
+
+/** A long text in a list: its start, its length and how to get the whole. */
+export function shortened(text: string | null, howToGetIt: string, max = 500): string | null {
+  return text && text.length > max ? `${text.slice(0, max)}… [shortened: ${text.length} characters in all, ${howToGetIt}]` : text
 }
 
 // ─── Meetings ────────────────────────────────────────────────────────────────

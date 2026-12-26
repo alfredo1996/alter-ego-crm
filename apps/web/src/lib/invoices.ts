@@ -379,7 +379,7 @@ export type ContractBilling = {
  */
 export function contractBilling(input: {
   engagement: Pick<Engagement, "id" | "clientId">
-  engagements: Parameters<typeof clientBilling>[0]["engagements"] & Pick<Engagement, "endMonth">[]
+  engagements: (Parameters<typeof clientBilling>[0]["engagements"][number] & Pick<Engagement, "endMonth">)[]
   timecards: Parameters<typeof clientBilling>[0]["timecards"]
   invoices: Invoice[]
   /** A contract's planned days in a month. */

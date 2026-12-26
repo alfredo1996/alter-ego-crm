@@ -23,6 +23,7 @@ import {
   supplierDocuments,
   toChase,
 } from "@/lib/cash-book"
+import { contractFigures } from "@/lib/contract-page"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth } from "@/lib/engagements"
 import {
@@ -30,13 +31,14 @@ import {
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
+  invoiceStatus,
   invoiceTotal,
   isInvoiceOverdue,
   sortInvoices,
   suggestedVat,
 } from "@/lib/invoices"
 import { IVA_RATE } from "@/lib/italian-tax"
-import { monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
+import { money, monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { formatYearMonth } from "@/lib/mcp/tools/english"
 import {
   ToolInputError,
@@ -65,6 +67,8 @@ import {
   plural,
   resolveClient,
   resolveCompanyAccount,
+  resolveContract,
+  shortened,
   filesOf,
   resolveEngagement,
   resolveSolution,
@@ -100,6 +104,9 @@ import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
 const JOURNAL_LATEST = 10
+
+/** How many worked days get_engagement returns; list_time has them all. */
+const ENGAGEMENT_LAST_DAYS = 10
 
 /** "2026-08" for today — every UI grid originates at the current month. */
 const currentMonth = () => format(new Date(), "yyyy-MM")
@@ -164,6 +171,132 @@ export function registerCrmReadTools(server: McpServer): void {
           openOpportunities: opportunities.filter((o) => o.clientId === c.id).length,
         }))
         return ok({ summary: `${plural(rows.length, "client", "clients")}.`, clients: rows })
+      } catch (e) {
+        return toolError(e)
+      }
+    }
+  )
+
+  server.registerTool(
+    "get_engagement",
+    {
+      title: "Contract Overview",
+      description:
+        "How one contract is going, whole, in one call: «raccontami il contratto Nordwind», «a che punto è Product " +
+        "Graph?». Its summary (notes), terms and amendments, days used, planned and left, value and money by month, " +
+        "the last days worked and who worked them, open tasks, months to invoice and invoices, the solution and the " +
+        "step it is on, and the last call with the contract's health. The figures are the contract page's own. " +
+        "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
+        "shortened, with their length; fullSummary true returns the whole summary. engagementId takes the " +
+        "contract's id or name, closed contracts too; client narrows the search, and alone is enough when the " +
+        "client has a single contract. A name that fits several lists them.",
+      inputSchema: z.object({
+        client: z.string().min(1).optional(),
+        engagementId: z.string().min(1).optional(),
+        fullSummary: z.boolean().optional(),
+      }),
+    },
+    async (input, ctx) => {
+      try {
+        const userId = userIdOf(ctx)
+        const accounting = isModuleOn("accounting")
+        const [clients, engagements, timecards, invoices, allocations, assignments, collaborators, tasks, meetings, solutions, opportunities] =
+          await Promise.all([
+            db().getClients(userId),
+            db().getEngagements(userId),
+            db().getTimecards(userId),
+            accounting ? db().getInvoices(userId) : Promise.resolve([]),
+            db().getAllocations(userId),
+            db().getAssignments(userId),
+            db().getCollaborators(userId),
+            db().getTasks(userId),
+            db().getMeetings(userId),
+            db().getSolutions(userId),
+            db().getOpportunities(userId),
+          ])
+        const e = resolveContract(clients, engagements, input)
+        const today = isoDate(new Date())
+        // Every number below is contractFigures', which the contract's page draws: nothing is computed here.
+        const f = contractFigures({ engagement: e, engagements, timecards, invoices, allocations, assignments, collaborators, today })
+        const inUnit = (days: number) => inContractUnit(days, f.unit)
+        const orNull = (days: number | null) => (days === null ? null : inUnit(days))
+        const client = clients.find((c) => c.id === e.clientId)?.name ?? e.clientId
+        const status = contractStatus(meetings)(e.id)
+        const last = sortMeetings(meetings.filter((m) => m.engagementId === e.id))[0]
+        const who = (id: string | null) => (id ? (collaborators.find((c) => c.id === id)?.name ?? id) : "you")
+        const lastDays = timecards
+          .filter((t) => t.engagementId === e.id && t.date <= today)
+          .sort((a, b) => b.date.localeCompare(a.date) || who(a.collaboratorId).localeCompare(who(b.collaboratorId)))
+          .slice(0, ENGAGEMENT_LAST_DAYS)
+          .map((t) => ({ date: t.date, who: who(t.collaboratorId), hours: t.hours, notes: shortened(t.notes, "list_time returns it whole") }))
+        const openTasks = sortTasks(tasks.filter((t) => t.engagementId === e.id && !t.isDone)).map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: statusOf(t),
+          dueDate: t.dueDate ? isoDate(t.dueDate) : null,
+          notes: shortened(t.notes, "list_tasks returns it whole"),
+        }))
+        const used = f.total === null ? `${inUnit(f.used)} ${f.unit}s used, no cap` : `${inUnit(f.used)} of ${inUnit(f.total)} ${f.unit}s used`
+        return ok({
+          summary:
+            `${engagementLabel(e)} (${client}): ${f.state}, ${used}.` +
+            (status.health ? ` Health ${status.health} since ${status.healthAsOf}.` : "") +
+            (accounting && f.toInvoice > 0 ? ` To invoice: ${money(f.toInvoice, "EUR")}.` : "") +
+            (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : ""),
+          engagement: {
+            id: e.id,
+            name: e.name,
+            label: engagementLabel(e),
+            client,
+            clientId: e.clientId,
+            state: f.state,
+            vatApplicable: e.vatApplicable,
+            startMonth: e.startMonth,
+            endMonth: e.endMonth,
+            lastDay: contractEndDate(e),
+            ...contractTerms(e, today.slice(0, 7)),
+          },
+          amendments: (e.amendments ?? []).map((a) => amendmentView(a, f.unit)),
+          notes: {
+            text: input.fullSummary ? e.notes : shortened(e.notes, "get_engagement fullSummary true"),
+            length: e.notes?.length ?? 0,
+            updatedAt: e.summaryUpdatedAt ? isoDate(e.summaryUpdatedAt) : null,
+          },
+          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: inUnit(f.sum.planned), runsOut: f.runsOut },
+          money: {
+            contractValue: f.contractValue,
+            revenue: f.revenue,
+            cost: f.cost,
+            margin: f.margin,
+            ...(accounting && { invoiced: f.invoiced, toInvoice: f.toInvoice }),
+          },
+          months: f.months.map((m) => ({ ...m, planned: inUnit(m.planned), logged: inUnit(m.logged) })),
+          lastDays,
+          openTasks,
+          ...(accounting && {
+            monthsToInvoice: f.due.map((m) => ({ ...m, days: inUnit(m.days), logged: inUnit(m.logged) })),
+            invoices: f.bills.map(({ invoice, part }) => ({
+              number: invoice.number,
+              period: invoicePeriodLabel(invoice),
+              amount: invoice.amount,
+              part,
+              status: invoiceStatus(invoice).label,
+            })),
+          }),
+          solutions: solutions
+            .filter((s) => s.engagementId === e.id)
+            .map((s) => {
+              const card = solutionCard(s, clients, engagements, opportunities)
+              return {
+                id: s.id,
+                name: s.name,
+                status: s.status,
+                nowStep: card.nowStep ? { number: card.nowStep.number, title: card.nowStep.title } : null,
+              }
+            }),
+          lastMeeting: last ? { ...meetingCard(last, clients, engagements), text: shortened(last.text, "list_meetings returns it whole") } : null,
+          health: status.health ? { health: status.health, asOf: status.healthAsOf } : null,
+        })
       } catch (e) {
         return toolError(e)
       }
@@ -1054,7 +1187,9 @@ export function registerCrmReadTools(server: McpServer): void {
         "useDays is what Use in Edit Plan would write for that contract-month (null = nothing to use): offer " +
         "log_allocation mode 'set' with it. Hours dated after " +
         "today (Europe/Rome) are scheduled, not worked: they come apart in scheduled (hours, days, rows), " +
-        "never in total, byContract or rows. Actuals; scheduled days apart; the forecast is get_plan.",
+        "never in total, byContract or rows. Each row says who worked it (who: \"you\" for the owner, else the " +
+        "collaborator's name); total and byContract count everyone, byPerson says how much is whose: answer «le " +
+        "mie ore» from you. Actuals; scheduled days apart; the forecast is get_plan.",
       inputSchema: z.object({
         from: monthInput.optional(),
         to: monthInput.optional(),
@@ -1081,14 +1216,22 @@ export function registerCrmReadTools(server: McpServer): void {
           throw new ToolInputError("Window too wide: at most 12 months per call. Split the period.")
         }
         const groupBy = input.groupBy ?? "day"
-        const [timecards, engagements, clients, allocations] = await Promise.all([
+        const [timecards, engagements, clients, allocations, collaborators] = await Promise.all([
           db().getTimecards(userId),
           // Every contract, not only active ones: a closed contract's hours were still worked.
           db().getEngagements(userId),
           db().getClients(userId),
           // Every row, not the window's: the plan's walk starts each budget at its anchor.
           groupBy === "month" ? db().getAllocations(userId) : Promise.resolve([]),
+          db().getCollaborators(userId),
         ])
+        const whoOf = (id: string | null) => (id === null ? "you" : (collaborators.find((c) => c.id === id)?.name ?? id))
+        /** The cards split by person, the owner first. */
+        const byWorker = (cards: typeof timecards) => {
+          const groups = new Map<string | null, typeof timecards>()
+          for (const t of cards) groups.set(t.collaboratorId ?? null, [...(groups.get(t.collaboratorId ?? null) ?? []), t])
+          return [...groups].sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : whoOf(a).localeCompare(whoOf(b))))
+        }
 
         let pool = timecards.filter((t) => t.date >= from && t.date <= to)
         if (input.client || input.engagementId) {
@@ -1113,8 +1256,7 @@ export function registerCrmReadTools(server: McpServer): void {
           }
         }
         const planned = new Map(allocations.map((a) => [`${a.engagementId}:${a.yearMonth}`, a.days]))
-        // A day's note is the owner's; a collaborator's rows come first so the owner's wins.
-        const notes = new Map([...pool].sort((a, b) => Number(!!b.collaboratorId) - Number(!!a.collaboratorId)).map((t) => [`${t.engagementId}:${t.date}`, t.notes]))
+        const notes = new Map(pool.map((t) => [`${t.engagementId}:${t.date}:${t.collaboratorId ?? ""}`, t.notes]))
         const today = isoDate(now)
         // Use in Edit Plan, by the same rule. It acts on whole months, so it reads every
         // timecard, not only the window's or the filter's.
@@ -1146,17 +1288,22 @@ export function registerCrmReadTools(server: McpServer): void {
           return action === "use" ? month.days : null
         }
         const toRows = (cards: typeof pool) =>
-          groupTimecards(cards, groupBy).map((r) => ({
-            period: r.key,
-            ...describe(r.engagementId),
-            hours: r.hours,
-            days: r.days,
-            ...(groupBy === "day" && { notes: notes.get(`${r.engagementId}:${r.key}`) ?? null }),
-            ...(groupBy === "month" && {
-              storedPlannedDays: planned.get(`${r.engagementId}:${r.key}`) ?? null,
-              useDays: useDays(r.engagementId, r.key),
-            }),
-          }))
+          byWorker(cards)
+            .flatMap(([who, theirs]) => groupTimecards(theirs, groupBy).map((r) => ({ ...r, who })))
+            // Stable: within a period and contract the owner stays first.
+            .sort((a, b) => a.key.localeCompare(b.key) || a.engagementId.localeCompare(b.engagementId))
+            .map((r) => ({
+              period: r.key,
+              ...describe(r.engagementId),
+              who: whoOf(r.who),
+              hours: r.hours,
+              days: r.days,
+              ...(groupBy === "day" && { notes: notes.get(`${r.engagementId}:${r.key}:${r.who ?? ""}`) ?? null }),
+              ...(groupBy === "month" && {
+                storedPlannedDays: planned.get(`${r.engagementId}:${r.key}`) ?? null,
+                useDays: useDays(r.engagementId, r.key),
+              }),
+            }))
         // Hours after today are scheduled with log_time, not worked: every existing field stays actuals.
         const ahead = pool.filter((t) => t.date > today)
         const rows = toRows(pool.filter((t) => t.date <= today))
@@ -1172,11 +1319,20 @@ export function registerCrmReadTools(server: McpServer): void {
         })).sort((a, b) => b.hours - a.hours)
         const hours = round2(rows.reduce((s, r) => s + r.hours, 0))
 
+        const byPerson = byWorker(pool.filter((t) => t.date <= today)).map(([who, theirs]) => {
+          const worked = round2(theirs.reduce((s, t) => s + t.hours, 0))
+          return { who: whoOf(who), hours: worked, days: round2(hoursToDays(worked)) }
+        })
+        // Said only when somebody else's hours are in the total.
+        const split = byPerson.some((p) => p.who !== "you")
+          ? ` ${byPerson.map((p) => `${plural(p.hours, "hour", "hours")} ${p.who === "you" ? "yours" : `${p.who}'s`}`).join(", ")}.`
+          : ""
         const scheduled = plural(aheadHours, "hour", "hours")
         return ok({
           summary: rows.length
             ? `${plural(hours, "hour", "hours")} = ${plural(round2(hoursToDays(hours)), "day", "days")} from ${from} to ${to}, on ` +
               `${plural(byContract.length, "contract", "contracts")}.` +
+              split +
               (ahead.length ? ` Plus ${scheduled} scheduled after today.` : "")
             : ahead.length
               ? `No hours worked from ${from} to ${to}; ${scheduled} scheduled.`
@@ -1186,6 +1342,7 @@ export function registerCrmReadTools(server: McpServer): void {
           groupBy,
           total: { hours, days: hoursToDays(hours) },
           byContract,
+          byPerson,
           rows,
           ...(ahead.length > 0 && { scheduled: { hours: aheadHours, days: hoursToDays(aheadHours), rows: aheadRows } }),
         })
