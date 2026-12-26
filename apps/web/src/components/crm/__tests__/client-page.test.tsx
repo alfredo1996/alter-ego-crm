@@ -294,19 +294,35 @@ describe("ClientPage billing, the month in progress", () => {
     expect(within(card("ready")).getByRole("button", { name: "Create Invoice" })).toBeInTheDocument()
   })
 
-  it("opens Create Invoice on the month in progress with its hours, the amount left to type", async () => {
-    september()
-    await renderPage("c1", "Acme")
+  const openSheet = async () => {
     fireEvent.click(within(card("ready")).getByRole("button", { name: "Create Invoice" }))
-    const sheet = await screen.findByRole("dialog", { name: "Record Invoice" })
+    return screen.findByRole("dialog", { name: "Record Invoice" })
+  }
+
+  // Foxtrot: 3 h in September and no invoice at all, so nothing else points the sheet at September.
+  it("opens Create Invoice on the month in progress with its hours, the amount left to type", async () => {
+    await renderPage("c6", "Foxtrot")
+    const sheet = await openSheet()
     expect(within(sheet).getByRole("combobox", { name: "From" })).toHaveTextContent("Sep 2026")
     expect(within(sheet).getByRole("combobox", { name: "To" })).toHaveTextContent("Sep 2026")
     const net = within(sheet).getByLabelText("Net amount")
     expect(net).toHaveValue(null)
-    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 8 h logged so far.")
+    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 3 h logged so far.")
     expect(sheet).not.toHaveTextContent("Not yet invoiced")
+    fireEvent.change(net, { target: { value: "225" } })
+    expect(sheet).not.toHaveTextContent("than the hours")
+  })
+
+  it("warns when the amount typed passes what is left of a part invoiced month", async () => {
+    september(sep(200))
+    await renderPage("c1", "Acme")
+    const sheet = await openSheet()
+    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 8 h logged so far, €300.00 left to invoice.")
+    const net = within(sheet).getByLabelText("Net amount")
+    fireEvent.change(net, { target: { value: "300" } })
+    expect(sheet).not.toHaveTextContent("than the hours")
     fireEvent.change(net, { target: { value: "500" } })
-    expect(sheet).not.toHaveTextContent("more than the hours")
+    expect(sheet).toHaveTextContent("€200.00 more than the hours: counts as invoiced beyond the hours.")
   })
 })
 

@@ -671,6 +671,7 @@
       "notCovered": "Non coperto dalle altre fatture in questi mesi: {amount}",
       "notYetInvoiced": "Non ancora fatturato in questi mesi: {amount}",
       "inProgress": "{month} è ancora in corso: {hours} h registrate finora",
+      "inProgressLeft": "{month} è ancora in corso: {hours} h registrate finora, {amount} da fatturare",
       "lessThanHours": "{amount} in meno rispetto alle ore: {amount} restano da fatturare.",
       "moreThanHours": "{amount} in più rispetto alle ore: conta come fatturato oltre le ore.",
       "moreThanNet": "Più dell'imponibile della {number} ({amount}).",
