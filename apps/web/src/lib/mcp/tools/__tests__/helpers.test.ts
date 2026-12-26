@@ -1149,11 +1149,11 @@ describe("monthEndNext", () => {
     ])
     const chase = Object.fromEntries(of("chase").map(([text, n]) => [text, n]))
     expect(chase).toEqual({
-      "Invoice 8/2026 paid on 20/08/2026, no account": [
+      "Invoice 8/2026 paid on 20/08/2026, €500.00, no account": [
         { tool: "update_invoice", args: { invoice: "8/2026", paidDate: null }, note: "First mark it unpaid (preview, then confirm)." },
         { tool: "mark_invoice_paid", args: { invoice: "8/2026", paidDate: "2026-08-20" }, note: "Then paid again, with account: the company account it arrived on." },
       ],
-      "Team lunch, 03/09/2026, no document": [{ tool: "update_expense", args: { id: "lunch" }, note: "documentRef: the supplier's invoice or receipt number." }],
+      "Team lunch, 03/09/2026, €80.00, no document": [{ tool: "update_expense", args: { id: "lunch" }, note: "documentRef: the supplier's invoice or receipt number." }],
       "Main Bank ends 03/09/2026 at -€80.00": [
         {
           tool: "get_cash_book",
@@ -1161,7 +1161,7 @@ describe("monthEndNext", () => {
           note: "A bank account can't go below zero: a row is missing, or has the wrong date or account. Find it, then add it or correct it.",
         },
       ],
-      "Room rent, ~05/09/2026, date estimated": [{ tool: "update_movement", args: { id: "m-est" }, note: "date: the real day, from the bank statement." }],
+      "Room rent, ~05/09/2026, €200.00, date estimated": [{ tool: "update_movement", args: { id: "m-est" }, note: "date: the real day, from the bank statement." }],
     })
     expect(of("deadlines").map(([, n]) => n)).toEqual([[{ tool: "complete_deadline", args: { deadline: "d1" } }]])
   })

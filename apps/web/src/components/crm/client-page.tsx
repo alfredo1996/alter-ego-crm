@@ -1171,7 +1171,7 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
       </div>
       <h3 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em]">
         <Link
-          href={`/pipeline?client=${o.clientId}${open ? "" : "&stage=closed"}`}
+          href={`/pipeline?client=${o.clientId}${open ? "" : "&stage=closed"}&deal=${o.id}`}
           className="rounded-sm [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           {o.title}

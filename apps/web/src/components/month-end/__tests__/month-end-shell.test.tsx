@@ -232,8 +232,8 @@ describe("MonthEndShell", () => {
     // Check Balance won't save a 30/09 check over the 05/10 one: that one is what to fix.
     expect(stepCard("Bank").getByText(/^The 05\/10\/2026 check doesn't match the bank: fix that first\./)).toBeInTheDocument()
     expect(stepCard("Bank").getByRole("link", { name: "Open Cash Book" })).toHaveAttribute("href", "/cash-book?tab=movements&month=2026-10")
-    expect(stepCard("To Chase").getByText("Rent Room 2, ~10/09/2026, date estimated")).toBeInTheDocument()
-    expect(stepCard("To Chase").getByRole("link", { name: "Open To Chase" })).toHaveAttribute("href", "/cash-book?tab=chase")
+    expect(stepCard("To Chase").getByText("Rent Room 2, ~10/09/2026, €100.00, date estimated")).toBeInTheDocument()
+    expect(stepCard("To Chase").getByRole("button", { name: "Fix Date" })).toBeInTheDocument()
   })
 
   it("steps back to the first month with data and forward to last month, never further", async () => {
@@ -361,7 +361,7 @@ describe("MonthEndShell", () => {
     cleanup()
     DATA.getCompanyAccounts = [MAIN]
     await show()
-    expect(stepCard("Supplier Invoices Owed").getByRole("link", { name: "Open Owed & Held" })).toHaveAttribute("href", "/cash-book?tab=owed")
+    expect(stepCard("Supplier Invoices Owed").getByRole("button", { name: "Pay" })).toBeInTheDocument()
   })
 
   it("goes to the oldest month still open from the Also open line", async () => {
