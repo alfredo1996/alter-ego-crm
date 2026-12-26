@@ -165,9 +165,10 @@ export function ProjectionsShell() {
   const contractRows: ContractRow[] = grid.rows
     .filter(({ source }) => plannableSources([source], allocations, fromMonth).length > 0)
     .map(({ source, name }) => {
-      // ponytail: "last planned" looks at a year; a plan further out reads as the last month of it.
+      // As far as "to plan" looks: the whole walk, which stops billing where the budget runs out.
+      // ponytail: with no budget there is no last month, so it looks at a year.
       const yearEnd = monthsFrom(fromMonth, 12).at(-1)!
-      const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.plannedDays > 0 && c.yearMonth <= yearEnd).map((c) => c.yearMonth)
+      const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.billableDays > 0 && (source.budgetDays !== null || c.yearMonth <= yearEnd)).map((c) => c.yearMonth)
       return {
         id: source.id,
         name,

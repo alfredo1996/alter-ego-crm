@@ -5,7 +5,7 @@ import { addDays, addMonths, getISOWeek, isValid, isWeekend, parseISO, startOfIS
 import { rateAt, resolveAllocationGrid, toRevenueSources, walkGrid, type AllocationCell } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, formatContractQuantity, HOURS_PER_DAY, hoursToDays } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
-import { editPlanFrom } from "@/lib/projections"
+import { editPlanFrom, plannableSources } from "@/lib/projections"
 import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, Collaborator, ContractUnit, Engagement, Timecard } from "@/types"
@@ -514,7 +514,7 @@ export const PLAN_HREF = "/projections?open=plan"
 
 /**
  * A contract's ended months whose logged hours still wait for Use, oldest first: what the plan does not hold yet.
- * Split by where Use is: `plan` in Edit Plan, `monthEnd` for the months older than its grid.
+ * Split by where Use is: `plan` in Edit Plan, `monthEnd` for the months it has no cell for (older than its grid, or no row).
  */
 export function hoursWaiting(input: {
   engagement: Engagement
@@ -535,7 +535,11 @@ export function hoursWaiting(input: {
     .filter((yearMonth) => hoursLine({ engagementId: e.id, end, yearMonth, today, cells, hours, daysOff: 0 })?.action === "use")
     .sort()
   const from = editPlanFrom(currentMonth)
-  return { plan: waiting.filter((m) => m >= from), monthEnd: waiting.filter((m) => m < from) }
+  // The sheet's own test for a row: with none, even a month in its grid has its Use on Month End only.
+  const sources = toRevenueSources({ engagements: [e], opportunities: [], clients: [], scenario: "committed" })
+  const inSheet = plannableSources(sources, input.allocations, from).length > 0
+  const plan = inSheet ? waiting.filter((m) => m >= from) : []
+  return { plan, monthEnd: waiting.filter((m) => !plan.includes(m)) }
 }
 
 /** A person in the week's grid: the owner (id null), or a collaborator. */
