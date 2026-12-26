@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl"
 
 import { marginPct } from "@/lib/assignment-plan"
 import { countIn, inContractUnit, isOverBudget, rateIn } from "@/lib/engagements"
+import { coveringLabel } from "@/lib/invoices"
 
 import type { ContractFigures } from "@/lib/contract-page"
 import type { Engagement } from "@/types"
@@ -18,7 +19,7 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
   invoicing: boolean
 }) {
   const t = useTranslations()
-  const { state, total, unit, currentMonth, usage, runsOut, due, bills } = figures
+  const { state, total, unit, currentMonth, usage, runsOut, due, bills, provisional } = figures
   const month = (ym: string) => formatYearMonth(ym, "MMMM")
   const unpaid = bills.filter((b) => !b.invoice.paidDate && b.part > 0).length
   const noCap = t("contractPage.figures.noCap")
@@ -52,6 +53,7 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
             detail={
               state === "future" ? t("contractPage.state.future", { month: month(engagement.startMonth!) })
               : due.length ? t("contractPage.figures.net", { months: due.map((d) => month(d.yearMonth)).join(", ") })
+              : provisional.amount > 0 ? t("invoices.provisional", { amount: eurCents(provisional.amount), covering: coveringLabel(provisional.covering) })
               : t("contractPage.figures.nothingDue")
             }
           />

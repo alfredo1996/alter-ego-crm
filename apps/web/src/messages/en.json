@@ -349,6 +349,7 @@
     "untagged": "Untagged"
   },
   "invoices": {
+    "provisional": "Provisional: {amount} to come from {covering}",
     "sdi": {
       "status": {
         "waiting": "Waiting for SDI",

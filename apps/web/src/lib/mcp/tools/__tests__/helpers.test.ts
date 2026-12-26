@@ -380,6 +380,9 @@ describe("appendNote", () => {
 })
 
 describe("allocatedDaysForMonth", () => {
+  // The clock sits on the months asked: a contract with no start has no days in a past one.
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 7, 15)))
+  afterEach(() => void vi.useRealTimers())
   const engagements = [
     engagement("e1", { defaultDaysPerMonth: 10 }),
     engagement("e2", { defaultDaysPerMonth: 8, startMonth: "2026-09" }),
@@ -416,6 +419,8 @@ describe("allocatedDaysForMonth", () => {
 })
 
 describe("capacityForMonths", () => {
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 4, 15)))
+  afterEach(() => void vi.useRealTimers())
   const engagements = [engagement("e1", { defaultDaysPerMonth: 15 })]
 
   it("defaults availableDays to the weekday count", () => {
@@ -464,6 +469,8 @@ describe("capacityForMonths", () => {
 // kept taking days — and raising overbooking warnings — in months the plan does not bill.
 // "was" values are from before the fix.
 describe("capacity reads the plan (#159)", () => {
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 8, 15)))
+  afterEach(() => void vi.useRealTimers())
   const acme = [client("c1", "Acme")]
   const spent = (contractedDays: number) => [
     engagement("A", { dailyRate: 500, contractedDays, startMonth: "2026-06" }),

@@ -280,16 +280,35 @@ export interface NextDays {
 }
 
 /** The strip over the Deadlines list: what comes in and goes out over the next `days`. */
-export function nextDays(items: CalendarItem[], today: string, days = 30): NextDays {
+export function nextDays(
+  items: CalendarItem[],
+  today: string,
+  days = 30,
+  /** For the credit notes with no due date: never rows, but money off what their client has due. */
+  book: { invoices: Invoice[]; engagements: Pick<Engagement, "id" | "clientId">[] } = { invoices: [], engagements: [] },
+): NextDays {
   const to = isoDate(addDays(day(today), days))
   const due = items.filter((i) => !i.isDone && i.date <= to && i.amount !== null)
   const sum = (list: CalendarItem[]) => ({
     total: Math.round(list.reduce((s, i) => s + (i.amount ?? 0), 0) * 100) / 100,
     count: list.length,
   })
+  const collect = due.filter((i) => i.source === "invoice")
+  // Per client and never below 0, as outstanding() nets them.
+  const byClient = new Map<string | null, number>()
+  const add = (invoiceId: string | undefined, amount: number) => {
+    const invoice = book.invoices.find((i) => i.id === invoiceId)
+    const client = invoice ? invoiceClientId(invoice, book.engagements) : null
+    byClient.set(client, (byClient.get(client) ?? 0) + amount)
+  }
+  for (const item of collect) add(item.invoiceId, item.amount ?? 0)
+  for (const n of book.invoices) {
+    if (n.amount < 0 && !n.paidDate && !n.dueDate && byClient.has(invoiceClientId(n, book.engagements))) add(n.id, invoiceTotal(n))
+  }
+  const total = [...byClient.values()].reduce((s, v) => s + Math.max(0, v), 0)
   return {
     to,
-    collect: sum(due.filter((i) => i.source === "invoice")),
+    collect: { total: Math.round(total * 100) / 100, count: collect.length },
     pay: sum(due.filter((i) => i.source === "manual")),
     overdue: overdueItems(items, today).length,
   }

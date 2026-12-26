@@ -26,9 +26,12 @@ import {
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth } from "@/lib/engagements"
+import {
+  isRunning, contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
+  coveredUntil,
+  provisionalOf,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -177,7 +180,7 @@ export function registerCrmReadTools(server: McpServer): void {
           isActive: c.isActive,
           // clients-shell.tsx formula, deliberately unrounded: the rate in force this month
           activeMonthly: engagements
-            .filter((e) => e.clientId === c.id)
+            .filter((e) => e.clientId === c.id && isRunning(e, isoDate(new Date())))
             .reduce((s, e) => s + e.defaultDaysPerMonth * rateAt(e, thisMonth), 0),
           openOpportunities: opportunities.filter((o) => o.clientId === c.id).length,
         }))
@@ -699,6 +702,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "The current month is partial ('current': true), not in toInvoice and never unbilled. A client with " +
         "hoursLogged false was never logged: say so rather than calling it invoiced; notLogged names the active " +
         "contracts with no hours. Hours dated after today (scheduled with log_time) count from their day on. " +
+        "provisional: what an invoice still running into this month may yet cover, not to invoice until its period ends. " +
         "Months not yet worked: get_plan. Unpaid invoices: list_invoices unpaidOnly.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
@@ -743,17 +747,25 @@ export function registerCrmReadTools(server: McpServer): void {
             .map((e) => `${client.name} · ${engagementLabel(e)}`)
         })
         const listed = billed
-          .filter(({ b }) => filtered || (b.toInvoice ?? 0) > 0 || (b.thisMonth ?? 0) > 0)
+          .filter(({ b }) => filtered || (b.toInvoice ?? 0) > 0 || (b.thisMonth ?? 0) > 0 || provisionalOf(b.months).amount > 0)
           .sort((x, y) => (y.b.toInvoice ?? 0) - (x.b.toInvoice ?? 0))
         const vatShares = new Map<string, number[]>()
         // Numbered in turn across clients, so two suggestions never share a number.
         const drafts = invoiceDrafts({ invoices, engagements, billed: billed.map(({ b }) => b), today })
+        // Not to invoice yet: what a running invoice can still move back, in Month End's words.
+        const provisional = billed.flatMap(({ client, b }) => {
+          const { amount, covering } = provisionalOf(b.months)
+          if (amount === 0) return []
+          const by = covering.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
+          return [`${client.name}: ${eurCents(amount)} to come from ${by}, final once ${formatYearMonth(coveredUntil(covering))} ends`]
+        })
         const result = listed.map(({ client, b }) => ({
           client: client.name,
           clientId: client.id,
           hoursLogged: b.loggedSince !== null,
           loggedSince: b.loggedSince,
           toInvoice: b.toInvoice,
+          ...(provisionalOf(b.months).amount > 0 && { provisional: provisionalOf(b.months).amount }),
           thisMonth: b.thisMonth,
           // The page's Ready to Invoice rows, word for word; none when nothing is owed.
           ...((b.toInvoice ?? 0) > 0 ? { suggestions: drafts.get(client.id) ?? [] } : {}),
@@ -770,6 +782,7 @@ export function registerCrmReadTools(server: McpServer): void {
                 invoiced: m.invoiced,
                 left: m.left,
                 unbilled: m.unbilled,
+                ...(m.provisional > 0 && { provisional: m.provisional, provisionalFrom: m.covering.map((i) => i.number) }),
                 partlyLogged: m.partlyLogged,
                 invoiceNumbers: m.invoices.map((i) => i.number),
                 suggestedVat: suggestedVat(m.unbilled, m.vatShare),
@@ -809,6 +822,7 @@ export function registerCrmReadTools(server: McpServer): void {
                 .join("; ") +
               "."
             : "Nothing left to invoice from logged hours.",
+          provisional.length > 0 && `Provisional, not to invoice yet: ${provisional.join("; ")}.`,
           soFar > 0 && `This month so far ${eurCents(soFar)} (${soFarDays} d).`,
           total > 0 &&
             (shares.every((v) => v === 1)

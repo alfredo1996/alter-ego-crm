@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { capacityForMonths, loadWord, readCapacityDoc, timeOffDoc } from "@/lib/capacity"
 
@@ -9,7 +9,7 @@ import type { Engagement } from "@/types"
 // 10 days a month from 2026-08, open-ended: the owner's load is 10 in every month.
 const contract: Engagement = {
   id: "e1", userId: "u", clientId: "c1", name: null, opportunityId: null, dailyRate: 500, vatApplicable: true,
-  contractedDays: null, defaultDaysPerMonth: 10, startMonth: null, endMonth: null, endDate: null, isActive: true,
+  contractedDays: null, defaultDaysPerMonth: 10, startMonth: "2026-08", endMonth: null, endDate: null, isActive: true,
   notes: null, createdAt: new Date("2026-01-01"), updatedAt: new Date("2026-01-01"),
 }
 
@@ -62,5 +62,23 @@ describe("loadWord", () => {
     [2.5, 5, { kind: "free", text: "2.5 free" }],
   ])("%s planned against %s available", (planned, available, expected) => {
     expect(loadWord(planned, available)).toEqual(expected)
+  })
+})
+
+describe("capacityForMonths and a capped contract with no start month", () => {
+  // 15 days at 3 a month, nothing stored: the budget is spent from this month, wherever the window opens.
+  const capped: Engagement = { ...contract, startMonth: null, contractedDays: 15, defaultDaysPerMonth: 3 }
+  const days = (from: string, months: number) =>
+    capacityForMonths({ engagements: [capped], allocations: [], capacityDocs: [], from, months }).map((m) => [m.yearMonth, m.allocatedDays])
+
+  it("gives a month the same days whether the window starts two months back or now", () => {
+    vi.setSystemTime(new Date(2026, 11, 16))
+    try {
+      const ahead = [["2026-12", 3], ["2027-01", 3], ["2027-02", 3], ["2027-03", 3], ["2027-04", 3], ["2027-05", 0]]
+      expect(days("2026-12", 6)).toEqual(ahead)
+      expect(days("2026-10", 8)).toEqual([["2026-10", 0], ["2026-11", 0], ...ahead])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -253,6 +253,17 @@ describe("ContractPage", () => {
     expect(billing.getByRole("link", { name: "All Invoices" })).toHaveAttribute("href", "/invoices?customer=c1#invoices")
   })
 
+  it("shows its part of a provisional month in words, with no Create Invoice for it", async () => {
+    DATA.getInvoices = [INVOICES[0], { ...INVOICES[0], id: "q", number: "5/2026", fromMonth: "2026-11", yearMonth: "2026-12", amount: 4990, vat: 0 }]
+    const figures = await show("e1")
+    const line = "Provisional: €1,820.00 to come from 5/2026 (Nov–Dec 2026)"
+    expect(card(figures, "To invoice")).toBe(`To invoice€0.00${line}`)
+    const billing = screen.getByRole("region", { name: "Billing" })
+    expect(billing).toHaveTextContent(line)
+    expect(billing).toHaveTextContent("Final once December 2026 ends")
+    expect(within(billing).queryByRole("button", { name: "Create Invoice for November 2026" })).toBeNull()
+  })
+
   it("says the months ahead are at plan", async () => {
     await show("e1")
     expect(screen.getByText(/From this month on, at plan/)).toBeInTheDocument()

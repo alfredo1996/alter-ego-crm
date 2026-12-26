@@ -29,6 +29,9 @@ import { contractEndDate, contractUnit, engagementLabel, formatContractQuantity,
 import { filesInPeriod } from "@/lib/invoice-files"
 import {
   clientBilling,
+  coveredUntil,
+  coveringLabel,
+  runningCover,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -342,25 +345,21 @@ function hoursStep(ctx: Context, month: string): MonthEndStep {
 function invoicesStep(ctx: Context, month: string): MonthEndStep {
   const { t } = ctx.w
   const items: MonthEndItem[] = []
-  const covering = (list: Invoice[]) => list.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
   for (const { clientId, billing } of ctx.billed) {
     const name = ctx.clientName(clientId)
     // Oldest first: the month to invoice first.
-    const open = billing.months.filter((m) => m.yearMonth <= month && m.unbilled > 0).reverse()
+    const open = billing.months.filter((m) => m.yearMonth <= month && (m.unbilled > 0 || m.provisional > 0)).reverse()
     for (const m of open) {
       const when = formatYearMonth(m.yearMonth)
-      const running = m.invoices.filter((i) => i.amount > 0 && i.yearMonth >= ctx.currentMonth)
-      // The months not ended yet each hold an even share; if they log nothing, it all comes back here.
-      const movable = running.reduce((sum, i) => {
-        const period = periodMonths(i)
-        return sum + (i.amount * period.filter((ym) => ym >= ctx.currentMonth).length) / period.length
-      }, 0)
-      const runsTo = formatYearMonth(running.reduce((last, i) => (i.yearMonth > last ? i.yearMonth : last), ctx.currentMonth))
-      if (running.length > 0 && m.unbilled <= movable + 0.01) {
-        const text = t("monthEnd.item.provisional", { name, when, amount: eurCents(m.unbilled), covering: covering(running) })
-        items.push(item("invoice_provisional", "check", text, t("monthEnd.item.provisionalDetail", { runsTo }), clientId))
+      if (m.provisional > 0) {
+        const text = t("monthEnd.item.provisional", { name, when, amount: eurCents(m.provisional), covering: coveringLabel(m.covering) })
+        const detail = t("monthEnd.item.provisionalDetail", { runsTo: formatYearMonth(coveredUntil(m.covering)) })
+        items.push(item("invoice_provisional", "check", text, detail, clientId))
         continue
       }
+      // Beside what is certainly unbilled: what a running invoice can still cover at most.
+      const { covering: running, movable } = runningCover(m.invoices, ctx.currentMonth)
+      const runsTo = running.length > 0 ? formatYearMonth(coveredUntil(running)) : ""
       // ponytail: a credit note over several months is split evenly; exact for single-month ones, the norm.
       const credits = m.invoices.filter((i) => i.amount < 0)
       const credited = credits.reduce((sum, c) => sum + Math.abs(c.amount) / periodMonths(c).length, 0)
@@ -388,7 +387,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       const draft = invoiceSuggestions(billing).find((s) => s.months.includes(m.yearMonth))
       const run = draft && draft.months.length > 1 ? draft : undefined
       const detail = [
-        m.invoices.some((i) => i.amount > 0) ? t("monthEnd.item.partly", { covering: covering(m.invoices.filter((i) => i.amount > 0)) }) : "",
+        m.invoices.some((i) => i.amount > 0) ? t("monthEnd.item.partly", { covering: coveringLabel(m.invoices.filter((i) => i.amount > 0)) }) : "",
         running.length > 0 ? t("monthEnd.item.atMost", { amount: eurCents(movable), numbers: running.map((i) => i.number).join(", "), runsTo }) : "",
         credits.length > 0 ? t("monthEnd.item.creditedOf", { amount: eurCents(credited), numbers }) : "",
         run ? t("monthEnd.item.suggests", { period: invoicePeriodLabel(run), amount: eurCents(run.amount) }) : "",
@@ -400,7 +399,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
     }
     const own = billing.months.find((m) => m.yearMonth === month)
     if (own && own.invoices.length > 0 && !open.includes(own)) {
-      items.push(item("invoice_covered", "done", t("monthEnd.item.covered", { name, covering: covering(own.invoices) }), null, clientId))
+      items.push(item("invoice_covered", "done", t("monthEnd.item.covered", { name, covering: coveringLabel(own.invoices) }), null, clientId))
     }
   }
   return step(items)

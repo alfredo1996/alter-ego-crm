@@ -25,6 +25,7 @@ import { SdiReadLine } from "@/components/crm/fic-sdi"
 import { InvoiceSheet, invoiceSheetFor, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
 import { ClientLink, ContractLink } from "@/components/entity-link"
+import { ProvisionalNote } from "@/components/provisional-note"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useHandover } from "@/hooks/use-company-files"
@@ -44,6 +45,7 @@ import {
   invoiceSuggestions,
   isInvoiceOverdue,
   monthInProgress,
+  provisionalOf,
   outstanding,
 } from "@/lib/invoices"
 
@@ -212,6 +214,10 @@ export function BillingShell() {
         ) : (
           <ReadyCards items={ready.items} />
         )}
+        {/* Not to invoice yet, and not gone either: what each running invoice can still cover. */}
+        {rows.map((r) => (
+          <ProvisionalNote key={r.client.id} name={r.client.name} provisional={provisionalOf(r.billing.months)} />
+        ))}
       </section>
 
       {/* tabIndex: where the invoice sheet hands focus back when what opened it is gone. */}

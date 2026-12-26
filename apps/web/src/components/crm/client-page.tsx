@@ -48,6 +48,7 @@ import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { TaskRow } from "@/components/crm/task-row"
 import { ContractLink } from "@/components/entity-link"
+import { ProvisionalNote } from "@/components/provisional-note"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAuth } from "@/hooks/use-auth"
@@ -64,16 +65,18 @@ import { useTimecards } from "@/hooks/use-timecards"
 import { liveAssignments, marginPct, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
+import { isRunning, contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
   clientDeletionBlock,
+  coveringLabel,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
   monthInProgress,
+  provisionalOf,
   outstanding,
   periodMonths,
   plannedBilling,
@@ -230,7 +233,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
   const status = clientStatus(client, own)
-  const atPlan = sum(active.map((e) => e.defaultDaysPerMonth * rateAt(e, currentMonth)))
+  // Counted and summed: not the ones past their last day. Their cards stay with the active ones until closed.
+  const running = active.filter((e) => isRunning(e, today))
+  const atPlan = sum(running.map((e) => e.defaultDaysPerMonth * rateAt(e, currentMonth)))
   const planned = new Map(own.map((e) => [e.id, plannedBilling({ engagement: e, allocations, currentMonth, months: 3 })]))
   const usage = new Map(
     own.map((e) => [e.id, contractUsage({ engagement: e, timecards, cells: burnDownById.get(e.id)?.cells ?? [], today })]),
@@ -257,7 +262,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
       const people = allCollaborators.filter(
         (c) => everyAssignment.some((a) => a.engagementId === e.id && a.collaboratorId === c.id) || loggedDays(timecards, e.id, c.id) > 0,
       )
-      const ofPerson = (id: string | null) => loggedDays(timecards, e.id, id)
+      // Up to today, as the days used above it: hours dated later are scheduled.
+      const ofPerson = (id: string | null) => loggedDays(timecards, e.id, id, { to: today })
       const margin: ContractMargin = {
         quarter: quarterLabel,
         rows,
@@ -408,11 +414,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
       <div className="rounded-xl border border-hairline bg-sidebar px-[18px] py-3.5">
         <MetaRow className="gap-x-6 text-foreground">
           <span>
-            {active.length === 0 ? (
+            {running.length === 0 ? (
               <span className="font-medium">{t("clients.card.noActiveContract")}</span>
             ) : (
               <>
-                <span className="font-medium">{t("clients.summary.active", { n: active.length })}</span>
+                <span className="font-medium">{t("clients.summary.active", { n: running.length })}</span>
                 <span className="tabular-nums text-subtle-foreground">
                   {" · "}
                   <span className="font-medium text-foreground">{eurCents(atPlan)}</span> {t("clients.summary.atPlan")}
@@ -494,7 +500,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
             "contracts",
             t("nav.item.contracts"),
             [
-              active.length && t("clientPage.activeCount", { n: active.length }),
+              running.length && t("clientPage.activeCount", { n: running.length }),
               own.length - active.length && t("clientPage.closedCount", { n: own.length - active.length }),
             ]
               .filter(Boolean)
@@ -978,6 +984,7 @@ function BillingHero({
             ? t("clientPage.ready.fromHours")
             : `${balance}${thisMonthValue > 0 ? t("clientPage.ready.closesAt", { month, amount: eurCents(thisMonthValue), day: lastDay }) : ""}`}
         </p>
+        <ProvisionalNote provisional={provisionalOf(billing.months)} />
         {one ? (
           <Button size="lg" className="mt-3" onClick={() => onRecord(one)}>
             <Plus aria-hidden /> {t("invoices.create")}
@@ -1003,13 +1010,14 @@ function BillingHero({
   )
 }
 
-type MonthStatus = "current" | "none" | "unbilled" | "midMonth" | "invoiced" | "more"
+type MonthStatus = "current" | "none" | "unbilled" | "provisional" | "midMonth" | "invoiced" | "more"
 
 /** One plain word per month, in this order: a month being worked is never "to invoice". */
 function monthStatus(m: BillingMonth, currentMonth: string): MonthStatus {
   if (m.yearMonth === currentMonth) return "current"
   if (m.left === null || m.hours === 0) return "none"
   if (m.unbilled > 0) return "unbilled"
+  if (m.provisional > 0) return "provisional"
   if (m.partlyLogged) return "midMonth"
   // 0, or covered by another month's invoice (a quarterly one).
   if (m.left >= 0) return "invoiced"
@@ -1025,6 +1033,8 @@ function StatusText({ month: m, status }: { month: BillingMonth; status: MonthSt
       return <span className="text-muted-foreground">{t("clientPage.month.noHours")}</span>
     case "unbilled":
       return <StatusPill tone="warning">{t("clientPage.month.toInvoice", { amount: eurCents(m.unbilled) })}</StatusPill>
+    case "provisional":
+      return <span className="text-muted-foreground">{t("invoices.provisional", { amount: eurCents(m.provisional), covering: coveringLabel(m.covering) })}</span>
     case "midMonth":
       return <span className="text-muted-foreground">{t("clientPage.month.midMonth")}</span>
     case "invoiced":

@@ -5,6 +5,7 @@ import { fromContractUnit } from "@/lib/engagements"
 import {
   amendmentEffects,
   clientBilling,
+  contractBilling,
   creditsOn,
   eurCents,
   invoiceClientId,
@@ -1331,5 +1332,47 @@ describe("monthInProgress", () => {
 
   it("offers nothing for a month with no row", () => {
     expect(monthInProgress(billing([]), "2026-09")).toEqual({ left: 0, covered: false })
+  })
+})
+
+// ─── A period still running: what its invoice can still move back is provisional ─
+
+describe("clientBilling: under an invoice whose period is still running", () => {
+  const E2: Contract = { ...E1, id: "e2" }
+  // €5,000 in October and in November, €2,000 so far in December, over two contracts.
+  const worked = [tc("2026-10-05", 80), tc("2026-11-05", 48), tc("2026-11-06", 32, "e2"), tc("2026-12-07", 32)]
+  const quarter = (amount: number, o: Partial<Invoice> = {}) => inv("2026-12", amount, { clientId: "c", fromMonth: "2026-10", ...o })
+  const read = (invoices: Invoice[], today: string) => bill({ engagements: [E1, E2], timecards: worked, invoices, today })
+
+  it.each([
+    // [case, invoices, today, to invoice, provisional]
+    ["all of it invoiced", [quarter(12000)], "2026-12-16", 0, 2000],
+    ["all of it invoiced, period over", [quarter(12000)], "2027-01-02", 0, 0],
+    ["a little less: it can still come back", [quarter(9000)], "2026-12-16", 0, 4000],
+    ["a little less, period over: told", [quarter(9000)], "2027-01-02", 3000, 0],
+    ["far less than worked: told now", [quarter(3000)], "2026-12-16", 8000, 0],
+    ["more than worked", [quarter(15000)], "2026-12-16", 0, 0],
+    ["credit note cancelling it", [quarter(12000), quarter(-12000)], "2026-12-16", 10000, 0],
+    ["invoice deleted", [], "2026-12-16", 10000, 0],
+  ] as const)("%s", (_, invoices, today, toInvoice, provisional) => {
+    const b = read([...invoices], today)
+    expect(b.toInvoice).toBe(toInvoice)
+    expect(b.months.reduce((s, m) => s + m.provisional, 0)).toBe(provisional)
+    expect(invoiceSuggestions(b).reduce((s, d) => s + d.amount, 0)).toBe(toInvoice)
+  })
+
+  it("names the invoice it is to come from, and splits it over the contracts to the cent", () => {
+    const invoices = [quarter(12000, { number: "5/2026" })]
+    expect(month(read(invoices, "2026-12-16"), "2026-11")).toMatchObject({ unbilled: 0, provisional: 1000, covering: [{ number: "5/2026" }] })
+    const parts = [E1, E2].map((e) =>
+      contractBilling({
+        engagement: e, engagements: [E1, E2].map((x) => ({ ...x, endMonth: null })), timecards: worked, invoices,
+        planned: () => 0, today: "2026-12-16",
+      }).months.get("2026-11"),
+    )
+    expect(parts.map((p) => [p?.unbilled, p?.provisional, p?.covering.map((i) => i.number)])).toEqual([
+      [0, 600, ["5/2026"]],
+      [0, 400, ["5/2026"]],
+    ])
   })
 })

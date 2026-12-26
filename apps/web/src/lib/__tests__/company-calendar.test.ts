@@ -471,6 +471,22 @@ describe("nextDays", () => {
     })
   })
 
+  it("takes a client's open credit notes off what it has due, never below zero", () => {
+    const book = {
+      engagements: [],
+      invoices: [
+        invoice({ id: "i25", clientId: "nord", amount: 4160, vat: 915.2 }),
+        invoice({ id: "i27", clientId: "vela", amount: 1440, vat: 316.8 }),
+        // Undated, as Issue Credit Note leaves them; a paid one and a dated one (already a row) are not taken again.
+        invoice({ id: "n1", clientId: "nord", amount: -500, vat: -110, dueDate: null }),
+        invoice({ id: "n2", clientId: "nord", amount: -100, vat: 0, dueDate: null, paidDate: NOW }),
+        invoice({ id: "n3", clientId: "vela", amount: -3000, vat: 0, dueDate: null }),
+        invoice({ id: "n4", clientId: "other", amount: -900, vat: 0, dueDate: null }),
+      ],
+    }
+    expect(nextDays(items, THU, 30, book).collect).toEqual({ total: 4465.2, count: 2 })
+  })
+
   it("is zero with nothing due", () => {
     expect(nextDays([], THU)).toEqual({ to: "2026-11-14", collect: { total: 0, count: 0 }, pay: { total: 0, count: 0 }, overdue: 0 })
   })

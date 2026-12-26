@@ -12,6 +12,7 @@ import { useState } from "react"
 import { Section } from "@/components/contract/section"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { MarkPaid, StatusBadge } from "@/components/crm/invoice-table"
+import { ProvisionalNote } from "@/components/provisional-note"
 import { countIn, inContractUnit } from "@/lib/engagements"
 import { invoicePeriodLabel, invoiceStatus } from "@/lib/invoices"
 
@@ -32,7 +33,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
 }) {
   const t = useTranslations()
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
-  const { due, bills, current, currentMonth, unit } = figures
+  const { due, bills, current, currentMonth, unit, provisional } = figures
   const month = (ym: string) => formatYearMonth(ym, "MMM yyyy")
   const worked = current.worked > 0
 
@@ -57,6 +58,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
             <h3 className={HEADING}>
               {due.length ? t("contractPage.billing.toInvoice", { amount: eurCents(figures.toInvoice) }) : t("contractPage.billing.nothingEnded")}
             </h3>
+            <ProvisionalNote provisional={provisional} />
             <ul className="divide-y divide-hairline">
               {due.map((d) => (
                 <li key={d.yearMonth} className={ROW}>

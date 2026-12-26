@@ -29,6 +29,7 @@ import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
 import { fetchJournal, useJournal } from "@/hooks/use-journal"
 import { fetchTimecards, useTimecards } from "@/hooks/use-timecards"
+import { rateAt } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
   closingEndDate,
@@ -39,12 +40,13 @@ import {
   endBeforeAmendmentError,
   endFields,
   engagementLabel,
-  engagementRateLabel,
+  currentRateLabel,
   hoursToDays,
   inContractUnit,
   isOverBudget,
   rateIn,
   rateSteps,
+  termsMonth,
   runOutMonth,
   timecardsAfterEnd,
   unitMark,
@@ -343,20 +345,22 @@ function metaLine(t: Translator, engagement: Engagement, exhaustionMonth: string
   const unit = contractUnit(engagement)
   const q = (n: number) => inContractUnit(n, unit)
   const budget = total === null ? "" : `${countIn(total, unit)}${total !== signed ? ` (${q(signed)} + ${q(total - signed)})` : ""}`
-  const latestRate = rateSteps(engagement.amendments).at(-1)
+  const month = termsMonth(engagement, currentMonth)
+  const nextRate = rateSteps(engagement.amendments).find((step) => step.from > month)
   // Days dated after the budget ran out: the "ran out" is not the end.
   const refills = exhaustionMonth
     ? (engagement.amendments ?? []).filter((a) => a.addedDays !== null && a.from > exhaustionMonth)
     : []
   return [
-    engagement.name?.trim() && engagementRateLabel(engagement),
+    // An unnamed contract's title is its signed rate: said again only once the rate has moved.
+    (engagement.name?.trim() || rateAt(engagement, month) !== engagement.dailyRate) && currentRateLabel(engagement, currentMonth),
     total === null
       ? s("contractCard.meta.timeAndMaterials")
       : runsOut
         ? s(runsOut < currentMonth ? "contractCard.meta.ranOut" : "contractCard.meta.runsOut", { budget, month: formatYearMonth(runsOut, "MMM yyyy") })
         : s("contractCard.meta.contracted", { budget }),
     ...refills.map((a) => s("contractCard.meta.refill", { days: countIn(a.addedDays!, unit), month: formatYearMonth(a.from, "MMM yyyy") })),
-    latestRate && s("contractCard.meta.rateFrom", { rate: rateIn(latestRate.dailyRate, unit), month: formatYearMonth(latestRate.from, "MMM yyyy") }),
+    nextRate && s("contractCard.meta.rateFrom", { rate: rateIn(nextRate.dailyRate, unit), month: formatYearMonth(nextRate.from, "MMM yyyy") }),
   ]
     .filter(Boolean)
     .join(" · ")

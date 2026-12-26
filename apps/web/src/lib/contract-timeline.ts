@@ -6,8 +6,8 @@
 import { formatYearMonth, parseYearMonth, quarterMonths } from "@alter-ego/kernel/dates"
 import { addMonths, differenceInCalendarMonths, format, getDaysInMonth } from "date-fns"
 
-import { monthsFrom, resolveAllocationGrid, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractDays, contractEndDate, engagementLabel, hoursToDays } from "@/lib/engagements"
+import { monthsFrom, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
+import { contractDays, engagementLabel, hoursToDays, isRunning } from "@/lib/engagements"
 import { OPEN_STAGES } from "@/lib/opportunities"
 import { stepContract } from "@/lib/solutions"
 import { english, say, type Translator } from "@/lib/translate"
@@ -177,8 +177,13 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
       resolveAllocationGrid({ sources, allocations: input.allocations, fromMonth, months: count }).map((c) => [`${c.sourceId}:${c.yearMonth}`, c.billableDays]),
     )
   const planned = walk(gridFrom, differenceInCalendarMonths(parseYearMonth(thisQuarter.months[2]), parseYearMonth(gridFrom)) + 1)
-  // The quarter's own walk: a capped contract with no start would spend its budget in the months the long one reaches back to.
-  const quarter = walk(thisQuarter.months[0], 3)
+  // The quarter walked from this month, as Edit Plan's cells and get_capacity: a contract with a start still has
+  // the quarter's earlier months, one with none spends no budget on them (#155).
+  const currentMonth = today.slice(0, 7)
+  const quarter = new Map(
+    walkGrid({ sources, allocations: input.allocations, fromMonth: currentMonth, months: differenceInCalendarMonths(parseYearMonth(thisQuarter.months[2]), parseYearMonth(currentMonth)) + 1 })
+      .map((c) => [`${c.sourceId}:${c.yearMonth}`, c.billableDays]),
+  )
 
   const loggedIn = (id: string, ms: string[]) => hoursToDays(ms.reduce((s, ym) => s + (hoursBy.get(`${id}:${ym}`) ?? 0), 0))
   const plannedIn = (id: string, ms: string[]) => ms.reduce((s, ym) => s + (planned.get(`${id}:${ym}`) ?? 0), 0)
@@ -191,8 +196,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     const all = [...hoursBy.keys()].filter((k) => k.startsWith(`${e.id}:`))
     const used = hoursToDays(all.reduce((s, k) => s + hoursBy.get(k)!, 0))
     const total = contractDays(e)
-    const endDate = contractEndDate(e)
-    const ended = !e.isActive || (endDate !== null && endDate < today)
+    const ended = !isRunning(e, today)
     if (!ended) active += 1
     thisPlanned += thisQuarter.months.reduce((s, ym) => s + (quarter.get(`${e.id}:${ym}`) ?? 0), 0)
     thisLogged += loggedIn(e.id, thisQuarter.months)

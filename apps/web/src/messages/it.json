@@ -349,6 +349,7 @@
     "untagged": "Senza centro"
   },
   "invoices": {
+    "provisional": "Provvisorio: {amount} da {covering}",
     "sdi": {
       "status": {
         "waiting": "In attesa dello SDI",

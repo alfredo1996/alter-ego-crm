@@ -1218,7 +1218,8 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
   for (const clientId of new Set(invoiceItems.map((i) => i.ref ?? ""))) {
     const b = billed.get(clientId)
     if (!b) continue
-    const open = b.months.filter((m) => m.yearMonth <= month && m.unbilled > 0).reverse()
+    // As month-end.ts lists them: a provisional month holds its place.
+    const open = b.months.filter((m) => m.yearMonth <= month && (m.unbilled > 0 || m.provisional > 0)).reverse()
     const client = clientName(clientId)
     invoiceItems
       .filter((i) => i.ref === clientId)
