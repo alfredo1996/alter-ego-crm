@@ -365,17 +365,21 @@ export function clientBilling(input: {
 // ─── Billing by contract: a client's invoices split over its contracts ──────
 
 export type ContractBilling = {
-  /** Month → the contract's share of that month's invoiced, and of what it still holds to invoice. */
-  months: Map<string, { invoiced: number; unbilled: number }>
+  /**
+   * Month → the contract's share of that month's invoiced, and of what it still holds to invoice.
+   * `clientUnbilled` is the whole client's, which is what an invoice for the month starts from.
+   */
+  months: Map<string, { invoiced: number; unbilled: number; clientUnbilled: number }>
   /** The invoices with a share on the contract, newest period first: `part` is this contract's net share. */
   bills: { invoice: Invoice; part: number }[]
 }
 
 /**
- * One contract's part of its client's billing. Invoices bill the client, not a contract, so each month's
- * figure goes to the contracts by what each logged in it; with no hours, by planned days; with neither,
- * evenly between the contracts running then (all of the client's, if none is). The parts of every contract
- * add up to clientBilling's to the cent: the last contract of a month takes the remainder.
+ * One contract's part of its client's billing. Invoices bill the client, not a contract, so an ended month's
+ * figure goes to the contracts by what each logged in it; with no hours, by planned days. The month under
+ * way and later ones go by plan first, as their hours are still coming in; then by what is logged. With
+ * neither, evenly between the contracts running then (all of the client's, if none is). The parts of every
+ * contract add up to clientBilling's to the cent: the last contract of a month takes the remainder.
  */
 export function contractBilling(input: {
   engagement: Pick<Engagement, "id" | "clientId">
@@ -397,9 +401,10 @@ export function contractBilling(input: {
   const share = (amount: number, yearMonth: string): number => {
     const running = own.filter((e) => (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
     const candidates = running.length > 0 ? running : own
+    const logged = (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged])
+    const plan = candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth)])
     const weights = [
-      (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged]),
-      candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth)]),
+      ...(yearMonth < today.slice(0, 7) ? [logged, plan] : [plan, logged]),
       candidates.map((e): [string, number] => [e.id, 1]),
     ]
     const pick = weights.map((w) => w.filter(([, x]) => x > 0)).find((w) => w.length > 0) ?? []
@@ -413,13 +418,15 @@ export function contractBilling(input: {
     return 0
   }
 
-  const months = new Map<string, { invoiced: number; unbilled: number }>()
+  const months: ContractBilling["months"] = new Map()
   const at = (yearMonth: string) => {
-    const m = months.get(yearMonth) ?? { invoiced: 0, unbilled: 0 }
+    const m = months.get(yearMonth) ?? { invoiced: 0, unbilled: 0, clientUnbilled: 0 }
     months.set(yearMonth, m)
     return m
   }
-  for (const m of billing.months) if (m.unbilled > 0) at(m.yearMonth).unbilled = share(m.unbilled, m.yearMonth)
+  for (const m of billing.months) {
+    if (m.unbilled > 0) Object.assign(at(m.yearMonth), { unbilled: share(m.unbilled, m.yearMonth), clientUnbilled: m.unbilled })
+  }
   const bills: ContractBilling["bills"] = []
   for (const invoice of [...invoices].sort((a, b) => b.yearMonth.localeCompare(a.yearMonth) || b.createdAt.getTime() - a.createdAt.getTime())) {
     // An invoice's share of each month depends on the hours alone, so it can be read on its own.

@@ -62,9 +62,14 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
                 <li key={d.yearMonth} className={ROW}>
                   <span className="flex flex-col">
                     <span className="font-medium">{month(d.yearMonth)}</span>
-                    <span className="text-meta text-muted-foreground">
-                      {t("contractPage.billing.ofDays", { n: inContractUnit(d.days, unit), total: countIn(d.logged, unit) })}
-                    </span>
+                    {d.days !== null && (
+                      <span className="text-meta text-muted-foreground">
+                        {t("contractPage.billing.ofDays", { n: inContractUnit(d.days, unit), total: countIn(d.logged, unit) })}
+                      </span>
+                    )}
+                    {d.clientAmount > d.amount && (
+                      <span className="text-meta text-muted-foreground">{t("contractPage.billing.ofClient", { amount: eurCents(d.clientAmount) })}</span>
+                    )}
                   </span>
                   <span className="ml-auto tabular-nums">{eurCents(d.amount)}</span>
                   <Button

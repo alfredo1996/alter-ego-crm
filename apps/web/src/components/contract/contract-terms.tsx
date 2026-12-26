@@ -7,7 +7,6 @@ import { useTranslations } from "next-intl"
 import { Section } from "@/components/contract/section"
 import { amendmentTerms } from "@/components/crm/amend-contract-dialog"
 import { onContract } from "@/lib/assignment-plan"
-import { rateAt } from "@/lib/engagement-burndown"
 import { countIn, rateIn } from "@/lib/engagements"
 
 import type { ContractFigures } from "@/lib/contract-page"
@@ -22,7 +21,7 @@ export function ContractTerms({ engagement, figures, assignments, collaborators,
   opportunity: Opportunity | undefined
 }) {
   const t = useTranslations()
-  const { unit, total, currentMonth } = figures
+  const { unit, total } = figures
   const month = (ym: string) => formatYearMonth(ym, "MMMM yyyy")
   const notSet = t("contractPage.terms.notSet")
   const people = onContract(assignments, engagement.id).flatMap((a) => {
@@ -32,7 +31,7 @@ export function ContractTerms({ engagement, figures, assignments, collaborators,
   const changes = (engagement.amendments ?? []).map((a) => `${t("contractPage.terms.from", { month: month(a.from) })}: ${amendmentTerms(a, unit, t)}`)
   const rows: [string, string[]][] = [
     [t("contractPage.terms.budget"), [total === null ? t("contractPage.figures.noCap") : countIn(total, unit)]],
-    [t("contractPage.terms.rate"), [rateIn(rateAt(engagement, currentMonth), unit) + (engagement.vatApplicable ? t("contractPage.terms.vat") : "")]],
+    [t("contractPage.terms.rate"), [rateIn(figures.rate, unit) + (engagement.vatApplicable ? t("contractPage.terms.vat") : "")]],
     [t("contractPage.terms.plan"), [t("contractPage.terms.perMonth", { days: countIn(engagement.defaultDaysPerMonth, unit) })]],
     [t("contractPage.terms.start"), [engagement.startMonth ? month(engagement.startMonth) : notSet]],
     [

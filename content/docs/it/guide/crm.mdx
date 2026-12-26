@@ -47,9 +47,9 @@ Strumenti: `convert_to_engagement`, `create_contract`, `update_engagement`, `ame
 
 ## Timeline dei Contratti
 
-**Contracts** (`/contracts`) disegna ogni contratto di ogni cliente su un'unica timeline. Clicca il nome o la barra di un contratto per aprirne la pagina; la barra di una trattativa apre la pipeline. Mostra la salute di ogni contratto (verde, giallo o rosso, dall'ultima call che la indica), le giornate registrate e rimaste, e segnala un contratto **Nearly full**. **Show Pipeline** aggiunge le trattative aperte, non ancora firmate. **Earlier** e **Later** spostano la finestra.
+**Contracts** (`/contracts`) disegna ogni contratto di ogni cliente su un'unica timeline. Clicca il nome o la barra di un contratto per aprirne la pagina; la barra di una trattativa apre la pipeline. Mostra le giornate registrate e rimaste di ogni contratto, e segnala un contratto **Nearly full**. **Show Pipeline** aggiunge le trattative aperte, non ancora firmate. **Earlier** e **Later** spostano la finestra.
 
-Ogni contratto ha una sua pagina (`/contracts/<id>`): il riepilogo (fino a 20.000 caratteri), le giornate rimaste, quanto c'è da fatturare e quanto è fatturato, il margine, i numeri per trimestre e mese, le fatture, la soluzione, le attività e le condizioni. **Create Invoice** si apre sul mese scelto. Di una fattura che copre più contratti conta solo la parte di questo contratto.
+Ogni contratto ha una sua pagina (`/contracts/<id>`): il riepilogo (fino a 20.000 caratteri), le giornate rimaste, quanto c'è da fatturare e quanto è fatturato, il margine, i numeri per trimestre e mese, le fatture, la soluzione, le attività e le condizioni. Mostra la salute del contratto (verde, giallo o rosso, dall'ultima call che la indica). **Create Invoice** si apre sul mese scelto. Di una fattura che copre più contratti conta solo la parte di questo contratto.
 
 Strumenti: `get_client` e `list_meetings` leggono la stessa salute e le stesse call.
 

@@ -26,6 +26,7 @@ describe("tab title", () => {
     ["/cash-book", "Cash Book", "Prima nota"],
     ["/settings", "Settings", "Impostazioni"],
     ["/clients/c1", "Client", "Cliente"],
+    ["/contracts/e1", "Contract", "Contratto"],
     ["/solutions/s1", "Solution", "Soluzione"],
     ["/accounts/a1", "Account", "Conto"],
     ["/invoices/i1/file", "Invoice File", "File della fattura"],

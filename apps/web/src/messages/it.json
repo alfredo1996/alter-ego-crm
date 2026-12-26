@@ -4116,7 +4116,8 @@
     },
     "numbers": {
       "title": "Numeri",
-      "desc": "Per trimestre e mese. Il mese in corso è a piano.",
+      "desc": "Per trimestre e mese.",
+      "atPlan": "Da questo mese in poi, a piano.",
       "caption": "Numeri per trimestre e mese",
       "month": "Mese",
       "planned": "Pianificato",
@@ -4141,6 +4142,7 @@
       "inProgress": "Mese in corso",
       "invoiced": "Fatturato · {amount}",
       "ofInvoice": "di {amount}",
+      "ofClient": "Su {amount} del cliente: la fattura copre tutti i contratti",
       "shared": "Di una fattura che copre più contratti conta solo la parte di questo contratto."
     },
     "solution": {

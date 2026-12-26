@@ -159,6 +159,18 @@ describe("engagements", () => {
     expect(cleared.updatedAt.getTime()).toBeGreaterThanOrEqual(renamed.updatedAt.getTime())
   })
 
+  it("stamps the summary only when its text changes", async () => {
+    const created = await admin.createEngagement(userId, {
+      clientId: "c1", dailyRate: 700, vatApplicable: true, defaultDaysPerMonth: 10, notes: "Signed for the pilot",
+    })
+    expect(created.summaryUpdatedAt).toBeInstanceOf(Date)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const same = await admin.updateEngagement(userId, created.id, { dailyRate: 800, notes: "Signed for the pilot" })
+    expect(same.summaryUpdatedAt).toEqual(created.summaryUpdatedAt)
+    const changed = await admin.updateEngagement(userId, created.id, { notes: "Extended" })
+    expect(changed.summaryUpdatedAt!.getTime()).toBeGreaterThan(created.summaryUpdatedAt!.getTime())
+  })
+
   it("writes endMonth on create and update, and reads a pre-endMonth document as null", async () => {
     const legacy = await seedEngagement({}) // no endMonth field, like every production doc today
     const planned = await admin.createEngagement(userId, {

@@ -4116,7 +4116,8 @@
     },
     "numbers": {
       "title": "Numbers",
-      "desc": "By quarter and month. The month under way is at plan.",
+      "desc": "By quarter and month.",
+      "atPlan": "From this month on, at plan.",
       "caption": "Figures by quarter and month",
       "month": "Month",
       "planned": "Planned",
@@ -4141,6 +4142,7 @@
       "inProgress": "Month in progress",
       "invoiced": "Invoiced · {amount}",
       "ofInvoice": "of {amount}",
+      "ofClient": "Of the client’s {amount}: the invoice covers every contract",
       "shared": "An invoice that covers several contracts counts only this contract’s part."
     },
     "solution": {

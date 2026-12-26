@@ -9,6 +9,7 @@ import { Textarea } from "@alter-ego/ui/ui/textarea"
 import { addDays } from "date-fns"
 import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { useUpdateEngagement } from "@/hooks/use-engagements"
 import { loggedDays } from "@/lib/assignments"
@@ -46,6 +47,10 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
   const long = short !== (text ?? "")
   const at = engagement.summaryUpdatedAt ?? null
   const since = at ? loggedDays(timecards, engagement.id, undefined, { from: isoDate(addDays(at, 1)), to: today }) : 0
+  // As the meeting and task dialogs: a click beside, or Escape, keeps what was typed.
+  const keepEdits = (e: Event) => {
+    if (draft !== (engagement.notes ?? "")) e.preventDefault()
+  }
   const tooLong = draft !== null && !updateEngagementSchema.safeParse({ notes: draft }).success
 
   return (
@@ -67,7 +72,14 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {long && (
-          <Button variant="link" className="h-8 px-0 font-semibold pointer-coarse:h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Button variant="link" className="h-8 px-0 font-semibold pointer-coarse:h-11" aria-expanded={open}
+            onClick={(e) => {
+              const button = e.currentTarget
+              flushSync(() => setOpen(!open))
+              // Folding shortens the page above the reader: bring them back to the card.
+              if (open) button.scrollIntoView?.({ block: "nearest" })
+            }}
+          >
             {open ? t("contractPage.summary.less") : t("contractPage.summary.all")}
           </Button>
         )}
@@ -81,6 +93,8 @@ export function ContractSummary({ userId, engagement, timecards, today }: {
 
       <Dialog open={draft !== null} onOpenChange={(o) => !o && setDraft(null)}>
         <DialogContent
+          onInteractOutside={keepEdits}
+          onEscapeKeyDown={keepEdits}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             opener.current?.focus()

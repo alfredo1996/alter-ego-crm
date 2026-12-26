@@ -11,7 +11,6 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useRef, type ComponentProps } from "react"
 
-import { rateAt } from "@/lib/engagement-burndown"
 import { countIn, engagementLabel, rateIn } from "@/lib/engagements"
 
 import type { ContractActions } from "@/components/crm/contract-card"
@@ -39,12 +38,12 @@ export function ContractHeader({ engagement, client, opportunity, figures, actio
   const amending = status?.status === "loading" && status.action === "amend"
   const busy = status?.status === "loading" && !amending
   const month = (ym: string) => formatYearMonth(ym, "MMM yyyy")
-  const { state, unit, currentMonth, runsOut } = figures
+  const { state, unit, runsOut } = figures
   const start = engagement.startMonth
   const end = engagement.endMonth ?? runsOut
   const rate = t("contractPage.header.rate", {
     days: countIn(engagement.defaultDaysPerMonth, unit),
-    rate: rateIn(rateAt(engagement, currentMonth), unit),
+    rate: rateIn(figures.rate, unit),
   })
   const when =
     start && end ? t("contracts.when.range", { start: month(start), end: month(end) })
@@ -80,10 +79,12 @@ export function ContractHeader({ engagement, client, opportunity, figures, actio
         title={name}
         meta={
           <p className="text-sm text-subtle-foreground [overflow-wrap:anywhere]">
-            {client && (
+            {client ? (
               <Link href={`/clients/${client.id}`} className="font-medium text-foreground underline underline-offset-4 hover:decoration-2">
                 {client.name}
               </Link>
+            ) : (
+              t("deadlines.item.unknownClient")
             )}
             {" · "}
             {[rate, when].filter(Boolean).join(" · ")}

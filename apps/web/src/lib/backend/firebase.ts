@@ -1267,8 +1267,8 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       if (input.isActive !== undefined) updates.isActive = input.isActive
       if (input.notes !== undefined) {
         updates.notes = input.notes
-        // Read first: the Edit form sends the text back unchanged on every save.
-        const stored = (await readBack(ref)).data()?.notes as string | null | undefined
+        // Read first, from the server: a cached text would set or skip the stamp wrongly.
+        const stored = (await getDoc(ref)).data()?.notes as string | null | undefined
         if (summaryChanges(stored ?? null, input.notes)) updates.summaryUpdatedAt = now()
       }
       // ponytail: the whole list is read-modify-write, last write wins for a single owner;

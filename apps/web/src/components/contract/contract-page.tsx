@@ -101,7 +101,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   if (figures.state === "future") {
     signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: formatYearMonth(engagement.startMonth!, "MMMM") }) })
   }
-  if (engagement.isActive) {
+  if (engagement.isActive && client) {
     signals.push(
       call?.health
         ? {
@@ -159,13 +159,15 @@ export function ContractPage({ contractId }: { contractId: string }) {
     // Keyed by the contract: the folds and the open quarter start over on another one.
     <div key={engagement.id} className="flex flex-col gap-6">
       <ContractHeader engagement={engagement} client={client} opportunity={opportunity} figures={figures} actions={contracts.actions} signals={signals} />
-      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <ContractSummary userId={userId} engagement={engagement} timecards={timecards} today={today} />
         <ContractNumbersStrip engagement={engagement} figures={figures} invoicing={invoicing} />
       </div>
-      <div className="flex flex-col gap-6 lg:flex-row lg:gap-12">
+      {/* Summary beside figures, and the index beside the sections, from xl: below it the app sidebar leaves too little. */}
+      <div className="flex flex-col gap-6 xl:flex-row xl:gap-12">
         <OnThisPage
           aria-label={t("clientPage.sections")}
+          className="lg:max-xl:hidden"
           items={sections.filter((s) => !("listed" in s) || s.listed).map(({ id, label, ...s }) => ({ id, label, count: "count" in s ? s.count : undefined }))}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-6">

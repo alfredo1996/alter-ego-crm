@@ -76,7 +76,15 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
     <Section
       id="numbers"
       title={t("contractPage.numbers.title")}
-      description={t("contractPage.numbers.desc")}
+      description={
+        <>
+          {t("contractPage.numbers.desc")}
+          {/* A phone drops the value columns this is about. */}
+          {quarters.some((q) => q.months.some((m) => m.yearMonth >= currentMonth)) && (
+            <span className="max-sm:hidden"> {t("contractPage.numbers.atPlan")}</span>
+          )}
+        </>
+      }
       actions={
         <Button asChild variant="ghost" className="-mr-3 pointer-coarse:min-h-11">
           <Link href="/projections?open=plan">{t("projections.edit")}</Link>

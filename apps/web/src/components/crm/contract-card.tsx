@@ -250,10 +250,11 @@ export function useContractActions({
         description={
           deletingHours === 0 && !closing
             ? t("contractCard.delete.leaves")
+            // Asked to close: nothing about deleting. A Delete turned into a Close says why.
+            : asked?.action === "close"
+              ? closeError ?? t("contractPage.closeHint", { name: engagementLabel(deletingEngagement!), leftover: leftoverSentence })
             : closeError
-              ? deletingHours === 0 ? closeError : `${hoursSentence} ${closeError}`
-            : closing && deletingHours === 0
-              ? t("contractPage.closeHint", { name: engagementLabel(deletingEngagement!), leftover: leftoverSentence })
+              ? `${hoursSentence} ${closeError}`
             : closing
               ? t("contractCard.delete.closeIt", { sentence: hoursSentence, leftover: leftoverSentence })
               : t("contractCard.delete.closedAlready", { sentence: hoursSentence, leftover: leftoverSentence })

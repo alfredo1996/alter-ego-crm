@@ -198,7 +198,10 @@ export function EngagementFormDialog({
       return
     }
     // Locked, the field shows the signed rate whatever was typed before hours arrived: that is what is sent.
-    onSubmit(rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values)
+    const input = rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values
+    // The summary is also written over chat: one left as the form opened with it is not sent back.
+    if (engagement && input.notes === opened?.notes) delete input.notes
+    onSubmit(input)
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {
@@ -262,7 +265,8 @@ export function EngagementFormDialog({
         </DialogHeader>
         <Form {...form}>
           {/* ponytail: the form re-sends endMonth/endDate, so an end extended over chat while it is open
-              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. */}
+              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. The
+              summary is the exception: submit drops it when unchanged. */}
           <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
             <FormField
               control={form.control}

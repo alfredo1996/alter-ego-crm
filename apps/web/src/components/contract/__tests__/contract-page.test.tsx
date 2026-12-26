@@ -17,14 +17,15 @@ const at = new Date(2026, 0, 1)
 const DATA: Record<string, unknown> = {}
 const writes = vi.hoisted(() => [] as unknown[][])
 const off = vi.hoisted(() => new Set<string>())
+const push = vi.hoisted(() => vi.fn())
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/contracts/e1", useSearchParams: () => new URLSearchParams() }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/contracts/e1", useSearchParams: () => new URLSearchParams() }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
     db: new Proxy({}, {
       get: (_db, method) => (...args: unknown[]) => {
-        if (String(method).startsWith("update")) writes.push([method, ...args])
+        if (/^(update|delete)/.test(String(method))) writes.push([method, ...args])
         return Promise.resolve(DATA[String(method)] ?? [])
       },
     }),
@@ -56,6 +57,7 @@ afterEach(() => {
   useSettingsStore.setState({ language: "en" })
   off.clear()
   writes.length = 0
+  push.mockClear()
   for (const k of Object.keys(DATA)) delete DATA[k]
 })
 
@@ -144,6 +146,69 @@ describe("ContractPage", () => {
     const dialog = within(await screen.findByRole("alertdialog", { name: "Close Contract" }))
     expect(dialog.getByText("“Phase 2” takes no new hours after its last day.")).toBeInTheDocument()
     expect(dialog.getByRole("button", { name: "Close Contract" })).toBeInTheDocument()
+  })
+
+  it("Close on a contract with hours does not talk of deleting it", async () => {
+    await show("e2")
+    await menu("Retainer", "Close Contract")
+    const dialog = await screen.findByRole("alertdialog", { name: "Close Contract" })
+    expect(dialog).toHaveTextContent("“Retainer” takes no new hours after its last day.")
+    expect(dialog).not.toHaveTextContent(/delete/i)
+  })
+
+  it("Delete goes back to Contracts", async () => {
+    await show("e3")
+    await menu("Phase 2", "Delete Contract")
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Delete Contract" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/contracts"))
+  })
+
+  it("an invoice from the row starts from the client's whole month, and the row says so", async () => {
+    DATA.getInvoices = []
+    await show("e1")
+    const billing = within(screen.getByRole("region", { name: "Billing" }))
+    // November: 3,640 of the client's 4,990.
+    expect(billing.getByText("Of the client’s €4,990.00: the invoice covers every contract")).toBeInTheDocument()
+  })
+
+  it("says the months ahead are at plan", async () => {
+    await show("e1")
+    expect(screen.getByText(/From this month on, at plan/)).toBeInTheDocument()
+    cleanup()
+    // Closed in September: no month of its table is still to come.
+    await show("e4")
+    expect(screen.queryByText(/From this month on, at plan/)).not.toBeInTheDocument()
+  })
+
+  it("Escape keeps a changed summary and closes an unchanged one", async () => {
+    await show("e2")
+    const escape = () => fireEvent.keyDown(screen.getByRole("textbox", { name: "Summary" }), { key: "Escape" })
+    fireEvent.click(screen.getByRole("button", { name: "Write Summary" }))
+    escape()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Write Summary" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Summary" }), { target: { value: "Half written" } })
+    escape()
+    expect(screen.getByRole("textbox", { name: "Summary" })).toHaveValue("Half written")
+  })
+
+  it("Show Less brings the fold back into view", async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    await show("e1")
+    fireEvent.click(screen.getByRole("button", { name: "Read All" }))
+    expect(scroll).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Show Less" }))
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" })
+  })
+
+  it("with its client gone, says so and drops the call signal", async () => {
+    DATA.getClients = []
+    await show("e1")
+    expect(screen.getByText(/^Unknown client · /)).toBeInTheDocument()
+    expect(screen.queryByText("No calls yet")).not.toBeInTheDocument()
   })
 
   it("Reopen opens the contract with Active already on, writing nothing yet", async () => {

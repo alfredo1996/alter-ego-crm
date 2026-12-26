@@ -24,8 +24,8 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
   const noCap = t("contractPage.figures.noCap")
 
   return (
-    // A 2×2 grid at every width; the values step down a size on a phone.
-    <section aria-label={t("contractPage.figures.label")} className="grid grid-cols-2 gap-3 max-sm:**:data-[slot=stat-value]:text-[20px] sm:gap-3.5">
+    // A 2×2 grid at every width; the values step down a size on a phone, and beside the summary.
+    <section aria-label={t("contractPage.figures.label")} className="grid grid-cols-2 gap-3 max-sm:**:data-[slot=stat-value]:text-[20px] sm:gap-3.5 xl:**:data-[slot=stat-value]:text-[22px]">
       {total === null && state !== "future" ? (
         <StatCard
           label={t("contractPage.figures.worked", { month: month(currentMonth) })}

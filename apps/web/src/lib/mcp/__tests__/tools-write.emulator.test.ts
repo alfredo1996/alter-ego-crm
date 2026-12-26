@@ -740,6 +740,20 @@ describe("closing and reopening a contract", () => {
     expect(String(withReason.payload.error)).toContain("reason is only for closing")
   })
 
+  it("keeps a long summary when a close adds its reason", async () => {
+    const summary = "Agreed on the call. ".repeat(400).trim()
+    const quokka = await admin.createClient(userId, { name: "Quokka Srl" })
+    const { id } = await admin.createEngagement(userId, {
+      clientId: quokka.id, name: "Audit Quokka", dailyRate: 700, vatApplicable: true, defaultDaysPerMonth: 2,
+    })
+    const written = await callTool("update_engagement", { engagementId: id, notes: summary })
+    expect(written.isError).toBe(false)
+    const res = await callTool("update_engagement", { engagementId: id, active: false, reason: "done" })
+    expect(res.isError).toBe(false)
+    const stored = (await admin.getEngagements(userId)).find((e) => e.id === id)!
+    expect(stored.notes).toBe(`${summary}\nClosed on ${isoDate(new Date())}: done`)
+  })
+
   it("reopens by client even when the client was archived, clearing the end", async () => {
     await admin.updateClient(userId, zetaId, { isActive: false })
     const res = await callTool("update_engagement", { client: "Zeta", active: true })
