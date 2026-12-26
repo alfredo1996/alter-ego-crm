@@ -41,6 +41,7 @@ import {
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
+  monthInProgress,
   outstanding,
 } from "@/lib/invoices"
 
@@ -469,16 +470,16 @@ function readyItems({
   const month = rows
     .flatMap((r) => {
       const m = r.billing.months.find((b) => b.yearMonth === currentMonth)
-      const logged = m?.logged ?? 0
-      // An invoice in advance already covers the month, as the chart reads it: nothing to offer until it ends.
-      return m && logged > 0 && m.invoices.length === 0 ? [{ r, m, logged }] : []
+      // What invoices on the month, one in advance too, do not cover yet.
+      const { left } = monthInProgress(r.billing, currentMonth)
+      return m && left > 0 ? [{ r, m, left }] : []
     })
-    .sort((a, b) => b.logged - a.logged)
+    .sort((a, b) => b.left - a.left)
     .map(
-      ({ r, m, logged }): ReadyItem => ({
+      ({ r, m, left }): ReadyItem => ({
         key: `${r.client.id}-${currentMonth}`,
         name: r.client.name,
-        amount: logged,
+        amount: left,
         vat: m.vatShare > 0,
         period: formatYearMonth(currentMonth, "MMM yyyy"),
         periodLong: formatYearMonth(currentMonth, "MMMM yyyy"),

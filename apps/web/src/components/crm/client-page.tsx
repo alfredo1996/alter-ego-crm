@@ -70,6 +70,7 @@ import {
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
+  monthInProgress,
   outstanding,
   periodMonths,
   plannedBilling,
@@ -228,7 +229,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
   // Margin over the current quarter. The client's line rolls up every contract it has (a contract
   // with nobody on it costs 0); a contract shows its own table once it has a collaborator or logged days.
   const quarter = Math.floor((Number(currentMonth.slice(5)) - 1) / 3) + 1
-  const quarterLabel = `Q${quarter} ${currentMonth.slice(0, 4)}`
+  const quarterLabel = t("contracts.quarters.short", { q: quarter, year: currentMonth.slice(0, 4) })
   const allCollaborators = collaboratorsQuery.data ?? []
   const everyAssignment = assignmentsQuery.data ?? []
   const live = liveAssignments(everyAssignment, allCollaborators)
@@ -533,7 +534,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
               hourly={active.length > 0 && active.every((e) => contractUnit(e) === "hour")}
               thisMonthValue={sum(planThisMonth.map((p) => p.value))}
               onRecord={record}
-              onCreate={() => setSheet({ kind: "record", clientId: client.id })}
+              onCreate={() =>
+                // Hours in the month being worked: the sheet opens on it, not on the last ended one.
+                setSheet({ kind: "record", clientId: client.id, ...(billing.thisMonth ? { from: currentMonth, to: currentMonth } : {}) })
+              }
             />
             <MonthsTable billing={billing} currentMonth={currentMonth} onOpen={openInvoice} />
           </section>
@@ -618,7 +622,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   const contract = m.engagementId ? engagementById.get(m.engagementId) : undefined
                   return {
                     key: m.id,
-                    date: `${m.date}${m.time ? ` ${m.time}` : ""}`,
+                    date: `${formatMeetingDate(m.date)}${m.time ? `, ${m.time}` : ""}`,
                     tone: m.health ? MEETING_HEALTH[m.health].tone : "neutral",
                     content: (
                       <>
@@ -823,6 +827,7 @@ function Figures({
   const left = round(inContractUnit(sum(usages.map((u) => u.usage.left)), unit))
   const total = round(inContractUnit(sum(usages.map((u) => u.usage.total)), unit))
   const lastDay = formatDate(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
+  const now = monthInProgress(billing, currentMonth)
   return (
     // A 2×2 grid on a phone, as drawn (Client-phone.dc), so the values step down a size there.
     <section aria-label={t("clientPage.summary")} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-sm:**:data-[slot=stat-value]:text-[22px]">
@@ -871,13 +876,15 @@ function Figures({
       />
       {invoicing && <StatCard
         label={t("clientPage.fig.next")}
-        value={ready.length ? eurCents(sum(ready.map((s) => s.amount))) : billing.thisMonth !== null ? eurCents(billing.thisMonth) : "—"}
+        value={ready.length ? eurCents(sum(ready.map((s) => s.amount))) : billing.thisMonth !== null && !now.covered ? eurCents(now.left) : "—"}
         detail={
           ready.length === 1
             ? t("clientPage.fig.readyOne", { period: invoicePeriodLabel(ready[0]), hours: ready[0].hours })
             : ready.length > 1
               ? t("clientPage.fig.readyMany", { n: ready.length })
-              : billing.thisMonth !== null
+              : now.covered
+                ? sentenceCase(t("clientPage.ready.monthInvoiced", { month: formatYearMonth(currentMonth, "MMMM") }))
+                : billing.thisMonth !== null
                 ? sentenceCase(t("clientPage.fig.soFar", { month: formatYearMonth(currentMonth, "MMMM"), hours: billing.thisMonthHours ?? 0, day: lastDay }))
                 : t("invoices.stat.noHours")
         }
@@ -925,6 +932,8 @@ function BillingHero({
           ? t("clientPage.ready.allInvoiced")
           : t("clientPage.ready.ahead", { amount: eurCents(-toInvoice) })
   const one = ready.length === 1 ? ready[0] : undefined
+  const now = monthInProgress(billing, currentMonth)
+  const done = !ready.length && now.covered
   return (
     <ContentCard id="ready" as="div" className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-col items-start gap-1.5">
@@ -932,7 +941,7 @@ function BillingHero({
           {ready.length ? t("clientPage.ready.label") : t("clientPage.ready.labelMonth")}
         </p>
         <p className="text-[28px] leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-          {eurCents(ready.length ? sum(ready.map((s) => s.amount)) : (billing.thisMonth ?? 0))}
+          {done ? sentenceCase(t("clientPage.ready.monthInvoiced", { month })) : eurCents(ready.length ? sum(ready.map((s) => s.amount)) : now.left)}
         </p>
         <p className="text-sm tabular-nums">
           {one
@@ -960,7 +969,7 @@ function BillingHero({
           </Button>
         ) : ready.length ? (
           <ReadyList items={ready} onRecord={onRecord} />
-        ) : (
+        ) : done ? null : (
           <Button size="lg" className="mt-3" onClick={onCreate}>
             <Plus aria-hidden /> {t("invoices.create")}
           </Button>

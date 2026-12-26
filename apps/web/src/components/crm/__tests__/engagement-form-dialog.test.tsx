@@ -193,3 +193,25 @@ describe("EngagementFormDialog, a contract in hours", () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ unit: "hour", dailyRate: 600, contractedDays: 12.5, defaultDaysPerMonth: 5 })
   })
 })
+
+describe("EngagementFormDialog, the start month", () => {
+  it("is this month on a new contract, so an untouched form plans no days in the past", () => {
+    render(
+      <EngagementFormDialog
+        open
+        onOpenChange={vi.fn()}
+        prefill={{ clientId: "c1" }}
+        clients={[{ id: "c1", name: "Lumon Limited" } as never]}
+        onCreateClient={vi.fn()}
+        onSubmit={vi.fn()}
+        isPending={false}
+      />,
+    )
+    expect(screen.getByLabelText("Start")).toHaveValue("2026-10")
+  })
+
+  it("stays empty when editing a contract stored with none", () => {
+    const { dialog } = edit({ engagement: { ...PCM, startMonth: null } })
+    expect(within(dialog).getByLabelText("Start")).toHaveValue("")
+  })
+})

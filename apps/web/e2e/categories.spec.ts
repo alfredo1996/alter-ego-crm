@@ -29,6 +29,15 @@ test.describe("Categories", () => {
     await expect(page.getByText(catName).first()).toBeVisible()
   })
 
+  test("should refuse a name a category already has", async ({ page }) => {
+    await page.getByRole("button", { name: /new category/i }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.getByLabel("Name", { exact: true }).fill("groceries")
+    await dialog.getByRole("button", { name: /create/i }).click()
+    await expect(dialog.getByText("A category with this name already exists")).toBeVisible()
+    await expect(dialog).toBeVisible()
+  })
+
   test("should delete a custom category", async ({ page }) => {
     const catName = uniqueName("DeleteMe")
     await page.getByRole("button", { name: /new category/i }).click()

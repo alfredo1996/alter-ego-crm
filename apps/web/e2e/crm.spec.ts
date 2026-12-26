@@ -195,6 +195,29 @@ test.describe("CRM", () => {
       await expect(page.getByText(client).first()).toBeVisible()
     })
 
+    test("saving a deal as Won from its form asks for the contract", async ({ page }) => {
+      const client = uniqueName("Edited")
+      const title = uniqueName("Signed by form")
+      await navigateTo(page, "Pipeline", "/pipeline")
+      await createOpportunity(page, client, title)
+      await page.getByRole("button", { name: title, exact: true }).click()
+      const edit = page.getByRole("dialog", { name: "Edit Opportunity" })
+      await edit.getByRole("combobox", { name: "Stage" }).click()
+      await page.getByRole("option", { name: "Won" }).click()
+      await edit.getByRole("button", { name: "Save", exact: true }).click()
+
+      const form = page.getByRole("dialog", { name: "Create Contract" })
+      await expect(edit).toBeHidden()
+      // The closing form hands focus back to its opener: the new dialog keeps it all the same.
+      await expect(form.locator(":focus")).toHaveCount(1)
+      await form.getByRole("button", { name: /^create contract$/i }).click()
+      await expect(form).toBeHidden()
+
+      await navigateTo(page, "Clients", "/clients")
+      await openClient(page, client)
+      await expect(section(page, "Contracts").getByRole("heading", { name: title })).toBeVisible()
+    })
+
     // #154: born with no end, a contract slid a zeroed month's days past the deal forever.
     test("the contract runs for the deal's duration, from this month when the deal has no start", async ({ page }) => {
       const client = uniqueName("Bounded")
@@ -307,6 +330,8 @@ test.describe("CRM", () => {
       await pickOrCreateClient(page, client)
       // A new contract is always active: there is nothing to switch off yet.
       await expect(form.getByRole("switch", { name: "Active" })).toHaveCount(0)
+      // Started before the last day it is closed on below: the default is this month.
+      await form.getByLabel("Start", { exact: true }).fill("2026-08")
       await form.getByRole("button", { name: /^create contract$/i }).click()
       await expect(form).toBeHidden()
 
@@ -752,7 +777,7 @@ test.describe("CRM", () => {
 
       const entry = meetings.getByRole("listitem").filter({ hasText: "Prima call conoscitiva" })
       // The timeline dates it in full.
-      await expect(entry).toContainText(iso(today))
+      await expect(entry).toContainText(format(today, "d MMM yyyy"))
       await expect(entry).toContainText("About the client")
 
       // Deleting the client takes its verbali: the dialog says so.

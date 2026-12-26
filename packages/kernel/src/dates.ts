@@ -104,6 +104,8 @@ export function advanceDate(date: Date, frequency: string, interval: number): Da
       d.setFullYear(d.getFullYear() + interval)
       break
   }
+  // A day the target month lacks overflows into the next one (31 January + 1 month = 3 March): take its last day.
+  if ((frequency === "monthly" || frequency === "yearly") && d.getDate() !== date.getDate()) d.setDate(0)
   return d
 }
 

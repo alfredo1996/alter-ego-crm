@@ -305,8 +305,9 @@ describe("the Rent page", () => {
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
       expect(screen.getByRole("dialog", { name: "New Lease" })).toBeInTheDocument()
       expect(property).toHaveValue("via")
-      fireEvent.keyDown(property, { key: "Escape" }) // no list now: the dialog goes
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+      fireEvent.keyDown(property, { key: "Escape" }) // no list now, but the typed text keeps the dialog
+      expect(screen.getByRole("dialog", { name: "New Lease" })).toBeInTheDocument()
+      expect(property).toHaveValue("via")
     })
 
     it("walks the options with the arrow keys and picks with Enter, without submitting", async () => {

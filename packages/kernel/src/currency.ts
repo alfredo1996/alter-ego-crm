@@ -27,6 +27,8 @@ export function formatCurrency(
     currency,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
+    // Italian would otherwise leave four digits ungrouped ("3392,54").
+    useGrouping: "always",
   }).format(amount)
 }
 

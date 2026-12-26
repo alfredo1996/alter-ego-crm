@@ -450,6 +450,25 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
         const secondRun = await db.generateDue(userId, upTo)
         expect(secondRun.length).toBe(0)
       })
+
+      it("generateDue posts a rule of the 31st on the last day of a shorter month", async () => {
+        const account = await db.createAccount(userId, { name: "Rent Account", type: "checking", currency: "USD", balance: 0 })
+        const rule = await db.createRecurringTransaction(userId, {
+          accountId: account.id,
+          type: "expense",
+          amount: 700,
+          currency: "USD",
+          description: "Month-end rent",
+          frequency: "monthly",
+          startDate: new Date(2026, 0, 31),
+        })
+
+        const posted = await db.generateDue(userId, new Date(2026, 2, 1))
+
+        expect(posted.filter((t) => t.description === "Month-end rent").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 0, 31), new Date(2026, 1, 28)])
+        // The next one keeps the 28th: the rule does not remember it was on the 31st.
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 2, 28))
+      })
     })
 
     // ── Tags ──────────────────────────────────────────────────────────────────
