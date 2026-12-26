@@ -3162,6 +3162,7 @@
     }
   },
   "timecardWeek": {
+    "openContract": "Open {contract}",
     "empty": "No contracts yet: hours are logged on a contract. <link>Add one on Clients</link>.",
     "thisWeek": "This Week",
     "hours": "Hours",
@@ -3969,7 +3970,7 @@
   },
   "hoursPage": {
     "title": "Hours",
-    "subtitle": "Log the hours you work, by the week. They move the plan only when you use them in Edit Plan, on Projections."
+    "subtitle": "Log the hours you work, by the week. They move the plan only when you use them in <link>Edit Plan</link>, on Projections."
   },
   "deadlines": {
     "page": {

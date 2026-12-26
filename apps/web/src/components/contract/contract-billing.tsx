@@ -43,7 +43,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
       description={t("contractPage.billing.desc")}
       actions={
         <Button asChild variant="ghost" className="-mr-3 pointer-coarse:min-h-11">
-          <Link href="/invoices">
+          <Link href={`/invoices?customer=${engagement.clientId}#invoices`}>
             {t("clientPage.allInvoices")} <ChevronRight aria-hidden />
           </Link>
         </Button>

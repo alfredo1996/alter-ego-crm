@@ -96,6 +96,14 @@ async function menu(item: "Edit Contract" | "Delete Contract" | "Close Contract"
   fireEvent.click(await screen.findByRole("menuitem", { name: item }))
 }
 
+it.each([
+  ["Log Time", "/hours?contract=e1"],
+  ["All Invoices", "/invoices?customer=c1#invoices"],
+])("%s names what it is about", async (name, href) => {
+  await renderPage()
+  expect(screen.getByRole("link", { name })).toHaveAttribute("href", href)
+})
+
 describe("The contract dialogs", () => {
   it("opens Amend once the hours are in, its button busy and announced meanwhile", async () => {
     reads.timecards = ["hold"]

@@ -3162,6 +3162,7 @@
     }
   },
   "timecardWeek": {
+    "openContract": "Apri {contract}",
     "empty": "Ancora nessun contratto: le ore si registrano su un contratto. <link>Aggiungine uno in Clienti</link>.",
     "thisWeek": "Questa settimana",
     "hours": "Ore",
@@ -3969,7 +3970,7 @@
   },
   "hoursPage": {
     "title": "Ore",
-    "subtitle": "Registra le ore che lavori, per settimana. Spostano il piano solo quando le usi in Modifica piano, in Proiezioni."
+    "subtitle": "Registra le ore che lavori, per settimana. Spostano il piano solo quando le usi in <link>Modifica piano</link>, in Proiezioni."
   },
   "deadlines": {
     "page": {

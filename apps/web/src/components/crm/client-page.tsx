@@ -561,7 +561,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
               description={tail(clientInvoices.length, ` · ${t("invoices.listOpen")}`)}
               actions={
                 <Button asChild variant="ghost" className="-mr-3 pointer-coarse:min-h-11">
-                  <Link href="/invoices">
+                  <Link href={`/invoices?customer=${client.id}#invoices`}>
                     {t("clientPage.allInvoices")} <ChevronRight aria-hidden />
                   </Link>
                 </Button>

@@ -581,7 +581,7 @@ describe("ClientPage", () => {
     expect(within(graph).getByRole("img")).toHaveAccessibleName(
       "Contract days by month. Used: July 5, August 5, September 2 of 5 so far. Planned: October 5. The 20 days run out in October 2026.",
     )
-    expect(within(graph).getByRole("link", { name: "Log Time" })).toHaveAttribute("href", "/hours")
+    expect(within(graph).getByRole("link", { name: "Log Time" })).toHaveAttribute("href", "/hours?contract=e5")
     expect(within(graph).getByRole("button", { name: "Amend Contract" })).toBeInTheDocument()
     expect(within(graph).getByRole("button", { name: "More actions for Graph" })).toBeInTheDocument()
   })

@@ -20,7 +20,7 @@ import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { Fragment, useId, useRef, useState } from "react"
+import { Fragment, useEffect, useId, useRef, useState } from "react"
 
 
 import { ClientLink, ContractLink } from "@/components/entity-link"
@@ -188,7 +188,8 @@ export function TimecardWeek() {
   const allocationsQuery = useAllocations(user?.id)
   const assignmentsQuery = useAssignments(user?.id)
   const collaboratorsQuery = useCollaborators(user?.id)
-  const weekParam = useSearchParams().get("week")
+  const search = useSearchParams()
+  const weekParam = search.get("week")
 
   const gate = pageState([engagementsQuery, clientsQuery, timecardsQuery, allocationsQuery, assignmentsQuery, collaboratorsQuery])
   if (gate) return gate
@@ -276,6 +277,7 @@ export function TimecardWeek() {
               {/* Keyed by week: drafts and the chosen day belong to the week they were made in. */}
               <WeekGrid
                 key={monday}
+                arriveAt={search.get("contract")}
                 userId={user?.id}
                 days={days}
                 today={today}
@@ -298,6 +300,7 @@ export function TimecardWeek() {
 }
 
 function WeekGrid({
+  arriveAt,
   userId,
   days,
   today,
@@ -311,6 +314,8 @@ function WeekGrid({
   allocations,
   result,
 }: {
+  /** The contract the address names, whose row takes the focus. */
+  arriveAt: string | null
   userId: string | undefined
   days: string[]
   today: string
@@ -338,12 +343,25 @@ function WeekGrid({
   // Cells whose note is being saved: read-only meanwhile, as the note's write carries the day's hours.
   const [planNote, setPlanNote] = useState<string | null>(null)
   const [noteSaving, setNoteSaving] = useState<Set<string>>(new Set())
-  const [shown, setShown] = useState(Math.max(0, days.indexOf(today)))
+  // A contract's Log Time arrives with ?contract=<id>, read once as the grid mounts: the row to
+  // show, and its day (today, else the first that takes or holds hours). No such row: nothing.
+  const [arrival] = useState(() => {
+    const e = rows.find((x) => x.id === arriveAt)
+    if (!e) return null
+    const who = people.get(e.id)?.[0]?.id ?? null
+    const open = (date: string) =>
+      hoursRefusal(e, date, today) === null || timecards.some((c) => c.id === timecardId(e.id, date, who) && c.hours > 0)
+    const now = days.indexOf(today)
+    const day = now >= 0 && open(today) ? now : days.findIndex(open)
+    return day < 0 ? null : { contractId: e.id, clientId: e.clientId, day }
+  })
+  const [shown, setShown] = useState(arrival?.day ?? Math.max(0, days.indexOf(today)))
   // Folded clients. The grid renders only in the browser, once the data is in.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
       const ids: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]")
-      return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [])
+      // The client arrived for is open for this visit.
+      return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== arrival?.clientId) : [])
     } catch {
       return new Set()
     }
@@ -454,10 +472,29 @@ function WeekGrid({
         // After today: hours go in, and count as worked once the day comes.
         scheduled: date > today,
         error: edit?.kind === "invalid" ? `${labelOf(l)}, ${dayText(date, "EEE d MMM")}: ${edit.message}` : null,
+        // The contract to open when its days are what refused the hours.
+        amend: edit?.kind === "invalid" && edit.pastDays ? e : null,
       }
     }),
   )
-  const error = grid.flat().find((c) => c.error)?.error
+  const refusedCell = grid.flat().find((c) => c.error)
+  const error = refusedCell?.error
+
+
+  // The parameter goes as soon as it is read, so the focus happens once and never on another week.
+  const arrived = useRef(false)
+  useEffect(() => {
+    if (arrived.current) return
+    arrived.current = true
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has("contract")) return
+    url.searchParams.delete("contract")
+    window.history.replaceState(null, "", url)
+    if (!arrival) return
+    const cell = document.getElementById(cellId(lines.findIndex((l) => l.e.id === arrival.contractId), arrival.day))
+    cell?.scrollIntoView({ block: "center" })
+    cell?.focus({ preventScroll: true })
+  })
 
   /** The owner's writes carry no person, as before collaborators; a collaborator's name theirs. */
   const person = (l: Line) => (l.who ? { collaboratorId: l.who } : {})
@@ -843,6 +880,17 @@ function WeekGrid({
       {error && (
         <p id="hours-error" role="alert" className="text-sm text-destructive">
           {error}
+          {refusedCell?.amend && (
+            <>
+              {" "}
+              <Link
+                href={`/contracts/${refusedCell.amend.id}`}
+                className="font-medium underline underline-offset-4 pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
+              >
+                {t("timecardWeek.openContract", { contract: contractOf(refusedCell.amend) })}
+              </Link>
+            </>
+          )}
         </p>
       )}
       {!error && planNote && (

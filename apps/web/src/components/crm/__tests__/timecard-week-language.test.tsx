@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { LocaleProvider } from "@/components/locale-provider"
 import { useSettingsStore } from "@/stores/settings-store"
 
+import { HoursPage } from "../hours-page"
 import { TimecardWeek } from "../timecard-week"
 
 const at = new Date(2026, 8, 1)
@@ -125,4 +126,19 @@ describe.each(CASES)("the week of hours under $language", (w) => {
     expect(within(form).getByRole("button", { name: w.note.cancel })).toBeInTheDocument()
     expect(within(form).getByRole("button", { name: w.note.save })).toBeInTheDocument()
   })
+})
+
+it.each([
+  ["en", "Edit Plan"],
+  ["it", "Modifica piano"],
+] as const)("in %s the Hours subtitle links the words for Edit Plan to it", async (language, name) => {
+  useSettingsStore.setState({ language })
+  render(
+    <LocaleProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <HoursPage />
+      </QueryClientProvider>
+    </LocaleProvider>,
+  )
+  expect(await screen.findByRole("link", { name })).toHaveAttribute("href", "/projections?edit=1")
 })

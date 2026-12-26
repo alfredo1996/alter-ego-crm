@@ -145,7 +145,7 @@ describe("ContractPage", () => {
     for (const ui of [<ContractPage key="p" contractId="e1" />, <ClientPage key="c" clientId="c1" />]) {
       mount(ui, language)
       const note = await screen.findByText(line, { exact: false })
-      expect(within(note).getByRole("link", { name: link })).toHaveAttribute("href", "/projections?open=plan")
+      expect(within(note).getByRole("link", { name: link })).toHaveAttribute("href", "/projections?edit=1")
       cleanup()
     }
     DATA.getAllocations = [["2026-10", 4], ["2026-11", 7]].map(([yearMonth, days]) => ({ id: `e1_${yearMonth}`, userId: "u1", engagementId: "e1", yearMonth, days }))
@@ -164,7 +164,7 @@ describe("ContractPage", () => {
   it("links the months Edit Plan no longer shows to Month End, with the year when it is another", () => {
     note({ plan: ["2026-10"], monthEnd: ["2025-11", "2026-05"] })
     expect(lines()).toEqual([
-      ["October hours are not in the plan yet. Edit Plan", "/projections?open=plan"],
+      ["October hours are not in the plan yet. Edit Plan", "/projections?edit=1"],
       ["November 2025 and May hours are not in the plan yet. Month End", "/month-end?month=2025-11"],
     ])
   })
@@ -250,6 +250,7 @@ describe("ContractPage", () => {
     const billing = within(screen.getByRole("region", { name: "Billing" }))
     // November: 3,640 of the client's 4,990.
     expect(billing.getByText("Of the client’s €4,990.00: the invoice covers every contract")).toBeInTheDocument()
+    expect(billing.getByRole("link", { name: "All Invoices" })).toHaveAttribute("href", "/invoices?customer=c1#invoices")
   })
 
   it("says the months ahead are at plan", async () => {

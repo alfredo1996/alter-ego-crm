@@ -284,6 +284,7 @@ describe("the 8-hour day", () => {
     expect(edit("4", e, others)).toEqual({ kind: "set", hours: 4 })
     expect(edit("5", e, others)).toEqual({
       kind: "invalid",
+      pastDays: true,
       message: "The contract has 4 h free, counting the hours already scheduled. To go past its days, use Amend Contract.",
     })
     // Everyone's hours count toward the contract.
