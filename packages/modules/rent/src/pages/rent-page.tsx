@@ -4,6 +4,7 @@ import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { differenceInCalendarMonths, format, parseISO } from "date-fns"
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react"
 import Link from "next/link"
@@ -92,7 +93,11 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
   const { roomsText } = wordsOf(t)
   const rent = useRent(db, userId)
   const phone = useIsPhone()
-  const [month, setMonth] = useState(() => monthOf(today))
+  // The month shown is in the address (this one left out), so Back returns to it.
+  const [params, go] = useViewParams()
+  const asked = params.get("month") ?? ""
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : monthOf(today)
+  const setMonth = (next: string) => go({ month: next === monthOf(today) ? null : next })
   const year = Number(month.slice(0, 4))
   const [leaseDialog, setLeaseDialog] = useState<{ lease: Lease | null; tenantId?: string } | null>(null)
   const [tenantDialog, setTenantDialog] = useState<TenantDialogState>(null)

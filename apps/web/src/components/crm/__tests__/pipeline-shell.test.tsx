@@ -206,6 +206,19 @@ describe("a link to one deal (?deal=)", () => {
     await waitFor(() => expect(target()).toHaveFocus())
   })
 
+  it("leaves the page Back went to alone when the deal is still open", async () => {
+    await show("?client=c3&deal=o1")
+    const dialog = await screen.findByRole("dialog", { name: "Edit Opportunity" })
+    // Back: the address is the previous page's before the dialog is gone, and so is the h1 on screen.
+    act(() => goTo("/deadlines"))
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await new Promise((r) => setTimeout(r, 20))
+    const heading = screen.getByRole("heading", { name: "Pipeline", level: 1 })
+    expect(heading).not.toHaveFocus()
+    expect(heading).not.toHaveAttribute("tabindex")
+  })
+
   it("opens nothing for a deal that is not there, and drops it from the address", async () => {
     await show("?client=c2&deal=ghost")
     await waitFor(() => expect(address()).toBe("/pipeline?client=c2"))

@@ -1186,12 +1186,12 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
 
   const hours = monthHours(data.timecards, today)
   for (const i of steps.hours.items) {
-    if (i.kind === "hours_outside") {
-      out.set(i, [{ app: `In the app only: Clients → ${clientName(i.ref)}, the contract's start month. No tool sets it.` }])
-      continue
-    }
     const e = engagements.find((c) => c.id === i.ref)
     if (!e) continue
+    if (i.kind === "hours_outside") {
+      out.set(i, [{ app: `In the app only: Clients → ${clientName(e.clientId)}, the contract's start month. No tool sets it.` }])
+      continue
+    }
     const plan = { client: clientName(e.clientId), engagementId: e.id, month, mode: "set" }
     if (i.kind === "hours_missing") {
       out.set(i, [

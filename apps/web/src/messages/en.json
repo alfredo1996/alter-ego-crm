@@ -2241,7 +2241,7 @@
       "hoursOver": "{label}: {days} logged, more than {max}",
       "hoursOverDetail": "Some hours are on the wrong day or contract.",
       "hoursOutside": "{label}: {days} logged outside the plan",
-      "hoursOutsideDetail": "The contract's start month comes after these hours: set it on the client.",
+      "hoursOutsideDetail": "The contract's start month comes after these hours: set it on the contract.",
       "hoursUse": "{label}: {days} logged, {planned} planned",
       "hoursUseDetail": "Use puts the hours in the plan.",
       "provisional": "{name}, {when}: provisional, {amount} to come from {covering}",

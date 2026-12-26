@@ -140,6 +140,29 @@ describe("the Rent page", () => {
     expect(await db.getLeases(U)).toHaveLength(2)
   })
 
+  it.each([
+    ["the month it names", "?month=2025-03", "/cash-book?year=2025"],
+    ["this month for one it does not know", "?month=2025-13", "/cash-book?year=2026"],
+  ])("opens on %s", async (_, search, href) => {
+    const t = await db.createTenant(U, tenantInput("Ada", "Ferri"))
+    await db.createLease(U, leaseInput(t.id))
+    window.history.replaceState(null, "", `/rent${search}`)
+    show()
+    expect(await screen.findByRole("link", { name: "Cost Centres" })).toHaveAttribute("href", href)
+  })
+
+  it("writes the year shown to the address, this month's left out", async () => {
+    const t = await db.createTenant(U, tenantInput("Ada", "Ferri"))
+    await db.createLease(U, leaseInput(t.id))
+    window.history.replaceState(null, "", "/rent")
+    show()
+    await screen.findByRole("link", { name: "Cost Centres" })
+    fireEvent.click(screen.getByRole("button", { name: "Previous year" }))
+    expect(window.location.search).toBe("?month=2025-10")
+    fireEvent.click(screen.getByRole("button", { name: "Next year" }))
+    expect(window.location.search).toBe("")
+  })
+
   it("does not warn about the lease being edited", async () => {
     const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
     await db.createLease(U, leaseInput(elena.id))

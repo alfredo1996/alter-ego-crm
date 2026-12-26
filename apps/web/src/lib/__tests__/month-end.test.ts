@@ -175,7 +175,7 @@ describe("Hours", () => {
     ])
   })
 
-  it("blocks hours outside the plan, pointing at the client, and never asks about a contract closed with no end", () => {
+  it("blocks hours outside the plan, pointing at the contract, and never asks about a contract closed with no end", () => {
     const later = engagement({ id: "e2", clientId: "c2", startMonth: "2026-10" })
     const closed = engagement({ id: "e3", clientId: "c2", isActive: false })
     const data = withSept([...hoursIn("e1", "2026-09", 10), ...hoursIn("e2", "2026-09", 2), ...hoursIn("e3", "2026-09", 1)], {
@@ -186,8 +186,8 @@ describe("Hours", () => {
         kind: "hours_outside",
         status: "todo",
         text: "Studio Verdi · Retainer: 2 d logged outside the plan",
-        detail: "The contract's start month comes after these hours: set it on the client.",
-        ref: "c2",
+        detail: "The contract's start month comes after these hours: set it on the contract.",
+        ref: "e2",
       },
     ])
   })

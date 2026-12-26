@@ -2,7 +2,7 @@
  * Savings goals and Recurring in both languages: the heading and the main action, the empty state, the cards and
  * rows, the forms with their errors, the dialogs, the Suggested tab and a rule's history.
  */
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearMockFinance, mockFinance } from "../adapter-mock"
@@ -17,11 +17,6 @@ vi.mock("../host", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useAuth: () => ({ user: { id: "u1", displayName: "Elena" } }),
   getBackend: () => ({ db: mockFinance }),
-}))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/goals",
 }))
 
 beforeEach(() => {
@@ -137,6 +132,23 @@ describe("cadence labels", () => {
 
 describe("Recurring", () => {
   it.each([
+    ["?tab=paused", "Paused"],
+    ["?tab=nope", "Active"],
+    ["", "Active"],
+  ])("opens %s on the %s tab, and keeps the tab picked in the address", async (search, open) => {
+    await mockFinance.createRecurringTransaction("u1", { description: "Gym", type: "expense", amount: 10, currency: "USD", categoryId: "c1", accountId: "a1", frequency: "monthly", interval: 1, startDate: new Date(), endDate: null, nextOccurrence: days(3) } as never)
+    window.history.replaceState(null, "", `/recurring${search}`)
+    showIn("en", <RecurringShell />)
+    const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${name}`) })
+    await screen.findByRole("tab", { name: /^Active/ })
+    expect(tab(open)).toHaveAttribute("aria-selected", "true")
+    fireEvent.mouseDown(tab("Paused"))
+    expect(window.location.search).toBe("?tab=paused")
+    fireEvent.mouseDown(tab("Active"))
+    expect(window.location.search).toBe("")
+  })
+
+  it.each([
     { lang: "it" as const, title: "Transazioni ricorrenti", sub: "Nessuna regola attiva", add: "Nuova regola", empty: "Ancora nessuna regola ricorrente", first: "Crea la tua prima regola", tabs: ["Attive", "In pausa", "Suggerite"], gone: ["No recurring rules yet", "Nothing running", "New Rule"] },
     { lang: "en" as const, title: "Recurring Transactions", sub: "Nothing running", add: "New Rule", empty: "No recurring rules yet", first: "Create your first rule", tabs: ["Active", "Paused", "Suggested"], gone: ["Ancora nessuna regola ricorrente"] },
   ])("$lang: the empty page", async ({ lang, title, sub, add, empty, first, tabs, gone }) => {
@@ -249,6 +261,18 @@ describe("Recurring", () => {
       for (const l of lang === "it" ? ["Conto", "Importo", "Frequenza", "Categoria", "Prossima scadenza"] : ["Account", "Amount", "Frequency", "Category", "Next due date"]) expect(within(dialog).getByText(l)).toBeInTheDocument()
       expect(within(dialog).getByRole("button", { name: lang === "it" ? "Crea" : "Create" })).toBeInTheDocument()
       expect(within(dialog).getByText(lang === "it" ? "mensile" : "monthly")).toBeInTheDocument()
+    })
+
+    // Back to ?tab=suggested moves only the address: the expenses are read all the same.
+    it("reads the expenses when the address moves to the tab", async () => {
+      await seedNetflix()
+      window.history.replaceState(null, "", "/recurring")
+      showIn("en", <RecurringShell />)
+      await screen.findByRole("tab", { name: /^Suggested/ })
+      act(() => window.history.replaceState(null, "", "/recurring?tab=suggested"))
+      expect(await screen.findByRole("button", { name: "Confirm Netflix as recurring" })).toBeInTheDocument()
+      expect(screen.queryByText("Nothing to suggest")).toBeNull()
+      window.history.replaceState(null, "", "/")
     })
 
     it("Italian: with nothing to suggest it says so", async () => {

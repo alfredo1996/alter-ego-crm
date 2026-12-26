@@ -10,9 +10,9 @@ import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Card, CardContent } from "@alter-ego/ui/ui/card"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { Plus, AlertCircle } from "lucide-react"
-import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { type z } from "zod"
@@ -60,10 +60,14 @@ export function RecurringShell() {
   const [deletingRule, setDeletingRule] = useState<RecurringTransaction | null>(null)
   const [historyId, setHistoryId] = useState<string | null>(null)
   // Reports' link opens the page on ?tab=suggested.
-  const [tab, setTab] = useState<TabId>(useSearchParams().get("tab") === "suggested" ? "suggested" : "active")
+  // The tab is in the address (Active left out), so Back returns to it.
+  const [params, go] = useViewParams()
+  const tab: TabId = (["loans", "paused", "suggested"] as const).find((v) => v === params.get("tab")) ?? "active"
   // The 13-month expense read behind Suggested is the heavy one: it starts when the tab is
   // first opened, and the count shows from then on. Until then the tab has no count.
-  const [suggestedOpened, setSuggestedOpened] = useState(tab === "suggested")
+  // Read off the tab, not the click: Back and a link open it too.
+  const [suggestedOpened, setSuggestedOpened] = useState(false)
+  if (tab === "suggested" && !suggestedOpened) setSuggestedOpened(true)
   const suggestions = useSuspectedSubscriptions(suggestedOpened)
 
   function handleCreate() {
@@ -188,10 +192,7 @@ export function RecurringShell() {
         </StatStrip>
       )}
 
-      <StatusTabs items={tabs} value={shown} onValueChange={(v) => {
-          setTab(v as TabId)
-          if (v === "suggested") setSuggestedOpened(true)
-        }} aria-label={t("recurring.tabs.status")}>
+      <StatusTabs items={tabs} value={shown} onValueChange={(v) => go({ tab: v === "active" ? null : v })} aria-label={t("recurring.tabs.status")}>
         {shown === "suggested" ? (
           suggestions.isLoading ? (
             <Skeleton className="h-60 w-full rounded-xl" />

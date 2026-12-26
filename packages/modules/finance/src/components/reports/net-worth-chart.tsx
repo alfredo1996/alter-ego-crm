@@ -47,6 +47,7 @@ export function NetWorthChart({ data, format: fmt, whole, compact }: NetWorthCha
         role="img"
         aria-label={t("reports.worth.chartLabel", { points: data.map((d, i) => `${name(d, i)} ${fmt(d.netWorth)}`).join(", ") })}
         className="block w-full"
+        style={{ height: PAD.top + CHART_H + PAD.bottom }}
       >
         {ticks.map((t) => (
           <g key={t}>

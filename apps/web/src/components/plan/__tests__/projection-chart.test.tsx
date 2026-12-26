@@ -32,12 +32,20 @@ const months: ProjectionMonth[] = Array.from({ length: 24 }, (_, i) => ({
 }))
 
 describe("ProjectionChart", () => {
+  // Unmeasured it draws at a default width; squeezed into a phone it must not be short, or Back's scroll lands off.
+  it("takes its height from the first draw, before its width is measured", () => {
+    const { container } = render(<ProjectionChart timeline={months} />)
+    const svg = container.querySelector("svg")!
+    expect(svg.style.height).toBe("226px")
+    act(() => resize(325))
+    expect(svg.style.height).toBe("226px")
+  })
+
   it("draws at its container's width, so a phone gets real 11 px labels and no side scroll", () => {
     const { container } = render(<ProjectionChart timeline={months} />)
     act(() => resize(325))
     const svg = container.querySelector("svg")!
     expect(svg.getAttribute("viewBox")).toBe("0 0 325 226")
-    expect(svg.getAttribute("style")).toBeNull()
     expect(container.querySelector(".overflow-x-auto")).toBeNull()
     const labels = [...svg.querySelectorAll("text")]
     expect(labels.every((t) => t.getAttribute("class")!.includes("text-[11px]"))).toBe(true)
