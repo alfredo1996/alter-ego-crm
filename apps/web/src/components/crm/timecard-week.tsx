@@ -23,6 +23,7 @@ import { useTranslations } from "next-intl"
 import { Fragment, useId, useRef, useState } from "react"
 
 
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { ContractRemainingLines } from "@/components/plan/contract-remaining"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
@@ -632,24 +633,33 @@ function WeekGrid({
               <tbody key={clientId}>
                 {/* Always drawn: a folded client still shows its day and week totals. */}
                 <tr className="border-b border-hairline bg-muted/30">
-                  <th scope="rowgroup" className="px-1 py-0.5 text-left font-normal">
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      onClick={() => fold([clientId], open)}
-                      className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left pointer-coarse:min-h-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <ChevronRight
-                        aria-hidden
-                        className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-90")}
-                      />
+                  <th
+                    scope="rowgroup"
+                    // As the contract rows: named once, not the fold button's label and the words beside it.
+                    aria-label={`${client} ${t("timecardWeek.contracts", { n: contractCount })}`}
+                    className="px-1 py-0.5 text-left font-normal"
+                  >
+                    {/* The fold button is stretched over the row; the client's name, a link, sits above it. */}
+                    <div className="relative flex w-full items-center gap-1 rounded-md px-2 py-1 pointer-coarse:min-h-11 hover:bg-accent">
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-label={`${client} ${t("timecardWeek.contracts", { n: contractCount })}`}
+                        onClick={() => fold([clientId], open)}
+                        className="shrink-0 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      >
+                        <ChevronRight
+                          aria-hidden
+                          className={cn("h-4 w-4 transition-transform", open && "rotate-90")}
+                        />
+                      </button>
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                        <span className="font-medium">{client}</span>
+                        <ClientLink id={clientName.has(clientId) ? clientId : null} className="z-10 font-medium">{client}</ClientLink>
                         <span className="text-xs text-muted-foreground">
                           {t("timecardWeek.contracts", { n: contractCount })}
                         </span>
                       </span>
-                    </button>
+                    </div>
                   </th>
                   {hours.map((h, d) => (
                     <td
@@ -680,7 +690,7 @@ function WeekGrid({
                             <th scope="row" aria-label={`${contractOf(e)}${e.isActive ? "" : ` · ${t("timecardWeek.closed")}`}`} aria-describedby={`remaining-${e.id}`} className="py-2 pr-3 text-left font-normal">
                               <span className="block pl-6">
                                 <span className="sr-only">{client} · </span>
-                                {engagementLabel(e)}
+                                <ContractLink id={e.id}>{engagementLabel(e)}</ContractLink>
                                 {!e.isActive && ` · ${t("timecardWeek.closed")}`}
                               </span>
                               <span className="block pl-6">
@@ -733,7 +743,7 @@ function WeekGrid({
                               {/* The indent is on a span: the card's first-cell padding outranks the th's own. */}
                               <span className="block pl-6">
                                 <span className="sr-only">{client} · </span>
-                                {engagementLabel(e)}
+                                <ContractLink id={e.id}>{engagementLabel(e)}</ContractLink>
                                 {!e.isActive && ` · ${t("timecardWeek.closed")}`}
                               </span>
                               <span className="block pl-6">

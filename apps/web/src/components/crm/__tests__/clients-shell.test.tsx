@@ -451,3 +451,35 @@ describe("the Clients page with Accounting left out", () => {
     expect(within(card("Nordwind Retail S.p.A.")).queryByRole("link", { name: /^Invoices:/ })).toBeNull()
   })
 })
+
+describe("the names and what is created", () => {
+  it("names a card's contract as a link above the card's own", async () => {
+    await show()
+    const link = await screen.findByRole("link", { name: "Product Graph" })
+    expect(link).toHaveAttribute("href", "/contracts/graph")
+    expect(link).toHaveClass("z-10")
+  })
+
+  it("opens the client just created", async () => {
+    DATA.createClient = { id: "new-client" } as never
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Client" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "Faro Srl" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Client" }))
+    await waitFor(() => expect(window.location.pathname).toBe("/clients/new-client"))
+  })
+
+  it("opens the contract just created from the list", async () => {
+    DATA.createEngagement = { id: "new-contract" } as never
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Contract" }))
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.click(within(dialog).getByRole("combobox", { name: /Client/ }))
+    fireEvent.click(await screen.findByRole("option", { name: /Nordwind/ }))
+    fireEvent.change(within(dialog).getByLabelText("Day rate"), { target: { value: "500" } })
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
+    await waitFor(() => expect(window.location.pathname).toBe("/contracts/new-contract"))
+  })
+})

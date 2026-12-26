@@ -18,8 +18,10 @@ import { useTranslations } from "next-intl"
 import { Fragment, useRef } from "react"
 
 import { AssignmentMeter } from "@/components/crm/assignment-meter"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { quarterCost, quarterNote, summarizeFee } from "@/lib/collaborators"
 import { contractUnit, rateIn } from "@/lib/engagements"
+import { engagementLabel } from "@/lib/engagements"
 import { english, type Translator } from "@/lib/translate"
 
 
@@ -61,7 +63,8 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
 /** One contract the collaborator is on: the assignment, its contract's name, and what it has used. */
 export interface OnContract {
   assignment: Assignment
-  engagement: Pick<Engagement, "unit">
+  engagement: Engagement
+  client: string
   name: string
   usage: AssignmentUsage
 }
@@ -208,8 +211,12 @@ export function CollaboratorCard({ collaborator: c, onContracts = [], variable, 
       {onContracts.map((o) => (
         <div key={o.assignment.id} className="space-y-1.5 text-sm">
           <p className="leading-[1.45] text-subtle-foreground tabular-nums [overflow-wrap:anywhere]">
-            {t("collaborators.card.onContract", {
-              name: o.name,
+            {t.rich("collaborators.card.onContract", {
+              who: () => (
+                <>
+                  <ClientLink id={o.engagement.clientId} className="pointer-coarse:my-0 pointer-coarse:py-1">{o.client}</ClientLink> · <ContractLink id={o.engagement.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{engagementLabel(o.engagement)}</ContractLink>
+                </>
+              ),
               rate: rateIn(o.assignment.dailyRate, contractUnit(o.engagement)),
               from: mon(o.assignment.from),
               until: o.assignment.until ? mon(o.assignment.until) : t("collaborators.card.contractEnd"),

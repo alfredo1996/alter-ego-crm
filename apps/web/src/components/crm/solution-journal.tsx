@@ -4,11 +4,13 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { Timeline, type TimelineItem } from "@alter-ego/ui/page/timeline"
 import { Button } from "@alter-ego/ui/ui/button"
 import { cn } from "@alter-ego/ui/utils"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { JournalLinks } from "@/components/crm/journal-links"
+import { ContractLink } from "@/components/entity-link"
 import { useDeleteJournalEntry } from "@/hooks/use-journal"
 import { engagementLabel } from "@/lib/engagements"
 import { previousEntry, replacementOf, threadState } from "@/lib/journal-threads"
@@ -72,7 +74,11 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
         <span className="text-sm font-semibold">{label}</span>
         {entry?.time && <span className="text-xs text-muted-foreground tabular-nums">{entry.time}</span>}
         {chip}
-        {contract && <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{engagementLabel(contract)}</span>}
+        {contract && (
+          <ContractLink id={contract.id} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+            {engagementLabel(contract)}
+          </ContractLink>
+        )}
       </div>
     )
   }
@@ -159,7 +165,13 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
           <div className="flex min-w-0 flex-col gap-1.5">
             {head(t("solutionPage.journal.call", { title }), meeting.health ? <span className="text-xs text-muted-foreground">{t(`consulting.health.${meeting.health}`)}</span> : null)}
             {rest.join("\n").trim() && <p className="text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{rest.join("\n").trim()}</p>}
-            <span className="text-sm text-muted-foreground">{t("solutionPage.journal.fromMeetings")}</span>
+            {readOnly ? (
+              <span className="text-sm text-muted-foreground">{t("solutionPage.journal.fromMeetings")}</span>
+            ) : (
+              <Link data-entity-link href={`/clients/${solution.clientId}#meetings`} className="self-start rounded-sm text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3">
+                {t("solutionPage.journal.fromMeetings")}
+              </Link>
+            )}
           </div>
         ),
       }

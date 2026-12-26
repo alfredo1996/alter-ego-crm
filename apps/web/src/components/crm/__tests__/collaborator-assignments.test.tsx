@@ -203,3 +203,9 @@ describe("usage when the contract bills less than her plan", () => {
     expect(card).not.toHaveTextContent(" left ·")
   })
 })
+
+it("names the client and the contract on the card as links", async () => {
+  const card = await show()
+  expect(await within(card).findByRole("link", { name: "Nordwind" })).toHaveAttribute("href", "/clients/c1")
+  expect(within(card).getByRole("link", { name: "Product Graph" })).toHaveAttribute("href", "/contracts/e1")
+})

@@ -130,7 +130,7 @@ describe("ContractPage", () => {
     expect(card(await show("e1", language), figure)).toContain(left)
     cleanup()
     const cells = [...planCells([graph], [], "2026-12").values()]
-    mount(<ContractsSection today={TODAY} rows={[{ id: "e1", name: "Graph", client: "Acme", lastPlanned: null, unit: "day", input: { engagement: graph, timecards: TIMECARDS, cells, allocations: [] } }]} />, language)
+    mount(<ContractsSection today={TODAY} rows={[{ id: "e1", name: "Graph", client: "Acme", clientId: "c1", lastPlanned: null, unit: "day", input: { engagement: graph, timecards: TIMECARDS, cells, allocations: [] } }]} />, language)
     expect([...document.querySelectorAll("li div[title]")].map((el) => el.textContent)).toEqual(lines)
     // The bar's empty part is the days with no month, not the days left.
     expect(screen.getByText(legend)).toBeInTheDocument()

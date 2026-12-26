@@ -23,6 +23,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { AmendContractDialog } from "@/components/crm/amend-contract-dialog"
 import { ContractMarginTable, MarginPill, type ContractMargin } from "@/components/crm/contract-margin"
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
+import { ContractLink, toastContractCreated } from "@/components/entity-link"
 import { HoursWaiting } from "@/components/plan/hours-waiting"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
@@ -82,6 +83,7 @@ export function useContractActions({
   invoices,
   fallbackFocus,
   onDeleted,
+  onCreated,
 }: {
   userId: string | undefined
   clients: Client[]
@@ -92,6 +94,8 @@ export function useContractActions({
   fallbackFocus?: RefObject<HTMLElement | null>
   /** The contract's own page leaves once it is gone. */
   onDeleted?: () => void
+  /** Where the Clients list goes with a contract it just created; without it the page stays and offers the way. */
+  onCreated?: (id: string) => void
 }) {
   const createClient = useCreateClient(userId)
   const createEngagement = useCreateEngagement(userId)
@@ -230,7 +234,13 @@ export function useContractActions({
           if (editingEngagement) {
             updateEngagement.mutate({ id: editingEngagement.id, input: values }, { onSuccess: () => setAsked(null) })
           } else {
-            createEngagement.mutate(values, { onSuccess: () => setEngagementFormOpen(false) })
+            createEngagement.mutate(values, {
+              onSuccess: (created) => {
+                setEngagementFormOpen(false)
+                if (onCreated) onCreated(created.id)
+                else toastContractCreated(t, created.id)
+              },
+            })
           }
         }}
       />
@@ -512,7 +522,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, waitin
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <h3 id={titleId} className="text-lg leading-snug font-semibold tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[19px]">
-              {label}
+              <ContractLink id={engagement.id}>{label}</ContractLink>
             </h3>
             {!engagement.isActive && (
               <StatusPill>

@@ -47,6 +47,7 @@ import { SolutionFormDialog } from "@/components/crm/solution-form-dialog"
 import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { TaskRow } from "@/components/crm/task-row"
+import { ContractLink } from "@/components/entity-link"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAuth } from "@/hooks/use-auth"
@@ -641,7 +642,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
                           {m.health && <StatusPill tone={MEETING_HEALTH[m.health].tone}>{t(`consulting.health.${m.health}`)}</StatusPill>}
                         </span>
                         {rest && <span className="block whitespace-pre-line text-subtle-foreground">{rest}</span>}
-                        <span className="block text-meta text-muted-foreground">{contract ? engagementLabel(contract) : t("clientPage.aboutClient")}</span>
+                        <span className="block text-meta text-muted-foreground">
+                          {contract ? <ContractLink id={contract.id}>{engagementLabel(contract)}</ContractLink> : t("clientPage.aboutClient")}
+                        </span>
                       </>
                     ),
                     actions: (
@@ -1199,9 +1202,9 @@ function OpportunityCard({ opportunity: o, contract }: { opportunity: Opportunit
                 {t.rich("clientPage.oppBecame", {
                   name: engagementLabel(contract),
                   link: (chunks) => (
-                    <a href="#contracts" className="text-foreground underline underline-offset-4 hover:decoration-2">
+                    <ContractLink id={contract.id} className="text-foreground underline">
                       {chunks}
-                    </a>
+                    </ContractLink>
                   ),
                 })}
               </span>

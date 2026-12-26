@@ -51,6 +51,8 @@ async function contractMenu(page: Page, scope: Locator | Page, item: "Edit Contr
 
 /** From the Clients catalog to a client's page, where its contracts, tasks and meetings are worked on. */
 async function openClient(page: Page, client: string) {
+  // Creating a client or a contract from the list lands on its page: go back to the list first.
+  await navigateTo(page, "Clients", "/clients")
   await page.getByRole("heading", { name: client }).getByRole("link").click()
   await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible()
 }
@@ -332,6 +334,7 @@ test.describe("CRM", () => {
       await expect(form).toBeHidden()
 
       // The catalog card leads with its main contract's name, the rate label after it.
+      await navigateTo(page, "Clients", "/clients")
       const card = page.getByRole("article", { name: client, exact: true })
       await expect(card.getByText(name, { exact: true })).toBeVisible()
       await expect(card.getByText(/ · 10 days\/month × €500 · /)).toBeVisible()

@@ -12,3 +12,10 @@ describe("the Owed & Held totals", () => {
     expect(total).not.toHaveClass("text-money-out")
   })
 })
+
+it("names a client who owes as a link to its page", () => {
+  const at = new Date(2026, 0, 1)
+  const owed = { id: "i1", userId: "u1", clientId: "c1", engagementId: null, number: "1/2026", yearMonth: "2026-01", amount: 100, vat: 22, dueDate: null, paidDate: null, fromMonth: null, paidAccountId: null, files: [], createdAt: at, updatedAt: at }
+  render(<OwedHeldTab invoices={[owed]} engagements={[]} clients={[{ id: "c1", name: "Acme" }]} expenses={[]} loans={[]} movements={[]} onPay={() => {}} />)
+  expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/clients/c1")
+})

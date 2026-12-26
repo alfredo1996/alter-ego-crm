@@ -26,13 +26,13 @@ import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarDays, format } from "date-fns"
 import { FilePlus2, MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-react"
-import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { OpportunityFormDialog } from "@/components/crm/opportunity-form-dialog"
+import { ClientLink, ContractLink, toastContractCreated } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients, useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useEngagements } from "@/hooks/use-engagements"
@@ -159,6 +159,7 @@ export function PipelineShell() {
 
   const clientName = new Map(clients.map((c) => [c.id, c.name]))
   const nameOf = (o: Opportunity) => clientName.get(o.clientId) ?? "—"
+  const linkedClient = (o: Opportunity) => (clientName.has(o.clientId) ? o.clientId : null)
   // By either side of the link: the contract is written first, so the deal's own half can be missing.
   const contractOf = (o: Opportunity) => engagements.find((e) => e.id === o.engagementId || e.opportunityId === o.id)
   /** A deal saved as Won with no contract: the same prefilled dialog the card's Won button opens. */
@@ -400,6 +401,7 @@ export function PipelineShell() {
                           key={o.id}
                           opportunity={o}
                           clientName={nameOf(o)}
+                          clientId={linkedClient(o)}
                           overdue={isActionOverdue(o, today)}
                           onEdit={(from) => edit(o, from)}
                           onWin={(from) => {
@@ -426,6 +428,7 @@ export function PipelineShell() {
                     <ClosedDeals
                       deals={listedClosed}
                       clientName={nameOf}
+                      clientId={linkedClient}
                       contractOf={contractOf}
                       onCreateContract={(o, from) => {
                         opener.current = from
@@ -496,6 +499,7 @@ export function PipelineShell() {
           if (!opportunity) return
           createEngagement.mutate(values, {
             onSuccess: (engagement) => {
+              toastContractCreated(t, engagement.id)
               markWon(opportunity, engagement.id)
               setConverting(null)
             },
@@ -569,6 +573,8 @@ const TITLE_BUTTON =
 interface DealCardProps {
   opportunity: Opportunity
   clientName: string
+  /** Null for a client that is gone: its name is a dash, not a link. */
+  clientId: string | null
   overdue: boolean
   onEdit: Opens
   onWin: Opens
@@ -580,13 +586,15 @@ interface DealCardProps {
  * is worth per month at its odds, and how that is worked out. Won is the one action in
  * sight; Edit and Delete wait behind More.
  */
-function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete }: DealCardProps) {
+function DealCard({ opportunity: o, clientName, clientId, overdue, onEdit, onWin, onDelete }: DealCardProps) {
   const t = useTranslations()
   const titleId = `deal-${o.id}`
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-3 sm:gap-3.5">
       <div className="flex items-start justify-between gap-3">
-        <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">{clientName}</span>
+        <span className="min-w-0 text-meta text-muted-foreground [overflow-wrap:anywhere]">
+          <ClientLink id={clientId} className="pointer-coarse:my-0">{clientName}</ClientLink>
+        </span>
         <StatusPill tone={STAGE_TONE[o.stage]} className="shrink-0">
           {t(`consulting.stage.${o.stage}`)}
         </StatusPill>
@@ -646,6 +654,7 @@ function DealCard({ opportunity: o, clientName, overdue, onEdit, onWin, onDelete
 interface ClosedDealsProps {
   deals: Opportunity[]
   clientName: (o: Opportunity) => string
+  clientId: (o: Opportunity) => string | null
   contractOf: (o: Opportunity) => Engagement | undefined
   onCreateContract: (o: Opportunity, from: HTMLElement | null) => void
   onEdit: (o: Opportunity, from: HTMLElement | null) => void
@@ -657,7 +666,7 @@ interface ClosedDealsProps {
  * is narrower than the table until then). One is display:none at each width, so a screen
  * reader meets each deal once.
  */
-function ClosedDeals({ deals, clientName, contractOf, onCreateContract, onEdit, onDelete }: ClosedDealsProps) {
+function ClosedDeals({ deals, clientName, clientId, contractOf, onCreateContract, onEdit, onDelete }: ClosedDealsProps) {
   const t = useTranslations()
   const createFor = (o: Opportunity) =>
     o.stage === "won" && !contractOf(o) ? (from: HTMLElement | null) => onCreateContract(o, from) : undefined
@@ -669,12 +678,9 @@ function ClosedDeals({ deals, clientName, contractOf, onCreateContract, onEdit, 
     return t.rich(lower ? "pipeline.table.becameInline" : "pipeline.table.became", {
       contract: engagementLabel(contract),
       link: (chunks) => (
-        <Link
-          href={`/clients/${o.clientId}#contracts`}
-          className="rounded-sm text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
+        <ContractLink id={contract.id} className="text-foreground underline">
           {chunks}
-        </Link>
+        </ContractLink>
       ),
     })
   }
@@ -707,7 +713,9 @@ function ClosedDeals({ deals, clientName, contractOf, onCreateContract, onEdit, 
                   {o.title}
                 </button>
               </TableHead>
-              <TableCell className="text-subtle-foreground">{clientName(o)}</TableCell>
+              <TableCell className="text-subtle-foreground">
+                <ClientLink id={clientId(o)}>{clientName(o)}</ClientLink>
+              </TableCell>
               <TableCell>{outcome(o)}</TableCell>
               <TableCell className="text-right font-medium">{eur(monthlyValue(o))}</TableCell>
               <TableCell className="whitespace-nowrap text-subtle-foreground">{closedOn(o)}</TableCell>
@@ -737,7 +745,7 @@ function ClosedDeals({ deals, clientName, contractOf, onCreateContract, onEdit, 
                   {outcome(o)}
                 </div>
                 <span className="text-meta text-muted-foreground">
-                  {clientName(o)} · {closedOn(o)}
+                  <ClientLink id={clientId(o)}>{clientName(o)}</ClientLink> · {closedOn(o)}
                 </span>
                 <span className="text-meta text-subtle-foreground tabular-nums">
                   <span className="font-medium text-foreground">{eur(monthlyValue(o))}</span>{t("consulting.common.perMonth")}

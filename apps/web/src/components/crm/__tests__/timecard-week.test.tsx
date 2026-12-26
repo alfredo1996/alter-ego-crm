@@ -320,6 +320,7 @@ describe("a contract with a collaborator on it", () => {
     expect(screen.getByRole("rowheader", { name: "Acme · Platform · Giulia Neri" })).toHaveTextContent("Giulia Neri€320/day")
     expect(screen.queryByRole("rowheader", { name: /Support · You/ })).toBeNull()
     expect(screen.getByRole("rowheader", { name: "Acme · Support" })).toBeInTheDocument()
+    expect(within(screen.getByRole("rowheader", { name: "Acme · Platform" })).getByRole("link", { name: "Platform" })).toHaveAttribute("href", "/contracts/e1")
   })
 
   it("totals both on the contract's row, and reads each person's cells", async () => {
@@ -389,7 +390,7 @@ describe("a contract with a collaborator on it", () => {
     setup()
     renderGrid()
     const group = await screen.findByRole("button", { name: /^Acme/ })
-    expect(group).toHaveTextContent("Acme2 contracts")
+    expect(group.parentElement).toHaveTextContent("Acme2 contracts")
   })
 
   it("the Worked card is your own hours, days and money; the collaborators' are one line apart", async () => {
@@ -522,4 +523,19 @@ describe("the weekend's columns", () => {
     expect(sat).toHaveClass("bg-primary")
     expect(sun).toHaveClass(WEEKEND)
   })
+})
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+it("names the client and each contract as links, and the client's row still folds", async () => {
+  renderGrid()
+  const table = await screen.findByRole("table")
+  expect(hrefs(table, "Acme")).toEqual(["/clients/c1"])
+  expect(hrefs(table, "Platform")).toEqual(["/contracts/e1"])
+  // Named once: the button's words and the name beside it are not read one after the other.
+  expect(within(table).getByRole("rowheader", { name: /^Acme 2 contracts/ })).toHaveAttribute("aria-label", "Acme 2 contracts")
+  const fold = within(table).getByRole("button", { name: "Acme 2 contracts" })
+  expect(fold.querySelector("a")).toBeNull()
+  fireEvent.click(fold)
+  expect(within(table).queryByRole("link", { name: "Platform" })).toBeNull()
 })
