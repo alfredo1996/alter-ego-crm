@@ -19,6 +19,7 @@ import { ChevronRight, Plus } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { Fragment, useEffect, useId, useMemo, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { SdiReadLine } from "@/components/crm/fic-sdi"
 import { InvoiceSheet, invoiceSheetFor, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
@@ -189,8 +190,8 @@ export function BillingShell() {
         readyFrom={ready.from}
         // The link sets the Overdue tab and drops the customer; the search is state, so it goes here.
         onOverdue={(e) => {
-          setSearch("")
           push(e)
+          if (e.defaultPrevented) setSearch("")
         }}
       />
 
@@ -345,8 +346,8 @@ function Summary({
     <Link
       href="/invoices?status=overdue#invoices"
       onClick={(e) => {
-        onOverdue(e)
-        // Again when the tab has rendered (the effect above); this one is for a click already on that address.
+        // Drawn first: a table the search left short stops the scroll before the invoices.
+        flushSync(() => onOverdue(e))
         // Not on a modified click: that one opens a new tab, and this page stays where it is.
         if (e.defaultPrevented) document.getElementById("invoices")?.scrollIntoView()
       }}
