@@ -13,12 +13,11 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
-import { pushInPlace } from "@alter-ego/ui/use-view-params"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { Fragment, useId, useRef, useState } from "react"
 
@@ -188,7 +187,7 @@ export function TimecardWeek() {
   const allocationsQuery = useAllocations(user?.id)
   const assignmentsQuery = useAssignments(user?.id)
   const collaboratorsQuery = useCollaborators(user?.id)
-  const weekParam = useSearchParams().get("week")
+  const [params, , push] = useViewParams()
 
   const gate = pageState([engagementsQuery, clientsQuery, timecardsQuery, allocationsQuery, assignmentsQuery, collaboratorsQuery])
   if (gate) return gate
@@ -198,7 +197,7 @@ export function TimecardWeek() {
   const now = new Date()
   const today = isoDate(now)
   const thisMonday = weekMonday(null, now)
-  const monday = weekMonday(weekParam, now)
+  const monday = weekMonday(params.get("week"), now)
   const lastDay = lastLoggableDay(today)
   const lastMonday = weekMonday(lastDay, now)
   const days = weekDays(monday)
@@ -248,7 +247,7 @@ export function TimecardWeek() {
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/hours" onClick={pushInPlace}>{t("timecardWeek.thisWeek")}</Link>
+                    <Link href="/hours" onClick={push}>{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
@@ -259,7 +258,7 @@ export function TimecardWeek() {
                   // Up to the week holding the last day that takes hours.
                   nextHref={monday < lastMonday ? `/hours?week=${shiftDays(monday, 7)}` : undefined}
                   nextLabel={t("timecardWeek.next")}
-                  onLinkClick={pushInPlace}
+                  onLinkClick={push}
                 />
               </>
             }

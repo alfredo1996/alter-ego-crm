@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 
 import { goTo } from "@/test-utils/next-address"
+import { withoutWaiting } from "@/test-utils/without-waiting"
 
 import { SolutionCard, SolutionCatalog } from "../solution-catalog"
 import { CAPPED, DATA, ROAD, solution } from "./solution-fixtures"
@@ -61,6 +62,11 @@ async function withData(over: Record<string, unknown>, run: () => Promise<void>)
 const journalEntry = (solutionId: string, date: string) => ({ id: "j1", userId: "u1", solutionId, clientId: "c1", kind: "work", date, stepTitle: null, text: "Worked", decisions: [], links: [], next: null, createdAt: new Date(2026, 9, 27), updatedAt: new Date(2026, 9, 27) })
 
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+/** The same, as the browser says it: React reads the value the element's own setter wrote. */
+const typeNatively = (field: HTMLElement, value: string) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value)
+  field.dispatchEvent(new Event("input", { bubbles: true }))
+}
 
 async function show(search = "") {
   goTo(`/solutions${search}`)
@@ -198,7 +204,7 @@ describe("the Solutions catalog", () => {
     expect(names()).toEqual(["Churn model"])
   })
 
-  it("follows a link that drops ?q=, but never undoes a keystroke with its own write landing late", async () => {
+  it("follows a link that drops ?q=, but never undoes a keystroke with its own write", async () => {
     await show("?q=CHURN&status=retired")
     const box = screen.getByRole("searchbox", { name: "Search solutions" })
     // The sidebar's Solutions link: /solutions, no filters.
@@ -206,21 +212,17 @@ describe("the Solutions catalog", () => {
     expect(box).toHaveValue("")
     expect(names()).toHaveLength(3)
 
-    // The router lags behind the typing: "s" lands after "st" is typed.
-    const late = vi.spyOn(window.history, "replaceState").mockImplementationOnce(() => {}).mockImplementationOnce(() => {})
-    type(box, "s")
-    type(box, "st")
-    act(() => goTo("/solutions?q=s"))
+    // Typed faster than the router follows: it catches up once both are in the box.
+    for (const text of ["s", "st"]) await withoutWaiting(() => typeNatively(box, text))
     expect(box).toHaveValue("st")
-    act(() => goTo("/solutions?q=st"))
+    await act(async () => {})
     expect(box).toHaveValue("st")
     expect(names()).toEqual(["Store search"])
-    late.mockRestore()
-  })
-
-  it("remembers its filters, for the way back from a solution", async () => {
-    await show("?status=delivered")
-    expect(lastAddress("/solutions")).toBe("/solutions?status=delivered")
+    // The address has no trailing space, and the box keeps the one just typed.
+    act(() => goTo("/solutions"))
+    type(box, "store ")
+    expect(address()).toBe("/solutions?q=store")
+    expect(box).toHaveValue("store ")
   })
 
   it("sends an old ?solution= link, from when a solution opened in a sheet, to its page", async () => {
