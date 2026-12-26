@@ -380,7 +380,7 @@ function WeekGrid({
   // What is typed and not yet saved (or saved, until the refetch lands), as the budget line counts it.
   const typedHours = (e: Engagement) => {
     const hours: Record<string, number> = {}
-    for (const date of days) {
+    for (const [d, date] of days.entries()) {
       // The day's total across the contract's people, with what is typed in place of what is stored.
       const mine = lines.filter((l) => l.e.id === e.id)
       if (!mine.some((l) => drafts[timecardId(e.id, date, l.who)]?.text !== undefined)) continue
@@ -389,8 +389,9 @@ function WeekGrid({
         const key = timecardId(e.id, date, l.who)
         const stored = byCell.get(key)?.hours ?? 0
         const text = drafts[key]?.text
-        // Blank or invalid text leaves the stored hours; the limits are the cell's own business.
-        const typed = text === undefined ? null : parseHours(text)
+        // Blank, invalid or refused text leaves the stored hours. `grid` is below; this runs in the JSX, after it.
+        const refused = grid[lines.indexOf(l)][d].edit?.kind === "invalid"
+        const typed = text === undefined || refused ? null : parseHours(text)
         total += typed ?? stored
       }
       hours[date] = total
