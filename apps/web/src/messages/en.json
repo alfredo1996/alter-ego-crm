@@ -2543,7 +2543,8 @@
     "menu": {
       "more": "More actions for {title}",
       "edit": "Edit Opportunity",
-      "delete": "Delete Opportunity"
+      "delete": "Delete Opportunity",
+      "createContract": "Create Contract"
     },
     "card": {
       "overdue": "Overdue",

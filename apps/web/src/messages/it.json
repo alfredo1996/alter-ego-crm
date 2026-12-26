@@ -2543,7 +2543,8 @@
     "menu": {
       "more": "Altre azioni per {title}",
       "edit": "Modifica opportunità",
-      "delete": "Elimina opportunità"
+      "delete": "Elimina opportunità",
+      "createContract": "Crea contratto"
     },
     "card": {
       "overdue": "In ritardo",
