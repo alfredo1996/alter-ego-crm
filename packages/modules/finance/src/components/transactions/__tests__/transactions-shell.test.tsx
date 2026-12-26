@@ -36,7 +36,26 @@ rows.sort((a, b) => b.date.getTime() - a.date.getTime())
 
 
 beforeEach(() => useFinanceSettingsStore.setState({ defaultCurrency: "EUR" }))
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.history.replaceState(null, "", "/transactions")
+})
+
+describe("TransactionsShell category filter", () => {
+  it.each([
+    { url: "categoryId=c1", says: 1 },
+    { url: "", says: 0 },
+  ])("on '$url' says split purchases are left out $says time(s)", async ({ url, says }) => {
+    window.history.replaceState(null, "", `/transactions?${url}`)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TransactionsShell />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole("table", { name: "Transactions" })
+    expect(screen.queryAllByText("Split purchases are not listed under a category.")).toHaveLength(says)
+  })
+})
 
 describe("TransactionsShell selection", () => {
   it("sums the rows of other pages after Select all matching", async () => {

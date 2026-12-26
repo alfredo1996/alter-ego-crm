@@ -89,7 +89,7 @@ describe("SpendingByCategoryCard", () => {
   })
 
   it("names five categories in distinct hues and folds the rest into one grey line", () => {
-    render(<SpendingByCategoryCard period="October" format={eur} categorySpending={[40, 20, 15, 10, 8, 4, 3].map((a, i) => cat(i + 1, a))} />)
+    render(<SpendingByCategoryCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} period="October" format={eur} categorySpending={[40, 20, 15, 10, 8, 4, 3].map((a, i) => cat(i + 1, a))} />)
     const items = within(screen.getByRole("list")).getAllByRole("listitem")
     expect(items).toHaveLength(6)
     expect(items[5]).toHaveTextContent("Everything else€7.007%")
@@ -99,7 +99,7 @@ describe("SpendingByCategoryCard", () => {
   })
 
   it("says so, in a line, when nothing was spent", () => {
-    render(<SpendingByCategoryCard period="October" format={eur} categorySpending={[]} />)
+    render(<SpendingByCategoryCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} period="October" format={eur} categorySpending={[]} />)
     expect(screen.getByText("No spending recorded in October yet.")).toBeInTheDocument()
   })
 })
