@@ -3821,6 +3821,7 @@
       "timeOffDays": "Time off, {month}: {n, plural, one {# day} other {# days}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Time off, {month}: none. Click to type days off",
       "timeOffBad": "Type a number of days, like 2 or 2.5.",
+      "notANumber": "Type a number, like 2 or 2.5.",
       "available": "Available",
       "availableHint": "weekdays less time off",
       "youPlan": "You plan",
