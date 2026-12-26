@@ -636,6 +636,16 @@ describe("CashBookShell, costs and loans", () => {
     expect(within(edit).getByText("Total paid:")).toHaveTextContent("€976.00")
   })
 
+  it.each([
+    ["", "October 2026"],
+    ["&period=year", "Year 2026"],
+  ])("opens Cost Centres from a link on the period it asks for (%s)", async (query, pressed) => {
+    url.search = `?tab=centres${query}`
+    await show()
+    const panel = within(await screen.findByRole("tabpanel", { name: "Cost Centres" }))
+    expect(panel.getByRole("button", { pressed: true })).toHaveTextContent(pressed)
+  })
+
   it("gives each cost centre its gain or loss, deposits and loans apart", async () => {
     await show()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cost Centres" }))
