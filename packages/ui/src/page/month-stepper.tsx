@@ -18,7 +18,7 @@ interface MonthStepperProps {
   next?: () => void
   prevHref?: string
   nextHref?: string
-  /** A click on either link, before Next takes it: `pushInPlace` when they are views of the page at hand. */
+  /** A click on either link, before Next takes it: `push` of useViewParams when they are views of the page at hand. */
   onLinkClick?: (event: MouseEvent<HTMLAnchorElement>) => void
   prevLabel?: string
   nextLabel?: string
