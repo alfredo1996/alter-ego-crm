@@ -1006,8 +1006,8 @@ describe("the journal", () => {
     const entries = [
       entry({ id: "j1", solutionId: null, engagementId: "e4", text: "On the MVP contract." }),
       entry({ id: "j2", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-22", text: "Old pick.", stepTitle: null }),
-      entry({ id: "j3", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-23", text: "New pick.", stepTitle: null, replaces: "j2" }),
-      entry({ id: "j4", solutionId: null, engagementId: "e2", date: "2026-10-24", text: "Pilot session." }),
+      entry({ id: "j3", solutionId: null, engagementId: "e2", kind: "decision", date: "2026-10-23", time: "09:00", createdAt: new Date(2026, 9, 27, 2), text: "New pick.", stepTitle: null, replaces: "j2" }),
+      entry({ id: "j4", solutionId: null, engagementId: "e2", date: "2026-10-23", time: "18:00", createdAt: new Date(2026, 9, 27, 1), text: "Pilot session." }),
     ]
     await withJournal(entries, async () => {
       fireEvent.click(button("Log Work"))
@@ -1021,7 +1021,7 @@ describe("the journal", () => {
       }
       expect(await offered("Continues")).toEqual(["Nothing", "27 Oct: On the MVP contract."])
       await pick(within(dialog).getByRole("combobox", { name: "Contract" }), "Search pilot")
-      expect(await offered("Continues")).toEqual(["Nothing", "24 Oct: Pilot session.", "23 Oct: New pick.", "22 Oct: Old pick."])
+      expect(await offered("Continues")).toEqual(["Nothing", "23 Oct: Pilot session.", "23 Oct: New pick.", "22 Oct: Old pick."])
       expect(await offered("Replaces")).toEqual(["Nothing", "23 Oct: New pick."])
       type(within(dialog).getByRole("textbox", { name: "Decision" }), "Ship it.")
       fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))

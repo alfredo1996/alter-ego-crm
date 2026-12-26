@@ -573,10 +573,17 @@ describe("log_work", () => {
   })
 
   it("get_solution returns the latest entries, newest first", async () => {
+    // The hours run against the order of writing; the entry without one, written last, goes last.
+    const hour = async (text: string, time: string) =>
+      getAdminFirestore().collection("users").doc(userId).collection("journal").doc((await entries(solutionId)).find((e) => e.text === text)!.id).update({ time })
+    await hour("Loading rewritten as idempotent Cypher.", "18:00")
+    await hour("Planned the rollout.", "09:00")
     const out = await callTool("get_solution", { solution: solutionId })
     expect(out.journal.length).toBe(3)
     expect(out.journal[0]).toMatchObject({ kind: expect.any(String), date: isoDate(new Date()) })
-    expect(out.journal.map((e: { text: string }) => e.text)).toContain("Planned the rollout.")
+    expect(out.journal.map((e: { text: string }) => e.text)).toEqual([
+      "Loading rewritten as idempotent Cypher.", "Planned the rollout.", "Italian and English reports.",
+    ])
   })
 
   it("audits every call, refused or done", async () => {
