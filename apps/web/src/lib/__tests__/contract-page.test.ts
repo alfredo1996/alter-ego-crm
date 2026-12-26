@@ -69,6 +69,14 @@ describe("contractFigures", () => {
     expect([q4.value, q4.cost, q4.margin]).toEqual([card.total.revenue, card.total.cost, card.total.margin])
   })
 
+  it("splits a month nobody logged by the days each budget still allows", () => {
+    // 10 d a month from October: a has 25 d, so 5 are left for December, against b's 10.
+    const plan = { startMonth: "2026-10", defaultDaysPerMonth: 10, dailyRate: 500 }
+    const both = [{ ...RETAINER, ...plan, id: "a", contractedDays: 25 }, { ...RETAINER, ...plan, id: "b" }]
+    const invoices = [{ ...INVOICES[0], yearMonth: "2026-12", amount: 3000 }]
+    expect(both.map((e) => figures(e, { engagements: both, timecards: [], invoices }).invoiced)).toEqual([1000, 2000])
+  })
+
   it("with one contract, to invoice is exactly the client's", () => {
     const own = { engagements: [GRAPH], invoices: INVOICES.slice(0, 1) }
     const billing = clientBilling({ clientId: "c1", ...own, timecards: TIMECARDS, today: TODAY })

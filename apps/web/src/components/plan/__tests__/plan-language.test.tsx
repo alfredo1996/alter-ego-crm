@@ -157,7 +157,7 @@ describe("the chart and the remaining lines in Italian", () => {
 
   it.each([
     ["it", { hours: 103 }, "3 h oltre il budget su 100", "103 usate · 0 pianificate"],
-    ["it", { hours: 40 }, "Residuo 60 h su 100", "40 usate · 0 pianificate"],
+    ["it", { hours: 40 }, "60 h rimaste su 100", "40 usate · 0 pianificate"],
     ["en", { hours: 103 }, "3 h over budget of 100", "103 spent · 0 planned"],
   ] as const)
 ("a contract worked to %s reads its budget lines under %s", (language, { hours }, first, second) => {
@@ -171,16 +171,16 @@ describe("the chart and the remaining lines in Italian", () => {
 
   // 20 d budget, 12 d (96 h) worked by today, a plan ahead typed in November.
   it.each([
-    ["it", 5, "Residuo 3 gg su 20", "12 usati · 5 pianificati", "text-foreground"],
-    ["it", 10, "2 gg oltre il piano su 20", "12 usati · 10 pianificati", "text-danger"],
-    ["en", 5, "3 d left of 20", "12 spent · 5 planned", "text-foreground"],
-  ] as const)("a day contract in %s with %s d planned ahead reads %s", (language, planned, first, second, color) => {
+    ["it", 5, "8 gg rimasti su 20", "12 usati · 5 pianificati", "3 gg da pianificare", "text-foreground"],
+    ["it", 10, "8 gg rimasti su 20", "12 usati · 10 pianificati", "2 gg oltre il piano", "text-danger"],
+    ["en", 5, "8 d left of 20", "12 spent · 5 planned", "3 d to plan", "text-foreground"],
+  ] as const)("a day contract in %s with %s d planned ahead reads %s", (language, planned, first, second, third, color) => {
     inLanguage(
       language,
       <ContractRemainingLines unit="day" today="2026-10-19" engagement={{ id: "e1", contractedDays: 20 }} timecards={[{ engagementId: "e1", date: "2026-10-05", hours: 96 }]} cells={[{ yearMonth: "2026-11", plannedDays: planned }]} allocations={[{ engagementId: "e1", yearMonth: "2026-11" }]} />,
     )
     const lines = [...document.querySelectorAll("div[title]")]
-    expect(lines.map((l) => text(l as HTMLElement))).toEqual([first, second])
-    expect(lines[0].querySelector("span")!.className).toContain(color)
+    expect(lines.map((l) => text(l as HTMLElement))).toEqual([first, second, third])
+    expect(lines[2].querySelector("span")!.className).toContain(color)
   })
 })

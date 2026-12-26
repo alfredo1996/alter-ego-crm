@@ -76,11 +76,11 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const engagementId = contract === NONE ? null : contract
   const solutionId = editing ? editing.solutionId : solution.id
   const followOptions = pointerOptions(entries, { engagementId, solutionId }, editing, "follows")
-  const replaceOptions = pointerOptions(entries, { engagementId, solutionId }, editing, "replaces")
+  const replacedOptions = pointerOptions(entries, { engagementId, solutionId }, editing, "replaces")
   // A pick the contract no longer allows reads as none.
   const picked = (value: string, list: JournalEntry[]) => (list.some((e) => e.id === value) ? value : NONE)
   const followsId = picked(follows, followOptions)
-  const replacesId = picked(replaces, replaceOptions)
+  const replacesId = picked(replaces, replacedOptions)
 
   const editTitle = { work: t("titleEdit"), decision: t("titleDecision"), event: t("titleEvent") }
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
@@ -207,7 +207,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>{t("nothing")}</SelectItem>
-                {replaceOptions.map((e) => (
+                {replacedOptions.map((e) => (
                   <SelectItem key={e.id} value={e.id}>
                     {entryName(e)}
                   </SelectItem>

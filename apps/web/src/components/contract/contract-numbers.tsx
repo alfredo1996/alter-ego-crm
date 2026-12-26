@@ -13,6 +13,7 @@ import { useState } from "react"
 import { Section } from "@/components/contract/section"
 import { marginPct } from "@/lib/assignment-plan"
 import { inContractUnit } from "@/lib/engagements"
+import { PLAN_HREF } from "@/lib/timecards"
 
 import type { ContractFigures, ContractFiguresLine } from "@/lib/contract-page"
 
@@ -106,7 +107,7 @@ export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
       }
       actions={
         <Button asChild variant="ghost" className="-mr-3 pointer-coarse:min-h-11">
-          <Link href="/projections?open=plan">{t("projections.edit")}</Link>
+          <Link href={PLAN_HREF}>{t("projections.edit")}</Link>
         </Button>
       }
     >

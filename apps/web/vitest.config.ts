@@ -36,6 +36,7 @@ export default defineConfig({
       "src/lib/mcp/__tests__/solutions.emulator.test.ts",
       "src/lib/mcp/__tests__/collaborators.emulator.test.ts",
       "src/lib/mcp/__tests__/engagement-tools.emulator.test.ts",
+      "src/lib/mcp/__tests__/journal-tools.emulator.test.ts",
       "src/lib/mcp/__tests__/rent.emulator.test.ts",
       "src/lib/mcp/__tests__/finance-read.emulator.test.ts",
       "src/lib/mcp/__tests__/finance-write.emulator.test.ts",

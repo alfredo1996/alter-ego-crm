@@ -40,7 +40,7 @@ import { readImport } from "@/lib/invoice-files-zip"
 import { eurCents } from "@/lib/invoices"
 import { perMonthIn } from "@/lib/projection"
 
-import { CompanyExpenseFormDialog, type CostDialogState } from "./company-expense-form-dialog"
+import { CompanyExpenseFormDialog, costPresetSchema, type CostDialogState } from "./company-expense-form-dialog"
 import { CostTable } from "./cost-table"
 import { ImportInvoicesDialog, type ImportBatch } from "./import-invoices-dialog"
 import { LoanFormDialog } from "./loan-form-dialog"
@@ -52,7 +52,7 @@ import type { CompanyExpense, CompanyExpenseCategory, CompanyLoan, CompanyLoanDi
 const sum = (values: number[]) => round2(values.reduce((s, v) => s + v, 0))
 const OWNER = "owner"
 const OWED = "owed"
-const LINK = "inline-flex items-center gap-1 text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const LINK = "inline-flex items-center gap-1 pointer-coarse:min-h-11 text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 
 export function CompanyExpensesShell() {
   const t = useTranslations()
@@ -65,7 +65,8 @@ export function CompanyExpensesShell() {
   const { data: loans = [] } = loansQuery
   const { data: accounts = [] } = accountsQuery
   const { data: movements = [] } = movementsQuery
-  const { data: collaborators = [] } = useCollaborators(user?.id)
+  const collaboratorsQuery = useCollaborators(user?.id)
+  const { data: collaborators = [] } = collaboratorsQuery
   const { data: engagements = [] } = useEngagements(user?.id)
   const { data: clients = [], isSuccess: clientsKnown } = useClients(user?.id)
   const deleteExpense = useDeleteCompanyExpense(user?.id)
@@ -77,6 +78,16 @@ export function CompanyExpensesShell() {
     const expense = expenses.find((e) => e.id === id)
     if (expense) setCost({ kind: "edit", expense })
   })
+  // A missing month on the Collaborators page: New Cost with its collaborator, month and amount.
+  useOpenFromQuery(
+    expensesQuery.isSuccess && collaboratorsQuery.isSuccess,
+    (collaboratorId, query) => {
+      const preset = costPresetSchema.safeParse({ collaboratorId, forMonth: query.get("month"), amount: query.get("amount") })
+      // A collaborator deleted since the link was made opens nothing.
+      if (preset.success && collaborators.some((c) => c.id === collaboratorId)) setCost({ kind: "new", preset: preset.data })
+    },
+    "collaborator",
+  )
   // Import Invoices: the files read, and whether New Cost is open on one of its rows (the list waits behind it).
   const [batch, setBatch] = useState<ImportBatch | null>(null)
   const [importEditing, setImportEditing] = useState(false)
@@ -265,7 +276,7 @@ export function CompanyExpensesShell() {
           value={
             <>
               {eurCents(owed.owed)}
-              <Link href="/cash-book?tab=owed" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.openOwed")}>
+              <Link href="/cash-book?tab=owed" className={`${LINK} pointer-coarse:min-w-11 pointer-coarse:justify-center sm:hidden`} aria-label={t("costs.shell.openOwed")}>
                 <ArrowRight aria-hidden className="size-4" />
               </Link>
             </>
@@ -285,7 +296,7 @@ export function CompanyExpensesShell() {
           value={
             <>
               {eurCents(Math.max(0, owner.total))}
-              <a href="#shareholder-loan" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.goToLoan")}>
+              <a href="#shareholder-loan" className={`${LINK} pointer-coarse:min-w-11 pointer-coarse:justify-center sm:hidden`} aria-label={t("costs.shell.goToLoan")}>
                 <ArrowRight aria-hidden className="size-4" />
               </a>
             </>
@@ -423,7 +434,10 @@ export function CompanyExpensesShell() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
-              if (deleteTarget) deleteExpense.mutate(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })
+              if (deleteTarget) deleteExpense.mutate(deleteTarget.id, { onSuccess: () => {
+                setDeleteTarget(null)
+                toast({ title: t("costs.loan.deleted", { name: deleteTarget.description }) })
+              } })
             }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -440,7 +454,10 @@ export function CompanyExpensesShell() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t("kit.cancel")}</AlertDialogCancel>
             <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => {
-              if (deleteLoanTarget) deleteLoan.mutate(deleteLoanTarget.id, { onSuccess: () => setDeleteLoanTarget(null) })
+              if (deleteLoanTarget) deleteLoan.mutate(deleteLoanTarget.id, { onSuccess: () => {
+                setDeleteLoanTarget(null)
+                toast({ title: t("costs.loan.deleted", { name: deleteLoanTarget.description }) })
+              } })
             }}>{t("costs.loan.delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -270,3 +270,25 @@ describe.each([
     expect(await screen.findByText(w.error)).toBeInTheDocument()
   })
 })
+
+describe("what is late, in Italian", () => {
+  it("says In ritardo, Scaduta, what was left open and whose days the card shows", async () => {
+    const journal = DATA.getJournal
+    vi.setSystemTime(new Date(2026, 11, 1))
+    DATA.getSolutions = [{ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: null } : x)) }]
+    DATA.getJournal = [
+      { id: "a", userId: "u1", clientId: "c1", solutionId: "s4", engagementId: null, kind: "work", date: "2026-11-28", time: null, follows: null, replaces: null, stepTitle: null, text: "Caricato", decisions: [], links: [], next: "Chiedere l'elenco dei negozi", source: null, createdAt: new Date(), updatedAt: new Date() },
+    ]
+    try {
+      renderIn("it", <SolutionPage id="s4" />)
+      const card = (await screen.findByRole("heading", { level: 2, name: "MVP on the client's server" })).closest("section")!
+      expect(text(card)).toContain("In ritardo")
+      expect(text(card)).toContain("Rimasto in sospeso nel diarioChiedere l'elenco dei negozi28 nov · in attesa da 3 giorni")
+      expect(text(card)).toContain("Contratto della soluzione · Guest MVP · attivo")
+      expect(within(card).getAllByText("Scaduta")).toHaveLength(2)
+    } finally {
+      DATA.getJournal = journal
+      vi.setSystemTime(new Date(2026, 9, 15))
+    }
+  })
+})

@@ -1951,7 +1951,7 @@
       "helpAccount": "{refund, select, yes {Soldi rientrati in} other {Pagato da}} {account}: una riga in Prima nota e nel suo saldo.",
       "helpCard": "Pagato con la tua carta: la SRL te lo deve (La SRL ti deve). Nessun conto aziendale si muove.",
       "helpUnpaidDoc": "Una fattura fornitore da pagare più avanti: compare in Devi ai fornitori. Pagala in Prima nota con Pagamento fattura fornitore.",
-      "helpUnpaid": "Non pagata da un conto aziendale. Per una fattura fornitore da pagare più avanti, aggiungi il suo numero in Documento: compare allora in Devi ai fornitori.",
+      "helpUnpaid": "Non pagata da un conto aziendale. Aggiungi il numero del documento del fornitore: il costo compare allora in Devi ai fornitori.",
       "helpNoAccounts": "Aggiungi i conti aziendali in Prima nota per dire quale ha pagato.",
       "helpWhichAccount": "Quale conto l'ha pagata, o la tua carta.",
       "descPay": "Un pagamento di \"{name}\": il Piano lo conta al posto della stima.",
@@ -2003,7 +2003,8 @@
       "estimate": "Stima ricorrente",
       "estimateHint": "Il Piano la conta a ogni periodo, finché un pagamento non la sostituisce.",
       "filesRemoved": "{count, plural, one {Il suo file della fattura viene rimosso} other {I suoi # file della fattura vengono rimossi}} quando salvi.",
-      "notes": "Note (facoltative)"
+      "notes": "Note (facoltative)",
+      "needDocument": "Inserisci il numero del documento: così il costo compare in Devi ai fornitori. Già pagato? Cambia Pagato da."
     },
     "nounRecurring": "costo ricorrente",
     "recurring": {
@@ -2646,6 +2647,9 @@
       "meetings": "{n, plural, one {# incontro} other {# incontri}}",
       "invoices": "{n, plural, one {# fattura} other {# fatture}}",
       "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}",
+      "hasCash": "Questo cliente ha fatture incassate su un conto aziendale, quindi non si può eliminare: cambierebbero i saldi della Prima nota. Prima segna come non pagate queste fatture: ",
+      "hasFic": "Questo cliente ha fatture in Fatture in Cloud, quindi non si può eliminare. Elimina lì quei documenti, apri qui una volta ogni fattura, poi elimina il cliente: ",
+      "invoice": "Fattura {number}",
       "journal": "{n, plural, one {# voce del diario senza soluzione} other {# voci del diario senza soluzione}}"
     },
     "card": {
@@ -2694,7 +2698,8 @@
       "contact": "Referente",
       "contactPlaceholder": "es. Maria Rossi",
       "phone": "Telefono",
-      "create": "Crea cliente"
+      "create": "Crea cliente",
+      "active": "Attivo"
     }
   },
   "contracts": {
@@ -2730,7 +2735,8 @@
       "today": "Oggi"
     },
     "group": {
-      "count": "{n, plural, one {# contratto} other {# contratti}}"
+      "count": "{n, plural, one {# contratto} other {# contratti}}",
+      "deals": "{n, plural, one {# trattativa} other {# trattative}}"
     },
     "legend": {
       "logged": "Giorni registrati",
@@ -2810,7 +2816,7 @@
       "usedHours": "{used} h su {total} h usate",
       "usedDays": "{used} di {total, plural, one {# giorno usato} other {# giorni usati}}",
       "over": "{amount} oltre il budget",
-      "left": "Restano {amount} a piano",
+      "left": "Restano {amount}",
       "runsOut": " · si esaurisce <num>{month}</num>",
       "ranOut": " · esaurito <num>{month}</num>",
       "ofNow": "{used} di {planned}",
@@ -2961,7 +2967,7 @@
       "cappedItem": "{month} ha {hours} h registrate ma pianifica {qty}",
       "cappedHours": "{list}: se {unit, select, hour {le ore aggiunte} other {i giorni aggiunti}} {n, plural, one {lo coprono} other {li coprono}}, data l'addendum da {month}.",
       "cappedAhead": "Il budget finisce prima della fine: {months} {n, plural, one {fattura meno del pianificato} other {fatturano meno del pianificato}}. {unit, select, hour {Aggiungi ore da {first} se il contratto le prevede.} other {Aggiungi giorni da {first} se il contratto li prevede.}}",
-      "daysLeft": "Dopo {month}, l'ultimo mese, {n, plural, one {resta} other {restano}} {qty} di budget che il Piano non fattura mai. Prolunga la fine, oppure pianifica {unit, select, hour {più ore} other {più giorni}} nei mesi precedenti.",
+      "daysLeft": "Entro {month}, l'ultimo mese, {n, plural, one {resta} other {restano}} {qty} di budget che il Piano non fattura. Prolunga la fine, oppure pianifica {unit, select, hour {più ore} other {più giorni}} nei mesi precedenti.",
       "zeroRows": "{months} {n, plural, one {ha} other {hanno}} 0 {unit, select, hour {ore} other {giorni}} nel Piano, quindi la proroga non fattura nulla: {unit, select, hour {imposta le ore} other {imposta i giorni}} in Modifica piano su Proiezioni.",
       "pastMonths": "{months} {n, plural, one {è passato e ora pianifica} other {sono passati e ora pianificano}} {qty} per impostazione predefinita ({amount}) nel Piano: se lì non si è lavorato, {n, plural, one {portalo} other {portali}} a 0 in Modifica piano su Proiezioni, oppure fai del rinnovo un nuovo contratto."
     }
@@ -3137,7 +3143,7 @@
     },
     "limit": {
       "day": "Sono {hours} h {across, select, yes {in questo giorno su tutti i clienti} other {su questo cliente in un giorno}}: più di {max}.",
-      "contract": "Al contratto restano {hours} h.",
+      "contract": "Il contratto ha {hours} h libere, contando le ore già programmate.",
       "pastDays": " Per andare oltre i suoi giorni, usa {tool}."
     },
     "planWarning": "Sono {month} h questo mese: oltre le {plan} h del piano.",
@@ -3217,7 +3223,9 @@
     },
     "delete": {
       "title": "Elimina collaboratore",
-      "description": "\"{name}\" viene eliminato e il suo compenso fisso esce dal piano."
+      "description": "\"{name}\" viene eliminato e il suo compenso fisso esce dal piano.",
+      "hasDays": "“{name}” ha giornate registrate, quindi non si può eliminare.{active, select, yes { Impostalo come Inattivo.} other { È già Inattivo.}}",
+      "makeInactive": "Rendi inattivo"
     },
     "type": {
       "freelancer": "Freelance",
@@ -3260,10 +3268,12 @@
       "missing": "{n, plural, one {{months} non fatturato} other {{months} non fatturati}}",
       "all": "Tutto fatturato",
       "of": "{invoiced} su {plan}",
-      "earlier": "{title}: {gap} non fatturati ({months})",
+      "earlier": "{title}: {gap} non fatturati (<months></months>)",
       "soFar": "T{q} finora",
       "last": "Trimestre scorso",
-      "quarter": "T{q}"
+      "quarter": "T{q}",
+      "add": "{value}: aggiungi il costo di {name} per {month}",
+      "open": "{ref}: apri il costo"
     },
     "form": {
       "newTitle": "Nuovo collaboratore",
@@ -3604,8 +3614,12 @@
       "noTasks": "Nessuna attività aperta su questo contratto.",
       "openInTasks": "Apri in Attività",
       "noContract": "Ancora nessun contratto: giorni e attività seguono quando la trattativa è vinta.",
-      "nobody": "Ancora nessuno paga questo passo."
+      "nobody": "Ancora nessuno paga questo passo.",
+      "solutionContract": "Contratto della soluzione · {rest}",
+      "leftOpen": "Rimasto in sospeso nel diario",
+      "waiting": "{days, plural, =0 {registrato oggi} one {in attesa da # giorno} other {in attesa da # giorni}}"
     },
+    "late": "In ritardo",
     "pipeline": {
       "title": "Prossimi passi in pipeline",
       "explain": "Ogni passo indica la trattativa che c'è dietro. Una volta vinta, il passo segue il suo contratto: giorni, fatture e andamento.",
@@ -3817,6 +3831,7 @@
       "timeOffDays": "Assenze, {month}: {n, plural, one {# giorno} other {# giorni}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Assenze, {month}: nessuna. Clicca per scrivere i giorni di assenza",
       "timeOffBad": "Scrivi un numero di giorni, per esempio 2 o 2,5.",
+      "notANumber": "Scrivi un numero, per esempio 2 o 2,5.",
       "available": "Disponibili",
       "availableHint": "giorni feriali meno le assenze",
       "youPlan": "Pianifichi",
@@ -3843,10 +3858,12 @@
       "other": "altro",
       "admin": "amministrazione"
     },
+    "waiting": "Le ore di {list} non sono ancora nel piano.",
     "remaining": {
-      "left": "Residuo <b>{qty}</b> su {total}",
+      "left": "{unit, select, hour {<b>{qty}</b> rimaste su {total}} other {<b>{qty}</b> rimasti su {total}}}",
+      "toPlan": "<b>{qty}</b> da pianificare",
       "overBudget": "<b>{qty} oltre il budget</b> su {total}",
-      "overPlan": "<b>{qty} oltre il piano</b> su {total}",
+      "overPlan": "<b>{qty} oltre il piano</b>",
       "spent": "{unit, select, hour {{spent} usate · {planned} pianificate} other {{spent} usati · {planned} pianificati}}",
       "noCap": "Nessun tetto · {n} {mark} lavorati"
     },
@@ -3934,7 +3951,7 @@
       "nothing": "niente di pianificato",
       "spent": "Usati",
       "planned": "Pianificati",
-      "left": "Rimasti",
+      "toPlan": "Da pianificare",
       "marker": "Linea rossa: il budget, quando il piano lo supera"
     },
     "byMonth": {

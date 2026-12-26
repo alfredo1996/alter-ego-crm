@@ -99,8 +99,18 @@ describe("the week's result cards", () => {
 })
 
 describe("what is left on a contract", () => {
-  const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards }
+  const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards, getCollaborators: [], getAssignments: [] }
   afterEach(() => void Object.assign(DATA, saved))
+
+  it("has nothing to plan on a contract longer than a year", async () => {
+    // 240 d at 10 a month, Sep 2026 to Aug 2028.
+    DATA.getEngagements = [{ ...contract("e1", "Platform", null), contractedDays: 240, startMonth: "2026-09", endMonth: "2028-08" }]
+    DATA.getTimecards = []
+    renderGrid()
+    const row = await screen.findByRole("rowheader", { name: /Platform/ })
+    expect(row).toHaveTextContent("0 spent · 240 planned")
+    expect(row).not.toHaveTextContent("to plan")
+  })
 
   it("moves while an hour is typed, before it is saved", async () => {
     // 100 h: 6 h and 4 h worked up to today.
@@ -121,6 +131,22 @@ describe("what is left on a contract", () => {
     expect(row).toHaveTextContent("13 spent · 87 planned")
   })
 
+  it("leaves refused hours out of spent", async () => {
+    // 10 h: 8 h saved on Monday, so 8 more on Tuesday are refused.
+    DATA.getEngagements = [{ ...contract("e1", "Platform", null), unit: "hour", contractedDays: 1.25 }]
+    DATA.getTimecards = [timecard("e1", "2026-09-14", 8, null)]
+    DATA.getCollaborators = [{ id: "g", userId: "u1", name: "Giulia Neri", dailyRate: 320, isActive: true, createdAt: at, updatedAt: at }]
+    DATA.getAssignments = [{ id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e1", dailyRate: 320, from: "2026-09", until: null, defaultDays: 4, monthDays: {}, createdAt: at, updatedAt: at }]
+    renderGrid()
+    const row = (await screen.findAllByRole("rowheader", { name: /Platform/ }))[0]
+    // Giulia's hour fits the budget and still counts beside the refused cell of the same day.
+    fireEvent.change(await screen.findByRole("textbox", { name: /Giulia Neri, Tuesday 15 Sep/ }), { target: { value: "1" } })
+    const tuesday = await screen.findByRole("textbox", { name: /^Acme · Platform · (?!Giulia).*, Tuesday 15 Sep/ })
+    fireEvent.change(tuesday, { target: { value: "8" } })
+    expect(tuesday).toHaveAttribute("aria-invalid", "true")
+    expect(row).toHaveTextContent("9 spent")
+  })
+
   it("reads a contract with no budget as no cap", async () => {
     renderGrid()
     expect(await screen.findByRole("rowheader", { name: /Platform/ })).toHaveTextContent("No cap · 1.25 d worked")
@@ -133,6 +159,17 @@ describe("a cell's note", () => {
     const wednesday = await note("Platform", "Wednesday 16 Sep")
     expect(wednesday).toBeDisabled()
     expect(wednesday).toHaveAttribute("title", "Log hours first")
+  })
+
+  // jsdom lays nothing out: the class is the rule, e2e/mobile.spec.ts checks what it does on a phone.
+  it.each([
+    ["a day with no hours and no note", "Platform", "Wednesday 16 Sep", true],
+    ["a day with hours", "Platform", "Tuesday 15 Sep", false],
+    ["a day with a note", "Platform", "Monday 14 Sep", false],
+    ["an empty day with a refused reason", "Ended", "Thursday 17 Sep", false],
+  ])("below lg, the note button of %s is gone: %s, %s → %s", async (_case, contractName, day, gone) => {
+    renderGrid()
+    expect((await note(contractName, day)).classList.contains("max-lg:invisible")).toBe(gone)
   })
 
   it("opens on the stored note and saves the edit on the same hours", async () => {

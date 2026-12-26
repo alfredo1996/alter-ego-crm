@@ -1,6 +1,6 @@
 ---
 name: file-work
-description: Files the work session that is ending, from any repository, as a journal entry on its solution plus the hours on its contract. Drafts Did, Decided, Links and Next from the session's commits, PRs and decisions, always asks how many hours, shows the room first, refuses an answer over it, confirms, then writes. Use at the end of a work session, when the user says /file-work, or when they say to file today's work or hours.
+description: Files the work session that is ending, from any repository, as a journal entry on its solution or contract plus the hours on its contract. Drafts Did, Decided, Links and Next from the session's commits, PRs and decisions, always asks how many hours, shows the room first, refuses an answer over it, confirms, then writes. Use at the end of a work session, when the user says /file-work, or when they say to file today's work or hours.
 ---
 
 # /file-work
@@ -23,9 +23,17 @@ Tools below are the connector's own, called by their plain names. Every check li
 
 1. **Find the solution.** Without the solution tools (`list_solutions`, `get_solution`, `log_work`), skip the journal entry: find the contract with `get_client`, file the hours alone (steps 4 to 6.2) and say so.
 
-   Read the `## File Work` block of `.claude/CLAUDE.md` (the repository root's `CLAUDE.md` too). Without one, ask once which solution this repository belongs to (`list_solutions` gives the names), file under that answer, and offer the block to add; write it only after a yes.
+   Read the `## File Work` block of `.claude/CLAUDE.md` (the repository root's `CLAUDE.md` too). Without one, ask once which solution this repository belongs to (`list_solutions` gives the names). When it has no solution, ask the client (`list_clients` gives the names) and which of its active contracts (`get_client` lists them). File under that answer, and offer the block to add; write it only after a yes. A repository with no solution names the contract instead:
 
-2. **Find the step and the contract.** `get_solution` with the solution and client gives `nowStep` and what pays for it (`paidBy`).
+   ```markdown
+   ## File Work
+
+   Contract: Support
+   Client: Alpine Resorts Group
+   At the end of a work session, run /file-work.
+   ```
+
+2. **Find the step and the contract.** With a contract and no solution, there is no step: that contract is the one the hours and the entry go on. Otherwise `get_solution` with the solution and client gives `nowStep` and what pays for it (`paidBy`).
    - `paidBy` a contract: that contract's `id` is the one the hours go on.
    - Otherwise (including no Now step, which leaves `paidBy` empty): `get_client` lists the client's active contracts. Ask which one the hours go on. With none, file the work alone and say that no hours were filed.
 
@@ -34,8 +42,9 @@ Tools below are the connector's own, called by their plain names. Every check li
    - **Decided**: one line per decision. Leave it out when there is none.
    - **Links**: the PRs and commits, as "PR #7".
    - **Next**: the one next thing, if the session named it.
+   - **Continues**: the open thread this session picked up, if it did. `openThreads` of `get_solution` (or `list_work` with `open` true and `engagementId`) lists them with the days waited. Name it in the draft; never guess one.
 
-   Show it under "For _Solution_, step N, _step title_:", or "For _Solution_ (no step is Now):" when there is no Now step. The entry is always dated today and the work always drafted from today's commits; see the date rule.
+   Show it under "For _Solution_, step N, _step title_:", "For _Solution_ (no step is Now):" when there is no Now step, or "For contract _Contract_:" with no solution. The entry is dated today unless the user names another day; see the date rule.
 
 4. **Show the room, then ask the hours.** Call `get_hours_left` with `client` and `engagementId` (and no date: today). Say, in these words:
    - "Today on _Client_: nothing yet, 8 h left of 8" (or the hours already logged);
@@ -51,7 +60,7 @@ Tools below are the connector's own, called by their plain names. Every check li
    - 0 or "none": confirm filing the entry alone.
 
 6. **On yes, write**, in this order:
-   1. `log_work` with `solution`, `client`, `step` (the Now step's number; omit `step` when no step is Now), `did`, `decisions`, `links`, `next` and `source` (the repository's folder name).
+   1. `log_work` with `solution`, `client`, `step` (the Now step's number; omit `step` when no step is Now), `did`, `decisions`, `links`, `next`, `follows` (the id of the thread this session picked up) and `source` (the repository's folder name). When step 2 found a contract, pass its `id` as `engagementId` too. With no solution, pass `engagementId` instead of `solution` and `step`. If the reply says it was already filed, say so and do not file it again.
    2. `log_time` with `client`, `engagementId`, and `hours` = `day.onThisContract` plus the answer, because `hours` is the day's total on the contract. Add `replace: true` when `day.onThisContract` is above 0.
 
    Report what each reply said: the step it landed on, the hours, the day and the contract. If `log_time` refuses, say why; the entry is already filed, and say so.
@@ -60,4 +69,4 @@ Tools below are the connector's own, called by their plain names. Every check li
 
 - Never call a write tool before the yes, and never with hours the user did not give.
 - Never file hours for another person: a collaborator's hours are theirs to file.
-- A date other than today is the user's to name; pass it as `date` to both `get_hours_left` and `log_time`. Name the date in the room and in the question instead of "today". `log_work` has no date: the journal entry is always dated today, so say so.
+- A date other than today is the user's to name; pass it as `date` to both `get_hours_left` and `log_time`. Name the date in the room and in the question instead of "today". Pass the same `date` to `log_work`.

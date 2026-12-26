@@ -9,8 +9,9 @@ import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
-import { differenceInCalendarMonths, format, subMonths } from "date-fns"
+import { differenceInCalendarMonths, format } from "date-fns"
 import { Pencil } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
@@ -38,23 +39,21 @@ import { useOpenFromQuery } from "@/hooks/use-open-from-query"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useRentByMonth } from "@/hooks/use-rent-by-month"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import { capacityForMonths } from "@/lib/capacity"
 import { balancesAt, bookRows, round2 } from "@/lib/cash-book"
 import { feeChangeEvents } from "@/lib/collaborators"
 import { monthsFrom, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, engagementLabel } from "@/lib/engagements"
 import { buildProjection } from "@/lib/projection"
-import { billingFallsOff, horizonTotals, plannableSources } from "@/lib/projections"
+import { billingFallsOff, editPlanFrom, horizonTotals, plannableSources } from "@/lib/projections"
 import { buildRunway } from "@/lib/runway"
-import { monthHours, planCells } from "@/lib/timecards"
+import { monthHours, planCells, WHOLE_PLAN_MONTHS } from "@/lib/timecards"
 import { say, sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { ContractRow } from "@/components/projections/contracts-section"
 
 /** What Edit Plan holds: the two months just closed (whose hours can go in the plan) and the year ahead. */
-const GRID_BACK = 2
 const GRID_MONTHS_AHEAD = 12
 /** The longest horizon; the projection is built once for it and sliced. */
 const HORIZONS = ["3", "6", "12"] as const
@@ -95,7 +94,7 @@ export function ProjectionsShell() {
   const { data: timecards = [] } = timecardsQuery
   const { data: invoices = [] } = invoicesQuery
 
-  const { apply: applyHours, change: changeDays, undo, setMonthDays } = useApplyHours(user?.id)
+  const { apply: applyHours, change: changeDays, undo, clearUndo, setMonthDays } = useApplyHours(user?.id)
 
   const [params, go] = useViewParams()
   const horizon = HORIZONS.find((h) => h === params.get("months")) ?? "6"
@@ -108,7 +107,7 @@ export function ProjectionsShell() {
   const now = new Date()
   const fromMonth = format(now, "yyyy-MM")
   const today = isoDate(now)
-  const firstMonth = format(subMonths(now, GRID_BACK), "yyyy-MM")
+  const firstMonth = editPlanFrom(fromMonth)
   const gridMonths = differenceInCalendarMonths(parseYearMonth(fromMonth), parseYearMonth(firstMonth)) + GRID_MONTHS_AHEAD
   const lastMonth = monthsFrom(firstMonth, gridMonths).at(-1)!
   const capacityQuery = useCapacityDocs(user?.id, firstMonth, lastMonth)
@@ -153,7 +152,7 @@ export function ProjectionsShell() {
           }
         })
         .sort((a, b) => a.label.localeCompare(b.label)),
-      cells: planCells(engagements, allocations, fromMonth),
+      cells: planCells(engagements, allocations, fromMonth, WHOLE_PLAN_MONTHS),
     }
   }, [engagements, clients, allocations, fromMonth, firstMonth, tr])
   const capacity = useMemo(
@@ -166,8 +165,10 @@ export function ProjectionsShell() {
   const contractRows: ContractRow[] = grid.rows
     .filter(({ source }) => plannableSources([source], allocations, fromMonth).length > 0)
     .map(({ source, name }) => {
-      // ponytail: "last planned" looks at the 12 months planCells covers; a plan further out reads as the last of those.
-      const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.plannedDays > 0).map((c) => c.yearMonth)
+      // As far as "to plan" looks: the whole walk, which stops billing where the budget runs out.
+      // ponytail: with no budget there is no last month, so it looks at a year.
+      const yearEnd = monthsFrom(fromMonth, 12).at(-1)!
+      const planned = [...grid.cells.values()].filter((c) => c.sourceId === source.id && c.billableDays > 0 && (source.budgetDays !== null || c.yearMonth <= yearEnd)).map((c) => c.yearMonth)
       return {
         id: source.id,
         name,
@@ -449,10 +450,16 @@ export function ProjectionsShell() {
               const c = collaborators.find((x) => x.id === a.collaboratorId)
               return c?.isActive ? [{ assignment: a, name: c.name }] : []
             })}
-            onSetAssignment={(assignmentId, yearMonth, days) => setAssignmentDays.mutate({ assignmentId, yearMonth, days })}
+            onSetAssignment={(assignmentId, yearMonth, days) => {
+              clearUndo()
+              setAssignmentDays.mutate({ assignmentId, yearMonth, days })
+            }}
             // Time off is a side read: a slow or failed one leaves the grid up, without Your time.
             capacity={capacityQuery.isSuccess ? capacity : undefined}
-            onSetTimeOff={(yearMonth, daysOff) => setTimeOff.mutate({ yearMonth, daysOff })}
+            onSetTimeOff={(yearMonth, daysOff) => {
+              clearUndo()
+              setTimeOff.mutate({ yearMonth, daysOff })
+            }}
           />
           <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm">
             <p className="flex flex-wrap gap-x-5 gap-y-1">

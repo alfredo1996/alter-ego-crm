@@ -20,6 +20,7 @@ import { ContractTasks } from "@/components/contract/contract-tasks"
 import { ContractTerms } from "@/components/contract/contract-terms"
 import { DayByDay, type DayByDayHandle } from "@/components/contract/day-by-day"
 import { useContractActions } from "@/components/crm/contract-card"
+import { HoursWaiting } from "@/components/plan/hours-waiting"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAuth } from "@/hooks/use-auth"
@@ -40,6 +41,7 @@ import { engagementLabel } from "@/lib/engagements"
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
+import { hoursWaiting } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
 /** One contract's own page. The figures come from lib/contract-page; each section has a file of its own. */
@@ -211,6 +213,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
         <ContractSummary userId={userId} engagement={engagement} timecards={timecards} today={today} />
         <ContractNumbersStrip engagement={engagement} figures={figures} invoicing={invoicing} />
       </div>
+      <HoursWaiting {...hoursWaiting({ engagement, allocations, timecards, today })} currentMonth={figures.currentMonth} />
       {/* Summary beside figures, and the index beside the sections, from xl: below it the app sidebar leaves too little. */}
       <div className="flex flex-col gap-6 xl:flex-row xl:gap-12">
         <OnThisPage

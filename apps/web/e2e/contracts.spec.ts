@@ -57,7 +57,7 @@ test.describe("Contracts", () => {
     for (const link of [timeline.getByRole("link", { name: CONTRACT, exact: true }), timeline.getByRole("link", { name: new RegExp(`^${CONTRACT}, ${CLIENT}`) })]) {
       await link.click()
       await expect(page.getByRole("heading", { name: CONTRACT, level: 1 })).toBeVisible()
-      await expect(page).toHaveTitle("Contract")
+      await expect(page).toHaveTitle(CONTRACT)
       await page.getByRole("main").getByRole("link", { name: "Back to Contracts" }).click()
       await expect(page.getByRole("heading", { name: "Contracts", level: 1 })).toBeVisible()
     }

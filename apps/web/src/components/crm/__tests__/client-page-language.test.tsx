@@ -101,7 +101,7 @@ const CASES = [
     index: ["Contratti", "Fatturazione", "Fatture", "Attività", "Incontri", "Opportunità", "Soluzioni"],
     contract: [
       "1 attivo · 1 chiuso", "Nuovo contratto", "Margine T3 86%", "Verde · 9 set", "5 giorni/mese × 520 € · 20 giorni · si esaurisce ott 2026",
-      "Registra ore", "Aggiungi addendum", "14 di 20 giorni usati · 70%", "Restano 6 giorni a piano · si esaurisce ott 2026",
+      "Registra ore", "Aggiungi addendum", "14 di 20 giorni usati · 70%", "Restano 6 giorni · si esaurisce ott 2026",
       "lug7 gg", "set2 di 5", "Usato", "Pianificato", "lug 2026 – ott 2026, un blocco al mese, larghezza in base a giorni",
       "Usati 14: tu 12, Giulia Neri 2", "MeseGiorni fatturatiRicaviGiulia NeriCostoMargine", "luglio 2026 · registrato", "T3 2026",
       "Cifre pianificate. Un mese concluso usa i giorni registrati.", "Settembre in corso: 16 h · 2 gg di 5 gg a piano",
@@ -130,7 +130,7 @@ const CASES = [
       preview: "Da ott 2026: 520 €/gg · 30 giorni (20 + 10)", cancel: "Annulla", submit: "Salva addendum",
     },
     close: {
-      more: "Altre azioni per Graph", item: "Elimina contratto", title: "Chiudi contratto",
+      more: "Altre azioni per Graph", item: "Chiudi contratto", title: "Chiudi contratto",
       text: "“Graph” ha 112 h registrate, quindi non può essere eliminato: sono le sue ore a confermare le fatture del cliente. Chiudilo invece: conserva ore e fatture e dopo l'ultimo giorno non accetta nuove ore.",
     },
   },
@@ -145,7 +145,7 @@ const CASES = [
     index: ["Contracts", "Billing", "Invoices", "Tasks", "Meetings", "Opportunities", "Solutions"],
     contract: [
       "1 active · 1 closed", "New Contract", "Q3 margin 86%", "Green · 9 Sep", "5 days/month × €520 · 20 days · runs out Oct 2026",
-      "Log Time", "Amend Contract", "14 of 20 days used · 70%", "6 days left at plan · runs out Oct 2026",
+      "Log Time", "Amend Contract", "14 of 20 days used · 70%", "6 days left · runs out Oct 2026",
       "Jul7 d", "Sep2 of 5", "Used", "Planned", "Jul 2026 to Oct 2026, one block per month, width by days",
       "Used 14: you 12, Giulia Neri 2", "MonthDays billedRevenueGiulia NeriTheir costMargin", "July 2026 · logged", "Q3 2026",
       "Planned figures. A month that has ended uses the days logged.", "September in progress: 16 h · 2 d of 5 d planned",
@@ -174,7 +174,7 @@ const CASES = [
       preview: "From Oct 2026: €520/day · 30 days (20 + 10)", cancel: "Cancel", submit: "Save Amendment",
     },
     close: {
-      more: "More actions for Graph", item: "Delete Contract", title: "Close Contract",
+      more: "More actions for Graph", item: "Close Contract", title: "Close Contract",
       text: "“Graph” has 112 h logged, so it can’t be deleted: its hours are what the client’s invoices are checked against. Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.",
     },
   },

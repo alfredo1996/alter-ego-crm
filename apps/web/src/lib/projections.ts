@@ -3,12 +3,21 @@
  * buildRunway, contractRemaining); this only reads their output.
  */
 
+import { parseYearMonth } from "@alter-ego/kernel/dates"
+import { format, subMonths } from "date-fns"
+
 import { isOverBudget } from "@/lib/engagements"
 
 import type { RevenueSource } from "@/lib/engagement-burndown"
 import type { ContractRemaining } from "@/lib/engagements"
 import type { ProjectionMonth } from "@/lib/projection"
 import type { Allocation } from "@/types"
+
+/**
+ * Edit Plan's first month: the two before this one stay in the grid for their hours. An older
+ * month's Use is on Month End only.
+ */
+export const editPlanFrom = (currentMonth: string): string => format(subMonths(parseYearMonth(currentMonth), 2), "yyyy-MM")
 
 /**
  * The plan's contract rows. A contract ended before `fromMonth` with no days typed from then

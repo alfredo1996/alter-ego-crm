@@ -37,7 +37,7 @@ const storage = createJSONStorage<Pick<FinanceSettingsState, "defaultCurrency">>
 export const useFinanceSettingsStore = create<FinanceSettingsState>()(
   persist(
     (set) => ({
-      defaultCurrency: "USD",
+      defaultCurrency: "EUR",
 
       setDefaultCurrency: (defaultCurrency) => set({ defaultCurrency }),
     }),

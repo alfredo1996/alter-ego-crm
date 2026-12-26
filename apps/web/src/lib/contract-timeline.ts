@@ -132,13 +132,15 @@ export function solutionFor(
   solutions: Solution[],
   opportunities: Opportunity[],
 ): TimelineBar["solution"] {
-  for (const s of solutions) {
-    const i = s.steps.findIndex((x) => {
+  const paid = solutions.flatMap((s) =>
+    s.steps.flatMap((x, i) => {
       const p = stepContract(x, opportunities)
-      return p?.type === payer.type && p.id === payer.id
-    })
-    if (i >= 0) return { id: s.id, name: s.name, step: { number: i + 1, title: s.steps[i].title } }
-  }
+      return p?.type === payer.type && p.id === payer.id ? [{ s, i, state: x.state }] : []
+    }),
+  )
+  // Of the steps it pays, in any solution: the Now one, else the first not done, else the last.
+  const hit = paid.find((x) => x.state === "now") ?? paid.find((x) => x.state !== "done") ?? paid.at(-1)
+  if (hit) return { id: hit.s.id, name: hit.s.name, step: { number: hit.i + 1, title: hit.s.steps[hit.i].title } }
   const own = payer.type === "contract" && solutions.find((s) => s.engagementId === payer.id)
   return own ? { id: own.id, name: own.name, step: null } : null
 }
@@ -162,22 +164,21 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     if (ym < (firstLogged.get(t.engagementId) ?? "9")) firstLogged.set(t.engagementId, ym)
     if (ym > (lastLogged.get(t.engagementId) ?? "")) lastLogged.set(t.engagementId, ym)
   }
-  // The Plan's grid, over this quarter, as the Plan burns it.
-  // A contract with no ceiling fills up to today, so the grid also reaches back to each contract's first month.
+  // The Plan's grid as the Plan burns it: never past a contract's budget.
+  // A contract with no ceiling fills up to today, so this grid reaches back to each contract's first month.
   const firstAlloc = new Map<string, string>()
   for (const a of input.allocations) if (a.yearMonth < (firstAlloc.get(a.engagementId) ?? "9")) firstAlloc.set(a.engagementId, a.yearMonth)
   const firstMonth = (e: Engagement, logged: string | undefined): string | null =>
     [e.startMonth, logged, firstAlloc.get(e.id)].filter((x): x is string => !!x).sort()[0] ?? null
   const gridFrom = [thisQuarter.months[0], ...engagements.map((e) => firstMonth(e, firstLogged.get(e.id)) ?? "9")].sort()[0]
-  const planned = new Map<string, number>()
-  for (const c of resolveAllocationGrid({
-    sources: toRevenueSources({ engagements, opportunities: [], clients: [], scenario: "committed" }),
-    allocations: input.allocations,
-    fromMonth: gridFrom,
-    months: differenceInCalendarMonths(parseYearMonth(thisQuarter.months[2]), parseYearMonth(gridFrom)) + 1,
-  })) {
-    planned.set(`${c.sourceId}:${c.yearMonth}`, c.plannedDays)
-  }
+  const sources = toRevenueSources({ engagements, opportunities: [], clients: [], scenario: "committed" })
+  const walk = (fromMonth: string, count: number) =>
+    new Map(
+      resolveAllocationGrid({ sources, allocations: input.allocations, fromMonth, months: count }).map((c) => [`${c.sourceId}:${c.yearMonth}`, c.billableDays]),
+    )
+  const planned = walk(gridFrom, differenceInCalendarMonths(parseYearMonth(thisQuarter.months[2]), parseYearMonth(gridFrom)) + 1)
+  // The quarter's own walk: a capped contract with no start would spend its budget in the months the long one reaches back to.
+  const quarter = walk(thisQuarter.months[0], 3)
 
   const loggedIn = (id: string, ms: string[]) => hoursToDays(ms.reduce((s, ym) => s + (hoursBy.get(`${id}:${ym}`) ?? 0), 0))
   const plannedIn = (id: string, ms: string[]) => ms.reduce((s, ym) => s + (planned.get(`${id}:${ym}`) ?? 0), 0)
@@ -193,7 +194,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     const endDate = contractEndDate(e)
     const ended = !e.isActive || (endDate !== null && endDate < today)
     if (!ended) active += 1
-    thisPlanned += plannedIn(e.id, thisQuarter.months)
+    thisPlanned += thisQuarter.months.reduce((s, ym) => s + (quarter.get(`${e.id}:${ym}`) ?? 0), 0)
     thisLogged += loggedIn(e.id, thisQuarter.months)
 
     // Closed without an end month or an hour: it never ran, so it has no place on a timeline (the Plan leaves it out too).

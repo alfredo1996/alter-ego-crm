@@ -1,11 +1,12 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, screen, waitFor } from "@testing-library/react"
-import { endOfMonth, format, subMonths } from "date-fns"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { addMonths, endOfMonth, format, subDays, subMonths } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clearMockFinance, mockFinance } from "../../../adapter-mock"
 import { QuickAddFab } from "../../quick-add-fab"
+import { RecurringShell } from "../../recurring/recurring-shell"
 import { DashboardShell } from "../dashboard-shell"
 
 const toast = vi.fn()
@@ -47,8 +48,8 @@ describe("DashboardShell, daily writes", () => {
     expect(getAccounts).toHaveBeenCalledTimes(1)
     expect(getCategories).toHaveBeenCalledTimes(1)
     expect(db).not.toHaveProperty("takeAccountBalanceSnapshots")
-    // The only thing the page remembers is that today's net worth snapshot is taken.
-    await waitFor(() => expect(Object.keys(localStorage)).toEqual([`alter-ego-snapshot-${isoDate(new Date())}`]))
+    // The page remembers two things: today's net worth snapshot is taken, and today's due bills are posted.
+    await waitFor(() => expect(Object.keys(localStorage).sort()).toEqual([`alter-ego-generate-due-${isoDate(new Date())}`, `alter-ego-snapshot-${isoDate(new Date())}`]))
   })
 })
 
@@ -153,5 +154,45 @@ describe("DashboardShell, budget alerts", () => {
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Budget exceeded", description: '"Zero" has exceeded its limit.' })),
     )
+  })
+})
+
+describe("DashboardShell, bills past their date", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.restoreAllMocks()
+    clearMockFinance()
+  })
+
+  it("posts them once, as Recurring does, and shows the new balance and date", async () => {
+    const account = await mockFinance.createAccount("u1", { name: "Everyday", type: "checking", currency: "EUR", balance: 1000 })
+    const due = subDays(new Date(), 5)
+    await mockFinance.createRecurringTransaction("u1", {
+      accountId: account.id, type: "expense", amount: 13, currency: "EUR", description: "Phone plan", frequency: "monthly", interval: 1, startDate: due,
+    })
+    const generate = vi.spyOn(mockFinance, "generateDue")
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+    const first = render(<QueryClientProvider client={client}><DashboardShell /></QueryClientProvider>)
+
+    const bills = await screen.findByRole("region", { name: "Upcoming Bills" })
+    // The rule list is read again: the bill's next date is a month on.
+    await waitFor(() => expect(within(bills).queryByText(/Overdue/)).toBeNull())
+    expect(within(bills).getByText(format(addMonths(due, 1), "d MMM"), { exact: false })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText("€987.00").length).toBeGreaterThan(0))
+    first.unmount()
+
+    render(<QueryClientProvider client={client}><RecurringShell /></QueryClientProvider>)
+    await screen.findByRole("heading", { name: "Recurring Transactions" })
+    expect((await screen.findAllByText(format(addMonths(due, 1), "d MMM"), { exact: false })).length).toBeGreaterThan(0)
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect((await mockFinance.getTransactions("u1")).data).toHaveLength(1)
+  })
+
+  it("guards the shared run: a second page mounting while the first posts does not post again", async () => {
+    const generate = vi.spyOn(mockFinance, "generateDue")
+    renderShell()
+    render(<QueryClientProvider client={new QueryClient()}><RecurringShell /></QueryClientProvider>)
+    await screen.findByRole("heading", { name: "Dashboard" })
+    expect(generate).toHaveBeenCalledTimes(1)
   })
 })

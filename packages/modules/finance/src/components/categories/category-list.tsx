@@ -1,6 +1,7 @@
 "use client"
 
 
+import { type DateRange } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -18,6 +19,7 @@ import { Fragment, useRef } from "react"
 
 import { useCategoryName } from "../../hooks/use-category-name"
 import { useFinanceLabels } from "../../hooks/use-finance-labels"
+import { transactionsHref } from "../../lib/transactions-href"
 
 import type { CategoryGroupView } from "../../lib/category-groups"
 import type { Category } from "../../types"
@@ -26,6 +28,8 @@ interface CategoryListProps {
   groups: CategoryGroupView[]
   /** categoryId to the month's spend; left out while it loads or if it failed: no amounts, no "Not used". */
   spend?: Map<string, number>
+  /** The dates `spend` adds up. */
+  range: DateRange
   /** Money out, as the page writes it: "−€950.00". */
   formatOut: (amount: number) => string
   onEdit: (category: Category) => void
@@ -37,6 +41,7 @@ function CategoryRow({
   category,
   child = false,
   amount,
+  range,
   formatOut,
   onEdit,
   onDelete,
@@ -45,6 +50,7 @@ function CategoryRow({
   category: Category
   child?: boolean
   amount: number | undefined
+  range: DateRange
   formatOut: (amount: number) => string
   onEdit: (category: Category) => void
   onDelete: (category: Category) => void
@@ -61,7 +67,8 @@ function CategoryRow({
       )}
     >
       <Link
-        href={`/transactions?categoryId=${category.id}`}
+        // With an amount, the list behind it; without one, the whole history rather than an empty list.
+        href={transactionsHref({ categoryId: category.id, ...(amount ? { type: "expense", range } : {}) })}
         className={cn(
           "flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           child ? "text-[13.5px] text-subtle-foreground" : "text-sm max-sm:text-[15px]",
@@ -129,7 +136,7 @@ function CategoryRow({
 }
 
 /** One card per group: its name, the month's spend, then its categories with their children indented. */
-export function CategoryList({ groups, spend, formatOut, onEdit, onDelete, onReset }: CategoryListProps) {
+export function CategoryList({ groups, spend, range, formatOut, onEdit, onDelete, onReset }: CategoryListProps) {
   const t = useTranslations("finance")
   const labels = useFinanceLabels()
   return (
@@ -156,9 +163,9 @@ export function CategoryList({ groups, spend, formatOut, onEdit, onDelete, onRes
             <ul className="pb-1.5">
               {roots.map(({ category, children }) => (
                 <Fragment key={category.id}>
-                  <CategoryRow category={category} amount={spend?.get(category.id)} formatOut={formatOut} onEdit={onEdit} onDelete={onDelete} onReset={onReset} />
+                  <CategoryRow category={category} amount={spend?.get(category.id)} range={range} formatOut={formatOut} onEdit={onEdit} onDelete={onDelete} onReset={onReset} />
                   {children.map((child) => (
-                    <CategoryRow key={child.id} category={child} child amount={spend?.get(child.id)} formatOut={formatOut} onEdit={onEdit} onDelete={onDelete} onReset={onReset} />
+                    <CategoryRow key={child.id} category={child} child amount={spend?.get(child.id)} range={range} formatOut={formatOut} onEdit={onEdit} onDelete={onDelete} onReset={onReset} />
                   ))}
                 </Fragment>
               ))}

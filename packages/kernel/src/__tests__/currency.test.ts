@@ -28,6 +28,13 @@ describe("formatCurrency", () => {
     expect(result).toContain("99")
   })
 
+  it.each([
+    ["it-IT", "3.392,54\u00a0€"],
+    ["en-IE", "€3,392.54"],
+  ])("separates the thousands of a four-digit amount (%s)", (locale, expected) => {
+    expect(formatCurrency(3392.54, "EUR", locale)).toBe(expected)
+  })
+
   it("respects custom locale", () => {
     const result = formatCurrency(1234.56, "USD", "en-US")
     expect(result).toBe("$1,234.56")

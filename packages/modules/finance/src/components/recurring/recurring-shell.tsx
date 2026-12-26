@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate, isoDate } from "@alter-ego/kernel/dates"
+import { formatDate } from "@alter-ego/kernel/dates"
 import { DataTableCard } from "@alter-ego/ui/page/data-table-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -14,7 +14,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { Plus, AlertCircle } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { type z } from "zod"
 
 import { ConfirmDeleteDialog } from "../confirm-delete-dialog"
@@ -53,7 +53,7 @@ export function RecurringShell() {
   const createRule = useCreateRecurring(user?.id)
   const updateRule = useUpdateRecurring(user?.id)
   const deleteRule = useDeleteRecurring(user?.id)
-  const generateDue = useGenerateDue(user?.id)
+  useGenerateDue(user?.id)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<RecurringTransaction | null>(null)
@@ -65,18 +65,6 @@ export function RecurringShell() {
   // first opened, and the count shows from then on. Until then the tab has no count.
   const [suggestedOpened, setSuggestedOpened] = useState(tab === "suggested")
   const suggestions = useSuspectedSubscriptions(suggestedOpened)
-
-  // Generate due transactions once per day
-  useEffect(() => {
-    if (!user?.id) return
-    const today = isoDate(new Date())
-    const key = `alter-ego-generate-due-${today}`
-    if (localStorage.getItem(key)) return
-    generateDue.mutate(undefined, {
-      onSuccess: () => localStorage.setItem(key, "1"),
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id])
 
   function handleCreate() {
     setEditingRule(null)

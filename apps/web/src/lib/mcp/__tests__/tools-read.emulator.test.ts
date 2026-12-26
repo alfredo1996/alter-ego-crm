@@ -1744,13 +1744,22 @@ describe("get_hours_left", () => {
     await callTool("log_time", { engagementId: migrazione.id, date: day, hours: 0 })
   })
 
+  it("says hours scheduled ahead as taken: free, not left", async () => {
+    const gammaClient = await admin.createClient(userId, { name: "Delta Srl" })
+    const id = await seedEngagement({ clientId: gammaClient.id, dailyRate: 800, defaultDaysPerMonth: 1, contractedDays: 2, name: "Delta Build" })
+    await admin.setTimecard(userId, { engagementId: id, date: "2099-01-12", hours: 8, notes: null })
+    const { payload } = await callTool("get_hours_left", { engagementId: id, date: day })
+    expect(payload).toMatchObject({ contractLeft: { daysLeft: 1, hoursLeft: 8 } })
+    expect(payload.summary).toContain("Contract: 1 day free (8 h), counting the hours already scheduled.")
+  })
+
   it("reports the contract's days left where log_time starts refusing", async () => {
     await admin.setTimecard(userId, { engagementId: gamma, date: "2026-05-12", hours: 10, notes: null })
     const { payload } = await callTool("get_hours_left", { engagementId: gamma, date: day })
     expect(payload).toMatchObject({ contractLeft: { daysLeft: 0.75, hoursLeft: 6 }, most: 6, binds: "contract" })
     const above = await callTool("log_time", { engagementId: gamma, date: day, hours: 6.25 })
     expect(above.isError).toBe(true)
-    expect(JSON.stringify(above.payload)).toContain("The contract has 6 h left")
+    expect(JSON.stringify(above.payload)).toContain("The contract has 6 h free, counting the hours already scheduled.")
     const at = await callTool("log_time", { engagementId: gamma, date: day, hours: 6 })
     expect(at.isError).toBe(false)
     // The hours are in now: the same day shows them as logged, and nothing more to add.
