@@ -44,6 +44,7 @@ import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, storedFiles } from "@/lib/invoice-files"
+import { assertJournalLinks, journalCascade } from "@/lib/journal-threads"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   assignmentFields,
@@ -53,6 +54,7 @@ import {
   normalizeCollaboratorFee,
   normalizePriceChanges,
   normalizeJournalEntry,
+  journalFields,
   normalizeSolutionDomain,
   normalizeSolutionGraph,
   normalizeSolutionKind,
@@ -646,6 +648,36 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
   const docRef = (userId: string, colName: string, docId: string) => {
     const db = getFirebaseDb()
     return doc(db, `users/${userId}/${colName}/${docId}`)
+  }
+
+  /** A delete or a move applied to the journal, pointers included (lib/journal-threads). One batch up to 500 writes. */
+  async function changeJournal(userId: string, change: Parameters<typeof journalCascade>[1]): Promise<void> {
+    const snap = await getDocs(col(userId, "journal"))
+    const { deletes, updates } = journalCascade(snap.docs.map((d) => mapJournalEntry(docData(d))), change)
+    const writes = new Map(updates.map((u) => [docRef(userId, "journal", u.id).path, u.fields]))
+    await commitInChunks(
+      [...updates.map((u) => u.id), ...deletes].map((id) => docRef(userId, "journal", id)),
+      (batch, ref) => {
+        const fields = writes.get(ref.path)
+        if (fields) batch.update(ref, { ...fields, updatedAt: now() })
+        else batch.delete(ref)
+      },
+    )
+  }
+
+  const journalReader = (userId: string): Parameters<typeof assertJournalLinks>[2] => {
+    const read = async (name: string, id: string) => {
+      const snap = await getDoc(docRef(userId, name, id))
+      return snap.exists() ? docData(snap) : null
+    }
+    return {
+      entry: async (id) => {
+        const d = await read("journal", id)
+        return d && mapJournalEntry(d)
+      },
+      engagement: (id) => read("engagements", id) as Promise<{ clientId: string } | null>,
+      solution: (id) => read("solutions", id) as Promise<{ clientId: string } | null>,
+    }
   }
 
   const now = () => serverTimestamp()
@@ -1268,6 +1300,17 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       // arrayUnion or a transaction if two writers ever matter.
       if (input.amendments !== undefined) updates.amendments = input.amendments
       await updateDoc(ref, updates)
+      // After the contract and its solutions name the new client: the rules allow an entry's clientId
+      // to change only to the one its contract or solution has. The edit form sends clientId on every
+      // save, so a retry finishes.
+      if (input.clientId !== undefined) {
+        const clientId = input.clientId
+        const moved = await getDocs(query(col(userId, "solutions"), where("engagementId", "==", engagementId)))
+        const moving = new Set(moved.docs.map((d) => d.id))
+        await changeJournal(userId, (j) =>
+          (j.engagementId === engagementId || (j.solutionId !== null && moving.has(j.solutionId))) && j.clientId !== clientId ? { clientId } : null,
+        )
+      }
       const snap = await readBack(ref)
       return mapEngagement(docData(snap))
     },
@@ -1295,6 +1338,8 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
           snaps.flatMap((s) => s.docs.map((d) => d.ref)),
           (batch, ref) => batch.update(ref, { engagementId: null, clientId })
         )
+        // Journal entries that also have a solution stay there; the ones only on the contract go with it.
+        await changeJournal(userId, (j) => (j.engagementId !== engagementId ? null : j.solutionId ? { engagementId: null } : "delete"))
       }
       const batch = writeBatch(getFirebaseDb())
       batch.delete(docRef(userId, "engagements", engagementId))
@@ -1495,7 +1540,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
     },
 
     async deleteSolution(userId: string, solutionId: string): Promise<void> {
-      await deleteAllDocs(query(col(userId, "journal"), where("solutionId", "==", solutionId)))
+      await changeJournal(userId, (j) => (j.solutionId !== solutionId ? null : j.engagementId ? { solutionId: null } : "delete"))
       await deleteDoc(docRef(userId, "solutions", solutionId))
     },
 
@@ -1514,40 +1559,30 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
 
     // Every field, null included: the rules require each one to be present.
     async createJournalEntry(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
-      const ref = await addDoc(col(userId, "journal"), {
-        userId,
-        solutionId: input.solutionId,
-        clientId: input.clientId,
-        kind: input.kind ?? "work",
-        date: input.date,
-        stepTitle: input.stepTitle ?? null,
-        text: input.text.trim(),
-        decisions: input.decisions ?? [],
-        links: input.links ?? [],
-        next: input.next ?? null,
-        source: input.source ?? null,
-        createdAt: now(),
-        updatedAt: now(),
-      })
+      const fields = journalFields(input)
+      const ref = doc(col(userId, "journal"))
+      await assertJournalLinks({ id: ref.id, ...fields }, null, journalReader(userId))
+      await setDoc(ref, { userId, ...fields, createdAt: now(), updatedAt: now() })
       return mapJournalEntry(docData(await readBack(ref)))
     },
 
     async updateJournalEntry(userId: string, entryId: string, input: UpdateJournalEntryInput): Promise<JournalEntry> {
       const ref = docRef(userId, "journal", entryId)
-      const updates: Record<string, unknown> = { updatedAt: now() }
-      if (input.date !== undefined) updates.date = input.date
-      if (input.stepTitle !== undefined) updates.stepTitle = input.stepTitle
-      if (input.text !== undefined) updates.text = input.text.trim()
-      if (input.decisions !== undefined) updates.decisions = input.decisions
-      if (input.links !== undefined) updates.links = input.links
-      if (input.next !== undefined) updates.next = input.next
-      if (input.source !== undefined) updates.source = input.source
-      await updateDoc(ref, updates)
+      const updates: Record<string, unknown> = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined))
+      if (typeof input.text === "string") updates.text = input.text.trim()
+      // Where it lives and what it points at are checked against the stored entry.
+      if (["engagementId", "solutionId", "follows", "replaces"].some((k) => k in updates)) {
+        const snap = await getDoc(ref)
+        if (!snap.exists()) throw new Error("Journal entry not found")
+        const before = mapJournalEntry(docData(snap))
+        await assertJournalLinks({ ...before, ...updates }, before, journalReader(userId))
+      }
+      await updateDoc(ref, { ...updates, updatedAt: now() })
       return mapJournalEntry(docData(await readBack(ref)))
     },
 
     async deleteJournalEntry(userId: string, entryId: string): Promise<void> {
-      await deleteDoc(docRef(userId, "journal", entryId))
+      await changeJournal(userId, (j) => (j.id === entryId ? "delete" : null))
     },
 
     // The personal finance plugin's slice: it takes the Firestore getter, and keeps its own SDK helpers.

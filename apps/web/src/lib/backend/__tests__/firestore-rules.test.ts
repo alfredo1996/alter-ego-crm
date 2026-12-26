@@ -20,6 +20,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore"
 import { beforeAll, describe, it, expect } from "vitest"
 
@@ -1142,13 +1143,44 @@ describe("journal validation", () => {
   })
   it("rejects an unknown kind, a blank or over-long id, a bad date and another user's entry", async () => {
     for (const bad of [
-      { kind: "call" }, { kind: null }, { solutionId: "" }, { solutionId: null }, { clientId: "" },
+      { kind: "call" }, { kind: null }, { solutionId: "" }, { solutionId: null }, { solutionId: null, engagementId: null }, { clientId: "" },
+      { engagementId: "" }, { engagementId: 3 }, { engagementId: "x".repeat(201) }, { time: "9:30" }, { time: "24:00" }, { time: 930 },
+      { follows: "" }, { follows: "x".repeat(201) }, { replaces: "j1" }, { kind: "event", replaces: "j1" },
       { date: "2026-02-30x" }, { date: "7 Nov" }, { userId: OTHER },
     ]) {
       await expect(setDoc(mine("journal"), validJournalEntry(bad)), JSON.stringify(bad)).rejects.toThrow()
     }
     await expect(setDoc(theirs("journal"), validJournalEntry({ userId: OTHER }))).rejects.toThrow()
   })
+  it("accepts the new fields, a contract with no solution, an event and a decision that replaces", async () => {
+    await setDoc(mine("journal"), validJournalEntry({ engagementId: "e1", time: "09:30", follows: "j1", replaces: null }))
+    await setDoc(mine("journal"), validJournalEntry({ solutionId: null, engagementId: "e1", kind: "event", decisions: [] }))
+    await setDoc(mine("journal"), validJournalEntry({ kind: "decision", decisions: [], replaces: "j1" }))
+    await expect(setDoc(mine("journal"), validJournalEntry({ kind: "event" }))).rejects.toThrow()
+  })
+  it("moves an entry between contracts and solutions, never leaving it with neither", async () => {
+    const ref = mine("journal")
+    await setDoc(ref, validJournalEntry())
+    await updateDoc(ref, { engagementId: "e1" })
+    await updateDoc(ref, { solutionId: null })
+    await updateDoc(ref, { engagementId: "e2", follows: "j1", time: "10:00" })
+    await expect(updateDoc(ref, { engagementId: null })).rejects.toThrow()
+  })
+  it.each([["engagements", "engagementId"], ["solutions", "solutionId"]] as const)(
+    "changes the client only to the one its %s document has, in the same batch too",
+    async (collection, field) => {
+      const parent = mine(collection)
+      await setDoc(parent, collection === "solutions" ? validSolution({ clientId: "c2" }) : validEngagement({ clientId: "c2" }))
+      const ref = mine("journal")
+      await setDoc(ref, validJournalEntry({ [field]: parent.id }))
+      await expect(updateDoc(ref, { clientId: "c3" })).rejects.toThrow()
+      await updateDoc(ref, { clientId: "c2" })
+      const batch = writeBatch(parent.firestore)
+      batch.update(parent, { clientId: "c4" })
+      batch.update(ref, { clientId: "c4" })
+      await batch.commit()
+    },
+  )
   it("pins the text caps and the list sizes", async () => {
     await setDoc(mine("journal"), validJournalEntry({ text: "x".repeat(JOURNAL_TEXT_MAX), next: "x".repeat(JOURNAL_LINE_MAX) }))
     for (const bad of [
@@ -1160,11 +1192,10 @@ describe("journal validation", () => {
     }
     await setDoc(mine("journal"), validJournalEntry({ decisions: listOf(MAX_JOURNAL_DECISIONS), links: listOf(MAX_JOURNAL_LINKS) }))
   })
-  it("never lets an update change the solution or the kind", async () => {
+  it("never lets an update change the kind, or the client on its own", async () => {
     const ref = mine("journal")
     await setDoc(ref, validJournalEntry())
     await updateDoc(ref, { text: "Edited" })
-    await expect(updateDoc(ref, { solutionId: "s2" })).rejects.toThrow()
     await expect(updateDoc(ref, { kind: "decision" })).rejects.toThrow()
     await expect(updateDoc(ref, { clientId: "c2" })).rejects.toThrow()
     await expect(updateDoc(ref, { text: "x".repeat(JOURNAL_TEXT_MAX + 1) })).rejects.toThrow()

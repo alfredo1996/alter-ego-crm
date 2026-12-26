@@ -8,7 +8,7 @@ import type { JournalEntry, Meeting, SolutionStep } from "@/types"
 const at = (day: number) => new Date(2026, 10, day)
 
 const entry = (o: Partial<JournalEntry>): JournalEntry => ({
-  id: "e", userId: "u", solutionId: "s1", clientId: "c1", kind: "work", date: "2026-11-07", stepTitle: null,
+  id: "e", userId: "u", solutionId: "s1", engagementId: null, clientId: "c1", kind: "work", date: "2026-11-07", time: null, follows: null, replaces: null, stepTitle: null,
   text: "Did", decisions: [], links: [], next: null, source: null, createdAt: at(7), updatedAt: at(7), ...o,
 })
 

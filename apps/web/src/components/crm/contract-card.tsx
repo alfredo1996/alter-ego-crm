@@ -25,6 +25,7 @@ import { ContractMarginTable, MarginPill, type ContractMargin } from "@/componen
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
+import { useJournal } from "@/hooks/use-journal"
 import { fetchTimecards, useTimecards } from "@/hooks/use-timecards"
 import {
   allocationsAfterEnd,
@@ -91,6 +92,7 @@ export function useContractActions({
   const createEngagement = useCreateEngagement(userId)
   const updateEngagement = useUpdateEngagement(userId)
   const deleteEngagement = useDeleteEngagement(userId)
+  const journal = useJournal(userId).data ?? []
   const queryClient = useQueryClient()
   const t = useTranslations()
 
@@ -159,6 +161,8 @@ export function useContractActions({
       ) / 100
     : 0
   const closing = deletingHours > 0 && !!deletingEngagement?.isActive
+  // Entries on no solution go with the contract (lib/journal-threads).
+  const onlyHere = journal.filter((e) => e.engagementId === deletingEngagement?.id && !e.solutionId).length
   const hoursSentence = deletingEngagement
     ? t("contractCard.delete.hours", { name: engagementLabel(deletingEngagement), hours: deletingHours })
     : ""
@@ -244,7 +248,7 @@ export function useContractActions({
         title={closing ? t("contractCard.close") : t("contractCard.deleteContract")}
         description={
           deletingHours === 0
-            ? t("contractCard.delete.leaves")
+            ? [t("contractCard.delete.leaves"), ...(onlyHere > 0 ? [t("contractCard.delete.journal", { n: onlyHere })] : [])].join(" ")
             : closeError
               ? `${hoursSentence} ${closeError}`
             : closing

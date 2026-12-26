@@ -236,7 +236,7 @@
             && isIsoDate(d.date)
             && (d.time == null || (d.time is string && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
             && (d.health == null || d.health in ['green', 'yellow', 'red'])
-            && isShortString(d.text, 5000)
+            && isShortString(d.text, 20000)
             && isStamped(d);
         }
         allow read, delete: if isOwner(userId);
@@ -397,35 +397,55 @@
           && validSolution(incoming());
       }
 
-      // ── Journal (work sessions and decisions on a solution) ───────────────
+      // ── Journal (work sessions, decisions and events) ─────────────────────
       //
-      // Shaped like meetings: a new collection whose every writer writes every field, so one
-      // function covers create and update (incoming() is the merged document). decisions and
-      // links are checked for type and size only, like tasks.labels: zod checks each line on
-      // write and the read drops a malformed one. The caps are the JOURNAL_* constants in
-      // schemas.ts; the rules tests pin the two. solutionId and kind never change.
+      // An entry is on a contract, a solution or both, never neither. The fields an entry had
+      // before it knew its contract stay required; engagementId, time, follows and replaces are
+      // read with get(), so the live bundle's writes and the entries it wrote still pass.
+      // decisions and links are checked for type and size only, like tasks.labels: zod checks
+      // each line on write and the read drops a malformed one. The caps are the JOURNAL_*
+      // constants in schemas.ts; the rules tests pin the two. kind never changes.
+      //
+      // The pointers (engagementId, solutionId, follows, replaces) are not looked up here: the
+      // adapters check them (assertJournalLinks). Only a clientId change is looked up: it must be
+      // the client of the contract or the solution the entry names, so it moves only with them.
 
       match /journal/{entryId} {
         function journalKeys() {
-          return ['userId', 'solutionId', 'clientId', 'kind', 'date', 'stepTitle', 'text', 'decisions', 'links', 'next',
-                  'source', 'createdAt', 'updatedAt'];
+          return ['userId', 'solutionId', 'engagementId', 'clientId', 'kind', 'date', 'time', 'follows', 'replaces',
+                  'stepTitle', 'text', 'decisions', 'links', 'next', 'source', 'createdAt', 'updatedAt'];
         }
         function journalRequired() {
           return ['userId', 'solutionId', 'clientId', 'kind', 'date', 'stepTitle', 'text', 'decisions', 'links', 'next', 'source'];
         }
+        function isPointer(p) {
+          return p == null || isShortString(p, 200);
+        }
         function validJournalEntry(d) {
-          return isShortString(d.solutionId, 200)
+          return isPointer(d.solutionId)
+            && isPointer(d.get('engagementId', null))
+            && (d.solutionId != null || d.get('engagementId', null) != null)
             && isShortString(d.clientId, 200)
-            && d.kind in ['work', 'decision']
+            && d.kind in ['work', 'decision', 'event']
             && isIsoDate(d.date)
+            && (d.get('time', null) == null
+                || (d.time is string && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+            && isPointer(d.get('follows', null))
+            && isPointer(d.get('replaces', null))
+            && (d.get('replaces', null) == null || d.kind == 'decision')
             && (d.stepTitle == null || isShortString(d.stepTitle, 200))
-            && isShortString(d.text, 5000)
+            && isShortString(d.text, 20000)
             && d.decisions is list && d.decisions.size() <= 10
             && (d.kind == 'work' || d.decisions.size() == 0)
             && d.links is list && d.links.size() <= 10
             && isOptionalString(d.next, 500)
             && (d.source == null || isShortString(d.source, 100))
             && isStamped(d);
+        }
+        // getAfter: the contract or the solution as this write (or its batch) leaves it.
+        function isClientOf(name, id, clientId) {
+          return id != null
+            && getAfter(/databases/$(database)/documents/users/$(userId)/$(name)/$(id)).data.clientId == clientId;
         }
         allow read, delete: if isOwner(userId);
         allow create: if isOwner(userId)
@@ -434,9 +454,10 @@
         allow update: if isOwner(userId)
           && isClosedUpdate(userId, journalKeys(), journalRequired())
           && validJournalEntry(incoming())
-          && incoming().solutionId == resource.data.solutionId
-          && incoming().clientId == resource.data.clientId
-          && incoming().kind == resource.data.kind;
+          && incoming().kind == resource.data.kind
+          && (incoming().clientId == resource.data.clientId
+              || isClientOf('engagements', incoming().get('engagementId', null), incoming().clientId)
+              || isClientOf('solutions', incoming().solutionId, incoming().clientId));
       }
 
       // ── Invoices (a customer's record of issued paper) ────────────────────

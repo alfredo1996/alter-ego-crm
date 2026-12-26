@@ -170,6 +170,21 @@ describe("The contract dialogs", () => {
   })
 })
 
+describe("Delete Contract", () => {
+  it("says how many journal entries are only on it, and go with it", async () => {
+    const entry = (id: string, solutionId: string | null) => ({ id, engagementId: "e1", solutionId })
+    DATA.getJournal = [entry("j1", null), entry("j2", null), entry("j3", "s1")]
+    try {
+      await renderPage()
+      await menu("Delete Contract")
+      const dialog = await screen.findByRole("alertdialog", { name: "Delete Contract" })
+      expect(dialog).toHaveTextContent("So do its invoices. 2 journal entries only on this contract are deleted with it.")
+    } finally {
+      delete DATA.getJournal
+    }
+  })
+})
+
 describe("Close Contract", () => {
   // Hours make Delete a Close; the contract has no start, so it closes on today.
   const contract = (DATA.getEngagements as Record<string, unknown>[])[0]

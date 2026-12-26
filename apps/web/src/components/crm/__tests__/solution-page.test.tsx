@@ -524,6 +524,21 @@ describe("Edit Details and Delete Solution", () => {
     await waitFor(() => expect(button("More actions")).toHaveFocus())
   })
 
+  it("says how many journal entries go with the solution: the ones on no contract", async () => {
+    const stored = DATA.getJournal
+    DATA.getJournal = [{ id: "j1", solutionId: "s1", engagementId: null }, { id: "j2", solutionId: "s1", engagementId: "e1" }].map((e) => ({
+      ...e, clientId: "c1", kind: "work", date: "2026-10-01", text: e.id, decisions: [], links: [], createdAt: new Date(),
+    }))
+    try {
+      await show()
+      fireEvent.keyDown(button("More actions"), { key: "Enter" })
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Solution" }))
+      expect(await screen.findByRole("alertdialog", { name: "Delete Solution" })).toHaveTextContent("1 journal entry only on this solution is deleted with it.")
+    } finally {
+      DATA.getJournal = stored
+    }
+  })
+
   it("deletes from More after Delete Solution, goes back to the catalog and says so", async () => {
     await show()
     // Radix opens a menu on pointerdown, or on Enter from the keyboard.
@@ -805,7 +820,7 @@ describe("the journal", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) }))
   afterEach(() => vi.useRealTimers())
   const entry = (o: Partial<JournalEntry>): JournalEntry => ({
-    id: "j1", userId: "u1", solutionId: "s4", clientId: "c1", kind: "work", date: "2026-10-27", stepTitle: "MVP on the client's server",
+    id: "j1", userId: "u1", solutionId: "s4", engagementId: null, clientId: "c1", kind: "work", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: "MVP on the client's server",
     text: "Loading rewritten as idempotent Cypher.", decisions: [], links: [], next: null, source: null,
     createdAt: new Date(2026, 9, 27), updatedAt: new Date(2026, 9, 27), ...o,
   })
@@ -829,7 +844,7 @@ describe("the journal", () => {
     ]
     await withJournal(entries, async () => {
       expect(rows()).toEqual([
-        "27 OctWork sessionStep 2Loading rewritten as idempotent Cypher.Next: One nightly run.PR #7Filed from Claude Code · guest-360EditDelete",
+        "27 OctWork sessionStep 2Loading rewritten as idempotent Cypher.Next: One nightly run. OpenPR #7Filed from Claude Code · guest-360EditDelete",
         "27 OctDecisionStep 2Spend goes to the booking holder.",
         "25 OctCall: Status callFrom Meetings",
         "22 OctDecisionStep 2Keep the old hotels.EditDelete",
@@ -871,7 +886,7 @@ describe("the journal", () => {
         {
           solutionId: "s4", clientId: "c1", kind: "work", date: format(new Date(), "yyyy-MM-dd"), text: "Installed the stack.",
           stepTitle: "MVP on the client's server", decisions: ["Use the bundle.", "Skip the backup test."],
-          links: ["PR #6", "https://example.com/pull/6"], next: "Test restore.",
+          links: ["PR #6", "https://example.com/pull/6"], next: "Test restore.", engagementId: "e4", time: null, follows: null,
         },
       ])
     })
@@ -952,6 +967,55 @@ describe("the journal", () => {
         "Decided: at most 500 characters",
       ])
       expect(writes.createJournalEntry).not.toHaveBeenCalled()
+    })
+  })
+
+  it("files a decision with its time, what it continues and replaces, offering only this solution's and this contract's entries", async () => {
+    const entries = [
+      entry({ id: "j1", next: "Pick the store." }),
+      entry({ id: "j2", kind: "decision", date: "2026-10-22", text: "Keep the old hotels.", stepTitle: null }),
+      entry({ id: "j3", solutionId: null, engagementId: "e4", date: "2026-10-23", text: "On the contract." }),
+      entry({ id: "j4", solutionId: "s1", text: "Another solution." }),
+    ]
+    await withJournal(entries, async () => {
+      fireEvent.click(button("Log Work"))
+      const dialog = await screen.findByRole("dialog", { name: "Log Work" })
+      await pick(within(dialog).getByRole("combobox", { name: "Type" }), "Decision")
+      expect(within(dialog).queryByRole("textbox", { name: "Decided" })).not.toBeInTheDocument()
+      fireEvent.keyDown(within(dialog).getByRole("combobox", { name: "Continues" }), { key: "Enter" })
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+        "Nothing", "27 Oct: Loading rewritten as idempotent Cypher.", "23 Oct: On the contract.", "22 Oct: Keep the old hotels.",
+      ])
+      fireEvent.keyDown(screen.getByRole("option", { name: "27 Oct: Loading rewritten as idempotent Cypher." }), { key: "Enter" })
+      await pick(within(dialog).getByRole("combobox", { name: "Replaces" }), "22 Oct: Keep the old hotels.")
+      fireEvent.change(within(dialog).getByLabelText("Time"), { target: { value: "15:30" } })
+      type(within(dialog).getByRole("textbox", { name: "Decision" }), "Drop the old hotels.")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Log Work" }))
+      await waitFor(() => expect(writes.createJournalEntry).toHaveBeenCalledTimes(1))
+      expect(writes.createJournalEntry.mock.calls[0]).toMatchObject([
+        "u1",
+        { solutionId: "s4", engagementId: "e4", kind: "decision", time: "15:30", follows: "j1", replaces: "j2", text: "Drop the old hotels." },
+      ])
+    })
+  })
+
+  it("says what an entry continues, whether its next step still waits, and what was replaced", async () => {
+    const entries = [
+      entry({ id: "j1", next: "Pick the store." }),
+      entry({ id: "j2", kind: "event", date: "2026-10-28", time: "09:00", text: "Store picked.", follows: "j1", next: "Load it." }),
+      entry({ id: "j3", kind: "decision", date: "2026-10-22", text: "Keep the old hotels.", stepTitle: null }),
+      entry({ id: "j4", kind: "decision", date: "2026-10-23", text: "Drop them.", stepTitle: null, replaces: "j3" }),
+    ]
+    await withJournal(entries, async () => {
+      const row = (text: string) => within(journalOf()).getAllByRole("listitem").find((li) => li.textContent!.includes(text))!
+      expect(row("Store picked.")).toHaveTextContent("Event09:00")
+      expect(row("Store picked.")).toHaveTextContent("Continues 27 Oct: Loading rewritten as idempotent Cypher.")
+      expect(row("Store picked.")).toHaveTextContent("Next: Load it. Open")
+      expect(row("Next: Pick the store.")).toHaveTextContent("Next: Pick the store. Picked up")
+      expect(row("Replaced by")).toHaveTextContent("DecisionReplacedReplaced by 23 Oct: Drop them.")
+      expect(row("Replaces 22 Oct")).toHaveTextContent("Replaces 22 Oct: Keep the old hotels.")
+      fireEvent.click(within(journalOf()).getByRole("button", { name: "Events" }))
+      expect(rows()).toHaveLength(1)
     })
   })
 
