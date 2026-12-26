@@ -13,10 +13,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alter-ego/ui/ui/tabs"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
+import { isValid, parseISO } from "date-fns"
 import { ArrowRight, Check, ChevronDown, CircleCheck, Plus, Undo2 } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useId, useMemo, useState, type ComponentProps, type ReactNode } from "react"
+import { useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
@@ -38,6 +39,7 @@ import { useInvoices, useUpdateInvoice } from "@/hooks/use-invoices"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTasks, useUpdateTask } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useViewParams } from "@/hooks/use-view-params"
 import { buildCompanyCalendar, groupByPeriod, nextDays, overdueItems, overdueSummary } from "@/lib/company-calendar"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
@@ -105,11 +107,22 @@ export function DeadlinesShell() {
   const [editing, setEditing] = useState<CompanyDeadline | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [invoiceSheet, setInvoiceSheet] = useState<InvoiceSheetState | null>(null)
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
-  const [view, setView] = useState("list")
+  // The view, the source and the picked day are the address, so Back returns to them.
+  const [params, go] = useViewParams()
+  const view = params.get("view") === "calendar" ? "calendar" : "list"
+  const source = Object.keys(SOURCES).find((s) => s === params.get("source") && (hasInvoicing || s !== "invoice")) ?? null
+  const asked = params.get("day") ?? ""
+  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(asked) && isValid(parseISO(asked)) ? asked : null
   const [search, setSearch] = useState("")
-  const [source, setSource] = useState<string | null>(null)
   const [allDone, setAllDone] = useState(false)
+  const toOverdue = useRef(false)
+  // The overdue section's ref, and called for one already there: Radix mounts the list after the view has changed.
+  const showOverdue = (section: HTMLElement | null) => {
+    if (!section || !toOverdue.current) return
+    toOverdue.current = false
+    section.focus({ preventScroll: true })
+    section.scrollIntoView()
+  }
   const id = useId()
 
   const today = formatDate(new Date(), "yyyy-MM-dd", "en")
@@ -262,7 +275,7 @@ export function DeadlinesShell() {
   const dayItems = selectedDate ? shown.filter((i) => i.date === selectedDate) : []
   const clearFilters = () => {
     setSearch("")
-    setSource(null)
+    go({ source: null })
   }
   const noMatch = (
     <EmptyPrompt
@@ -296,7 +309,7 @@ export function DeadlinesShell() {
         }
       />
 
-      <Tabs value={view} onValueChange={setView} className="flex flex-col gap-4">
+      <Tabs value={view} onValueChange={(v) => go({ view: v === "list" ? null : v })} className="flex flex-col gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
           <FilterBar
             className="min-w-0 sm:flex-[1_1_480px]"
@@ -310,7 +323,7 @@ export function DeadlinesShell() {
               options={Object.entries(SOURCES)
                 .filter(([value]) => hasInvoicing || value !== "invoice")
                 .map(([value, s]) => ({ value, label: t(s.label) }))}
-              onValueChange={setSource}
+              onValueChange={(s) => go({ source: s })}
             />
           </FilterBar>
           <TabsList aria-label={t("deadlines.page.view")} className="grid grid-cols-2 sm:inline-flex">
@@ -326,13 +339,15 @@ export function DeadlinesShell() {
             next={next}
             overdue={overdueItems(items, today)}
             // The strip shows on both views and counts past the filters: the link first brings
-            // back the list and every row, so #overdue is on the page when the browser scrolls.
-            onOverdue={() =>
-              flushSync(() => {
-                setView("list")
-                clearFilters()
-              })
-            }
+            // back the list and every row.
+            onOverdue={() => {
+              flushSync(() => setSearch(""))
+              toOverdue.current = true
+              // Behind a source filter the page can be too short to scroll that far: the section's inline ref is new
+              // on every render, so it is called again on the commit that brings every row back.
+              if (view === "list" && !source) showOverdue(document.getElementById("overdue"))
+              else go({ view: null, source: null })
+            }}
           />
         )}
 
@@ -345,7 +360,8 @@ export function DeadlinesShell() {
           ) : groups.length === 0 ? (
             noMatch
           ) : (
-            <ContentCard as="div" padding="none" className="overflow-hidden">
+            // Clip, not hidden: a hidden card is a scroll container, which swallows the Overdue group's scroll margin.
+            <ContentCard as="div" padding="none" className="overflow-clip">
               {groups.map((group, index) => {
                 const headingId = `${id}-${group.key}`
                 const done = group.key === "done"
@@ -354,6 +370,8 @@ export function DeadlinesShell() {
                   <section
                     key={group.key}
                     id={group.key === "overdue" ? "overdue" : undefined}
+                    ref={group.key === "overdue" ? showOverdue : undefined}
+                    tabIndex={group.key === "overdue" ? -1 : undefined}
                     aria-labelledby={headingId}
                     className="scroll-mt-20"
                   >
@@ -396,7 +414,7 @@ export function DeadlinesShell() {
         </TabsContent>
 
         <TabsContent value="calendar" className="mt-3 flex flex-col gap-6">
-          <CalendarMonth items={shown} today={today} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+          <CalendarMonth items={shown} today={today} selectedDate={selectedDate} onSelectDate={(d) => go({ day: d })} />
 
           {selectedDate && (
             // Below the month on a phone: tapping a day seemed to do nothing. A new key per day re-runs the ref.
@@ -509,7 +527,11 @@ function NextDaysStrip({
         {next.overdue > 0 ? (
           <a
             href="#overdue"
-            onClick={onOverdue}
+            // No native jump: its history entry has no state of Next's, so Back to it would not change the page.
+            onClick={(e) => {
+              e.preventDefault()
+              onOverdue()
+            }}
             className="flex min-w-0 flex-col gap-0.5 rounded-md hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {overdueFigure}

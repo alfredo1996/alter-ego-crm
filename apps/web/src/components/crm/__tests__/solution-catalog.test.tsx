@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { lastAddress } from "@/hooks/use-view-params"
 
 import { SolutionCatalog } from "../solution-catalog"
 import { CAPPED, DATA, ROAD, solution } from "./solution-fixtures"
@@ -227,6 +228,11 @@ describe("the Solutions catalog", () => {
     act(() => url.set("?q=st"))
     expect(box).toHaveValue("st")
     expect(names()).toEqual(["Store search"])
+  })
+
+  it("remembers its filters, for the way back from a solution", async () => {
+    await show("?status=delivered")
+    expect(lastAddress("/solutions")).toBe("/solutions?status=delivered")
   })
 
   it("sends an old ?solution= link, from when a solution opened in a sheet, to its page", async () => {

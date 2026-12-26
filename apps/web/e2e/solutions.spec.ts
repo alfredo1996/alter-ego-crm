@@ -181,6 +181,13 @@ test.describe("Solutions", () => {
     await ask.getByRole("button", { name: "Discard Changes" }).click()
     await expect(page).toHaveURL("/solutions")
     await expect(page.getByRole("article", { name: NAME })).toBeVisible()
+
+    // With nothing unsaved too: the old link's ?solution= is not remembered, or this would bounce back to the page.
+    await page.evaluate((id) => (window as unknown as NextWindow).next.router.push(`/solutions?solution=${id}`), id)
+    await expect(page).toHaveURL(`/solutions/${id}`)
+    await main.getByRole("link", { name: "Back to Solutions" }).click()
+    await expect(page).toHaveURL("/solutions")
+    await expect(page.getByRole("article", { name: NAME })).toBeVisible()
   })
 
   test("the road: add three steps, make the second Now, finish it, reorder, and a reload keeps it", async ({ page, isMobile }) => {

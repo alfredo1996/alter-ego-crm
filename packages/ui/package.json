@@ -9,6 +9,7 @@
     "./page/*": "./src/page/*.tsx",
     "./filters-sheet": "./src/filters-sheet.tsx",
     "./labels": "./src/labels.tsx",
+    "./record-title": "./src/record-title.ts",
     "./use-toast": "./src/use-toast.ts",
     "./utils": "./src/utils.ts",
     "./tokens.css": "./src/tokens.css"

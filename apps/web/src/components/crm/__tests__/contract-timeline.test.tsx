@@ -8,6 +8,7 @@ import { addMonths, format } from "date-fns"
 import { afterEach, expect, it, vi } from "vitest"
 
 import { windowFrom, windowLabel } from "@/lib/contract-timeline"
+import { goTo } from "@/test-utils/next-address"
 
 import { ContractTimeline } from "../contract-timeline"
 
@@ -157,4 +158,38 @@ it("a contract with no ceiling says its days logged to date over planned to date
   const detail = within(screen.getByRole("region", { name: "Contract detail" }))
   expect(detail.getByText("No ceiling: 3 of 6 planned days logged")).toBeInTheDocument()
   expect(detail.getByText("50%", { selector: "span" })).toBeInTheDocument()
+})
+
+it("keeps the period, the view and the picked bar in the address, the default clean", async () => {
+  await show()
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }))
+  press("Earlier")
+  press("Group by Client")
+  press("Hide Pipeline")
+  press(/^Guest MVP/)
+  expect(window.location.search).toBe("?period=-1&group=0&pipeline=0&pick=e1")
+  press("Later")
+  press("Group by Client")
+  press("Show Pipeline")
+  expect(window.location.search).toBe("?pick=e1")
+})
+
+it.each([
+  ["?period=-1&group=0&pipeline=0&pick=e1", -1, "false", "Show Pipeline", "Guest MVP"],
+  ["?period=x&group=1&pipeline=no&pick=nope", 0, "true", "Hide Pipeline", "Retainer"],
+])("opens %s", async (search, shift, grouped, pipeline, picked) => {
+  goTo(`/contracts${search}`)
+  await show()
+  expect(screen.getByText(windowLabel(windowFrom(format(today, "yyyy-MM-dd"), shift)))).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Group by Client" })).toHaveAttribute("aria-pressed", grouped)
+  expect(screen.getByRole("button", { name: pipeline })).toBeInTheDocument()
+  expect(within(screen.getByRole("region", { name: "Contract detail" })).getByRole("heading", { name: picked })).toBeInTheDocument()
+})
+
+it("on a phone, a pick that is not on screen opens no sheet", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  goTo("/contracts?pick=nope")
+  await show()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  vi.unstubAllGlobals()
 })
