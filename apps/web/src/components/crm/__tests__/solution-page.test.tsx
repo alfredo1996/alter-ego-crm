@@ -4,12 +4,15 @@
  * written, on a contract whose newest status call was green. The router and
  * next/link are faked: Link here runs onNavigate as Next's does, then pushes.
  */
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+
+import { useViewParams } from "@/hooks/use-view-params"
 
 import { SolutionPage } from "../solution-page"
 import { CHURN, DATA, GRAPH, ROAD, SEARCH, solution } from "./solution-fixtures"
@@ -25,10 +28,10 @@ const writes = vi.hoisted(() => ({
   deleteJournalEntry: vi.fn(async () => {}),
 }))
 const push = vi.hoisted(() => vi.fn())
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }))
+const nav = vi.hoisted(() => ({ search: "", path: "/solutions/s4", replace: vi.fn() }))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: nav.replace }),
-  usePathname: () => "/solutions/s4",
+  usePathname: () => nav.path,
   useSearchParams: () => new URLSearchParams(nav.search),
 }))
 vi.mock("next/link", () => ({
@@ -1225,4 +1228,38 @@ describe("Present", () => {
       expect(screen.getByText("Nothing logged yet")).toBeInTheDocument()
     })
   })
+})
+
+it("says the solution's name for the tab's title", async () => {
+  const title = renderHook(() => useCurrentRecordTitle())
+  await show()
+  expect(title.result.current).toBe(screen.getByRole("heading", { level: 1 }).textContent)
+})
+
+it("goes back to the list as it was filtered", async () => {
+  // The list, left filtered.
+  Object.assign(nav, { path: "/solutions", search: "status=building" })
+  renderHook(() => useViewParams()).unmount()
+  Object.assign(nav, { path: "/solutions/s4", search: "" })
+  await show()
+  expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", "/solutions?status=building")
+})
+
+it.each([
+  // Left presenting, then stopped on the solution's page.
+  ["status=building&present=1", "", "/solutions?status=building"],
+  // Presenting on the solution's page, the list left filtered.
+  ["status=building", "?present=1", "/solutions?status=building&present=1"],
+])("goes back from a list left at %s, the page at '%s', to %s, Discard Changes too", async (list, page, back) => {
+  Object.assign(nav, { path: "/solutions", search: list })
+  renderHook(() => useViewParams()).unmount()
+  Object.assign(nav, { path: "/solutions/s4", search: page })
+  await show()
+  expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", back)
+  if (page) return
+  fireEvent.click(button("Add Entity"))
+  fireEvent.click(screen.getByRole("link", { name: "Back to Solutions" }))
+  const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
+  fireEvent.click(within(ask).getByRole("button", { name: "Discard Changes" }))
+  expect(push).toHaveBeenCalledWith(back)
 })

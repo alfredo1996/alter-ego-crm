@@ -41,6 +41,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks"
+import { useViewParams } from "@/hooks/use-view-params"
 import { engagementLabel } from "@/lib/engagements"
 import { shortDay } from "@/lib/solutions"
 import {
@@ -140,11 +141,9 @@ export function TaskBoard() {
   const createTask = useCreateTask(user?.id)
   const updateTask = useUpdateTask(user?.id)
 
-  const [clientId, setClientId] = useState(ALL)
-  const [engagementId, setEngagementId] = useState(ALL)
-  const [label, setLabel] = useState(ALL)
+  const [params, go] = useViewParams()
   const [search, setSearch] = useState("")
-  const [phoneColumn, setPhoneColumn] = useState<TaskStatus>("todo")
+  const phoneColumn = TASK_STATUSES.find((s) => s.status === params.get("column"))?.status ?? "todo"
   const [allDone, setAllDone] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
@@ -167,9 +166,14 @@ export function TaskBoard() {
       engagements.some((e) => e.clientId === c.id) ||
       tasks.some((t) => taskClientId(t, engagements) === c.id),
   )
+  // An id or a label the page does not know is All.
+  const known = (key: string, values: string[]) => values.find((v) => v === params.get(key)) ?? ALL
+  const clientId = known("client", clientOptions.map((c) => c.id))
   const engagementOptions =
     clientId === ALL ? engagements : engagements.filter((e) => e.clientId === clientId)
+  const engagementId = known("contract", [NO_CONTRACT, ...engagementOptions.map((e) => e.id)])
   const labels = usedLabels(tasks)
+  const label = known("label", labels)
   const visible = filterBoardTasks(tasks, engagements, clientId, engagementId, label, search)
   const columns = TASK_STATUSES.map(({ status }) => {
     const name = t(`tasks.column.${status}`)
@@ -231,8 +235,7 @@ export function TaskBoard() {
             value={filter(clientId)}
             options={clientOptions.map((c) => ({ value: c.id, label: c.name }))}
             onValueChange={(value) => {
-              setClientId(value ?? ALL)
-              setEngagementId(ALL)
+              go({ client: value, contract: null })
             }}
           />
           <FilterSelect
@@ -246,14 +249,14 @@ export function TaskBoard() {
                 label: `${clientId === ALL ? contractName(e) : engagementLabel(e)}${e.isActive ? "" : t("consulting.meeting.closed")}`,
               })),
             ]}
-            onValueChange={(value) => setEngagementId(value ?? ALL)}
+            onValueChange={(value) => go({ contract: value })}
           />
           <FilterSelect
             label={t("tasks.filter.label")}
             allLabel={t("tasks.filter.allLabels")}
             value={filter(label)}
             options={labels.map((l) => ({ value: l, label: l }))}
-            onValueChange={(value) => setLabel(value ?? ALL)}
+            onValueChange={(value) => go({ label: value })}
           />
         </FilterBar>
 
@@ -265,9 +268,7 @@ export function TaskBoard() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  setClientId(ALL)
-                  setEngagementId(ALL)
-                  setLabel(ALL)
+                  go({ client: null, contract: null, label: null })
                   setSearch("")
                 }}
               >
@@ -282,7 +283,7 @@ export function TaskBoard() {
               aria-label={t("tasks.board.status")}
               className="sm:hidden"
               value={phoneColumn}
-              onValueChange={(value) => setPhoneColumn(value as TaskStatus)}
+              onValueChange={(value) => go({ column: value === "todo" ? null : value })}
               items={columns.map((c) => ({
                 value: c.status,
                 label: c.name,

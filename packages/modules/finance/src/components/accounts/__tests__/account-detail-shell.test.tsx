@@ -1,5 +1,6 @@
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useFinanceSettingsStore } from "../../../stores/finance-settings-store"
@@ -80,4 +81,14 @@ describe("AccountDetailShell selection", () => {
       rows.splice(0, rows.length, ...saved)
     }
   })
+})
+
+it("says the account's name for the tab's title", async () => {
+  const title = renderHook(() => useCurrentRecordTitle())
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AccountDetailShell accountId="a" />
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(title.result.current).toBe(account.name))
 })
