@@ -1204,7 +1204,7 @@ describe("monthEndNext", () => {
     const m = monthEndChecklist(early, "2026-08", TODAY)
     const outside = m.steps.hours.items.find((i) => i.kind === "hours_outside")!
     expect(monthEndNext(m, early, TODAY).get(outside)).toEqual([
-      { tool: "update_engagement", args: { engagementId: "e1" }, note: "startMonth: the month of the first hours, once the owner confirms it. The reply says which months it reprices." },
+      { tool: "update_engagement", args: { engagementId: "e1" }, note: "startMonth: the month of the first hours, once the owner confirms it. The months from then on take the contract's days per month, and a signed budget is spent from there: call get_month_end again." },
     ])
   })
 })

@@ -2252,7 +2252,7 @@
       "notInvoiced": "{name}, {when}: {amount} non fatturati",
       "misdated": "{number} ({period}) è la fattura di {month}? Modifica il suo periodo.",
       "partly": "Coperto in parte da {covering}.",
-      "alsoProvisional": "Altri {amount} sono provvisori, da {numbers} alla fine di {runsTo}.",
+      "alsoProvisional": "Altri {amount} sono provvisori: arrivano da {numbers} quando {runsTo} finisce.",
       "creditedOf": "{amount} sono stati stornati da {numbers}.",
       "suggests": "Pronte da fatturare suggerisce una fattura per {period}, {amount}.",
       "covered": "{name}: coperto da {covering}",
