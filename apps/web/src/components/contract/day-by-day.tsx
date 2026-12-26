@@ -137,7 +137,8 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
   function cancel() {
     const edited = request?.entry?.id
     setRequest(null)
-    scrollTo(edited ? `entry-${edited}` : "day-month")
+    // The month may have changed under the form: a target never drawn would take the focus later.
+    scrollTo(edited && document.getElementById(`entry-${edited}`) ? `entry-${edited}` : "day-month")
   }
 
   function drop(entry: JournalEntry) {

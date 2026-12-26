@@ -163,8 +163,6 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     setForm((f) => ({ ...f, ...patch }))
     setErrors([])
   }
-  // A field emptied for one day or person says nothing about another one's hours.
-  const unblank = (f: Fields): Partial<Fields> => (f.hours?.trim() === "" ? { hours: null } : {})
   /** Where the focus goes once the fields are enabled again: a save disables the button that had it. */
   const refocus = useRef<"textarea" | "[role=alert]" | null>(null)
   useEffect(() => {
@@ -187,12 +185,10 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     ? weekPeople({ engagement: e, assignments: data.assignments, collaborators: data.collaborators, timecards: data.timecards, days: weekDays(weekMonday(form.date, new Date())), you: t("timecards.you") })
     : []
   const onDay = people.length ? people : [{ id: null, name: t("timecards.you") }]
-  // Someone not on the contract that week falls back to the owner, unless hours are typed for them:
-  // those stay theirs, and Save refuses them.
-  const found = form.who === OWNER || onDay.some((p) => p.id === form.who)
-  const off = !found && !!form.hours?.trim()
-  const rows = off ? [...onDay, { id: form.who, name: data.collaborators.find((c) => c.id === form.who)?.name ?? "—" }] : onDay
-  const who = form.who === OWNER || !(found || off) ? null : form.who
+  // Someone not on the contract that week falls back to the owner.
+  const who = onDay.some((p) => p.id === form.who) ? form.who : null
+  // Who can also fall back with nothing touched here (an assignment removed elsewhere): what was typed goes.
+  if (form.hours !== null && form.who !== (who ?? OWNER)) setForm({ ...form, hours: null })
   const stored = data.timecards.find((c) => c.engagementId === e.id && c.date === form.date && (c.collaboratorId ?? null) === who)?.hours ?? 0
   const home = { engagementId: e.id, solutionId: editing ? editing.solutionId : data.solutionId }
   const followOptions = pointerOptions(journal, home, editing, "follows")
@@ -210,7 +206,6 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
       return setErrors([t("contractPage.day.nothing")])
     }
     if (!validDate) return setErrors(issueLines([{ path: ["date"], message: messages.invalidDate }], labels))
-    if (off) return setErrors([t("contractPage.day.notOnContract", { name: rows.at(-1)!.name })])
 
     // Hours: the grid's own reading of the cell, so the form never writes what the grid would refuse.
     const edit = typedHours
@@ -305,7 +300,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
 
     const title = !writeEntry ? t("contractPage.day.hoursSaved") : isCall ? t("contractPage.day.callSaved") : t("contractPage.day.saved")
     toast({ title, ...(edit?.kind === "set" && edit.warning ? { description: edit.warning } : {}) })
-    if (!another) return onDone(form.date, edit?.kind === "delete" ? { who } : undefined)
+    if (!another) return onDone(form.date, edit?.kind === "delete" && !writeEntry ? { who } : undefined)
     refocus.current = "textarea"
     const next = { ...start({ key: 0, date: form.date }), who: form.who }
     setForm(next)
@@ -332,7 +327,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
           <h3 className="text-[17px] font-semibold">{heading}</h3>
           <div className="space-y-1">
             <Label htmlFor="day-date">{t("journalDialog.date")}</Label>
-            <Input id="day-date" type="date" className={`w-44 ${control}`} value={form.date} onChange={(ev) => set({ date: ev.target.value, ...unblank(form) })} />
+            <Input id="day-date" type="date" className={`w-44 ${control}`} value={form.date} onChange={(ev) => set({ date: ev.target.value, hours: null })} />
           </div>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] lg:gap-7">
@@ -343,12 +338,12 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
             <div className="grid grid-cols-[minmax(0,1fr)_5.25rem] gap-2.5">
               <div className="min-w-0 space-y-1">
                 <Label htmlFor="day-who">{t("contractPage.day.who")}</Label>
-                <Select value={who ?? OWNER} onValueChange={(v) => set({ who: v, ...unblank(form) })}>
+                <Select value={who ?? OWNER} onValueChange={(v) => set({ who: v, hours: null })}>
                   <SelectTrigger id="day-who" className={control}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {rows.map((p) => (
+                    {onDay.map((p) => (
                       <SelectItem key={p.id ?? OWNER} value={p.id ?? OWNER}>
                         {p.name}
                       </SelectItem>

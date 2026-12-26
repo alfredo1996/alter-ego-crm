@@ -4269,7 +4269,6 @@
       "onlyEntry": "Quello che è successo è salvato. Le ore no: riprova.",
       "finishFirst": "Prima salva o annulla quello che hai scritto.",
       "allPlanned": "tutti in piano",
-      "notOnContract": "{name} non è su questo contratto in quella settimana: scegli di chi sono le ore.",
       "callKeepsNone": "Una chiamata non tiene un prossimo passo né un collegamento: svuotali o scegli un altro tipo."
     }
   }
