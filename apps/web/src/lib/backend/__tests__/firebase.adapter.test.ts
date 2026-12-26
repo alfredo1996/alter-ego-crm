@@ -9,8 +9,10 @@
  *  - Connecting the SDK to localhost:9099 (Auth) and localhost:8080 (Firestore)
  *  - Clearing all emulator data before the test run
  */
-import { createUserWithEmailAndPassword, deleteUser } from "firebase/auth"
-import { addDoc, collection, doc, getDocs, setDoc, Timestamp } from "firebase/firestore"
+import { createFirebaseFinance } from "@alter-ego/finance/adapter-firebase"
+import { initializeApp, deleteApp } from "firebase/app"
+import { connectAuthEmulator, createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from "firebase/auth"
+import { addDoc, collection, connectFirestoreEmulator, doc, getDocs, getFirestore, setDoc, Timestamp } from "firebase/firestore"
 import { describe, expect, it } from "vitest"
 
 import { createFirebaseAdapter } from "@/lib/backend/firebase"
@@ -20,6 +22,7 @@ import { getAdminFirestore } from "@/lib/firebase-admin-client"
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase-client"
 
 import { describeAdapterContract } from "./adapter-contract"
+import { emulatorHosts } from "./emulator-hosts"
 
 describeAdapterContract("firebase", async () => {
   const email = `contract-${Date.now()}@example.com`
@@ -116,4 +119,43 @@ describe("firebase — a linked invoice through the client adapter", () => {
     await expect(db.deleteClient(user.uid, client.id)).rejects.toThrow(CLIENT_HAS_FIC)
     expect(await read()).toBeDefined()
   })
+})
+
+// Two tabs or two devices: separate apps, so neither sees the other's cache or pending writes.
+describe("firebase adapter, two devices posting the due payments at the same instant", () => {
+  it("posts each due date once, ten times over", async () => {
+    const email = `two-devices-${Date.now()}@example.com`
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), email, "Test1234!")
+    const first = createFirebaseAdapter().db
+
+    const hosts = emulatorHosts()
+    const app = initializeApp(getFirebaseAuth().app.options, "second-device")
+    const auth = getAuth(app)
+    connectAuthEmulator(auth, `http://${hosts.auth}`, { disableWarnings: true })
+    const firestore = getFirestore(app)
+    const [host, port] = hosts.firestore.split(":")
+    connectFirestoreEmulator(firestore, host, Number(port))
+    await signInWithEmailAndPassword(auth, email, "Test1234!")
+    const second = createFirebaseFinance(() => firestore)
+
+    const results: { transactions: number; balance: number | undefined; month: number }[] = []
+    for (let i = 0; i < 10; i++) {
+      const account = await first.createAccount(user.uid, { name: `Run ${i}`, type: "checking", currency: "EUR", balance: 1000 })
+      const rule = await first.createRecurringTransaction(user.uid, {
+        accountId: account.id, type: "expense", amount: 100, currency: "EUR", description: `Run ${i}`,
+        frequency: "monthly", startDate: new Date(2026, 0, 10), endDate: new Date(2026, 2, 10),
+      })
+      await Promise.all([first.generateDue(user.uid, new Date(2026, 2, 20)), second.generateDue(user.uid, new Date(2026, 2, 20))])
+      results.push({
+        transactions: (await first.getRecurringHistory(user.uid, rule.id)).length,
+        balance: (await first.getAccount(user.uid, account.id))?.balance,
+        month: (await first.getMonthlyTotals(user.uid, "2026-01", "2026-01"))["2026-01"].total,
+      })
+    }
+
+    // January's total counts the expenses of every run so far: 100 more each time.
+    expect(results).toEqual(results.map((_, i) => ({ transactions: 3, balance: 700, month: 100 * (i + 1) })))
+    await deleteApp(app)
+    await deleteUser(user).catch(() => {})
+  }, 120_000)
 })
