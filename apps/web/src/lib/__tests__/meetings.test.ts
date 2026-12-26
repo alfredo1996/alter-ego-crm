@@ -176,9 +176,9 @@ describe("createMeetingSchema", () => {
   })
 
   it("caps the text at MEETING_TEXT_MAX and refuses a blank one", () => {
-    expect(MEETING_TEXT_MAX).toBe(5000)
-    expect(ok({ text: "x".repeat(5000) })).toBe(true)
-    expect(ok({ text: "x".repeat(5001) })).toBe(false)
+    expect(MEETING_TEXT_MAX).toBe(20_000)
+    expect(ok({ text: "x".repeat(20_000) })).toBe(true)
+    expect(ok({ text: "x".repeat(20_001) })).toBe(false)
     expect(ok({ text: "   \n " })).toBe(false)
   })
 

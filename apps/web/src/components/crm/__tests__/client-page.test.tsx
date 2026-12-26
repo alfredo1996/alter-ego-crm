@@ -151,6 +151,11 @@ const DATA: Record<string, unknown> = {
       engagementId: "e5", createdAt: at, updatedAt: at,
     },
   ],
+  // On a contract only: counted when the client goes. On a solution: counted with its solution.
+  getJournal: [
+    { id: "j1", clientId: "c4", engagementId: "e5", solutionId: null },
+    { id: "j2", clientId: "c4", engagementId: null, solutionId: "s1" },
+  ],
   getSolutions: [
     solution({ id: "s1", clientId: "c4", engagementId: "e5", name: "Product knowledge graph", status: "delivered", domain: "retail" }),
   ],
@@ -615,7 +620,7 @@ describe("ClientPage", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
     const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
     expect(confirm).toHaveTextContent(
-      '"Delta" is deleted along with 1 contract, 2 opportunities, 2 tasks, 2 meetings, 1 invoice, and 1 solution, plus the contract allocations.',
+      '"Delta" is deleted along with 1 contract, 2 opportunities, 2 tasks, 2 meetings, 1 invoice, 1 solution, and 1 journal entry on no solution, plus the contract allocations.',
     )
   })
 })
