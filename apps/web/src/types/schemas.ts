@@ -402,7 +402,7 @@ const engagementFields = (m: CrmMessages) => z.object({
   // The last day hours go on; endMonth is its month (endFields writes both).
   endDate: z.iso.date(m.invalidDate).nullish(),
   // The contract's summary.
-  notes: z.string().max(MAX_SUMMARY).nullish(),
+  notes: z.string().max(MAX_SUMMARY, m.atMostChars(MAX_SUMMARY)).nullish(),
 })
 
 // A contract ending before it starts would bill nothing at all. Checked only when

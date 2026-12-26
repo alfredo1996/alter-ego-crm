@@ -198,7 +198,9 @@ export function registerCrmReadTools(server: McpServer): void {
         "the last days worked and who worked them, open tasks, months to invoice and invoices, the solution with the " +
         "step it is on and the step this contract pays, and the last call with the contract's health. The figures " +
         "are the contract page's own: revenue, cost and margin are so far; in months, ended ones are valued as " +
-        "logged, the current one at plan, and future ones not at all (null; get_plan has the forecast); " +
+        "logged, the current one and those after it at plan; days.planned is null when a contract has no start " +
+        "month and has hours, since its plan starts over from this month; in monthsToInvoice amount is this " +
+        "contract's part and clientAmount what the client's invoice for that month would hold; " +
         "contractValue is there only before the contract starts. " +
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
         "shortened, with their length; fullSummary true returns the whole summary. engagementId takes the " +
@@ -286,7 +288,7 @@ export function registerCrmReadTools(server: McpServer): void {
             length: e.notes?.length ?? 0,
             updatedAt: e.summaryUpdatedAt ? isoDate(e.summaryUpdatedAt) : null,
           },
-          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: inUnit(f.sum.planned), runsOut: f.runsOut },
+          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: f.sumHasPlan ? inUnit(f.sum.planned) : null, runsOut: f.runsOut },
           money: {
             // As on the page: once work has started, the figure prices worked days at the newest rate.
             ...(f.state === "future" && { contractValue: f.contractValue }),
@@ -299,13 +301,12 @@ export function registerCrmReadTools(server: McpServer): void {
             ...m,
             planned: inUnit(m.planned),
             logged: inUnit(m.logged),
-            ...(m.yearMonth > f.currentMonth && { value: null, cost: null, margin: null }),
             ...(accounting && { invoiced, toInvoice }),
           })),
           lastDays,
           openTasks,
           ...(accounting && {
-            monthsToInvoice: f.due.map((m) => ({ ...m, days: inUnit(m.days), logged: inUnit(m.logged) })),
+            monthsToInvoice: f.due.map((m) => ({ ...m, days: orNull(m.days), logged: inUnit(m.logged) })),
             invoices: f.bills.map(({ invoice, part }) => ({
               number: invoice.number,
               period: invoicePeriodLabel(invoice),

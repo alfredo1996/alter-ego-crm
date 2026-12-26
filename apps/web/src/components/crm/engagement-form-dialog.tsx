@@ -88,6 +88,8 @@ interface Props {
   timecards?: Timecard[]
   /** Prefill for a contract being created from a won opportunity. */
   prefill?: Partial<FormValues> | null
+  /** Opens with Active already on, as the switch would leave it: nothing is written until Save. */
+  reopen?: boolean
   clients: Client[]
   onCreateClient: (name: string) => Promise<string>
   onSubmit: (values: FormValues) => void
@@ -103,6 +105,7 @@ export function EngagementFormDialog({
   allocations = [],
   timecards = [],
   prefill,
+  reopen = false,
   clients,
   onCreateClient,
   onSubmit,
@@ -195,7 +198,10 @@ export function EngagementFormDialog({
       return
     }
     // Locked, the field shows the signed rate whatever was typed before hours arrived: that is what is sent.
-    onSubmit(rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values)
+    const input = rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values
+    // The summary is also written over chat: one left as the form opened with it is not sent back.
+    if (engagement && input.notes === opened?.notes) delete input.notes
+    onSubmit(input)
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {
@@ -235,11 +241,12 @@ export function EngagementFormDialog({
               endDate: engagement.endDate,
               isActive: engagement.isActive,
               notes: engagement.notes,
+              ...(reopen && { isActive: true, ...endFields(null) }),
             }
           : { ...EMPTY, ...prefill, unit: prefill?.unit ?? "day" },
       ),
     )
-  }, [open, engagement, prefill, form])
+  }, [open, engagement, prefill, reopen, form])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -258,7 +265,8 @@ export function EngagementFormDialog({
         </DialogHeader>
         <Form {...form}>
           {/* ponytail: the form re-sends endMonth/endDate, so an end extended over chat while it is open
-              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. */}
+              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. The
+              summary is the exception: submit drops it when unchanged. */}
           <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
             <FormField
               control={form.control}
@@ -539,10 +547,11 @@ export function EngagementFormDialog({
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("consulting.common.notes")}</FormLabel>
+                  <FormLabel>{t("contractForm.summary")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
+                      className="max-h-48"
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value || null)}
                     />

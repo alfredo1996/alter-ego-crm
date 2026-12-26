@@ -21,6 +21,6 @@ describe("a contract's summary", () => {
   ])("takes 20,000 characters on %s and refuses 20,001", (_, schema) => {
     const terms = { clientId: "c1", dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 }
     expect(schema.safeParse({ ...terms, notes: "x".repeat(20_000) }).success).toBe(true)
-    expect(schema.safeParse({ ...terms, notes: "x".repeat(20_001) }).success).toBe(false)
+    expect(schema.safeParse({ ...terms, notes: "x".repeat(20_001) }).error?.issues[0].message).toBe("At most 20000 characters")
   })
 })

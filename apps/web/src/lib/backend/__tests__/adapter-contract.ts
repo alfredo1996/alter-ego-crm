@@ -862,9 +862,19 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         const fetched = (await db.getEngagements(userId)).find((e) => e.id === bare.id)!
         expect(fetched.summaryUpdatedAt).toEqual(written.summaryUpdatedAt)
 
-        // Another field, and the same text sent again as the Edit form does: the stamp stays.
+        // Past the millisecond: a stamp taken again must differ.
+        const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+        await tick()
+        // Another field, and the same text sent again: the stamp stays.
         const same = await db.updateEngagement(userId, bare.id, { dailyRate: 70, notes: text })
         expect(same.summaryUpdatedAt).toEqual(written.summaryUpdatedAt)
+
+        const changed = await db.updateEngagement(userId, bare.id, { notes: "Rewritten" })
+        expect(changed.summaryUpdatedAt!.getTime()).toBeGreaterThan(written.summaryUpdatedAt!.getTime())
+        await tick()
+        const cleared = await db.updateEngagement(userId, bare.id, { notes: null })
+        expect(cleared.notes).toBeNull()
+        expect(cleared.summaryUpdatedAt!.getTime()).toBeGreaterThan(changed.summaryUpdatedAt!.getTime())
 
         const created = await db.createEngagement(userId, { ...terms, notes: "Signed for the pilot" })
         expect(created.summaryUpdatedAt).toBeInstanceOf(Date)

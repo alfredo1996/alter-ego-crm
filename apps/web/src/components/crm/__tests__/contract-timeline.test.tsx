@@ -1,6 +1,6 @@
 /**
  * The Contracts page on made-up data, dated from today so the window always holds it. The bars' maths is
- * lib/__tests__/contract-timeline.test.ts; this is what the page shows and what its buttons do.
+ * lib/__tests__/contract-timeline.test.ts; this is what the page shows and where its links go.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
@@ -47,13 +47,10 @@ vi.mock("@/lib/backend", () => ({
     db: new Proxy({}, { get: (_db, method) => () => { calls.push(String(method)); return Promise.resolve(DATA[String(method)] ?? []) } }),
   }),
 }))
-const off = vi.hoisted(() => new Set<string>())
 const calls = vi.hoisted(() => [] as string[])
-vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
 
 afterEach(() => {
   cleanup()
-  off.clear()
   calls.length = 0
   Object.assign(DATA, initial)
 })
@@ -70,46 +67,24 @@ const timeline = (t: HTMLElement) => within(t)
 
 it("draws the contract and the deal under their client; Hide Pipeline takes the deal away", async () => {
   const t = timeline(await show())
-  expect(t.getByRole("button", { name: /^Guest MVP, Acme Retail: .*Active, \w{3} \d{4} – \w{3} \d{4}$/ })).toBeInTheDocument()
-  expect(t.getByRole("button", { name: /^Front-desk card, Acme Retail: Proposal · 10 days.*Not signed yet, \w{3} \d{4} – \w{3} \d{4}$/ })).toBeInTheDocument()
+  expect(t.getByRole("link", { name: /^Guest MVP, Acme Retail: .*Active, \w{3} \d{4} – \w{3} \d{4}$/ })).toBeInTheDocument()
+  expect(t.getByRole("link", { name: /^Front-desk card, Acme Retail: Proposal · 10 days.*Not signed yet, \w{3} \d{4} – \w{3} \d{4}$/ })).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Hide Pipeline" }))
-  expect(t.queryByRole("button", { name: /Front-desk card/ })).toBeNull()
-  expect(t.getByRole("button", { name: /Guest MVP/ })).toBeInTheDocument()
+  expect(t.queryByRole("link", { name: /Front-desk card/ })).toBeNull()
+  expect(t.getByRole("link", { name: /^Guest MVP,/ })).toBeInTheDocument()
   // The label says the state, so the button is not also a pressed toggle.
   expect(screen.getByRole("button", { name: "Show Pipeline" })).not.toHaveAttribute("aria-pressed")
 })
 
-it("a click on another bar swaps the detail to it, with its quarter rows and figures", async () => {
+it("a contract opens its page from its name and its bar, a deal the pipeline", async () => {
   const t = timeline(await show())
-  const detail = within(screen.getByRole("region", { name: "Contract detail" }))
-  // The open-ended Retainer starts first, so it is the one shown until a click.
-  expect(detail.getByRole("heading", { name: "Retainer" })).toBeInTheDocument()
-  fireEvent.click(t.getByRole("button", { name: /^Guest MVP/ }))
-  expect(detail.getByRole("heading", { name: "Guest MVP" })).toBeInTheDocument()
-  expect(detail.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Quarter", "Planned", "Logged", "Invoiced", "Fill"])
-  const rows = detail.getAllByRole("row").slice(1)
-  expect(rows.length).toBeGreaterThanOrEqual(2)
-  expect(rows[0]).toHaveAccessibleName(/^Q\d \d{4}/)
-  // Five months at 5 days, nothing logged, nothing invoiced.
-  expect(rows.at(-1)).toHaveTextContent("Total25" + "0" + "€0" + "0%")
-})
-
-it("with accounting off there is no Invoiced column and no invoice is read", async () => {
-  off.add("accounting")
-  const t = timeline(await show())
-  fireEvent.click(t.getByRole("button", { name: /^Guest MVP/ }))
-  const detail = within(screen.getByRole("region", { name: "Contract detail" }))
-  expect(detail.getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Quarter", "Planned", "Logged", "Fill"])
+  for (const name of ["Guest MVP", /^Guest MVP, Acme Retail/]) expect(t.getByRole("link", { name })).toHaveAttribute("href", "/contracts/e1")
+  expect(t.getByRole("link", { name: /^Front-desk card, Acme Retail/ })).toHaveAttribute("href", "/pipeline")
+  expect(t.queryByRole("table")).toBeNull()
+  // The panel is gone, and with it the only reason to read invoices or calls here.
   expect(calls).toContain("getSolutions")
   expect(calls).not.toContain("getInvoices")
-})
-
-it("names the solution and links to it", async () => {
-  const t = timeline(await show())
-  fireEvent.click(t.getByRole("button", { name: /^Guest MVP/ }))
-  const detail = within(screen.getByRole("region", { name: "Contract detail" }))
-  expect(detail.getByText("Solution")).toBeInTheDocument()
-  expect(detail.getByRole("link", { name: "Open Solution" })).toHaveAttribute("href", "/solutions/s1")
+  expect(calls).not.toContain("getMeetings")
 })
 
 it("a new user with nothing is not told to page Earlier or Later", async () => {
@@ -131,14 +106,6 @@ it("a window with nothing in it, over data elsewhere, says to try Earlier or Lat
   expect(screen.getByText(/Try Earlier or Later/)).toBeInTheDocument()
 })
 
-it("a deal's detail says it is not signed yet", async () => {
-  const t = timeline(await show())
-  fireEvent.click(t.getByRole("button", { name: /^Front-desk card/ }))
-  const detail = within(screen.getByRole("region", { name: "Contract detail" }))
-  expect(detail.getByRole("heading", { name: "Not Signed Yet" })).toBeInTheDocument()
-  expect(detail.getByRole("link", { name: "Open Opportunity" })).toHaveAttribute("href", "/pipeline")
-})
-
 it("Earlier and Later move the window by a quarter", async () => {
   await show()
   const now = windowFrom(format(today, "yyyy-MM-dd"))
@@ -150,11 +117,10 @@ it("Earlier and Later move the window by a quarter", async () => {
   expect(screen.getByText(windowLabel(windowFrom(format(today, "yyyy-MM-dd"), 1)))).toBeInTheDocument()
 })
 
-it("a contract with no ceiling says its days logged to date over planned to date, and the percentage agrees", async () => {
+it("a contract with no ceiling fills its bar with the days logged to date over those planned to date", async () => {
   // The Retainer starts two months back at 2 days a month: 6 planned days to date; 3 days logged today.
   DATA.getTimecards = [{ id: "t1", userId: "u1", engagementId: "e0", date: format(today, "yyyy-MM-dd"), hours: 24 }]
-  await show()
-  const detail = within(screen.getByRole("region", { name: "Contract detail" }))
-  expect(detail.getByText("No ceiling: 3 of 6 planned days logged")).toBeInTheDocument()
-  expect(detail.getByText("50%", { selector: "span" })).toBeInTheDocument()
+  const t = timeline(await show())
+  const bar = t.getByRole("link", { name: /^Retainer, Acme Retail: No ceiling · 3 days logged/ })
+  expect(bar.querySelector<HTMLElement>("span > span")!.style.width).toBe("50%")
 })

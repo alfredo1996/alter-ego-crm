@@ -171,7 +171,8 @@
     "invoiceFile": "Invoice File",
     "client": "Client",
     "solution": "Solution",
-    "account": "Account"
+    "account": "Account",
+    "contract": "Contract"
   },
   "kit": {
     "close": "Close",
@@ -2695,7 +2696,7 @@
   },
   "contracts": {
     "title": "Contracts",
-    "subtitle": "Every contract across clients on one timeline. Click a bar for its days and money by quarter.",
+    "subtitle": "Every contract across clients on one timeline. Open one for its days and money.",
     "earlier": "Earlier",
     "later": "Later",
     "groupBy": "Group by Client",
@@ -2759,40 +2760,7 @@
     "bar": {
       "label": "{name}, {client}: {line}. {state}{when}"
     },
-    "detail": {
-      "label": "Contract detail",
-      "solution": "Solution",
-      "none": "None yet",
-      "solutionStep": "{name} · Step {number}, {title}",
-      "health": "Health",
-      "noContract": "No contract yet",
-      "lastCall": "{health} · last call {date}",
-      "noCall": "No call logged yet",
-      "size": "Size",
-      "rate": "Rate",
-      "logged": "{used} of {total, plural, one {# day} other {# days}} logged",
-      "left": " · {n, plural, one {# left} other {# left}}",
-      "uncapped": "No ceiling: {used} of {planned, plural, one {# planned day} other {# planned days}} logged",
-      "filled": "{name} filled",
-      "openContract": "Open Contract",
-      "openOpportunity": "Open Opportunity",
-      "openSolution": "Open Solution"
-    },
-    "deal": {
-      "title": "Not Signed Yet",
-      "soon": "soon",
-      "body": "Expected {when}, about {days}. It has no days or money until it is won; then its contract takes this place on the timeline{road, select, yes {, and the roadmap step follows it} other {}}.",
-      "open": "Open in Pipeline"
-    },
     "quarters": {
-      "title": "By Quarter",
-      "quarter": "Quarter",
-      "planned": "Planned",
-      "logged": "Logged",
-      "invoiced": "Invoiced",
-      "fill": "Fill",
-      "total": "Total",
-      "note": "Planned comes from the Plan, logged from the timecards{invoiced, select, yes {, invoiced from Invoices} other {}}. Fill is logged over planned. Days.",
       "short": "Q{q} {year}"
     }
   },
@@ -2904,7 +2872,8 @@
     },
     "cannotBeTm": "Amendments add {added} {noun} to this budget, so it can't become time and materials. Remove them with Amend Contract first.",
     "endBeforeAmendment": "The end moves before the {months} {n, plural, one {amendment} other {amendments}}: {n, plural, one {it} other {they}} would never apply. Remove {n, plural, one {it} other {them}} with Amend Contract first.",
-    "name": "Name"
+    "name": "Name",
+    "summary": "Summary"
   },
   "amend": {
     "title": "Amend Contract",
@@ -4114,5 +4083,129 @@
     "invalidTitle": "Link No Longer Valid",
     "invalid": "This link has expired, was already used or does not exist. Ask Claude for a new link.",
     "footer": "This page needs no sign-in: whoever has the link can upload one file to this row, once, before it expires."
+  },
+  "contractPage": {
+    "notFound": "Contract not found",
+    "back": "Back to Contracts",
+    "closeHint": "“{name}” takes no new hours after its last day.{leftover}",
+    "state": {
+      "active": "Active",
+      "future": "Starts in {month}",
+      "ended": "Ended",
+      "closed": "Closed"
+    },
+    "header": {
+      "rate": "{days}/month × {rate}",
+      "since": "since {month}",
+      "signed": "Signed {date}",
+      "added": "Added {date}",
+      "noCap": "Time and materials, no cap",
+      "reopen": "Reopen Contract"
+    },
+    "signals": {
+      "label": "Signals",
+      "call": "{health} on the last call, {date}",
+      "noCall": "No calls yet",
+      "overdue": "{n, plural, one {# task overdue} other {# tasks overdue}} since {date}",
+      "open": "{n, plural, one {# task open} other {# tasks open}}{due, select, none {} other {, due {due}}}",
+      "due": "{n, plural, one {# month to invoice} other {# months to invoice}}",
+      "allInvoiced": "All ended months invoiced"
+    },
+    "summary": {
+      "title": "Summary",
+      "edit": "Edit",
+      "editTitle": "Edit Summary",
+      "write": "Write Summary",
+      "empty": "No summary yet. Write what was agreed.",
+      "all": "Read All",
+      "less": "Show Less",
+      "updated": "Updated {date}",
+      "since": "{days} worked since",
+      "hint": "What was agreed, where it stands and what comes next.",
+      "count": "{n} of {max} characters",
+      "tooLong": "The summary is too long: {n} of {max} characters",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "figures": {
+      "label": "Contract figures",
+      "worked": "Worked in {month}",
+      "ofPlanned": "of {planned} planned",
+      "left": "{unit, select, hour {Hours left} other {Days left}}",
+      "noCap": "No cap",
+      "of": "of {total}",
+      "runsOut": "of {total} · runs out {month}",
+      "toInvoice": "To invoice",
+      "net": "{months} · net",
+      "nothingDue": "Nothing from ended months",
+      "invoiced": "Invoiced",
+      "invoices": "{n, plural, one {# invoice} other {# invoices}} · {unpaid} unpaid",
+      "noInvoices": "No invoices yet",
+      "value": "Contract value",
+      "margin": "Margin so far",
+      "marginOf": "{margin} on {revenue} worked"
+    },
+    "numbers": {
+      "title": "Numbers",
+      "desc": "By quarter and month.",
+      "atPlan": "From this month on, at plan.",
+      "caption": "Figures by quarter and month",
+      "month": "Month",
+      "planned": "Planned",
+      "logged": "Logged",
+      "days": "Days",
+      "value": "Value",
+      "collaborators": "Collaborators",
+      "margin": "Margin",
+      "invoiced": "Invoiced",
+      "toInvoice": "To invoice",
+      "inProgress": "in progress",
+      "open": "open",
+      "total": "Total"
+    },
+    "billing": {
+      "desc": "Net, only this contract’s part of each invoice",
+      "empty": "Nothing to invoice yet. The first month appears here once its hours are logged.",
+      "toInvoice": "To invoice · {amount}",
+      "nothingEnded": "To invoice · nothing from ended months",
+      "ofDays": "{n} of {total}",
+      "createFor": "Create Invoice for {month}",
+      "inProgress": "Month in progress",
+      "invoiced": "Invoiced · {amount}",
+      "ofInvoice": "of {amount}",
+      "ofClient": "Of the client’s {amount}: the invoice covers every contract",
+      "shared": "An invoice that covers several contracts counts only this contract’s part."
+    },
+    "solution": {
+      "title": "Solution",
+      "desc": "What this contract is building",
+      "create": "Create a Solution",
+      "noSteps": "No steps yet",
+      "paysFor": "Pays for step {n} of {total}",
+      "thisContract": "This contract",
+      "notSigned": "{name}, not signed",
+      "nobody": "Nobody pays for it yet"
+    },
+    "tasks": {
+      "none": "None yet"
+    },
+    "terms": {
+      "title": "Terms",
+      "desc": "What was signed, and what changed since",
+      "budget": "Budget",
+      "rate": "Rate",
+      "vat": " + VAT",
+      "plan": "Plan",
+      "perMonth": "{days}/month",
+      "start": "Start",
+      "lastDay": "Last day",
+      "notSet": "Not set",
+      "collaborators": "Collaborators",
+      "nobody": "None",
+      "changes": "Changes",
+      "noChanges": "None since signing",
+      "from": "From {month}",
+      "wonFrom": "Won from"
+    }
   }
 }

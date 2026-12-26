@@ -171,7 +171,8 @@
     "invoiceFile": "File della fattura",
     "client": "Cliente",
     "solution": "Soluzione",
-    "account": "Conto"
+    "account": "Conto",
+    "contract": "Contratto"
   },
   "kit": {
     "close": "Chiudi",
@@ -2695,7 +2696,7 @@
   },
   "contracts": {
     "title": "Contratti",
-    "subtitle": "Tutti i contratti dei clienti su un'unica linea del tempo. Clicca una barra per vedere giorni e importi per trimestre.",
+    "subtitle": "Tutti i contratti dei clienti su un'unica linea del tempo. Aprine uno per i suoi giorni e importi.",
     "earlier": "Periodo precedente",
     "later": "Periodo successivo",
     "groupBy": "Raggruppa per cliente",
@@ -2759,40 +2760,7 @@
     "bar": {
       "label": "{name}, {client}: {line}. {state}{when}"
     },
-    "detail": {
-      "label": "Dettaglio contratto",
-      "solution": "Soluzione",
-      "none": "Ancora nessuna",
-      "solutionStep": "{name} · Passo {number}, {title}",
-      "health": "Stato",
-      "noContract": "Ancora nessun contratto",
-      "lastCall": "{health} · ultima chiamata {date}",
-      "noCall": "Nessuna chiamata registrata",
-      "size": "Dimensione",
-      "rate": "Tariffa",
-      "logged": "{used} di {total, plural, one {# giorno registrato} other {# giorni registrati}}",
-      "left": " · {n, plural, one {# rimasto} other {# rimasti}}",
-      "uncapped": "Nessun tetto: {used} di {planned, plural, one {# giorno pianificato registrato} other {# giorni pianificati registrati}}",
-      "filled": "{name}: utilizzo",
-      "openContract": "Apri contratto",
-      "openOpportunity": "Apri opportunità",
-      "openSolution": "Apri soluzione"
-    },
-    "deal": {
-      "title": "Non ancora firmato",
-      "soon": "presto",
-      "body": "Previsto {when}, circa {days}. Non ha giorni né importi finché non è vinta; poi il suo contratto prende il suo posto sulla linea del tempo{road, select, yes {, e il passo della roadmap lo segue} other {}}.",
-      "open": "Apri in Pipeline"
-    },
     "quarters": {
-      "title": "Per trimestre",
-      "quarter": "Trimestre",
-      "planned": "Pianificati",
-      "logged": "Registrati",
-      "invoiced": "Fatturati",
-      "fill": "Utilizzo",
-      "total": "Totale",
-      "note": "I giorni pianificati vengono dal Piano, i registrati dalle schede ore{invoiced, select, yes {, i fatturati dalle Fatture} other {}}. L'utilizzo è il rapporto tra registrati e pianificati. Valori in giorni.",
       "short": "T{q} {year}"
     }
   },
@@ -2904,7 +2872,8 @@
     },
     "cannotBeTm": "Gli addendum aggiungono {added} {noun} a questo budget, quindi non può diventare a consumo. Rimuovili prima con Aggiungi addendum.",
     "endBeforeAmendment": "La fine precede {n, plural, one {l'addendum di {months}: non si applicherebbe mai} other {gli addendum di {months}: non si applicherebbero mai}}. {n, plural, one {Rimuovilo} other {Rimuovili}} prima con Aggiungi addendum.",
-    "name": "Nome"
+    "name": "Nome",
+    "summary": "Riepilogo"
   },
   "amend": {
     "title": "Aggiungi addendum",
@@ -4114,5 +4083,129 @@
     "invalidTitle": "Link non più valido",
     "invalid": "Questo link è scaduto, è già stato usato o non esiste. Chiedi a Claude un nuovo link.",
     "footer": "Questa pagina non richiede l'accesso: chi ha il link può caricare un solo file su questa riga, una volta, prima che scada."
+  },
+  "contractPage": {
+    "notFound": "Contratto non trovato",
+    "back": "Torna ai contratti",
+    "closeHint": "“{name}” non accetta nuove ore dopo il suo ultimo giorno.{leftover}",
+    "state": {
+      "active": "Attivo",
+      "future": "Inizia a {month}",
+      "ended": "Terminato",
+      "closed": "Chiuso"
+    },
+    "header": {
+      "rate": "{days}/mese × {rate}",
+      "since": "da {month}",
+      "signed": "Firmato il {date}",
+      "added": "Aggiunto il {date}",
+      "noCap": "A consumo, senza tetto",
+      "reopen": "Riapri contratto"
+    },
+    "signals": {
+      "label": "Segnali",
+      "call": "{health} all’ultima chiamata, {date}",
+      "noCall": "Ancora nessuna chiamata",
+      "overdue": "{n, plural, one {# attività scaduta} other {# attività scadute}} dal {date}",
+      "open": "{n, plural, one {# attività aperta} other {# attività aperte}}{due, select, none {} other {, scadenza {due}}}",
+      "due": "{n, plural, one {# mese da fatturare} other {# mesi da fatturare}}",
+      "allInvoiced": "Tutti i mesi conclusi sono fatturati"
+    },
+    "summary": {
+      "title": "Riepilogo",
+      "edit": "Modifica",
+      "editTitle": "Modifica riepilogo",
+      "write": "Scrivi riepilogo",
+      "empty": "Ancora nessun riepilogo. Scrivi cosa è stato concordato.",
+      "all": "Leggi tutto",
+      "less": "Mostra meno",
+      "updated": "Aggiornato il {date}",
+      "since": "{days} lavorati da allora",
+      "hint": "Cosa è stato concordato, a che punto è e cosa viene dopo.",
+      "count": "{n} di {max} caratteri",
+      "tooLong": "Il riepilogo è troppo lungo: {n} di {max} caratteri",
+      "cancel": "Annulla",
+      "save": "Salva"
+    },
+    "figures": {
+      "label": "Numeri del contratto",
+      "worked": "Lavorato a {month}",
+      "ofPlanned": "su {planned} pianificati",
+      "left": "{unit, select, hour {Ore rimaste} other {Giorni rimasti}}",
+      "noCap": "Senza tetto",
+      "of": "su {total}",
+      "runsOut": "su {total} · finiscono a {month}",
+      "toInvoice": "Da fatturare",
+      "net": "{months} · netto",
+      "nothingDue": "Niente dai mesi conclusi",
+      "invoiced": "Fatturato",
+      "invoices": "{n, plural, one {# fattura} other {# fatture}} · {unpaid} da incassare",
+      "noInvoices": "Ancora nessuna fattura",
+      "value": "Valore del contratto",
+      "margin": "Margine finora",
+      "marginOf": "{margin} su {revenue} lavorati"
+    },
+    "numbers": {
+      "title": "Numeri",
+      "desc": "Per trimestre e mese.",
+      "atPlan": "Da questo mese in poi, a piano.",
+      "caption": "Numeri per trimestre e mese",
+      "month": "Mese",
+      "planned": "Pianificato",
+      "logged": "Registrato",
+      "days": "Giorni",
+      "value": "Valore",
+      "collaborators": "Collaboratori",
+      "margin": "Margine",
+      "invoiced": "Fatturato",
+      "toInvoice": "Da fatturare",
+      "inProgress": "in corso",
+      "open": "in corso",
+      "total": "Totale"
+    },
+    "billing": {
+      "desc": "Netto, solo la parte di questo contratto di ogni fattura",
+      "empty": "Ancora niente da fatturare. Il primo mese compare qui quando ne registri le ore.",
+      "toInvoice": "Da fatturare · {amount}",
+      "nothingEnded": "Da fatturare · niente dai mesi conclusi",
+      "ofDays": "{n} di {total}",
+      "createFor": "Crea fattura per {month}",
+      "inProgress": "Mese in corso",
+      "invoiced": "Fatturato · {amount}",
+      "ofInvoice": "di {amount}",
+      "ofClient": "Su {amount} del cliente: la fattura copre tutti i contratti",
+      "shared": "Di una fattura che copre più contratti conta solo la parte di questo contratto."
+    },
+    "solution": {
+      "title": "Soluzione",
+      "desc": "Cosa sta costruendo questo contratto",
+      "create": "Crea una soluzione",
+      "noSteps": "Ancora nessun passo",
+      "paysFor": "Paga il passo {n} di {total}",
+      "thisContract": "Questo contratto",
+      "notSigned": "{name}, non firmato",
+      "nobody": "Non lo paga ancora nessuno"
+    },
+    "tasks": {
+      "none": "Ancora nessuna"
+    },
+    "terms": {
+      "title": "Condizioni",
+      "desc": "Cosa è stato firmato e cosa è cambiato",
+      "budget": "Budget",
+      "rate": "Tariffa",
+      "vat": " + IVA",
+      "plan": "Piano",
+      "perMonth": "{days}/mese",
+      "start": "Inizio",
+      "lastDay": "Ultimo giorno",
+      "notSet": "Non impostato",
+      "collaborators": "Collaboratori",
+      "nobody": "Nessuno",
+      "changes": "Modifiche",
+      "noChanges": "Nessuna dalla firma",
+      "from": "Da {month}",
+      "wonFrom": "Vinto da"
+    }
   }
 }
