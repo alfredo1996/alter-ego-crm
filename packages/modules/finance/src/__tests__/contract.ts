@@ -489,6 +489,53 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
         expect(posted.filter((t) => t.description === "Month-end gym").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 1, 28), new Date(2026, 2, 31)])
         expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 30))
       })
+
+      // A rule of 100 a month with three dates due, on an account at 1,000. It ends there, so later runs leave it alone.
+      const threeDue = async (description: string) => {
+        const account = await db.createAccount(userId, { name: description, type: "checking", currency: "USD", balance: 1000 })
+        const rule = await db.createRecurringTransaction(userId, {
+          accountId: account.id, type: "expense", amount: 100, currency: "USD", description,
+          frequency: "monthly", startDate: new Date(2026, 0, 10), endDate: new Date(2026, 2, 10),
+        })
+        return { account, rule }
+      }
+
+      it("two generateDue runs at the same moment post each due date once", async () => {
+        const { account, rule } = await threeDue("Twice at once")
+
+        const runs = await Promise.all([db.generateDue(userId, new Date(2026, 2, 20)), db.generateDue(userId, new Date(2026, 2, 20))])
+
+        expect(runs.flat().filter((t) => t.description === "Twice at once")).toHaveLength(3)
+        expect(await db.getRecurringHistory(userId, rule.id)).toHaveLength(3)
+        expect((await db.getAccount(userId, account.id))?.balance).toBe(700)
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 10))
+      })
+
+      // What an interrupted run of an older version leaves: the entries, and a date that never moved on.
+      it("generateDue does not post again what is already there when the rule's date is behind", async () => {
+        const { account, rule } = await threeDue("Posted before")
+        await db.generateDue(userId, new Date(2026, 2, 20))
+        await db.updateRecurringTransaction(userId, rule.id, { nextDueDate: new Date(2026, 0, 10) })
+
+        const posted = await db.generateDue(userId, new Date(2026, 2, 20))
+
+        expect(posted.filter((t) => t.description === "Posted before")).toEqual([])
+        expect(await db.getRecurringHistory(userId, rule.id)).toHaveLength(3)
+        expect((await db.getAccount(userId, account.id))?.balance).toBe(700)
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 10))
+      })
+
+      it("generateDue posts the rule of an account that is gone and does not stop there", async () => {
+        const gone = await threeDue("Account gone")
+        await db.deleteAccount(userId, gone.account.id)
+        const next = await threeDue("Next in line")
+
+        const posted = await db.generateDue(userId, new Date(2026, 2, 20))
+
+        expect(posted.filter((t) => t.description === "Account gone")).toHaveLength(3)
+        expect(posted.filter((t) => t.description === "Next in line")).toHaveLength(3)
+        expect((await db.getAccount(userId, next.account.id))?.balance).toBe(700)
+      })
     })
 
     // ── Tags ──────────────────────────────────────────────────────────────────

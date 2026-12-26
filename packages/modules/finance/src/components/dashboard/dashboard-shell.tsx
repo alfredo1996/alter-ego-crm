@@ -101,7 +101,7 @@ export function DashboardShell() {
     if (!user?.id || !loaded) return
     const today = isoDate(new Date())
 
-    const nwKey = `alter-ego-snapshot-${today}`
+    const nwKey = `alter-ego-snapshot-${user.id}-${today}`
     if (!localStorage.getItem(nwKey)) {
       takeSnapshot.mutate(undefined, {
         onSuccess: () => localStorage.setItem(nwKey, "1"),

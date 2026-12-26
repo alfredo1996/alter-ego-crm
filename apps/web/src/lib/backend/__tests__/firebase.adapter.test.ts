@@ -9,9 +9,11 @@
  *  - Connecting the SDK to localhost:9099 (Auth) and localhost:8080 (Firestore)
  *  - Clearing all emulator data before the test run
  */
-import { createUserWithEmailAndPassword, deleteUser } from "firebase/auth"
-import { addDoc, collection, doc, getDocs, setDoc, Timestamp } from "firebase/firestore"
-import { describe, expect, it } from "vitest"
+import { createFirebaseFinance } from "@alter-ego/finance/adapter-firebase"
+import { initializeApp, deleteApp } from "firebase/app"
+import { connectAuthEmulator, createUserWithEmailAndPassword, deleteUser, getAuth, signInWithEmailAndPassword } from "firebase/auth"
+import { addDoc, collection, connectFirestoreEmulator, doc, getDocFromServer, getDocs, getFirestore, runTransaction, setDoc, Timestamp, type DocumentReference, type Transaction } from "firebase/firestore"
+import { describe, expect, it, vi } from "vitest"
 
 import { createFirebaseAdapter } from "@/lib/backend/firebase"
 import { setInvoiceFic } from "@/lib/backend/firebase-admin"
@@ -20,6 +22,15 @@ import { getAdminFirestore } from "@/lib/firebase-admin-client"
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase-client"
 
 import { describeAdapterContract } from "./adapter-contract"
+import { emulatorHosts } from "./emulator-hosts"
+
+import type * as FirestoreSdk from "firebase/firestore"
+
+// The real SDK, with a runTransaction one test can make fail the way a lost race does.
+vi.mock("firebase/firestore", async (importOriginal) => {
+  const real = await importOriginal<typeof FirestoreSdk>()
+  return { ...real, runTransaction: vi.fn(real.runTransaction) }
+})
 
 describeAdapterContract("firebase", async () => {
   const email = `contract-${Date.now()}@example.com`
@@ -115,5 +126,85 @@ describe("firebase — a linked invoice through the client adapter", () => {
     await expect(db.deleteInvoice(user.uid, id)).rejects.toThrow()
     await expect(db.deleteClient(user.uid, client.id)).rejects.toThrow(CLIENT_HAS_FIC)
     expect(await read()).toBeDefined()
+  })
+})
+
+// Two tabs or two devices: separate apps, so neither sees the other's cache or pending writes.
+describe("firebase adapter, two devices posting the due payments at the same instant", () => {
+  it("posts each due date once, ten times over", async () => {
+    const email = `two-devices-${Date.now()}@example.com`
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), email, "Test1234!")
+    const first = createFirebaseAdapter().db
+
+    const hosts = emulatorHosts()
+    const app = initializeApp(getFirebaseAuth().app.options, "second-device")
+    const auth = getAuth(app)
+    connectAuthEmulator(auth, `http://${hosts.auth}`, { disableWarnings: true })
+    const firestore = getFirestore(app)
+    const [host, port] = hosts.firestore.split(":")
+    connectFirestoreEmulator(firestore, host, Number(port))
+    await signInWithEmailAndPassword(auth, email, "Test1234!")
+    const second = createFirebaseFinance(() => firestore)
+
+    const results: { transactions: number; balance: number | undefined; month: number }[] = []
+    for (let i = 0; i < 10; i++) {
+      const account = await first.createAccount(user.uid, { name: `Run ${i}`, type: "checking", currency: "EUR", balance: 1000 })
+      const rule = await first.createRecurringTransaction(user.uid, {
+        accountId: account.id, type: "expense", amount: 100, currency: "EUR", description: `Run ${i}`,
+        frequency: "monthly", startDate: new Date(2026, 0, 10), endDate: new Date(2026, 2, 10),
+      })
+      await Promise.all([first.generateDue(user.uid, new Date(2026, 2, 20)), second.generateDue(user.uid, new Date(2026, 2, 20))])
+      results.push({
+        transactions: (await first.getRecurringHistory(user.uid, rule.id)).length,
+        balance: (await first.getAccount(user.uid, account.id))?.balance,
+        month: (await first.getMonthlyTotals(user.uid, "2026-01", "2026-01"))["2026-01"].total,
+      })
+    }
+
+    // January's total counts the expenses of every run so far: 100 more each time.
+    expect(results).toEqual(results.map((_, i) => ({ transactions: 3, balance: 700, month: 100 * (i + 1) })))
+    await deleteApp(app)
+    await deleteUser(user).catch(() => {})
+  }, 120_000)
+})
+
+// With a long backlog the loser can use up runTransaction's five attempts, one per date the other wins.
+describe("firebase adapter, a transaction that gives up while posting the due payments", () => {
+  const dueRule = async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `gave-up-${Date.now()}@example.com`, "Test1234!")
+    const db = createFirebaseAdapter().db
+    const account = await db.createAccount(user.uid, { name: "Lost", type: "checking", currency: "EUR", balance: 1000 })
+    await db.createRecurringTransaction(user.uid, {
+      accountId: account.id, type: "expense", amount: 100, currency: "EUR", description: "Lost",
+      frequency: "monthly", startDate: new Date(2026, 0, 10), endDate: new Date(2026, 2, 10),
+    })
+    return { user, db, account, run: () => db.generateDue(user.uid, new Date(2026, 2, 20)) }
+  }
+  // The last attempt: it reads, `meanwhile` happens, and the commit is refused.
+  const giveUpOnce = (meanwhile?: () => Promise<unknown>) => {
+    const failure = Object.assign(new Error("the stored version does not match the required base version"), { code: "failed-precondition" })
+    vi.mocked(runTransaction).mockImplementationOnce(async (_, attempt) => {
+      await attempt({ get: (ref: DocumentReference) => getDocFromServer(ref), set: () => {}, update: () => {} } as unknown as Transaction)
+      await meanwhile?.()
+      throw failure
+    })
+    return failure
+  }
+
+  it("is not an error when another session moved the rule on", async () => {
+    const { user, db, account, run } = await dueRule()
+    giveUpOnce(run)
+
+    expect(await run()).toEqual([])
+    expect((await db.getAccount(user.uid, account.id))?.balance).toBe(700)
+    await deleteUser(user).catch(() => {})
+  })
+
+  it("is still an error when the rule has not moved", async () => {
+    const { user, run } = await dueRule()
+    const failure = giveUpOnce()
+
+    await expect(run()).rejects.toBe(failure)
+    await deleteUser(user).catch(() => {})
   })
 })
