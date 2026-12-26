@@ -198,6 +198,7 @@ export function contractFigures(input: {
     toInvoice: sum.toInvoice,
     invoiced: sum.invoiced,
     bills: billing.bills,
+    inProgress: billing.inProgress,
     /** The ended months still holding something of this contract's, oldest first. */
     due: months
       .filter((m) => m.toInvoice > 0)

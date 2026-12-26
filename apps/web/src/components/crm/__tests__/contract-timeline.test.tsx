@@ -77,6 +77,13 @@ it("draws the contract and the deal under their client; Hide Pipeline takes the 
   expect(screen.getByRole("button", { name: "Show Pipeline" })).not.toHaveAttribute("aria-pressed")
 })
 
+it("a client's header counts its contracts, and its deals apart", async () => {
+  const t = timeline(await show())
+  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail2 contracts · 1 deal")
+  fireEvent.click(screen.getByRole("button", { name: "Hide Pipeline" }))
+  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail2 contracts")
+})
+
 it("a contract opens its page from its name and its bar, a deal the pipeline", async () => {
   const t = timeline(await show())
   for (const name of ["Guest MVP", /^Guest MVP, Acme Retail/]) expect(t.getByRole("link", { name })).toHaveAttribute("href", "/contracts/e1")

@@ -387,6 +387,8 @@ export type ContractBilling = {
   months: Map<string, { invoiced: number; unbilled: number; clientUnbilled: number }>
   /** The invoices with a share on the contract, newest period first: `part` is this contract's net share. */
   bills: { invoice: Invoice; part: number }[]
+  /** The month under way: this contract's part of what is left to invoice of it (monthInProgress, split by what each logged). */
+  inProgress: { left: number; covered: boolean }
 }
 
 /**
@@ -455,7 +457,12 @@ export function contractBilling(input: {
     }
     if (part !== 0) bills.push({ invoice, part })
   }
-  return { months, bills }
+  const currentMonth = today.slice(0, 7)
+  const client = monthInProgress(billing, currentMonth)
+  const current = billing.months.find((m) => m.yearMonth === currentMonth)
+  const mine = current?.contracts.find((l) => l.engagementId === id)?.logged ?? 0
+  const inProgress = { left: current?.logged ? round2((client.left * mine) / current.logged) : 0, covered: client.covered }
+  return { months, bills, inProgress }
 }
 
 // ─── Amendment effects: what an amendment changes, before it is saved ───────
@@ -646,7 +653,7 @@ export function amendmentEffects(input: {
     warnings.push(
       s
         ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: inContractUnit(daysLeftAtEnd, unit), month: mon(endCell.yearMonth), unit })
-        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
+        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} still to plan after ${mon(endCell.yearMonth)}, ` +
           `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
     )
   }

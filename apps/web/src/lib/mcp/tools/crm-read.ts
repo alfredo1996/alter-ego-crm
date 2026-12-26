@@ -870,7 +870,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "Monthly Plan",
       description:
         "The next months' plan exactly as Edit Plan, on the Projections page, shows it: per month, each contract's planned " +
-        "and billable days, the budget left after the month (remainingDays, null = no budget) and " +
+        "and billable days, the budget still to plan after the month (remainingDays, null = no budget) and " +
         "revenue (billable days × the daily rate in force that month; a contract signed in hours says plannedHours, billableHours and remainingHours), plus capacity (available days, time off, overbooking flag). " +
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
         "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +

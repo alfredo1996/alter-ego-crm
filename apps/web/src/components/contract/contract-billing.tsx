@@ -32,7 +32,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
 }) {
   const t = useTranslations()
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
-  const { due, bills, current, currentMonth, unit } = figures
+  const { due, bills, current, inProgress, currentMonth, unit } = figures
   const month = (ym: string) => formatYearMonth(ym, "MMM yyyy")
   const worked = current.worked > 0
 
@@ -88,7 +88,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
                     <span className="font-medium">{month(currentMonth)}</span>
                     <span className="text-meta text-muted-foreground">{t("contractPage.billing.inProgress")}</span>
                   </span>
-                  <span className="tabular-nums">{eurCents(current.worked)}</span>
+                  <span className="tabular-nums">{inProgress.covered ? t("contractPage.billing.allInvoiced") : eurCents(inProgress.left)}</span>
                 </li>
               )}
             </ul>

@@ -9,8 +9,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { ClientPage } from "@/components/crm/client-page"
 import { LocaleProvider } from "@/components/locale-provider"
+import { ContractsSection } from "@/components/projections/contracts-section"
 import { ASSIGNMENTS, CLOSED, COLLABORATORS, FUTURE, GRAPH, INVOICES, RETAINER, TIMECARDS, TODAY } from "@/lib/__tests__/contract-fixtures"
 import { engagementLabel } from "@/lib/engagements"
+import { planCells } from "@/lib/timecards"
 import { useSettingsStore } from "@/stores/settings-store"
 
 import { ContractPage } from "../contract-page"
@@ -112,6 +114,59 @@ describe("ContractPage", () => {
     const [margin, revenue] = theirs.margin.map((s) => `€${Math.round(Number(s.slice(1).replace(/,/g, ""))).toLocaleString("en-US")}`)
     expect(cells).toContain(revenue)
     expect(cells.some((c) => c!.startsWith(margin))).toBe(true)
+  })
+
+  // Graph: 90 d, 13 worked, 6 + 8 planned to January. Projections and Hours draw the same two lines' component.
+  it.each([
+    ["en", "Summary", "Days left on contracts", "77 days", "Days left", ["77 d left of 90", "13 spent · 14 planned", "63 d to plan"], "To Plan"],
+    ["it", "Riepilogo", "Giorni rimasti sui contratti", "77 giorni", "Giorni rimasti", ["77 gg rimasti su 90", "13 usati · 14 pianificati", "63 gg da pianificare"], "Da pianificare"],
+  ] as const)("in %s every page says the same days left, and calls the rest to plan", async (language, summary, label, left, figure, lines, legend) => {
+    const graph = { ...GRAPH, endMonth: "2027-01" }
+    DATA.getEngagements = [graph]
+    mount(<ClientPage clientId="c1" />, language)
+    expect(within(await screen.findByRole("region", { name: summary })).getByText(label).parentElement!.textContent).toContain(left)
+    cleanup()
+    expect(card(await show("e1", language), figure)).toContain(left)
+    cleanup()
+    const cells = [...planCells([graph], [], "2026-12").values()]
+    mount(<ContractsSection today={TODAY} rows={[{ id: "e1", name: "Graph", client: "Acme", lastPlanned: null, unit: "day", input: { engagement: graph, timecards: TIMECARDS, cells, allocations: [] } }]} />, language)
+    expect([...document.querySelectorAll("li div[title]")].map((el) => el.textContent)).toEqual(lines)
+    // The bar's empty part is the days with no month, not the days left.
+    expect(screen.getByText(legend)).toBeInTheDocument()
+  })
+
+  // October logged 4 d and November 7 d against 8 planned: both wait for Use until the plan holds them.
+  it.each([
+    ["en", "October and November hours are not in the plan yet.", "Edit Plan"],
+    ["it", "Le ore di ottobre e novembre non sono ancora nel piano.", "Modifica piano"],
+  ] as const)("in %s says which hours wait for Use, on the contract and on the client's card, until they are used", async (language, line, link) => {
+    DATA.getEngagements = [GRAPH]
+    for (const ui of [<ContractPage key="p" contractId="e1" />, <ClientPage key="c" clientId="c1" />]) {
+      mount(ui, language)
+      const note = await screen.findByText(line, { exact: false })
+      expect(within(note).getByRole("link", { name: link })).toHaveAttribute("href", "/projections?open=plan")
+      cleanup()
+    }
+    DATA.getAllocations = [["2026-10", 4], ["2026-11", 7]].map(([yearMonth, days]) => ({ id: `e1_${yearMonth}`, userId: "u1", engagementId: "e1", yearMonth, days }))
+    for (const ui of [<ContractPage key="p" contractId="e1" />, <ClientPage key="c" clientId="c1" />]) {
+      mount(ui, language)
+      await screen.findAllByText("Graph", { exact: false })
+      expect(screen.queryByText(line, { exact: false })).toBeNull()
+      cleanup()
+    }
+  })
+
+  // December so far: 16 h × €520 = €1,040 on Graph, and 8 h × €450 = €450 on Retainer.
+  it.each([
+    ["no invoice", [], "€1,040.00"],
+    ["part invoiced", [745], "€520.00"],
+    ["all invoiced", [1490], "All invoiced"],
+  ])("the month in progress with %s reads this contract's part of what is left", async (_, amounts, expected) => {
+    DATA.getTimecards = [...TIMECARDS, { ...TIMECARDS[0], id: "r12", engagementId: "e2", date: "2026-12-03", hours: 8 }]
+    DATA.getInvoices = amounts.map((amount) => ({ ...INVOICES[0], id: "30/2026", number: "30/2026", yearMonth: "2026-12", amount }))
+    await show("e1")
+    const row = within(screen.getByRole("region", { name: "Billing" })).getByText("Month in progress").closest("li")!
+    expect(row.textContent).toBe(`Dec 2026Month in progress${expected}`)
   })
 
   it("says the contract's name for the tab's title", async () => {

@@ -157,6 +157,16 @@ describe("the solution a bar pays for", () => {
     const b = bar({ engagements: [contract({ id: "e1", startMonth: "2026-09", endMonth: "2026-12" })], opportunities: [won], solutions }, "e1")
     expect(b.solution).toEqual({ id: "s1", name: "Guest 360", step: { number: 2, title: "MVP" } })
   })
+  it.each([
+    ["the Now step over a done one", ["done", "now"], 2],
+    ["else the first not done", ["done", "next", "later"], 2],
+    ["else the last", ["done", "done"], 2],
+  ])("a contract paying for several steps names %s", (_, states, number) => {
+    const paid = { type: "contract", id: "e1" } as const
+    const steps = states.map((state, i) => ({ ...step(`Step ${i + 1}`, paid), state: state as Solution["steps"][number]["state"] }))
+    const b = bar({ engagements: [contract({ id: "e1", startMonth: "2026-09", endMonth: "2026-12" })], solutions: [solution({ steps })] }, "e1")
+    expect(b.solution?.step).toEqual({ number, title: `Step ${number}` })
+  })
   it("names an open opportunity's step too", () => {
     const solutions = [solution({ steps: [step("Card", { type: "opportunity", id: "o1" })] })]
     expect(bar({ opportunities: [opportunity({ id: "o1" })], solutions }, "o1").solution?.step).toEqual({ number: 1, title: "Card" })
@@ -179,6 +189,11 @@ describe("the stat cards and the rows", () => {
   it("counts the contracts that are not ended, this quarter's planned and logged days, and the open deals", () => {
     const { stats } = contractTimeline(input({ engagements: es, timecards, opportunities }))
     expect(stats).toEqual({ active: 2, quarter: "Q4 2026", planned: 5 * 3 + 2 * 3, logged: 6, openDeals: 2, dealDays: 40 })
+  })
+  it("never plans a quarter past a contract's budget", () => {
+    // 10 d a month over Oct–Dec, 20 contracted.
+    const e = contract({ id: "e1", startMonth: "2026-10", endMonth: "2026-12", defaultDaysPerMonth: 10, contractedDays: 20 })
+    expect(contractTimeline(input({ engagements: [e] })).stats.planned).toBe(20)
   })
   it("keeps this quarter's figures when the window has moved on", () => {
     const { stats } = contractTimeline(input({ from: "2027-01", engagements: es, timecards, opportunities }))

@@ -133,11 +133,13 @@ export function solutionFor(
   opportunities: Opportunity[],
 ): TimelineBar["solution"] {
   for (const s of solutions) {
-    const i = s.steps.findIndex((x) => {
+    const paid = s.steps.flatMap((x, i) => {
       const p = stepContract(x, opportunities)
-      return p?.type === payer.type && p.id === payer.id
+      return p?.type === payer.type && p.id === payer.id ? [i] : []
     })
-    if (i >= 0) return { id: s.id, name: s.name, step: { number: i + 1, title: s.steps[i].title } }
+    // Of the steps it pays: the Now one, else the first not done, else the last.
+    const i = paid.find((k) => s.steps[k].state === "now") ?? paid.find((k) => s.steps[k].state !== "done") ?? paid.at(-1)
+    if (i !== undefined) return { id: s.id, name: s.name, step: { number: i + 1, title: s.steps[i].title } }
   }
   const own = payer.type === "contract" && solutions.find((s) => s.engagementId === payer.id)
   return own ? { id: own.id, name: own.name, step: null } : null
@@ -162,7 +164,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     if (ym < (firstLogged.get(t.engagementId) ?? "9")) firstLogged.set(t.engagementId, ym)
     if (ym > (lastLogged.get(t.engagementId) ?? "")) lastLogged.set(t.engagementId, ym)
   }
-  // The Plan's grid, over this quarter, as the Plan burns it.
+  // The Plan's grid, over this quarter, as the Plan burns it: never past a contract's budget.
   // A contract with no ceiling fills up to today, so the grid also reaches back to each contract's first month.
   const firstAlloc = new Map<string, string>()
   for (const a of input.allocations) if (a.yearMonth < (firstAlloc.get(a.engagementId) ?? "9")) firstAlloc.set(a.engagementId, a.yearMonth)
@@ -176,7 +178,7 @@ export function contractTimeline(input: TimelineInput): { bars: TimelineBar[]; s
     fromMonth: gridFrom,
     months: differenceInCalendarMonths(parseYearMonth(thisQuarter.months[2]), parseYearMonth(gridFrom)) + 1,
   })) {
-    planned.set(`${c.sourceId}:${c.yearMonth}`, c.plannedDays)
+    planned.set(`${c.sourceId}:${c.yearMonth}`, c.billableDays)
   }
 
   const loggedIn = (id: string, ms: string[]) => hoursToDays(ms.reduce((s, ym) => s + (hoursBy.get(`${id}:${ym}`) ?? 0), 0))

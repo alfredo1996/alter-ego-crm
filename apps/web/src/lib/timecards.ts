@@ -503,6 +503,30 @@ export function hoursLine(input: {
   }
 }
 
+/** Where Use is: Edit Plan on Projections, which reads `open=plan`. */
+export const PLAN_HREF = "/projections?open=plan"
+
+/** A contract's ended months whose logged hours still wait for Use, oldest first: what the plan does not hold yet. */
+export function hoursWaiting(input: {
+  engagement: Engagement
+  allocations: Allocation[]
+  timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
+  today: string
+}): string[] {
+  const { engagement: e, today } = input
+  const currentMonth = today.slice(0, 7)
+  const end = contractEndDate(e)
+  const ended = end !== null && end < today
+  const cells = planCells([e], input.allocations, currentMonth)
+  const hours = monthHours(input.timecards.filter((t) => t.engagementId === e.id), today)
+  return [...hours.byCell.keys()]
+    .map((key) => key.slice(e.id.length + 1))
+    .filter((yearMonth) => yearMonth < currentMonth || (ended && yearMonth === currentMonth))
+    // An ended month never reads the time off.
+    .filter((yearMonth) => hoursLine({ engagementId: e.id, end, yearMonth, today, cells, hours, daysOff: 0 })?.action === "use")
+    .sort()
+}
+
 /** A person in the week's grid: the owner (id null), or a collaborator. */
 export interface WeekPerson {
   id: string | null

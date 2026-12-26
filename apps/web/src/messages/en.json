@@ -2730,7 +2730,8 @@
       "today": "Today"
     },
     "group": {
-      "count": "{n, plural, one {# contract} other {# contracts}}"
+      "count": "{n, plural, one {# contract} other {# contracts}}",
+      "deals": "{n, plural, one {# deal} other {# deals}}"
     },
     "legend": {
       "logged": "Days logged",
@@ -2961,7 +2962,7 @@
       "cappedItem": "{month} has {hours} h logged but plans {qty}",
       "cappedHours": "{list}: if the added {unit, select, hour {hours} other {days}} cover {n, plural, one {it} other {them}}, date the amendment from {month}.",
       "cappedAhead": "The budget runs out before the end: {months} {n, plural, one {bills less than planned} other {bill less than planned}}. {unit, select, hour {Add hours from {first} if the contract includes them.} other {Add days from {first} if the contract includes them.}}",
-      "daysLeft": "{qty} of the budget {n, plural, one {is} other {are}} left after {month}, the last month: the Plan never bills them. Extend the end, or plan more {unit, select, hour {hours} other {days}} in the months before it.",
+      "daysLeft": "{qty} of the budget {n, plural, one {is} other {are}} still to plan after {month}, the last month: the Plan never bills them. Extend the end, or plan more {unit, select, hour {hours} other {days}} in the months before it.",
       "zeroRows": "{months} {n, plural, one {holds} other {hold}} 0 {unit, select, hour {hours} other {days}} in the Plan, so the extension bills nothing there: set their {unit, select, hour {hours} other {days}} in Edit Plan on Projections.",
       "pastMonths": "{months} {n, plural, one {is past and now plans} other {are past and now plan}} {qty} by default ({amount}) in the Plan: if no work happened there, set {n, plural, one {it} other {them}} to 0 in Edit Plan on Projections, or make the renewal a new contract."
     }
@@ -3843,10 +3844,12 @@
       "other": "other",
       "admin": "admin"
     },
+    "waiting": "{list} hours are not in the plan yet.",
     "remaining": {
       "left": "<b>{qty}</b> left of {total}",
+      "toPlan": "<b>{qty}</b> to plan",
       "overBudget": "<b>{qty} over budget</b> of {total}",
-      "overPlan": "<b>{qty} over plan</b> of {total}",
+      "overPlan": "<b>{qty} over plan</b>",
       "spent": "{spent} spent · {planned} planned",
       "noCap": "No cap · {n} {mark} worked"
     },
@@ -3934,7 +3937,7 @@
       "nothing": "nothing planned",
       "spent": "Spent",
       "planned": "Planned",
-      "left": "Left",
+      "toPlan": "To Plan",
       "marker": "Red line: the budget, once the plan goes past it"
     },
     "byMonth": {
@@ -4175,6 +4178,7 @@
       "ofDays": "{n} of {total}",
       "createFor": "Create Invoice for {month}",
       "inProgress": "Month in progress",
+      "allInvoiced": "All invoiced",
       "invoiced": "Invoiced · {amount}",
       "ofInvoice": "of {amount}",
       "ofClient": "Of the client’s {amount}: the invoice covers every contract",
