@@ -10,28 +10,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { goTo } from "@/test-utils/next-address"
+
 import { BillingShell } from "../billing-shell"
 import { SdiReadLine } from "../fic-sdi"
 
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
 
 const at = new Date(2026, 8, 1)
 const DATA: Record<string, unknown> = {
@@ -105,6 +88,8 @@ const DATA: Record<string, unknown> = {
   ],
 }
 
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" }, getIdToken: async () => "id-token" }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
@@ -121,8 +106,7 @@ vi.mock("@/lib/backend", () => ({
 beforeAll(() => vi.setSystemTime(new Date(2026, 8, 15)))
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
-  url.set("")
-  replace.mockClear()
+  goTo("/invoices")
 })
 
 function renderShell(queries: { staleTime?: number } = {}) {
@@ -186,7 +170,7 @@ describe("BillingShell for the company", () => {
     expect(screen.getByRole("tab", { name: "Paid 0" })).toBeInTheDocument()
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Overdue 1" }), { button: 0 })
-    expect(replace).toHaveBeenLastCalledWith("/invoices?status=overdue", { scroll: false })
+    expect(address()).toBe("/invoices?status=overdue")
     expect(screen.getByRole("tab", { name: "Overdue 1", selected: true })).toBeInTheDocument()
     expect(numbers()).toEqual(["15/2026"])
 
@@ -195,12 +179,12 @@ describe("BillingShell for the company", () => {
     expect(screen.getByRole("tab", { name: "All 2" })).toBeInTheDocument()
     expect(card("invoices")).toHaveTextContent("No invoices match these filters.")
     fireEvent.click(screen.getByRole("button", { name: "Show All" }))
-    expect(replace).toHaveBeenLastCalledWith("/invoices", { scroll: false })
+    expect(address()).toBe("/invoices")
     expect(screen.getByRole("searchbox", { name: "Search invoices" })).toHaveValue("")
     expect(numbers()).toEqual(["NC 1/2026", "16/2026", "17/2026", "15/2026"])
 
     // A deep link to a customer: only its invoices, the select saying whose.
-    url.set("?customer=c3")
+    goTo("/invoices?customer=c3")
     expect(await screen.findByRole("combobox", { name: "Customer" })).toHaveTextContent("Customer: Gamma")
     expect(numbers()).toEqual(["15/2026"])
   })

@@ -13,8 +13,8 @@ import { useMemo, useRef, useState } from "react"
 import { useCreateJournalEntry, useUpdateJournalEntry } from "@/hooks/use-journal"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
-import { byMoment, linkOptions, replacementOf } from "@/lib/journal-threads"
-import { entryName, linesOf, stepNumberOf } from "@/lib/solution-journal"
+import { pointerOptions } from "@/lib/journal-threads"
+import { entryName, issueLines, linesOf, stepNumberOf } from "@/lib/solution-journal"
 import { nowStep } from "@/lib/solutions"
 import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, journalEntrySchemas } from "@/types/schemas"
 
@@ -75,19 +75,12 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const saving = create.isPending || update.isPending
   const engagementId = contract === NONE ? null : contract
   const solutionId = editing ? editing.solutionId : solution.id
-  // What it already points at stays offered, wherever that entry is now, until the contract changes:
-  // the adapters then check the pointer again.
-  const options = (key: "follows" | "replaces", offered: (e: JournalEntry) => boolean) => {
-    const kept = engagementId === editing?.engagementId ? editing[key] : null
-    const near = new Set(linkOptions(entries, { engagementId, solutionId }, editing?.id ?? null, key).filter(offered).map((e) => e.id))
-    return entries.filter((e) => e.id !== editing?.id && (near.has(e.id) || e.id === kept)).sort((a, b) => byMoment(b, a))
-  }
-  const followOptions = options("follows", () => true)
-  const replaceOptions = options("replaces", (e) => e.kind === "decision" && !replacementOf(entries.filter((x) => x.id !== editing?.id), e.id))
+  const followOptions = pointerOptions(entries, { engagementId, solutionId }, editing, "follows")
+  const replacedOptions = pointerOptions(entries, { engagementId, solutionId }, editing, "replaces")
   // A pick the contract no longer allows reads as none.
   const picked = (value: string, list: JournalEntry[]) => (list.some((e) => e.id === value) ? value : NONE)
   const followsId = picked(follows, followOptions)
-  const replacesId = picked(replaces, replaceOptions)
+  const replacesId = picked(replaces, replacedOptions)
 
   const editTitle = { work: t("titleEdit"), decision: t("titleDecision"), event: t("titleEvent") }
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
@@ -117,12 +110,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
       : schemas.create.safeParse({ solutionId: solution.id, clientId: solution.clientId, kind, ...fields })
     if (!parsed.success) {
       const field: Record<string, string> = { date: t("date"), time: t("time"), text: textLabel, decisions: t("decided"), links: t("links"), next: t("next"), stepTitle: t("step") }
-      return setErrors(
-        parsed.error.issues.map((i) => {
-          const label = field[String(i.path[0])]
-          return label ? `${label}: ${i.message.charAt(0).toLowerCase()}${i.message.slice(1)}` : i.message
-        }),
-      )
+      return setErrors(issueLines(parsed.error.issues, field))
     }
     setErrors([])
     try {
@@ -219,7 +207,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>{t("nothing")}</SelectItem>
-                {replaceOptions.map((e) => (
+                {replacedOptions.map((e) => (
                   <SelectItem key={e.id} value={e.id}>
                     {entryName(e)}
                   </SelectItem>

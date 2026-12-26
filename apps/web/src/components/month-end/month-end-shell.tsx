@@ -14,11 +14,11 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@alter-ego/ui/ui/dropdown-menu"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addMonths, format, parseISO, startOfMonth } from "date-fns"
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, Download, FileArchive, MoreHorizontal, Paperclip } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -119,8 +119,8 @@ export function MonthEndShell() {
   const updateDeadline = useUpdateCompanyDeadline(user?.id)
   const changeFiles = useChangeFiles(user?.id)
 
-  const router = useRouter()
-  const asked = useSearchParams().get("month")
+  const [params, setView] = useViewParams()
+  const asked = params.get("month")
   const [today] = useState(() => isoDate(new Date()))
   const [exporting, setExporting] = useState(false)
   /** Download Package is building the zip. */
@@ -189,7 +189,7 @@ export function MonthEndShell() {
   if (gate) return gate
 
   // The month lives in the URL only: Month End in the sidebar (bare /month-end) shows last month again.
-  const go = (ym: string) => router.replace(`/month-end?month=${ym}`, { scroll: false })
+  const go = (ym: string) => setView({ month: ym })
   const customerOf = (i: Invoice) => clients.find((c) => c.id === invoiceClientId(i, engagements))?.name ?? null
   const exportData = { accounts, rows: book.rows, invoices, expenses, loans, movements, collaborators }
   const costCentres = costCentresOf(movements, expenses)

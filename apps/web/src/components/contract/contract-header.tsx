@@ -6,7 +6,7 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@alter-ego/ui/ui/dropdown-menu"
-import { Loader2, MoreHorizontal, Pencil, RotateCcw, Trash2, XCircle } from "lucide-react"
+import { Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, XCircle } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useRef, type ComponentProps } from "react"
@@ -22,7 +22,7 @@ export type Signal = { key: string; href: string; tone?: ComponentProps<typeof S
 const PILL = { active: "success", future: "info", ended: "neutral", closed: "neutral" } as const
 
 /** Breadcrumb, state, name, client and terms, the actions, then the signals that apply. */
-export function ContractHeader({ engagement, client, opportunity, figures, actions, signals }: {
+export function ContractHeader({ engagement, client, opportunity, figures, actions, signals, onAdd }: {
   engagement: Engagement
   client: Client | undefined
   /** The won deal it came from. */
@@ -30,6 +30,8 @@ export function ContractHeader({ engagement, client, opportunity, figures, actio
   figures: ContractFigures
   actions: ContractActions
   signals: Signal[]
+  /** Opens Day by Day's form. */
+  onAdd: () => void
 }) {
   const t = useTranslations()
   const more = useRef<HTMLButtonElement>(null)
@@ -92,6 +94,9 @@ export function ContractHeader({ engagement, client, opportunity, figures, actio
         }
         actions={
           <>
+            <Button size="lg" onClick={onAdd}>
+              <Plus aria-hidden /> {t("contractPage.day.add")}
+            </Button>
             <Button variant="outline" size="lg" aria-busy={amending || undefined} onClick={(e) => actions.ask("amend", engagement, e.currentTarget)}>
               {amending && <Loader2 aria-hidden className="animate-spin" />}
               {t("contractCard.amend")}

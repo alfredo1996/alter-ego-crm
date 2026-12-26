@@ -113,6 +113,14 @@ describe("the Collaborators page", () => {
       ])
     })
 
+    it("opens New Cost from the missing month and the cost from its number", async () => {
+      await show()
+      const block = within(card("Studio Verdi")).getByRole("group", { name: "Invoiced against plan" })
+      expect(within(block).getByRole("link", { name: "— of €2,400: add Studio Verdi's cost for Sep 2026" })).toHaveAttribute("href", "/costs?collaborator=verdi&month=2026-09&amount=2400")
+      expect(within(block).getByRole("link", { name: "11/2026: open the cost" })).toHaveAttribute("href", "/costs?open=a")
+      expect(within(block).getAllByRole("link")).toHaveLength(3)
+    })
+
     it("adds the sum of the gaps to the strip, and leaves a card with nothing planned without a block", async () => {
       await show()
       expect(screen.getByText("a month in fixed fees").closest("div")).toHaveTextContent("€2,400 not invoiced yet")
@@ -146,6 +154,7 @@ describe("the Collaborators page", () => {
       const block = within(card("Studio Verdi")).getByRole("group", { name: "Invoiced against plan" })
       expect(block).toHaveTextContent("Q4 so far: invoiced €2,400 of €2,400")
       expect(block).toHaveTextContent("Q3: €2,400 not invoiced (Sep)")
+      expect(within(block).getByRole("link", { name: "Sep: add Studio Verdi's cost for Sep 2026" })).toHaveAttribute("href", "/costs?collaborator=verdi&month=2026-09&amount=2400")
       // Verdi's September plus Marco's October fee, which has no invoice either.
       expect(screen.getByText("a month in fixed fees").closest("div")).toHaveTextContent("€3,900 not invoiced yet")
     })
@@ -205,6 +214,8 @@ describe("the Collaborators page", () => {
   })
 
   it("deletes from the edit dialog's Delete, after the same confirmation", async () => {
+    // Someone else's logged days do not stand in the way.
+    DATA.getTimecards = [{ id: "t1", userId: "u1", engagementId: "e1", collaboratorId: "giulia", date: "2026-09-01", hours: 8 }]
     await show()
     fireEvent.pointerDown(within(card("Marco Bianchi")).getByRole("button", { name: "More actions for Marco Bianchi" }), { button: 0, ctrlKey: false })
     fireEvent.click(await screen.findByRole("menuitem", { name: "Edit Collaborator" }))
@@ -213,6 +224,47 @@ describe("the Collaborators page", () => {
     const confirm = await screen.findByRole("alertdialog", { name: "Delete Collaborator" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(calls.find(([m]) => m === "deleteCollaborator")?.[1]).toEqual(["u1", "marco"]))
+    delete DATA.getTimecards
+  })
+
+  const askToDelete = async (name: string) => {
+    fireEvent.pointerDown(within(card(name)).getByRole("button", { name: `More actions for ${name}` }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Collaborator" }))
+    return screen.findByRole("alertdialog", { name: "Delete Collaborator" })
+  }
+  const logged = (collaboratorId: string) => [{ id: "t1", userId: "u1", engagementId: "e1", collaboratorId, date: "2026-09-01", hours: 8 }]
+
+  it("offers Make Inactive, not Delete, once days are logged", async () => {
+    DATA.getTimecards = logged("giulia")
+    await show()
+    const confirm = await askToDelete("Giulia Neri")
+    expect(confirm).toHaveTextContent("Giulia Neri” has days logged")
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    fireEvent.click(within(confirm).getByRole("button", { name: "Make Inactive" }))
+    await waitFor(() => expect(calls.find(([m]) => m === "updateCollaborator")?.[1]).toEqual(["u1", "giulia", { isActive: false }]))
+    expect(calls.some(([m]) => m === "deleteCollaborator")).toBe(false)
+    delete DATA.getTimecards
+  })
+
+  it("offers neither to an Inactive collaborator with days logged", async () => {
+    DATA.getTimecards = logged("lab")
+    await show()
+    const confirm = await askToDelete("Lab Nove Srl")
+    expect(within(confirm).getAllByRole("button").map((b) => b.textContent)).toEqual(["OK"])
+    delete DATA.getTimecards
+  })
+
+  it("keeps the new collaborator's dialog open for On Contracts", async () => {
+    DATA.createCollaborator = collaborator("new", "Atelier Rossi", {})
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Collaborator" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Collaborator" })
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Atelier Rossi" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Collaborator" }))
+    const edit = await screen.findByRole("dialog", { name: "Edit Collaborator" })
+    expect(within(edit).getByLabelText("Name")).toHaveValue("Atelier Rossi")
+    expect(within(edit).getByRole("button", { name: "Assign to Contract" })).toBeInTheDocument()
+    delete DATA.createCollaborator
   })
 
   it("says so when there is none yet", async () => {

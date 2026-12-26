@@ -22,10 +22,10 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@alter-ego/ui/ui/table"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarDays, format } from "date-fns"
 import { FilePlus2, MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-react"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
@@ -98,8 +98,7 @@ export function PipelineShell() {
   const { data: clients = [] } = clientsQuery
   const { data: opportunities = [] } = opportunitiesQuery
   const { data: engagements = [] } = engagementsQuery
-  const router = useRouter()
-  const params = useSearchParams()
+  const [params, go] = useViewParams()
 
   const createClient = useCreateClient(user?.id)
   const createOpportunity = useCreateOpportunity(user?.id)
@@ -154,15 +153,6 @@ export function PipelineShell() {
     return created.id
   }
 
-  const go = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString())
-    for (const [key, value] of Object.entries(patch)) {
-      if (value) next.set(key, value)
-      else next.delete(key)
-    }
-    const query = next.toString()
-    router.replace(query ? `/pipeline?${query}` : "/pipeline", { scroll: false })
-  }
   const stageParam = params.get("stage")
   const stage: StageTab = STAGE_TABS.find((s) => s === stageParam) ?? ALL
   const client = params.get("client")

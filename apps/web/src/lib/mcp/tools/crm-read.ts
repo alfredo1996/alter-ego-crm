@@ -39,11 +39,16 @@ import {
   suggestedVat,
 } from "@/lib/invoices"
 import { IVA_RATE } from "@/lib/italian-tax"
-import { byMoment } from "@/lib/journal-threads"
+import { byMoment, openThreads } from "@/lib/journal-threads"
 import { money, monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { formatYearMonth } from "@/lib/mcp/tools/english"
 import {
   ToolInputError,
+  entryCard,
+  findEntry,
+  unfiledNote,
+  foldText,
+  openThreadsOf,
   monthShift,
   monthSpan,
   normalizeMonth,
@@ -92,7 +97,7 @@ import {
   weightedPipelineMonthly,
 } from "@/lib/opportunities"
 import { margin as quarterMargin, quarterRows } from "@/lib/quarters"
-import { filterSolutions, sectionsFor } from "@/lib/solutions"
+import { filterSolutions, sectionsFor, solutionContractIds } from "@/lib/solutions"
 import { isTaskOverdue, normalizeLabels, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
 import { hoursAction, hoursRoom, monthHours, monthPlanDays, planCells, refusalMessage } from "@/lib/timecards"
 import { z } from "@/lib/zod"
@@ -106,6 +111,10 @@ import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
 const JOURNAL_LATEST = 10
+
+/** What one list_work reply holds at most: past this it stops and says how to get the rest. */
+const WORK_REPLY_CHARS = 30_000
+const WORK_HOUR_ROWS = 60
 
 /** How many worked days get_engagement returns; list_time has them all. */
 const ENGAGEMENT_LAST_DAYS = 10
@@ -196,7 +205,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
         "shortened, with their length; fullSummary true returns the whole summary. engagementId takes the " +
         "contract's id or name, closed contracts too; client narrows the search, and alone is enough when the " +
-        "client has a single contract. A name that fits several lists them.",
+        "client has a single contract. A name that fits several lists them. openThreads are its journal entries " +
+        "still waiting on their next step, with the days waited; list_work reads the journal.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         engagementId: z.string().min(1).optional(),
@@ -207,7 +217,7 @@ export function registerCrmReadTools(server: McpServer): void {
       try {
         const userId = userIdOf(ctx)
         const accounting = isModuleOn("accounting")
-        const [clients, engagements, timecards, invoices, allocations, assignments, collaborators, tasks, meetings, solutions, opportunities] =
+        const [clients, engagements, timecards, invoices, allocations, assignments, collaborators, tasks, meetings, solutions, opportunities, journal] =
           await Promise.all([
             db().getClients(userId),
             db().getEngagements(userId),
@@ -220,6 +230,7 @@ export function registerCrmReadTools(server: McpServer): void {
             db().getMeetings(userId),
             db().getSolutions(userId),
             db().getOpportunities(userId),
+            db().getJournal(userId),
           ])
         const e = resolveContract(clients, engagements, input)
         const today = isoDate(new Date())
@@ -247,12 +258,17 @@ export function registerCrmReadTools(server: McpServer): void {
         const pick = solutionFor({ type: "contract", id: e.id }, solutions, opportunities)
         const solution = solutions.find((s) => s.id === pick?.id)
         const nowStep = solution && solutionCard(solution, clients, engagements, opportunities).nowStep
+        const threads = openThreadsOf(journal, today, (j) => j.engagementId === e.id)
+        const unfiled = unfiledNote(openThreads(journal, today).map((t) => t.entry), e.id, solutions, opportunities, "more open")
         return ok({
+          openThreads: threads.openThreads,
           summary:
             `${engagementLabel(e)} (${client}): ${f.state}, ${used}.` +
             (status.health ? ` Health ${status.health} since ${status.healthAsOf}.` : "") +
             (accounting && f.toInvoice > 0 ? ` To invoice: ${money(f.toInvoice, "EUR")}.` : "") +
-            (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : ""),
+            (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : "") +
+            threads.said +
+            unfiled,
           engagement: {
             id: e.id,
             name: e.name,
@@ -870,7 +886,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "Monthly Plan",
       description:
         "The next months' plan exactly as Edit Plan, on the Projections page, shows it: per month, each contract's planned " +
-        "and billable days, the budget left after the month (remainingDays, null = no budget) and " +
+        "and billable days, the budget the plan has not used up by the end of that month (remainingDays, null = no budget; later months' planned days are still in it) and " +
         "revenue (billable days × the daily rate in force that month; a contract signed in hours says plannedHours, billableHours and remainingHours), plus capacity (available days, time off, overbooking flag). " +
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
         "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +
@@ -1377,8 +1393,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Dunder?» → client 'Dunder'. Takes log_time's own inputs (client, engagementId as id or name, date, default " +
         "today in Europe/Rome), so one set of arguments goes to both. It answers for the owner's hours only: " +
         "log_time's collaborator does not apply here. Replies with the day on the client (logged, left, " +
-        "of 8: other clients' hours that day count only on them), the contract's days and hours left (null with no " +
-        "contracted days), the month's planned days with this contract's hours and what is left (null with no plan; past " +
+        "of 8: other clients' hours that day count only on them), the contract's free days and hours, the hours already " +
+        "scheduled counted as taken (null with no contracted days), the month's planned days with this contract's hours and what is left (null with no plan; past " +
         "it is only a warning), the most that can be added and which limit binds (day, contract or date), and the reason " +
         "when the date takes no hours. Computed by the functions log_time enforces: hours at most `most` pass, one " +
         "more is refused. hours is the day's TOTAL on the contract, so to add to stored hours, log_time takes " +
@@ -1419,6 +1435,9 @@ export function registerCrmReadTools(server: McpServer): void {
         const hourly = room.unit === "hour"
         const left = (days: number | null, hours: number | null) =>
           hours === null ? null : hourly ? `${hours} h left` : `${plural(round2(days ?? 0), "day", "days")} left (${hours} h)`
+        // "Left" is the days not worked yet, on every page; the hours already scheduled are not free either.
+        const free = (days: number | null, hours: number) =>
+          hourly ? `${hours} h free` : `${plural(round2(days ?? 0), "day", "days")} free (${hours} h)`
         const when = date === today ? "Today" : date
         const client = clientName(engagement.clientId)
         const monthName = format(new Date(`${date}T00:00:00`), "MMMM")
@@ -1434,7 +1453,9 @@ export function registerCrmReadTools(server: McpServer): void {
           ...(otherClients.length > 0
             ? [`Your ${otherClients.map((o) => `${o.hours} h on ${o.client}`).join(", ")} ${date === today ? "today" : "that day"} count only there.`]
             : []),
-          contractLeft.hoursLeft === null ? "Contract: no contracted days." : `Contract: ${left(contractLeft.daysLeft, contractLeft.hoursLeft)}.`,
+          contractLeft.hoursLeft === null
+            ? "Contract: no contracted days."
+            : `Contract: ${free(contractLeft.daysLeft, contractLeft.hoursLeft)}, counting the hours already scheduled.`,
           monthLine,
           room.refusal
             ? `${refusalMessage[room.refusal]} No hours can be added.`
@@ -2023,8 +2044,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "id), client 'Acme', which narrows it when two clients have one by that name; list_solutions finds the " +
         "names. sections returns only those, by key (purpose, requirements, kpis, sources, model, " +
         "architecture, steps, history, results): 'the history of the knowledge graph' → sections ['history']; " +
-        "the calls of its contract are list_meetings. journal returns its latest work sessions and decisions, newest first; " +
-        "log_work files one.",
+        "the calls of its contract are list_meetings. journal returns its latest entries, newest first, and openThreads " +
+        "the ones still waiting on their next step, with the days waited; list_work reads all of them, log_work files one.",
       inputSchema: z.object({
         solution: z.string().trim().min(1),
         client: z.string().min(1).optional(),
@@ -2043,7 +2064,9 @@ export function registerCrmReadTools(server: McpServer): void {
         ])
         const client = input.client ? resolveClient(clients, input.client, true) : null
         const s = resolveSolution(solutions, clients, input.solution, client?.id)
-        const journal = (await db().getJournal(userId))
+        const whole = await db().getJournal(userId)
+        const threads = openThreadsOf(whole, isoDate(new Date()), (e) => e.solutionId === s.id)
+        const journal = whole
           .filter((e) => e.solutionId === s.id)
           .sort((a, b) => byMoment(b, a))
           .slice(0, JOURNAL_LATEST)
@@ -2059,7 +2082,9 @@ export function registerCrmReadTools(server: McpServer): void {
             `${s.name} (${card.client}, ${card.contract ? `contract ${card.contract}` : "pre-sales"}): ${s.kind}, ${s.status}, ` +
             `${written} of ${asked} sections written.` +
             (card.nowStep ? ` Now: step ${card.nowStep.number}, ${card.nowStep.title}.` : "") +
-            (met ? ` Contract ${met.health ? `${met.health} since ${met.healthAsOf}` : "with no status"}, last meeting ${met.lastMeetingDate}.` : ""),
+            (met ? ` Contract ${met.health ? `${met.health} since ${met.healthAsOf}` : "with no status"}, last meeting ${met.lastMeetingDate}.` : "") +
+            threads.said,
+          openThreads: threads.openThreads,
           solution: {
             ...card,
             ...(met && { contractHealth: met.health, contractHealthAsOf: met.healthAsOf, lastMeetingDate: met.lastMeetingDate }),
@@ -2075,6 +2100,146 @@ export function registerCrmReadTools(server: McpServer): void {
           journal: journal.map(({ id, kind, date, stepTitle, text, decisions, links, next, source }) => ({
             id, kind, date, step: stepTitle, text, decisions, links, next, source,
           })),
+        })
+      } catch (e) {
+        return toolError(e)
+      }
+    }
+  )
+
+  server.registerTool(
+    "list_work",
+    {
+      title: "Journal",
+      description:
+        "The journal across every project: work sessions, decisions and events, with the hours logged on the same days " +
+        "and who worked them. «cosa abbiamo fatto questa settimana?» → from Monday, to today; 'what is still open on " +
+        "Acme?' → open true, client 'Acme'. Filters combine: client, solution, engagementId (the contract's id or name), " +
+        "from and to (YYYY-MM-DD or YYYY-MM), kind, search (all its words, case and accents ignored), open (only entries " +
+        "whose next step nothing has picked up yet, with the days waited). Newest first, open ones the longest waiting " +
+        "first; order 'oldest' or 'newest' says otherwise. A page is at most limit entries (20, up to 50) and may stop " +
+        "earlier to stay readable: total, shown and nextOffset say what is left. Long texts come shortened, with their " +
+        "length; entry (an id, or words that fit one) returns that one whole. Hours cover from..to, else the days " +
+        "shown, and are left out under kind, search or open without dates. Scheduled hours are not counted.",
+      inputSchema: z.object({
+        entry: z.string().trim().min(1).optional(),
+        client: z.string().min(1).optional(),
+        solution: z.string().trim().min(1).optional(),
+        engagementId: z.string().min(1).optional(),
+        from: monthInput.optional(),
+        to: monthInput.optional(),
+        kind: z.enum(["work", "decision", "event"]).optional(),
+        search: z.string().trim().min(1).max(200).optional(),
+        open: z.boolean().optional(),
+        order: z.enum(["newest", "oldest"]).optional(),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    },
+    async (input, ctx) => {
+      try {
+        const userId = userIdOf(ctx)
+        const [journal, clients, engagements, solutions, opportunities, timecards, collaborators] = await Promise.all([
+          db().getJournal(userId),
+          db().getClients(userId),
+          db().getEngagements(userId),
+          db().getSolutions(userId),
+          db().getOpportunities(userId),
+          db().getTimecards(userId),
+          db().getCollaborators(userId),
+        ])
+        const book = { journal, clients, engagements, solutions }
+        const today = isoDate(new Date())
+        if (input.entry) {
+          const found = findEntry(journal, book, input.entry, today)
+          return ok({ summary: `The entry of ${found.date}.`, entry: entryCard(found, book, today, true) })
+        }
+
+        const client = input.client ? resolveClient(clients, input.client, true) : null
+        const solution = input.solution ? resolveSolution(solutions, clients, input.solution, client?.id) : null
+        const contract = input.engagementId
+          ? resolveEngagement(client ? engagements.filter((e) => e.clientId === client.id) : engagements, clients, input.engagementId)
+          : null
+        const from = input.from ? isoDate(resolveDateWindow({ from: input.from }).from) : ""
+        const to = input.to ? isoDate(resolveDateWindow({ from: input.to }).to) : ""
+        if (from && to && from > to) throw new ToolInputError(`Invalid range: "${input.from}" is after "${input.to}".`)
+        const inWindow = (date: string) => date >= from && (!to || date <= to)
+
+        const words = input.search ? foldText(input.search).split(/\s+/) : []
+        const pool = input.open ? openThreads(journal, today).map((t) => t.entry) : [...journal]
+        const matching = pool.filter((e) => {
+          if (client && e.clientId !== client.id) return false
+          if (solution && e.solutionId !== solution.id) return false
+          if (!inWindow(e.date) || (input.kind && e.kind !== input.kind)) return false
+          const hay = foldText([e.text, ...e.decisions, ...e.links, e.next].join(" "))
+          return words.every((w) => hay.includes(w))
+        })
+        const found = contract ? matching.filter((e) => e.engagementId === contract.id) : matching
+        const order = input.order ?? (input.open ? "oldest" : "newest")
+        found.sort((a, b) => (order === "oldest" ? byMoment(a, b) : byMoment(b, a)))
+
+        const offset = input.offset ?? 0
+        const entries: ReturnType<typeof entryCard>[] = []
+        let size = 0
+        for (const e of found.slice(offset, offset + (input.limit ?? 20))) {
+          const card = entryCard(e, book, today)
+          size += JSON.stringify(card).length
+          if (entries.length && size > WORK_REPLY_CHARS) break
+          entries.push(card)
+        }
+        const nextOffset = offset + entries.length < found.length ? offset + entries.length : null
+
+        const dated = !!(from || to)
+        const paying = solution && solutionContractIds(solution, opportunities)
+        let hours = null
+        let counted = ""
+        if (dated || !(input.kind || input.search || input.open)) {
+          // A solution's hours are those of its contract and of the contracts that pay its steps.
+          const scope = new Map(
+            engagements
+              .filter((e) => (!client || e.clientId === client.id) && (!contract || e.id === contract.id) && (!paying || paying.includes(e.id)))
+              .map((e) => [e.id, e]),
+          )
+          // A solution's hours are not those of its entries' contracts: name the ones counted.
+          if (solution) counted = ` on ${[...scope.values()].map(engagementLabel).sort().join(", ") || "no contract"}`
+          const days = new Set(entries.map((e) => e.date))
+          const cards = timecards
+            .filter((t) => scope.has(t.engagementId) && t.date <= today && (dated ? inWindow(t.date) : days.has(t.date)))
+            .sort((a, b) => (order === "oldest" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)))
+          const who = (id: string | null | undefined) => (id ? (collaborators.find((c) => c.id === id)?.name ?? id) : "you")
+          const byPerson = new Map<string, number>()
+          for (const t of cards) byPerson.set(who(t.collaboratorId), round2((byPerson.get(who(t.collaboratorId)) ?? 0) + t.hours))
+          hours = {
+            total: round2(cards.reduce((s, t) => s + t.hours, 0)),
+            byPerson: [...byPerson].map(([name, worked]) => ({ who: name, hours: worked })),
+            rows: cards.slice(0, WORK_HOUR_ROWS).map((t) => {
+              const e = scope.get(t.engagementId)!
+              return {
+                date: t.date,
+                client: clients.find((c) => c.id === e.clientId)?.name ?? null,
+                contract: engagementLabel(e),
+                who: who(t.collaboratorId),
+                hours: t.hours,
+              }
+            }),
+            ...(cards.length > WORK_HOUR_ROWS && { rowsLeftOut: cards.length - WORK_HOUR_ROWS }),
+          }
+        }
+
+        const count = entries.length === found.length ? plural(found.length, "entry", "entries") : `${entries.length} of ${found.length} entries`
+        return ok({
+          summary:
+            `${count}, ${order} first.` +
+            (nextOffset !== null ? ` More: call again with offset ${nextOffset}.` : "") +
+            (hours ? ` ${plural(hours.total, "hour", "hours")} logged ${dated ? "in the period" : "on these days"}${counted}.` : "") +
+            (contract ? unfiledNote(matching, contract.id, solutions, opportunities, input.open ? "more open" : "more") : ""),
+          total: found.length,
+          shown: entries.length,
+          offset,
+          nextOffset,
+          order,
+          entries,
+          hours,
         })
       } catch (e) {
         return toolError(e)

@@ -7,6 +7,7 @@ import {
   hoursLine,
   hoursRefusal,
   hoursRoom,
+  hoursWaiting,
   planWarning,
   lastLoggableDay,
   limitMessage,
@@ -221,9 +222,9 @@ describe("limitRefusal", () => {
   it("tells a day's limit from the contract's, so each caller names its own tool", () => {
     expect(limitRefusal(9, 0, room)).toEqual({ kind: "day", reason: "That makes 9 h on this client in one day: more than 8." })
     const contract = limitRefusal(5, 0, room)!
-    expect(contract).toEqual({ kind: "contract", reason: "The contract has 4 h left." })
-    expect(limitMessage(contract)).toBe("The contract has 4 h left. To go past its days, use Amend Contract.")
-    expect(limitMessage(contract, "amend_contract")).toBe("The contract has 4 h left. To go past its days, use amend_contract.")
+    expect(contract).toEqual({ kind: "contract", reason: "The contract has 4 h free, counting the hours already scheduled." })
+    expect(limitMessage(contract)).toBe("The contract has 4 h free, counting the hours already scheduled. To go past its days, use Amend Contract.")
+    expect(limitMessage(contract, "amend_contract")).toBe("The contract has 4 h free, counting the hours already scheduled. To go past its days, use amend_contract.")
     expect(limitMessage(limitRefusal(9, 0, room)!, "amend_contract")).toBe("That makes 9 h on this client in one day: more than 8.")
   })
 })
@@ -283,7 +284,7 @@ describe("the 8-hour day", () => {
     expect(edit("4", e, others)).toEqual({ kind: "set", hours: 4 })
     expect(edit("5", e, others)).toEqual({
       kind: "invalid",
-      message: "The contract has 4 h left. To go past its days, use Amend Contract.",
+      message: "The contract has 4 h free, counting the hours already scheduled. To go past its days, use Amend Contract.",
     })
     // Everyone's hours count toward the contract.
     expect(edit("1", e, [...others, tc("a1", 3, "c1")]).kind).toBe("set")
@@ -811,5 +812,26 @@ describe("hoursRoom", () => {
     expect(limitRefusal(stored + r.most, stored, limits)).toBeNull()
     expect(limitRefusal(stored + r.most + 0.25, stored, limits)?.kind).toBe(kind)
     expect(r.binds).toBe(kind)
+  })
+})
+
+// Today 2026-12-20: Edit Plan shows October on, Month End any month.
+describe("hoursWaiting", () => {
+  const contract = (o: Partial<Engagement> = {}) =>
+    ({ id: "e1", userId: "u1", clientId: "c1", dailyRate: 500, contractedDays: null, amendments: [], defaultDaysPerMonth: 10, unit: "day", startMonth: "2026-01", endMonth: null, endDate: null, isActive: true, ...o }) as unknown as Engagement
+  const on = (date: string, hours = 8) => ({ engagementId: "e1", date, hours })
+
+  it.each([
+    ["the open month, past its plan already", {}, [on("2026-12-01", 200)], [], []],
+    ["the month a contract ended in, while it is still this one", { endMonth: "2026-12", endDate: "2026-12-15" }, [on("2026-12-01")], ["2026-12"], []],
+    ["hours before the start", { startMonth: "2026-10" }, [on("2026-09-07")], [], []],
+    ["more than 31 days, which Use cannot take", {}, [on("2026-11-02", 256)], [], []],
+    ["timecards out of order, oldest first on each side of the window", {}, [on("2026-11-02"), on("2026-03-02"), on("2026-10-05"), on("2026-02-02")], ["2026-10", "2026-11"], ["2026-02", "2026-03"]],
+    ["a contract ended before the grid's months", { endMonth: "2026-06" }, [on("2026-05-04")], [], ["2026-05"]],
+    ["a contract ended in them", { endMonth: "2026-10" }, [on("2026-10-05")], ["2026-10"], []],
+    ["a contract with no row in the sheet, hours logged after its end", { endMonth: "2026-09" }, [on("2026-10-05")], [], ["2026-10"]],
+    ["the month just before the grid's months", {}, [on("2026-09-07")], [], ["2026-09"]],
+  ])("%s", (_, over, timecards, plan, monthEnd) => {
+    expect(hoursWaiting({ engagement: contract(over), allocations: [], timecards, today: "2026-12-20" })).toEqual({ plan, monthEnd })
   })
 })

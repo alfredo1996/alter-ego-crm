@@ -31,7 +31,7 @@ export interface ContractRow {
 
 const GRID = "sm:grid sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_10rem_6rem] sm:items-center sm:gap-x-6"
 
-/** Spent, planned and left of a contract's days; a marker where the budget ends once the plan goes past it. */
+/** Spent, planned and still to plan of a contract's days; a marker where the budget ends once the plan goes past it. */
 function BudgetBar({ spent, planned, budget }: { spent: number; planned: number; budget: number }) {
   const total = Math.max(budget, spent + planned) || 1
   const pct = (n: number) => `${Math.min(100, (n / total) * 100)}%`
@@ -44,7 +44,7 @@ function BudgetBar({ spent, planned, budget }: { spent: number; planned: number;
   )
 }
 
-/** One row per active contract: its budget bar, #129's two lines and the last month it is planned. */
+/** One row per active contract: its budget bar, #129's lines and the last month it is planned. */
 export function ContractsSection({ rows, today }: { rows: ContractRow[]; today: string }) {
   const t = useTranslations()
   const remaining = rows.map((row) => contractRemaining({ ...row.input, today }))
@@ -101,7 +101,7 @@ export function ContractsSection({ rows, today }: { rows: ContractRow[]; today: 
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden className="size-[9px] rounded-[2px] bg-muted" />
-          {t("projections.contracts.left")}
+          {t("projections.contracts.toPlan")}
         </span>
         <span>{t("projections.contracts.marker")}</span>
       </p>

@@ -8,6 +8,7 @@ import {
   openThreads,
   previousEntry,
   replacementOf,
+  replaceOptions,
   threadState,
 } from "@/lib/journal-threads"
 
@@ -128,5 +129,31 @@ describe("assertJournalLinks", () => {
   it("leaves a pointer that did not change alone, however stale", async () => {
     const before = entry("new", { follows: "nope", solutionId: "old" })
     await expect(assertJournalLinks({ ...before }, before, read)).resolves.toBeUndefined()
+  })
+})
+
+describe("replaceOptions", () => {
+  it("offers the decisions that still stand, keeping the one this entry already replaced", () => {
+    const all = [entry("old", { kind: "decision" }), entry("new", { kind: "decision", replaces: "old" }), entry("other", { kind: "decision" }), entry("work")]
+    expect(replaceOptions(all, { solutionId: "s1", engagementId: null }, null).map((e) => e.id)).toEqual(["new", "other"])
+    // Editing "new": its own target stays offered, and it can't replace itself.
+    expect(replaceOptions(all, { solutionId: "s1", engagementId: null }, "new").map((e) => e.id)).toEqual(["old", "other"])
+  })
+})
+
+describe("assertJournalLinks, on an entry already filed", () => {
+  const stored = [entry("a", { kind: "decision" }), entry("b", { kind: "decision", follows: "a", replaces: "a" }), entry("c", { kind: "decision", follows: "b", replaces: "b" })]
+  const read = { entry: async (id: string) => stored.find((e) => e.id === id) ?? null, engagement: async () => null, solution: async () => null }
+
+  it.each(["follows", "replaces"] as const)("refuses a %s that would close a loop, at any distance", async (key) => {
+    await expect(assertJournalLinks({ ...stored[0], [key]: "c" }, stored[0], read)).rejects.toThrow()
+    await expect(assertJournalLinks({ ...stored[2], [key]: "a" }, stored[2], read)).resolves.toBeUndefined()
+  })
+
+  it("moves an entry already in a loop to another contract", async () => {
+    const loop = [entry("x", { follows: "y" }), entry("y", { follows: "x" })]
+    const moved = { ...loop[0], engagementId: "e1" }
+    const reads = { ...read, entry: async (id: string) => loop.find((e) => e.id === id) ?? null, engagement: async () => ({ clientId: loop[0].clientId }) }
+    await expect(assertJournalLinks(moved, loop[0], reads)).resolves.toBeUndefined()
   })
 })

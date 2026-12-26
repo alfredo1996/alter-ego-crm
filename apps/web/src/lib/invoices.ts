@@ -10,6 +10,7 @@ import {
   setDate,
 } from "date-fns"
 
+import { invoicePaidInto } from "@/lib/cash-book"
 import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractUnit, countIn, hoursToDays, inContractUnit, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
@@ -41,6 +42,17 @@ export const invoiceClientId: (
  * reuse `eur` from the kernel (whole euros). Hours × rate can carry cents too.
  */
 export { eurCents } from "@alter-ego/kernel/currency"
+
+/**
+ * Why deleteClient will refuse a client with these invoices, and which of them do it: money on a
+ * company account (CLIENT_HAS_CASH) first, then Fatture in Cloud (CLIENT_HAS_FIC). null = it goes through.
+ */
+export function clientDeletionBlock(invoices: readonly Invoice[]): { reason: "cash" | "fic"; invoices: Invoice[] } | null {
+  const cash = invoices.filter(invoicePaidInto)
+  if (cash.length) return { reason: "cash", invoices: cash }
+  const fic = invoices.filter((i) => i.fic)
+  return fic.length ? { reason: "fic", invoices: fic } : null
+}
 
 /**
  * What the client actually owes: imponibile plus the VAT as charged.
@@ -646,8 +658,8 @@ export function amendmentEffects(input: {
     warnings.push(
       s
         ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: inContractUnit(daysLeftAtEnd, unit), month: mon(endCell.yearMonth), unit })
-        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
-          `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
+        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} not billed by the Plan by ${mon(endCell.yearMonth)}, ` +
+          `the last month. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
     )
   }
   const oldEnd = before.endMonth

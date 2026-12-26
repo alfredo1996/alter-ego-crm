@@ -12,10 +12,12 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useId } from "react"
 
 import { getBudgetStatus } from "../../lib/budgets"
+import { budgetTransactionsHref } from "../../lib/transactions-href"
 import { CategoryChip } from "../categories/category-chip"
 
 import type { BudgetWithSpending, Category, Currency } from "../../types"
@@ -54,7 +56,6 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
   const showCategory = !category || category.name.trim().toLowerCase() !== budget.name.trim().toLowerCase()
   const state = budgetState(budget)
   const used = Math.round(budget.percentage)
-
   return (
     <Card role="article" aria-labelledby={id} className="flex flex-col gap-3.5 p-5 sm:p-[22px]">
       <div className="flex min-h-6 items-center justify-between gap-3">
@@ -95,8 +96,11 @@ export function BudgetCard({ budget, categories, format, onEdit, onDelete }: Bud
           </DropdownMenu>
         </span>
       </div>
-      <h2 id={id} className="truncate text-[19px] font-semibold tracking-tight">
-        {budget.name}
+      <h2 id={id} className="text-[19px] font-semibold tracking-tight">
+        {/* A 44px target on touch that adds no height. */}
+        <Link href={budgetTransactionsHref(budget)} className="block truncate rounded-sm underline-offset-4 hover:underline pointer-coarse:-my-2 pointer-coarse:py-2">
+          {budget.name}
+        </Link>
       </h2>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
         <span className="text-2xl font-semibold leading-tight tracking-tight">{format(budget.spent, budget.currency)}</span>

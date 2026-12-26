@@ -2203,7 +2203,7 @@ describe("log_time", () => {
     const id = await seedContract(quota.id, { name: "Mezza giornata", startMonth: null, contractedDays: 0.5, defaultDaysPerMonth: 0.25 })
     const over = await callTool("log_time", { engagementId: id, hours: 5 })
     expect(over.isError).toBe(true)
-    expect(String(over.payload.error)).toContain("The contract has 4 h left. To go past its days, use amend_contract.")
+    expect(String(over.payload.error)).toContain("The contract has 4 h free, counting the hours already scheduled. To go past its days, use amend_contract.")
 
     const warned = await callTool("log_time", { engagementId: id, hours: 3 })
     expect(warned.isError).toBe(false)

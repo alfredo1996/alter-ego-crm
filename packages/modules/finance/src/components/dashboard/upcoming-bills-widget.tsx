@@ -68,7 +68,7 @@ export function UpcomingBillsWidget({ rules, format, className }: UpcomingBillsW
               <div className="flex shrink-0 items-center gap-2 text-sm">
                 {soon && (
                   <StatusPill tone={days <= 3 ? "danger" : "warning"}>
-                    {days <= 0 ? t("dashboard.bills.today") : days === 1 ? t("dashboard.bills.tomorrow") : t("dashboard.bills.inDays", { days })}
+                    {days < 0 ? t("dashboard.bills.overdue", { days: -days }) : days === 0 ? t("dashboard.bills.today") : days === 1 ? t("dashboard.bills.tomorrow") : t("dashboard.bills.inDays", { days })}
                   </StatusPill>
                 )}
                 <SignedAmount amount={rule.amount} kind="out" format={(n) => format(n, rule.currency)} />

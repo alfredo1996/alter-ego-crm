@@ -186,7 +186,12 @@ export function CostTable({ costs, estimateOf, paidFrom, linkOf, onEdit, onDelet
                 {g.costs.map((cost) => {
                   const paid = paidFrom(cost)
                   return (
-                    <tr key={cost.id} className="border-b border-hairline last:border-b-0 hover:bg-muted/50">
+                    // The row opens the cost, as on Invoices; the pencil is the keyboard's way in.
+                    <tr
+                      key={cost.id}
+                      className="cursor-pointer border-b border-hairline last:border-b-0 hover:bg-muted/50"
+                      onClick={(ev) => onEdit(cost, ev.currentTarget.querySelector("button"))}
+                    >
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                           <span className="font-medium">{cost.description}</span>
@@ -207,7 +212,7 @@ export function CostTable({ costs, estimateOf, paidFrom, linkOf, onEdit, onDelet
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <Amount cost={cost} />
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3" onClick={(ev) => ev.stopPropagation()}>
                         <div className="flex items-center justify-end gap-0.5">
                           <Button variant="ghost" size="icon" className="text-subtle-foreground" onClick={(ev) => onEdit(cost, ev.currentTarget)} aria-label={t("costs.table.edit", { name: cost.description })}>
                             <Pencil aria-hidden />

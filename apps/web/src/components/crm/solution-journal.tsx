@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl"
 import { useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { JournalLinks } from "@/components/crm/journal-links"
 import { ContractLink } from "@/components/entity-link"
 import { useDeleteJournalEntry } from "@/hooks/use-journal"
 import { engagementLabel } from "@/lib/engagements"
@@ -17,7 +18,6 @@ import { MEETING_HEALTH } from "@/lib/meetings"
 import {
   JOURNAL_FILTERS,
   entryName,
-  isWebLink,
   journalItems,
   stepNumberOf,
   type JournalFilter,
@@ -126,22 +126,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
             {links(entry)}
             <p className="text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{entry.text}</p>
             {next(entry)}
-            {(entry.links.length > 0 || entry.source) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                {entry.links.map((l, i) =>
-                  isWebLink(l) ? (
-                    <a key={i} href={l} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2 [overflow-wrap:anywhere]">
-                      {l}
-                    </a>
-                  ) : (
-                    <span key={i} className="text-foreground [overflow-wrap:anywhere]">
-                      {l}
-                    </span>
-                  ),
-                )}
-                {entry.source && <span>{t("solutionPage.journal.filedFrom", { source: entry.source })}</span>}
-              </div>
-            )}
+            <JournalLinks entry={entry} />
           </div>
         ),
         actions: entryActions(entry, item.type === "event" ? "event" : "session"),

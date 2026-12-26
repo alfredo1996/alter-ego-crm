@@ -440,6 +440,8 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
           description: "Daily Coffee",
           frequency: "daily",
           startDate: new Date("2026-01-01"),
+          // Done here: a later generateDue in this file would post it for every day since.
+          endDate: new Date("2026-01-03"),
         })
 
         const upTo = new Date("2026-01-03")
@@ -449,6 +451,43 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
         // Second call with same date must not create duplicates
         const secondRun = await db.generateDue(userId, upTo)
         expect(secondRun.length).toBe(0)
+      })
+
+      it("generateDue posts a rule of the 31st on the last day of a shorter month", async () => {
+        const account = await db.createAccount(userId, { name: "Rent Account", type: "checking", currency: "USD", balance: 0 })
+        const rule = await db.createRecurringTransaction(userId, {
+          accountId: account.id,
+          type: "expense",
+          amount: 700,
+          currency: "USD",
+          description: "Month-end rent",
+          frequency: "monthly",
+          startDate: new Date(2026, 0, 31),
+        })
+
+        const posted = await db.generateDue(userId, new Date(2026, 4, 1))
+
+        expect(posted.filter((t) => t.description === "Month-end rent").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 0, 31), new Date(2026, 1, 28), new Date(2026, 2, 31), new Date(2026, 3, 30)])
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 4, 31))
+      })
+
+      it("createRecurringTransaction takes a first due date apart from the day the rule is set for", async () => {
+        const account = await db.createAccount(userId, { name: "Gym Account", type: "checking", currency: "USD", balance: 0 })
+        const rule = await db.createRecurringTransaction(userId, {
+          accountId: account.id,
+          type: "expense",
+          amount: 40,
+          currency: "USD",
+          description: "Month-end gym",
+          frequency: "monthly",
+          startDate: new Date(2026, 0, 31),
+          nextDueDate: new Date(2026, 1, 28),
+        })
+
+        const posted = await db.generateDue(userId, new Date(2026, 3, 1))
+
+        expect(posted.filter((t) => t.description === "Month-end gym").map((t) => t.date).sort((a, b) => a.getTime() - b.getTime())).toEqual([new Date(2026, 1, 28), new Date(2026, 2, 31)])
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 30))
       })
     })
 

@@ -687,6 +687,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         const created = await db.createClient(userId, { name: "Dormant Client" })
         const updated = await db.updateClient(userId, created.id, { isActive: false })
         expect(updated.isActive).toBe(false)
+        await db.updateClient(userId, created.id, { isActive: true })
+        expect((await db.getClients(userId)).find((c) => c.id === created.id)?.isActive).toBe(true)
       })
     })
 
@@ -1881,6 +1883,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
 
     // ── Invoices (a customer's record of issued paper) ───────────────────
 
+    describeJournalContract(name, () => db, () => userId)
+
     describe("collaborators", () => {
       const byId = async (id: string) => (await db.getCollaborators(userId)).find((x) => x.id === id)
       const fee = {
@@ -2792,6 +2796,55 @@ export function describeInvoiceFicContract(
       await server().setInvoiceFic(userId, made.id, null)
       expect((await read())?.fic ?? null).toBeNull()
       await expect(server().setInvoiceFic(userId, "missing", fic)).rejects.toThrow()
+    })
+  })
+}
+
+/** Changing and deleting a journal entry, the same on every adapter: the mock and the client SDK run it above, the Admin SDK on its own. */
+export function describeJournalContract(
+  name: string,
+  server: () => Pick<DatabaseAdapter, "createClient" | "createSolution" | "getJournal" | "createJournalEntry" | "updateJournalEntry" | "deleteJournalEntry">,
+  userId: () => string,
+) {
+  describe(`${name} — journal edits`, () => {
+    async function home(label: string) {
+      const db = server()
+      const client = await db.createClient(userId(), { name: label })
+      const solution = await db.createSolution(userId(), { clientId: client.id, name: label })
+      const add = (text: string, fields: Partial<CreateJournalEntryInput> = {}) =>
+        db.createJournalEntry(userId(), { clientId: client.id, solutionId: solution.id, date: "2026-11-07", text, ...fields })
+      const read = async (id: string) => (await db.getJournal(userId())).find((e) => e.id === id)
+      return { db, add, read }
+    }
+
+    it("changes only what is given, clears with null, and refuses what the entry can't hold", async () => {
+      const { db, add, read } = await home("Edit")
+      const before = await add("Loaded", { time: "09:00", next: "Run it", decisions: ["One"], links: ["PR #1"] })
+      await db.updateJournalEntry(userId(), before.id, { text: "  Loaded twice  ", time: null })
+      expect(await read(before.id)).toMatchObject({ text: "Loaded twice", time: null, next: "Run it", decisions: ["One"], links: ["PR #1"], date: "2026-11-07" })
+      await expect(db.updateJournalEntry(userId(), before.id, { solutionId: null })).rejects.toThrow()
+      await expect(db.updateJournalEntry(userId(), "no-such-entry", { text: "x" })).rejects.toThrow()
+      expect((await read(before.id))?.solutionId).toBeTruthy()
+    })
+
+    it("deleting one in the middle links what pointed at it to what it pointed at", async () => {
+      const { db, add, read } = await home("Delete")
+      const first = await add("first", { kind: "decision" })
+      const middle = await add("middle", { kind: "decision", follows: first.id, replaces: first.id })
+      const last = await add("last", { kind: "decision", follows: middle.id, replaces: middle.id })
+      await db.deleteJournalEntry(userId(), middle.id)
+      expect(await read(middle.id)).toBeUndefined()
+      expect(await read(last.id)).toMatchObject({ follows: first.id, replaces: first.id, text: "last" })
+    })
+
+    it("refuses a pointer that would close a loop", async () => {
+      const { db, add, read } = await home("Loop")
+      const a = await add("a", { kind: "decision" })
+      const b = await add("b", { kind: "decision", follows: a.id, replaces: a.id })
+      const c = await add("c", { kind: "decision", follows: b.id, replaces: b.id })
+      await expect(db.updateJournalEntry(userId(), a.id, { follows: c.id })).rejects.toThrow()
+      await expect(db.updateJournalEntry(userId(), a.id, { replaces: b.id })).rejects.toThrow()
+      expect(await read(a.id)).toMatchObject({ follows: null, replaces: null })
     })
   })
 }

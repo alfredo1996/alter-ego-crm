@@ -29,7 +29,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe("WhereItWentCard", () => {
   it("lists the five largest, then the rest under one Everything else row that opens", () => {
     screenIs(false)
-    render(<WhereItWentCard data={seven} period="October 2026" format={fmt} />)
+    render(<WhereItWentCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} data={seven} period="October 2026" format={fmt} />)
     expect(screen.getByRole("heading", { level: 2, name: "Where It Went" })).toBeInTheDocument()
     expect(screen.getByText("€175.00 across 7 categories")).toBeInTheDocument()
     const toggle = screen.getByRole("button", { name: /Everything else/ })
@@ -47,20 +47,20 @@ describe("WhereItWentCard", () => {
 
   it("starts open on a desktop, where the whole breakdown fits", () => {
     screenIs(true)
-    render(<WhereItWentCard data={seven} period="October 2026" format={fmt} />)
+    render(<WhereItWentCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} data={seven} period="October 2026" format={fmt} />)
     expect(screen.getByRole("button", { name: /Everything else/ })).toHaveAttribute("aria-expanded", "true")
     expect(document.getElementById(screen.getByRole("button", { name: /Everything else/ }).getAttribute("aria-controls")!)).not.toHaveClass("hidden")
   })
 
   it("shows every category with its amount and one-decimal share when there are five or fewer", () => {
-    render(<WhereItWentCard data={[cat("Rent", 950, 1488.93), cat("Coffee", 6.4, 1488.93)]} period="October 2026" format={fmt} />)
+    render(<WhereItWentCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} data={[cat("Rent", 950, 1488.93), cat("Coffee", 6.4, 1488.93)]} period="October 2026" format={fmt} />)
     expect(screen.getByText("63.8%")).toBeInTheDocument()
     expect(screen.getByText("0.4%")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Everything else/ })).toBeNull()
   })
 
   it("says so when nothing was spent", () => {
-    render(<WhereItWentCard data={[]} period="October 2026" format={fmt} />)
+    render(<WhereItWentCard range={{ from: new Date(2026, 9, 1), to: new Date(2026, 9, 31) }} data={[]} period="October 2026" format={fmt} />)
     expect(screen.getByText("No spending recorded in October 2026.")).toBeInTheDocument()
   })
 })
@@ -203,11 +203,6 @@ describe("TopTransactionsTable", () => {
     expect(within(table).getAllByRole("row")).toHaveLength(16)
     fireEvent.click(screen.getByRole("button", { name: "Show Fewer" }))
     expect(within(table).getAllByRole("row")).toHaveLength(11)
-  })
-
-  it("opens Transactions on the report's dates", () => {
-    render(<TopTransactionsTable transactions={fifteen} {...props} />)
-    expect(screen.getByRole("link", { name: "Open in Transactions" })).toHaveAttribute("href", "/transactions?dateFrom=2026-10-01&dateTo=2026-10-31")
   })
 
   it("with few expenses has no button and says all of them", () => {

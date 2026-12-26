@@ -13,6 +13,7 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
+import { pushInPlace } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
@@ -45,6 +46,7 @@ import {
   NOTE_MAX,
   noteEdit,
   planCells,
+  WHOLE_PLAN_MONTHS,
   refusalText,
   shiftDays,
   weekContracts,
@@ -216,7 +218,7 @@ export function TimecardWeek() {
   const people = new Map(
     rows.map((e) => [e.id, weekPeople({ engagement: e, assignments, collaborators: collaboratorsQuery.data ?? [], timecards, days, you: t("timecards.you") })]),
   )
-  const cells = planCells(engagements, allocationsQuery.data ?? [], today.slice(0, 7))
+  const cells = planCells(engagements, allocationsQuery.data ?? [], today.slice(0, 7), WHOLE_PLAN_MONTHS)
   const result = weekResult({
     engagements,
     timecards,
@@ -246,7 +248,7 @@ export function TimecardWeek() {
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/hours">{t("timecardWeek.thisWeek")}</Link>
+                    <Link href="/hours" onClick={pushInPlace}>{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
@@ -257,6 +259,7 @@ export function TimecardWeek() {
                   // Up to the week holding the last day that takes hours.
                   nextHref={monday < lastMonday ? `/hours?week=${shiftDays(monday, 7)}` : undefined}
                   nextLabel={t("timecardWeek.next")}
+                  onLinkClick={pushInPlace}
                 />
               </>
             }
@@ -381,7 +384,7 @@ function WeekGrid({
   // What is typed and not yet saved (or saved, until the refetch lands), as the budget line counts it.
   const typedHours = (e: Engagement) => {
     const hours: Record<string, number> = {}
-    for (const date of days) {
+    for (const [d, date] of days.entries()) {
       // The day's total across the contract's people, with what is typed in place of what is stored.
       const mine = lines.filter((l) => l.e.id === e.id)
       if (!mine.some((l) => drafts[timecardId(e.id, date, l.who)]?.text !== undefined)) continue
@@ -390,8 +393,9 @@ function WeekGrid({
         const key = timecardId(e.id, date, l.who)
         const stored = byCell.get(key)?.hours ?? 0
         const text = drafts[key]?.text
-        // Blank or invalid text leaves the stored hours; the limits are the cell's own business.
-        const typed = text === undefined ? null : parseHours(text)
+        // Blank, invalid or refused text leaves the stored hours. `grid` is below; this runs in the JSX, after it.
+        const refused = grid[lines.indexOf(l)][d].edit?.kind === "invalid"
+        const typed = text === undefined || refused ? null : parseHours(text)
         total += typed ?? stored
       }
       hours[date] = total
@@ -1001,6 +1005,8 @@ function CellNote({
                 "flex h-11 w-8 shrink-0 items-center justify-center rounded-sm pointer-coarse:w-11 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground/40",
                 "lg:absolute lg:-right-1.5 lg:-top-1.5 lg:h-4 lg:w-4",
                 !note && !open && "lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
+                // No hover title on touch: nothing dead to tap until there are hours. Invisible, so the inputs stay in line.
+                blocked !== null && !refused && "max-lg:invisible",
               )}
             >
               {note ? (

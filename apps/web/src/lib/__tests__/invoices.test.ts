@@ -1248,7 +1248,7 @@ describe("amendmentEffects", () => {
     const fx = effects(migration, daysOnly, "2026-10")
     expect(fx.daysLeftAtEnd).toBe(10)
     expect(fx.warnings).toContain(
-      "10 days of the budget are left after Dec 2026, the last month: the Plan never bills them. Extend the end, or plan more days in the months before it.",
+      "10 days of the budget are not billed by the Plan by Dec 2026, the last month. Extend the end, or plan more days in the months before it.",
     )
   })
 
@@ -1256,7 +1256,7 @@ describe("amendmentEffects", () => {
     // One day left on an hourly contract is 8 hours: "are", not "is".
     const hourly = contract({ unit: "hour", dailyRate: 700, contractedDays: 80, defaultDaysPerMonth: 10, amendments: [amend({ from: "2026-10", addedDays: 31 })] })
     expect(effects(migration, hourly, "2026-10").warnings).toContain(
-      "8 hours of the budget are left after Dec 2026, the last month: the Plan never bills them. Extend the end, or plan more hours in the months before it.",
+      "8 hours of the budget are not billed by the Plan by Dec 2026, the last month. Extend the end, or plan more hours in the months before it.",
     )
   })
 

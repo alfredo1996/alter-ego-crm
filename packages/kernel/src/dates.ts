@@ -5,6 +5,8 @@ import {
   format,
   startOfDay,
   endOfDay,
+  getDaysInMonth,
+  isLastDayOfMonth,
 } from "date-fns"
 import { enUS, it as itLocale } from "date-fns/locale"
 
@@ -87,8 +89,14 @@ export function weekdaysInMonth(yearMonth: string): number {
   return count
 }
 
-/** Advance a date by the given interval according to the recurrence frequency. */
-export function advanceDate(date: Date, frequency: string, interval: number): Date {
+/**
+ * Advance a date by the given interval according to the recurrence frequency.
+ *
+ * `anchorDay` is the day of the month the series was set for. A monthly or yearly step from a month end that
+ * cut it short (28 February for the 31st) goes back to it. Any other date keeps its own day, so a schedule
+ * whose start date was edited since is not pulled onto the new day.
+ */
+export function advanceDate(date: Date, frequency: string, interval: number, anchorDay?: number): Date {
   const d = new Date(date)
   switch (frequency) {
     case "daily":
@@ -103,6 +111,11 @@ export function advanceDate(date: Date, frequency: string, interval: number): Da
     case "yearly":
       d.setFullYear(d.getFullYear() + interval)
       break
+  }
+  // A day the target month lacks overflows into the next one (31 January + 1 month = 3 March): take its last day.
+  if (frequency === "monthly" || frequency === "yearly") {
+    if (d.getDate() !== date.getDate()) d.setDate(0)
+    if (anchorDay !== undefined && anchorDay > date.getDate() && isLastDayOfMonth(date)) d.setDate(Math.min(anchorDay, getDaysInMonth(d)))
   }
   return d
 }

@@ -24,6 +24,7 @@ import { AmendContractDialog } from "@/components/crm/amend-contract-dialog"
 import { ContractMarginTable, MarginPill, type ContractMargin } from "@/components/crm/contract-margin"
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { ContractLink, toastContractCreated } from "@/components/entity-link"
+import { HoursWaiting } from "@/components/plan/hours-waiting"
 import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
 import { fetchJournal, useJournal } from "@/hooks/use-journal"
@@ -56,6 +57,7 @@ import { say, sentenceCase, type Translator } from "@/lib/translate"
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
 import type { ContractUsage } from "@/lib/engagements"
 import type { BillingLine, PlannedMonth } from "@/lib/invoices"
+import type { hoursWaiting } from "@/lib/timecards"
 import type { Allocation, Client, ContractUnit, Engagement, Invoice, Meeting } from "@/types"
 
 export type ContractAction = "edit" | "amend" | "delete" | "close" | "reopen"
@@ -482,16 +484,20 @@ interface ContractCardProps {
   usage?: ContractUsage | null
   /** The current month's hours and the plan's next months, from the client page. */
   progress?: { line: BillingLine | undefined; planned: PlannedMonth[] }
+  /** Ended months whose hours still wait for Use (hoursWaiting). */
+  waiting?: ReturnType<typeof hoursWaiting>
   /** Only a contract with a collaborator on it: this quarter's margin and who used what. */
   margin?: ContractMargin
   actions: ContractActions
+  /** With hours logged, Delete closes it instead: the menu says so. */
+  hasHours?: boolean
 }
 
 /**
  * A contract (Client.dc): its name with its light, the days line, the days bar, and this month
  * against the plan. Log Time and Amend Contract in sight; Edit and Delete behind More.
  */
-export function ContractCard({ engagement, burn, health, usage, progress, margin, actions }: ContractCardProps) {
+export function ContractCard({ engagement, burn, health, usage, progress, waiting = { plan: [], monthEnd: [] }, margin, hasHours, actions }: ContractCardProps) {
   const t = useTranslations()
   const titleId = useId()
   const more = useRef<HTMLButtonElement>(null)
@@ -572,7 +578,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
                 <Pencil aria-hidden /> {t("contractCard.edit")}
               </DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onSelect={() => actions.ask("delete", engagement, more.current)}>
-                <Trash2 aria-hidden /> {t("contractCard.deleteContract")}
+                <Trash2 aria-hidden /> {t(hasHours && engagement.isActive ? "contractCard.close" : "contractCard.deleteContract")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -580,6 +586,8 @@ export function ContractCard({ engagement, burn, health, usage, progress, margin
       </div>
 
       {usage && <DaysBar usage={usage} unit={unit} exhaustionMonth={runsOut} currentMonth={currentMonth} />}
+
+      <HoursWaiting {...waiting} currentMonth={currentMonth} />
 
       {margin && <ContractMarginTable margin={margin} />}
 

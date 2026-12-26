@@ -535,7 +535,7 @@ describe("log_work", () => {
       next: "One nightly run.",
       source: "guest-360",
     })
-    expect(out.summary).toBe("Filed on Guest journal, step 2 MVP. 2 open tasks on this step: Backup test, Nightly run.")
+    expect(out.summary).toBe("Filed on Guest journal, step 2 MVP. It is on contract Nordwind Retail S.p.A. · Product graph too. 2 open tasks on this step: Backup test, Nightly run.")
     expect(out.openTasks.map((t: { title: string }) => t.title).sort()).toEqual(["Backup test", "Nightly run"])
     expect(await entries(solutionId)).toMatchObject([
       {

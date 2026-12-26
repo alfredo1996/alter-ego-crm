@@ -1951,7 +1951,7 @@
       "helpAccount": "{refund, select, yes {Money back into} other {Paid from}} {account}: a row in the Cash Book and its balance.",
       "helpCard": "Paid with your own card: the SRL owes it to you (SRL Owes You). No company account moves.",
       "helpUnpaidDoc": "A supplier invoice to pay later: it shows in You Owe Suppliers. Pay it in the Cash Book with Supplier Invoice Payment.",
-      "helpUnpaid": "Not paid from a company account. For a supplier invoice to pay later, add its number under Document: it then shows in You Owe Suppliers.",
+      "helpUnpaid": "Not paid from a company account. Add the supplier's document number: the cost then shows in You Owe Suppliers.",
       "helpNoAccounts": "Add your company accounts in the Cash Book to say which one paid.",
       "helpWhichAccount": "Which account paid it, or your own card.",
       "descPay": "A payment of \"{name}\": the Plan counts it instead of the estimate.",
@@ -2003,7 +2003,8 @@
       "estimate": "Recurring Estimate",
       "estimateHint": "The Plan counts it every period, until a payment stands for it.",
       "filesRemoved": "Its {count} invoice {count, plural, one {file is} other {files are}} removed when you save.",
-      "notes": "Notes (optional)"
+      "notes": "Notes (optional)",
+      "needDocument": "Enter the document number, so the cost shows in You Owe Suppliers. Paid already? Change Paid From."
     },
     "nounRecurring": "Recurring Cost",
     "recurring": {
@@ -2648,6 +2649,9 @@
       "meetings": "{n, plural, one {# meeting} other {# meetings}}",
       "invoices": "{n, plural, one {# invoice} other {# invoices}}",
       "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "hasCash": "This client has invoices paid into a company account, so it can't be deleted: your Cash Book balances would change. Mark these invoices unpaid first: ",
+      "hasFic": "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client: ",
+      "invoice": "Invoice {number}",
       "journal": "{n, plural, one {# journal entry on no solution} other {# journal entries on no solution}}"
     },
     "card": {
@@ -2696,7 +2700,8 @@
       "contact": "Contact person",
       "contactPlaceholder": "e.g. Maria Rossi",
       "phone": "Phone",
-      "create": "Create Client"
+      "create": "Create Client",
+      "active": "Active"
     }
   },
   "contracts": {
@@ -2732,7 +2737,8 @@
       "today": "Today"
     },
     "group": {
-      "count": "{n, plural, one {# contract} other {# contracts}}"
+      "count": "{n, plural, one {# contract} other {# contracts}}",
+      "deals": "{n, plural, one {# deal} other {# deals}}"
     },
     "legend": {
       "logged": "Days logged",
@@ -2812,7 +2818,7 @@
       "usedHours": "{used} h of {total} h used",
       "usedDays": "{used} of {total, plural, one {# day} other {# days}} used",
       "over": "{amount} over budget",
-      "left": "{amount} left at plan",
+      "left": "{amount} left",
       "runsOut": " · runs out <num>{month}</num>",
       "ranOut": " · ran out <num>{month}</num>",
       "ofNow": "{used} of {planned}",
@@ -2963,7 +2969,7 @@
       "cappedItem": "{month} has {hours} h logged but plans {qty}",
       "cappedHours": "{list}: if the added {unit, select, hour {hours} other {days}} cover {n, plural, one {it} other {them}}, date the amendment from {month}.",
       "cappedAhead": "The budget runs out before the end: {months} {n, plural, one {bills less than planned} other {bill less than planned}}. {unit, select, hour {Add hours from {first} if the contract includes them.} other {Add days from {first} if the contract includes them.}}",
-      "daysLeft": "{qty} of the budget {n, plural, one {is} other {are}} left after {month}, the last month: the Plan never bills them. Extend the end, or plan more {unit, select, hour {hours} other {days}} in the months before it.",
+      "daysLeft": "{qty} of the budget {n, plural, one {is} other {are}} not billed by the Plan by {month}, the last month. Extend the end, or plan more {unit, select, hour {hours} other {days}} in the months before it.",
       "zeroRows": "{months} {n, plural, one {holds} other {hold}} 0 {unit, select, hour {hours} other {days}} in the Plan, so the extension bills nothing there: set their {unit, select, hour {hours} other {days}} in Edit Plan on Projections.",
       "pastMonths": "{months} {n, plural, one {is past and now plans} other {are past and now plan}} {qty} by default ({amount}) in the Plan: if no work happened there, set {n, plural, one {it} other {them}} to 0 in Edit Plan on Projections, or make the renewal a new contract."
     }
@@ -3139,7 +3145,7 @@
     },
     "limit": {
       "day": "That makes {hours} h {across, select, yes {on this day across clients} other {on this client in one day}}: more than {max}.",
-      "contract": "The contract has {hours} h left.",
+      "contract": "The contract has {hours} h free, counting the hours already scheduled.",
       "pastDays": " To go past its days, use {tool}."
     },
     "planWarning": "That is {month} h this month: past the plan's {plan} h.",
@@ -3219,7 +3225,9 @@
     },
     "delete": {
       "title": "Delete Collaborator",
-      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan."
+      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan.",
+      "hasDays": "“{name}” has days logged, so they can't be deleted.{active, select, yes { Make them Inactive instead.} other { They are already Inactive.}}",
+      "makeInactive": "Make Inactive"
     },
     "type": {
       "freelancer": "Freelancer",
@@ -3262,10 +3270,12 @@
       "missing": "{n, plural, one {{months} not invoiced} other {{months} not invoiced}}",
       "all": "All invoiced",
       "of": "{invoiced} of {plan}",
-      "earlier": "{title}: {gap} not invoiced ({months})",
+      "earlier": "{title}: {gap} not invoiced (<months></months>)",
       "soFar": "Q{q} so far",
       "last": "Last quarter",
-      "quarter": "Q{q}"
+      "quarter": "Q{q}",
+      "add": "{value}: add {name}'s cost for {month}",
+      "open": "{ref}: open the cost"
     },
     "form": {
       "newTitle": "New Collaborator",
@@ -3823,6 +3833,7 @@
       "timeOffDays": "Time off, {month}: {n, plural, one {# day} other {# days}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Time off, {month}: none. Click to type days off",
       "timeOffBad": "Type a number of days, like 2 or 2.5.",
+      "notANumber": "Type a number, like 2 or 2.5.",
       "available": "Available",
       "availableHint": "weekdays less time off",
       "youPlan": "You plan",
@@ -3849,10 +3860,12 @@
       "other": "other",
       "admin": "admin"
     },
+    "waiting": "{list} hours are not in the plan yet.",
     "remaining": {
       "left": "<b>{qty}</b> left of {total}",
+      "toPlan": "<b>{qty}</b> to plan",
       "overBudget": "<b>{qty} over budget</b> of {total}",
-      "overPlan": "<b>{qty} over plan</b> of {total}",
+      "overPlan": "<b>{qty} over plan</b>",
       "spent": "{spent} spent · {planned} planned",
       "noCap": "No cap · {n} {mark} worked"
     },
@@ -3940,7 +3953,7 @@
       "nothing": "nothing planned",
       "spent": "Spent",
       "planned": "Planned",
-      "left": "Left",
+      "toPlan": "To plan",
       "marker": "Red line: the budget, once the plan goes past it"
     },
     "byMonth": {
@@ -4119,7 +4132,8 @@
       "overdue": "{n, plural, one {# task overdue} other {# tasks overdue}} since {date}",
       "open": "{n, plural, one {# task open} other {# tasks open}}{due, select, none {} other {, due {due}}}",
       "due": "{n, plural, one {# month to invoice} other {# months to invoice}}",
-      "allInvoiced": "All ended months invoiced"
+      "allInvoiced": "All ended months invoiced",
+      "thread": "{n, plural, one {# thread open for {days, plural, one {# day} other {# days}}} other {# threads open, the oldest for {days, plural, one {# day} other {# days}}}}"
     },
     "summary": {
       "title": "Summary",
@@ -4157,7 +4171,7 @@
     },
     "numbers": {
       "title": "Numbers",
-      "desc": "By quarter and month.",
+      "desc": "By quarter and month. A month opens its days.",
       "atPlan": "From this month on, at plan.",
       "caption": "Figures by quarter and month",
       "month": "Month",
@@ -4216,6 +4230,65 @@
       "noChanges": "None since signing",
       "from": "From {month}",
       "wonFrom": "Won from"
+    },
+    "day": {
+      "title": "Day by Day",
+      "desc": "Hours and everything that happened, newest first",
+      "add": "Add to a Day",
+      "addShort": "Add",
+      "addTo": "Add to {date}",
+      "used": "{used} of {total} worked",
+      "usedNoCap": "{used} worked, of {planned} planned to date",
+      "left": "{left} left",
+      "runsOut": "runs out {month}",
+      "noEnd": "No cap · no end date",
+      "months": "Months of the contract",
+      "monthName": "{month}: {logged} of {planned}",
+      "monthOf": "{logged} of {planned}",
+      "show": "Show",
+      "search": "Search every day",
+      "searchLabel": "Search every day of this contract",
+      "full": "Show Full Texts",
+      "short": "Shorten Texts",
+      "worked": "{days} worked, {hours} h",
+      "planned": "{days} planned",
+      "scheduled": "{hours} h scheduled",
+      "entries": "{n, plural, one {# entry} other {# entries}}",
+      "foundQuery": "“{query}” in every month · {n}",
+      "foundFilter": "{filter} in every month · {n}",
+      "noMatch": "Nothing matches.",
+      "monthEmpty": "Nothing logged in this month yet.",
+      "empty": "Nothing is logged on this contract yet.",
+      "call": "Call",
+      "editName": "Edit {name}",
+      "openFor": "Open, {days, plural, one {# day} other {# days}}",
+      "stillOpen": "Still open, {days, plural, one {# day} other {# days}}",
+      "leftOn": "Left as the next step on {date}. No entry has picked it up.",
+      "continue": "Continue",
+      "drop": "Drop It",
+      "dropped": "Next step dropped.",
+      "undo": "Undo",
+      "editTitle": "Edit Entry",
+      "optional": "optional",
+      "hours": "Hours",
+      "who": "Who",
+      "oneTotal": "One total per person per day.",
+      "has": "This day already has {hours} h. One total per person per day: change it here.",
+      "happened": "What happened",
+      "type": "Type",
+      "text": "Text. The first line is the title, then as much as you need",
+      "next": "Next step, if any",
+      "saveAnother": "Save and Add Another",
+      "delete": "Delete Entry",
+      "nothing": "Add hours, what happened, or both.",
+      "saved": "Saved.",
+      "hoursSaved": "Hours saved.",
+      "callSaved": "Call saved.",
+      "onlyHours": "The hours are saved. What happened was not: try again.",
+      "onlyEntry": "What happened is saved. The hours were not: try again.",
+      "finishFirst": "Save or cancel what you typed first.",
+      "allPlanned": "all in the plan",
+      "callKeepsNone": "A call keeps no next step or link: clear them or pick another type."
     }
   }
 }

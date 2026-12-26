@@ -52,6 +52,29 @@ describe("BalanceChart", () => {
     )
   })
 
+  it("names each calendar month once on the axis, from 1 September to 25 December", () => {
+    const { container } = render(
+      <BalanceChart
+        transactions={[tx("t1", new Date(2026, 8, 1), "income", 500), tx("t2", new Date(2026, 11, 25), "expense", 100)]}
+        currentBalance={400}
+        accountId="a1"
+      />,
+    )
+    const months = [...container.querySelectorAll("svg text")].map((n) => n.textContent).filter((s) => /^[A-Z][a-z]{2}$/.test(s!))
+    expect(months).toEqual(["Oct", "Nov", "Dec"])
+  })
+
+  it.each([
+    ["by year over three years, a leap one among them", new Date(2023, 0, 1), new Date(2025, 11, 31), ["2024", "2025"]],
+    ["by calendar quarter over fourteen months", new Date(2025, 0, 1), new Date(2026, 2, 1), ["Apr '25", "Jul '25", "Oct '25", "Jan '26"]],
+  ])("labels the axis %s", (_, from, to, labels) => {
+    const { container } = render(
+      <BalanceChart transactions={[tx("t1", from, "income", 500), tx("t2", to, "expense", 100)]} currentBalance={400} accountId="a1" />,
+    )
+    const ticks = [...container.querySelectorAll("svg text")].map((n) => n.textContent).filter((s) => /^(\d{4}|[A-Z][a-z]{2} '\d\d)$/.test(s!))
+    expect(ticks).toEqual(labels)
+  })
+
   it("changes its name with the data", () => {
     const { unmount } = render(<BalanceChart transactions={halfYear} currentBalance={2450} accountId="a1" />)
     const first = screen.getByRole("img").getAttribute("aria-label")

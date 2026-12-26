@@ -7,6 +7,7 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
@@ -21,7 +22,6 @@ import { useEngagements } from "@/hooks/use-engagements"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import {
   WINDOW_MONTHS,
   contractTimeline,
@@ -183,6 +183,11 @@ function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: n
  */
 export function ContractTimeline() {
   const t = useTranslations()
+  /** "1 contract · 2 deals": a deal is not counted as a contract. */
+  const counts = (bars: TimelineBar[]) => {
+    const deals = bars.filter((b) => b.kind === "opportunity").length
+    return [bars.length > deals && t("contracts.group.count", { n: bars.length - deals }), deals > 0 && t("contracts.group.deals", { n: deals })].filter(Boolean).join(" · ")
+  }
   const { user } = useAuth()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -317,7 +322,7 @@ export function ContractTimeline() {
                       <div className="border-t border-hairline bg-surface-subtle">
                         <div className="sticky left-0 flex w-fit items-baseline gap-2 px-4 pt-2.5 pb-1.5">
                           <ClientLink id={g.clientId} className="text-[13px] font-semibold">{g.clientName}</ClientLink>
-                          <span className="text-xs text-muted-foreground">{t("contracts.group.count", { n: g.bars.length })}</span>
+                          <span className="text-xs text-muted-foreground">{counts(g.bars)}</span>
                         </div>
                       </div>
                       {g.bars.map((b) => row(b, false))}
