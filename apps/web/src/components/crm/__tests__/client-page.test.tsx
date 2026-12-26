@@ -579,6 +579,22 @@ describe("ClientPage, deleting a client with money in the accounts", () => {
     expect(within(confirm).queryByRole("link")).not.toBeInTheDocument()
     expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
   })
+
+  it("offers no Delete until the invoices are read, then counts them with Accounting off", async () => {
+    off.add("accounting")
+    let arrive = (_: unknown[]) => {}
+    DATA.getInvoices = new Promise<unknown[]>((resolve) => (arrive = resolve))
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    arrive([invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100 })])
+    expect(await within(confirm).findByRole("button", { name: "Delete" })).toBeEnabled()
+    expect(confirm).toHaveTextContent(/1 invoice\b/)
+  })
 })
 
 describe("ClientPage, the contract's More menu", () => {

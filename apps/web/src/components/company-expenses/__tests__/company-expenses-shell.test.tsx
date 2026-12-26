@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { strToU8, zipSync } from "fflate"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -549,8 +549,19 @@ describe("CompanyExpensesShell", () => {
       await show()
       const dialog = await screen.findByRole("dialog", { name: "New Cost" })
       await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Contract" })).toHaveTextContent("Nordwind · Product Graph"))
-      // A pick by hand is not overwritten.
-      await pick(dialog, "Contract", "None, fixed fee")
+    })
+
+    it("leaves a collaborator picked before the assignments arrive without the linked one's contract", async () => {
+      let arrive = (_: Assignment[]) => {}
+      DATA.getAssignments = new Promise<Assignment[]>((resolve) => (arrive = resolve))
+      window.history.replaceState(null, "", "/costs?collaborator=giulia&month=2026-09&amount=1280")
+      await show()
+      const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+      await pick(dialog, "Collaborator", "Studio Verdi")
+      await act(async () => {
+        arrive([GIULIA_ON_E1])
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      })
       expect(within(dialog).getByRole("combobox", { name: "Contract" })).toHaveTextContent("None, fixed fee")
     })
 

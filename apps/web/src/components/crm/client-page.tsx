@@ -724,7 +724,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           clientOpportunities.length,
           clientTasks.length,
           clientMeetings.length,
-          clientInvoices.length,
+          deletable.length,
           clientSolutions.length,
         )}
         isPending={deleteClient.isPending}
@@ -733,7 +733,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           moreButton.current?.focus()
         }}
         cancelLabel={refused ? t("amend.ok") : undefined}
-        onConfirm={refused ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
+        onConfirm={refused || !invoicesQuery.isSuccess ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
       />
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">

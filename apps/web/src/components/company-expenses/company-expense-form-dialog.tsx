@@ -399,7 +399,7 @@ function CostForm({
   const theirs = preset ? contractsOf(preset.collaboratorId) : []
   const onlyContract = theirs.length === 1 ? theirs[0].id : undefined
   useEffect(() => {
-    if (!onlyContract || form.getFieldState("engagementId").isDirty || form.getValues("collaboratorId") !== preset?.collaboratorId) return
+    if (!onlyContract || form.getValues("collaboratorId") !== preset?.collaboratorId) return
     form.setValue("engagementId", onlyContract)
   }, [onlyContract, preset?.collaboratorId, form])
   useEffect(() => {
