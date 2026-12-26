@@ -64,7 +64,7 @@ describe.each([
     language: "it" as const, title: "Contratti", subtitle: "Tutti i contratti dei clienti su un'unica linea del tempo. Aprine uno per i suoi giorni e importi.",
     buttons: ["Periodo precedente", "Periodo successivo", "Raggruppa per cliente", "Nascondi pipeline"],
     stats: ["Contratti attivi", "Pianificati T3 2026", "Registrati T3 2026", "In pipeline", "1 · 10 giorni"],
-    timeline: ["Contratto", "T3 2026 · ora", "Oggi", "Giorni registrati", "Giorni rimasti", "Quasi esaurito", "Concluso", "Pipeline, non firmato", "3 contratti"],
+    timeline: ["Contratto", "T3 2026 · ora", "Oggi", "Giorni registrati", "Giorni rimasti", "Quasi esaurito", "Concluso", "Pipeline, non firmato", "2 contratti · 1 trattativa"],
     bars: [
       "Guest MVP, Acme Retail: 0 di 20 giorni · Guest 360. Attivo, ago 2026 – dic 2026",
       "Retainer, Acme Retail: Nessun tetto · 0 giorni registrati. Attivo, da lug 2026, senza mese di fine",
@@ -77,7 +77,7 @@ describe.each([
     language: "en" as const, title: "Contracts", subtitle: "Every contract across clients on one timeline. Open one for its days and money.",
     buttons: ["Earlier", "Later", "Group by Client", "Hide Pipeline"],
     stats: ["Active contracts", "Q3 2026 planned", "Q3 2026 logged", "In the pipeline", "1 · 10 days"],
-    timeline: ["Contract", "Q3 2026 · now", "Today", "Days logged", "Days left", "Nearly full", "Ended", "Pipeline, not signed", "3 contracts"],
+    timeline: ["Contract", "Q3 2026 · now", "Today", "Days logged", "Days left", "Nearly full", "Ended", "Pipeline, not signed", "2 contracts · 1 deal"],
     bars: [
       "Guest MVP, Acme Retail: 0 of 20 days · Guest 360. Active, Aug 2026 – Dec 2026",
       "Retainer, Acme Retail: No ceiling · 0 days logged. Active, from Jul 2026, no end month",

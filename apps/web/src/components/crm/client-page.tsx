@@ -81,6 +81,7 @@ import { MEETING_HEALTH, firstLine, formatMeetingDate, healthByContract, sortMee
 import { STAGE_TONE, closestToSigning, isActionOverdue, isOpen, monthlyValue, opportunityValue, weightedMonthlyValue } from "@/lib/opportunities"
 import { filterSolutions, shortDay } from "@/lib/solutions"
 import { sortTasks, taskClientId } from "@/lib/tasks"
+import { hoursWaiting } from "@/lib/timecards"
 import { sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
@@ -511,6 +512,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   burn={burnDownById.get(engagement.id)}
                   health={healthById.get(engagement.id)}
                   usage={usage.get(engagement.id)}
+                  waiting={hoursWaiting({ engagement, allocations, timecards, today })}
                   margin={margins.get(engagement.id)?.hasPeople ? margins.get(engagement.id) : undefined}
                   progress={{ line: soFar.find((l) => l.engagementId === engagement.id), planned: planned.get(engagement.id) ?? [] }}
                   actions={contracts.actions}

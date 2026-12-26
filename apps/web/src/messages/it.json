@@ -2735,7 +2735,8 @@
       "today": "Oggi"
     },
     "group": {
-      "count": "{n, plural, one {# contratto} other {# contratti}}"
+      "count": "{n, plural, one {# contratto} other {# contratti}}",
+      "deals": "{n, plural, one {# trattativa} other {# trattative}}"
     },
     "legend": {
       "logged": "Giorni registrati",
@@ -2815,7 +2816,7 @@
       "usedHours": "{used} h su {total} h usate",
       "usedDays": "{used} di {total, plural, one {# giorno usato} other {# giorni usati}}",
       "over": "{amount} oltre il budget",
-      "left": "Restano {amount} a piano",
+      "left": "Restano {amount}",
       "runsOut": " · si esaurisce <num>{month}</num>",
       "ranOut": " · esaurito <num>{month}</num>",
       "ofNow": "{used} di {planned}",
@@ -2966,7 +2967,7 @@
       "cappedItem": "{month} ha {hours} h registrate ma pianifica {qty}",
       "cappedHours": "{list}: se {unit, select, hour {le ore aggiunte} other {i giorni aggiunti}} {n, plural, one {lo coprono} other {li coprono}}, data l'addendum da {month}.",
       "cappedAhead": "Il budget finisce prima della fine: {months} {n, plural, one {fattura meno del pianificato} other {fatturano meno del pianificato}}. {unit, select, hour {Aggiungi ore da {first} se il contratto le prevede.} other {Aggiungi giorni da {first} se il contratto li prevede.}}",
-      "daysLeft": "Dopo {month}, l'ultimo mese, {n, plural, one {resta} other {restano}} {qty} di budget che il Piano non fattura mai. Prolunga la fine, oppure pianifica {unit, select, hour {più ore} other {più giorni}} nei mesi precedenti.",
+      "daysLeft": "Entro {month}, l'ultimo mese, {n, plural, one {resta} other {restano}} {qty} di budget che il Piano non fattura. Prolunga la fine, oppure pianifica {unit, select, hour {più ore} other {più giorni}} nei mesi precedenti.",
       "zeroRows": "{months} {n, plural, one {ha} other {hanno}} 0 {unit, select, hour {ore} other {giorni}} nel Piano, quindi la proroga non fattura nulla: {unit, select, hour {imposta le ore} other {imposta i giorni}} in Modifica piano su Proiezioni.",
       "pastMonths": "{months} {n, plural, one {è passato e ora pianifica} other {sono passati e ora pianificano}} {qty} per impostazione predefinita ({amount}) nel Piano: se lì non si è lavorato, {n, plural, one {portalo} other {portali}} a 0 in Modifica piano su Proiezioni, oppure fai del rinnovo un nuovo contratto."
     }
@@ -3142,7 +3143,7 @@
     },
     "limit": {
       "day": "Sono {hours} h {across, select, yes {in questo giorno su tutti i clienti} other {su questo cliente in un giorno}}: più di {max}.",
-      "contract": "Al contratto restano {hours} h.",
+      "contract": "Il contratto ha {hours} h libere, contando le ore già programmate.",
       "pastDays": " Per andare oltre i suoi giorni, usa {tool}."
     },
     "planWarning": "Sono {month} h questo mese: oltre le {plan} h del piano.",
@@ -3857,10 +3858,12 @@
       "other": "altro",
       "admin": "amministrazione"
     },
+    "waiting": "Le ore di {list} non sono ancora nel piano.",
     "remaining": {
-      "left": "Residuo <b>{qty}</b> su {total}",
+      "left": "{unit, select, hour {<b>{qty}</b> rimaste su {total}} other {<b>{qty}</b> rimasti su {total}}}",
+      "toPlan": "<b>{qty}</b> da pianificare",
       "overBudget": "<b>{qty} oltre il budget</b> su {total}",
-      "overPlan": "<b>{qty} oltre il piano</b> su {total}",
+      "overPlan": "<b>{qty} oltre il piano</b>",
       "spent": "{unit, select, hour {{spent} usate · {planned} pianificate} other {{spent} usati · {planned} pianificati}}",
       "noCap": "Nessun tetto · {n} {mark} lavorati"
     },
@@ -3948,7 +3951,7 @@
       "nothing": "niente di pianificato",
       "spent": "Usati",
       "planned": "Pianificati",
-      "left": "Rimasti",
+      "toPlan": "Da pianificare",
       "marker": "Linea rossa: il budget, quando il piano lo supera"
     },
     "byMonth": {

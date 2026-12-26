@@ -175,6 +175,11 @@ function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: n
  */
 export function ContractTimeline() {
   const t = useTranslations()
+  /** "1 contract · 2 deals": a deal is not counted as a contract. */
+  const counts = (bars: TimelineBar[]) => {
+    const deals = bars.filter((b) => b.kind === "opportunity").length
+    return [bars.length > deals && t("contracts.group.count", { n: bars.length - deals }), deals > 0 && t("contracts.group.deals", { n: deals })].filter(Boolean).join(" · ")
+  }
   const { user } = useAuth()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
@@ -309,7 +314,7 @@ export function ContractTimeline() {
                       <div className="border-t border-hairline bg-surface-subtle">
                         <div className="sticky left-0 flex w-fit items-baseline gap-2 px-4 pt-2.5 pb-1.5">
                           <span className="text-[13px] font-semibold">{g.clientName}</span>
-                          <span className="text-xs text-muted-foreground">{t("contracts.group.count", { n: g.bars.length })}</span>
+                          <span className="text-xs text-muted-foreground">{counts(g.bars)}</span>
                         </div>
                       </div>
                       {g.bars.map((b) => row(b, false))}
