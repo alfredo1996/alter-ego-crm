@@ -11,6 +11,10 @@ import type { Allocation, ContractAmendment, ContractUnit, Engagement, Opportuni
 
 type Rated = Pick<Engagement, "defaultDaysPerMonth" | "dailyRate" | "unit">
 
+/** A write that changes the summary's text: what moves `summaryUpdatedAt`, and nothing else does. */
+export const summaryChanges = (stored: string | null, next: string | null | undefined): boolean =>
+  next !== undefined && (next || null) !== (stored || null)
+
 /**
  * A stored amendments list as the money path may read it: a copy holding only the
  * entries that parse, [] for anything that is not a list. The rules check the

@@ -35,6 +35,7 @@ import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useCompanySettings, useSetCashFloor } from "@/hooks/use-company-settings"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
+import { useOpenFromQuery } from "@/hooks/use-open-from-query"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useRentByMonth } from "@/hooks/use-rent-by-month"
 import { useTimecards } from "@/hooks/use-timecards"
@@ -197,6 +198,10 @@ export function ProjectionsShell() {
   const cashReady = hasAccounting && cash.accountCount > 0 && !cashQueries.some((q) => q.isLoading || q.isError)
   const endBalance = runway.rows.at(-1)
 
+  // A contract's page links here to change its plan: /projections?open=plan.
+  useOpenFromQuery(engagementsQuery.isSuccess, (id) => {
+    if (id === "plan") setEditing(true)
+  })
   const gate = pageState([
     clientsQuery,
     engagementsQuery,

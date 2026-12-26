@@ -458,3 +458,10 @@ it.each([
   expect(pressed(count)).toHaveAttribute("aria-pressed", "true")
   expect(pressed(/^Month by Month/)).toHaveAttribute("aria-expanded", unfolded)
 })
+
+it("a link with ?open=plan opens the sheet and drops the parameter", async () => {
+  window.history.replaceState(null, "", "/projections?open=plan")
+  renderPage()
+  expect(await screen.findByRole("dialog", { name: "Edit Plan" })).toBeInTheDocument()
+  expect(window.location.search).toBe("")
+})

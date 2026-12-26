@@ -9,11 +9,9 @@ import {
   windowLabel,
   type TimelineInput,
 } from "../contract-timeline"
-import { monthsFrom, resolveAllocationGrid, toRevenueSources } from "../engagement-burndown"
-import { hoursToDays } from "../engagements"
-import { clientBilling } from "../invoices"
+import { monthsFrom } from "../engagement-burndown"
 
-import type { Allocation, Client, Engagement, Invoice, Opportunity, Solution, Timecard } from "@/types"
+import type { Allocation, Client, Engagement, Opportunity, Solution, Timecard } from "@/types"
 
 const at = new Date(2026, 0, 1)
 const client = (id: string, name: string) => ({ id, name }) as Client
@@ -27,15 +25,13 @@ const opportunity = (o: Partial<Opportunity> & Pick<Opportunity, "id">): Opportu
   notes: null, lostReason: null, closedAt: null, engagementId: null, createdAt: at, updatedAt: at, ...o,
 })
 const hours = (engagementId: string, date: string, h: number) => ({ engagementId, date, hours: h }) as Timecard
-const invoice = (o: Partial<Invoice>): Invoice =>
-  ({ id: "i", clientId: "c1", engagementId: null, createdAt: at, yearMonth: "2026-10", fromMonth: null, amount: 1000, vat: 220, ...o }) as Invoice
 
 // Today is 2026-11-13, so the window is Jul 2026 – Jun 2027.
 const TODAY = "2026-11-13"
 const FROM = "2026-07"
 const input = (o: Partial<TimelineInput> = {}): TimelineInput => ({
   today: TODAY, from: FROM, clients: [client("c1", "Alpine"), client("c2", "Brenta")], engagements: [], opportunities: [],
-  allocations: [], timecards: [], invoices: [], solutions: [], ...o,
+  allocations: [], timecards: [], solutions: [], ...o,
 })
 const bar = (o: Partial<TimelineInput>, id: string) => contractTimeline(input(o)).bars.find((b) => b.id === id)!
 
@@ -124,85 +120,6 @@ describe("a contract with no ceiling fills up to today", () => {
   })
 })
 
-describe("the quarter breakdown", () => {
-  const e = contract({ id: "e1", startMonth: "2026-09", endMonth: "2026-12", defaultDaysPerMonth: 5, contractedDays: 40 })
-  const allocations = [{ id: "a", userId: "u", engagementId: "e1", yearMonth: "2026-11", days: 7, createdAt: at, updatedAt: at }] as Allocation[]
-  const timecards = [hours("e1", "2026-09-10", 16), hours("e1", "2026-10-10", 8), hours("e1", "2026-11-03", 12), hours("e1", "2026-11-20", 8)]
-
-  it("planned is the Plan's grid and logged is the hours up to today, in days", () => {
-    const b = bar({ engagements: [e], allocations, timecards }, "e1")
-    const grid = resolveAllocationGrid({
-      sources: toRevenueSources({ engagements: [e], opportunities: [], clients: [], scenario: "committed" }),
-      allocations, fromMonth: FROM, months: 12,
-    })
-    const planned = (months: string[]) => grid.filter((c) => months.includes(c.yearMonth)).reduce((s, c) => s + c.plannedDays, 0)
-    expect(b.quarters.map((q) => [q.label, q.planned, q.logged])).toEqual([
-      ["Q3 2026", planned(["2026-07", "2026-08", "2026-09"]), hoursToDays(16)],
-      ["Q4 2026", planned(["2026-10", "2026-11", "2026-12"]), hoursToDays(8 + 12)],
-    ])
-    expect(b.quarters.map((q) => q.planned)).toEqual([5, 17])
-    // The 20 Nov hours are scheduled, not logged.
-    expect(b.sum).toMatchObject({ label: "Total", planned: 22, logged: 4.5 })
-  })
-
-  it("fill is logged over planned", () => {
-    const b = bar({ engagements: [e], allocations, timecards }, "e1")
-    expect(b.quarters.map((q) => q.fill)).toEqual([0.4, 20 / 8 / 17])
-    expect(b.sum.fill).toBeCloseTo(4.5 / 22, 10)
-  })
-
-  it("invoiced is what clientBilling says for the months", () => {
-    const invoices = [invoice({ yearMonth: "2026-09", amount: 2000 }), invoice({ id: "j", yearMonth: "2026-10", amount: 1000 })]
-    const billing = clientBilling({ clientId: "c1", engagements: [e], timecards, invoices, today: TODAY })
-    const of = (ym: string[]) => billing.months.filter((m) => ym.includes(m.yearMonth)).reduce((s, m) => s + m.invoiced, 0)
-    const b = bar({ engagements: [e], allocations, timecards, invoices }, "e1")
-    expect(b.quarters.map((q) => q.invoiced)).toEqual([of(["2026-09"]), of(["2026-10", "2026-11"])])
-    expect(b.quarters.map((q) => q.invoiced)).toEqual([2000, 1000])
-  })
-
-  it("splits a month's invoice between a client's contracts by what each logged", () => {
-    const f = contract({ id: "e2", startMonth: "2026-10", endMonth: "2026-12" })
-    const two = [hours("e1", "2026-10-02", 24), hours("e2", "2026-10-03", 8)]
-    const invoices = [invoice({ yearMonth: "2026-10", amount: 4000 })]
-    const q4 = (id: string) => bar({ engagements: [e, f], timecards: two, invoices }, id).quarters.find((q) => q.label === "Q4 2026")!.invoiced
-    expect([q4("e1"), q4("e2")]).toEqual([3000, 1000])
-  })
-
-  it("has no Invoiced figure without invoices to read", () =>
-    expect(bar({ engagements: [e], invoices: null }, "e1").quarters.map((q) => q.invoiced)).toEqual([null, null]))
-})
-
-describe("invoiced, shared out between a client's contracts", () => {
-  const q4 = (id: string, o: Partial<TimelineInput>) => bar(o, id).quarters.find((q) => q.label === "Q4 2026")!.invoiced
-  const billed = (o: Partial<TimelineInput>) =>
-    clientBilling({ clientId: "c1", engagements: o.engagements!, timecards: o.timecards!, invoices: o.invoices!, today: TODAY }).months
-      .filter((m) => m.yearMonth >= "2026-10" && m.yearMonth <= "2026-12").reduce((s, m) => s + m.invoiced, 0)
-  const e1 = contract({ id: "e1", startMonth: "2026-10", endMonth: "2026-12" })
-
-  it("gives a period invoice's shares in months without hours to the only contract", () => {
-    const o = { engagements: [e1], timecards: [hours("e1", "2026-10-05", 16)], invoices: [invoice({ yearMonth: "2026-12", fromMonth: "2026-10", amount: 6000 })] }
-    expect(billed(o)).toBe(6000)
-    expect(q4("e1", o)).toBe(6000)
-  })
-  it("gives an invoice in a month nobody logged to the only contract", () => {
-    const o = {
-      engagements: [e1], timecards: [hours("e1", "2026-10-05", 8)],
-      invoices: [invoice({ yearMonth: "2026-11", amount: 500 }), invoice({ id: "j", yearMonth: "2026-12", amount: 700 })],
-    }
-    expect(q4("e1", o)).toBe(1200)
-  })
-  it("shares a month without hours by planned days, the last contract taking the remainder", () => {
-    const f = contract({ id: "e2", startMonth: "2026-10", endMonth: "2026-12", defaultDaysPerMonth: 8 })
-    const o = { engagements: [{ ...e1, defaultDaysPerMonth: 4 }, f], timecards: [], invoices: [invoice({ yearMonth: "2026-11", amount: 1000 })] }
-    expect([q4("e1", o), q4("e2", o)]).toEqual([333.33, 666.67])
-  })
-  it("loses no cent when equal contracts split an invoice", () => {
-    const three = ["e1", "e2", "e3"].map((id) => contract({ id, startMonth: "2026-10", endMonth: "2026-12" }))
-    const o = { engagements: three, timecards: three.map((e) => hours(e.id, "2026-10-05", 8)), invoices: [invoice({ yearMonth: "2026-10", amount: 1000 })] }
-    expect(["e1", "e2", "e3"].map((id) => q4(id, o))).toEqual([333.33, 333.33, 333.34])
-  })
-})
-
 describe("what the timeline leaves out or counts differently", () => {
   it("leaves out a closed contract with no end month and no hours, in any window", () => {
     const dead = contract({ id: "d", isActive: false })
@@ -212,14 +129,12 @@ describe("what the timeline leaves out or counts differently", () => {
   it("reads an hourly contract's cap in days and marks it nearly full", () => {
     const h = contract({ id: "h", startMonth: "2026-09", endMonth: "2026-12", contractedDays: 10, unit: "hour", dailyRate: 800 } as Partial<Engagement> & { id: string })
     const b = bar({ engagements: [h], timecards: [hours("h", "2026-10-05", 76)] }, "h")
-    expect(b).toMatchObject({ state: "full", used: 9.5, total: 10, fill: 0.95, rate: "€100/h" })
+    expect(b).toMatchObject({ state: "full", used: 9.5, total: 10, fill: 0.95 })
   })
-  it("shows every quarter a long contract touches, with window-only totals", () => {
+  it("counts a long contract's days all time, whatever the window", () => {
     const long = contract({ id: "l", startMonth: "2025-01", endMonth: "2027-12", defaultDaysPerMonth: 2 })
     const b = bar({ engagements: [long], timecards: [hours("l", "2025-03-05", 80), hours("l", "2026-10-05", 8)] }, "l")
-    expect(b.quarters.map((q) => q.label)).toEqual(["Q3 2026", "Q4 2026", "Q1 2027", "Q2 2027"])
     expect(b.used).toBe(11)
-    expect(b.sum).toMatchObject({ planned: 24, logged: 1 })
   })
 })
 

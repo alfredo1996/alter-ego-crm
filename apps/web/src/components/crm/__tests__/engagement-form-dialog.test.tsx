@@ -56,6 +56,19 @@ function edit(o: { timecards?: Timecard[]; allocations?: Allocation[]; engagemen
 }
 
 describe("EngagementFormDialog, editing an amended contract", () => {
+  it.each([
+    ["only the name", "Name", "PCM 2", undefined],
+    ["the summary", "Summary", "Agreed on the call", "Agreed on the call"],
+  ])("changing %s sends the summary only if it changed", async (_, field, value, notes) => {
+    const { dialog, onSubmit } = edit({ engagement: { ...PCM, notes: "Signed for the pilot" } })
+    fireEvent.change(within(dialog).getByLabelText(field), { target: { value } })
+    // Submitted, not clicked: jsdom calls 700 a step mismatch of 0.01.
+    fireEvent.submit(within(dialog).getByRole("button", { name: "Save" }).closest("form")!)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
+    expect(onSubmit.mock.calls[0][0].notes).toBe(notes)
+    expect("notes" in onSubmit.mock.calls[0][0]).toBe(notes !== undefined)
+  })
+
   it("locks the day rate once hours exist, and says where a new rate goes", () => {
     const { dialog } = edit({ timecards: [HOURS] })
     const rate = within(dialog).getByLabelText("Day rate")
