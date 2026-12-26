@@ -40,6 +40,7 @@ import { dayByDay, shownMonth } from "@/lib/day-by-day"
 import { engagementLabel } from "@/lib/engagements"
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
+import { unfiledOn } from "@/lib/solutions"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { hoursWaiting } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
@@ -166,6 +167,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
           client={client}
           figures={figures}
           meetings={meetings}
+          unfiled={unfiledOn(journal, engagement.id, solutions, opportunities)}
           journal={journal}
           solutionId={solution?.clientId === engagement.clientId ? solution.id : null}
           timecards={timecards}

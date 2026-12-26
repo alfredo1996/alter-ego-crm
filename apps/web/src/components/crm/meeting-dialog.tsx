@@ -192,7 +192,6 @@ function MeetingDetails({
             <Textarea
               id="meeting-text"
               rows={10}
-              maxLength={MEETING_TEXT_MAX}
               autoFocus
               placeholder={t("consulting.meeting.placeholder")}
               value={form.text}

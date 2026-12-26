@@ -2,7 +2,7 @@ import { decimal } from "@alter-ego/kernel/currency"
 import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 
-import { contractRemaining, formatContractQuantity, inContractUnit, isOverBudget, unitMark } from "@/lib/engagements"
+import { contractRemaining, formatContractQuantity, inContractUnit, isOverBudget, planGap, unitMark } from "@/lib/engagements"
 
 import type { ContractUnit } from "@/types"
 
@@ -30,8 +30,8 @@ export function ContractRemainingLines({ unit, id, ...input }: Input & { unit: C
     )
   }
   const overBudget = isOverBudget({ total: r.total, used: r.worked })
-  // Unrounded days: below half a hundredth neither is said.
-  const third = r.notPlanned > 0.005 ? "plan.remaining.toPlan" : r.notPlanned < -0.005 && !overBudget ? "plan.remaining.overPlan" : null
+  const gap = planGap(r)
+  const third = gap > 0 ? "plan.remaining.toPlan" : gap < 0 ? "plan.remaining.overPlan" : null
   const line = (key: "plan.remaining.left" | "plan.remaining.overBudget" | "plan.remaining.toPlan" | "plan.remaining.overPlan", days: number) => {
     const args = { unit: unit ?? "day", qty: formatContractQuantity(u, days), total: inContractUnit(r.total, unit ?? "day") }
     const text = t.markup(key, { ...args, b: (chunks) => chunks })
@@ -49,7 +49,7 @@ export function ContractRemainingLines({ unit, id, ...input }: Input & { unit: C
       <div className="truncate" title={split}>
         {split}
       </div>
-      {third && line(third, Math.abs(r.notPlanned))}
+      {third && line(third, Math.abs(gap))}
     </div>
   )
 }

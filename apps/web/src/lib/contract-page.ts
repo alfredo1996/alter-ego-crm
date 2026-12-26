@@ -6,9 +6,10 @@
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth } from "@/lib/engagements"
+import { contractDays, contractEndDate, contractRemaining, contractUnit, contractUsage, planGap, runOutMonth } from "@/lib/engagements"
 import { contractBilling } from "@/lib/invoices"
-import { WHOLE_PLAN_MONTHS } from "@/lib/timecards"
+import { plannableSources } from "@/lib/projections"
+import { planCells, WHOLE_PLAN_MONTHS } from "@/lib/timecards"
 
 import type { Allocation, Assignment, Collaborator, Engagement, Invoice, Timecard } from "@/types"
 
@@ -175,6 +176,29 @@ export function contractFigures(input: {
   // The rate the contract bills at: today's, or its start month's when it has not started.
   const rate = rateAt(e, e.startMonth !== null && e.startMonth > currentMonth ? e.startMonth : currentMonth)
 
+  // Days with no month, or planned past what is left: Projections' own figure, on the cells it reads. A closed
+  // contract, or one Projections no longer lists, has no plan to fill.
+  const remaining =
+    state !== "closed" && plannableSources(source, allocations, currentMonth).length
+      ? contractRemaining({ engagement: e, timecards: input.timecards, cells: [...planCells([e], allocations, currentMonth, WHOLE_PLAN_MONTHS).values()], allocations, today })
+      : null
+  const gap = remaining?.cap ? planGap(remaining) : 0
+  // The run-out month the page says: none while days have no month, and a closed contract has none to come.
+  const runsOut = runOutMonth(usage, burn?.exhaustionMonth ?? null)
+  const runOut =
+    runsOut === null || gap > 0 || (state === "closed" && runsOut >= currentMonth) ? null : { month: runsOut, past: runsOut < currentMonth }
+
+  // "All in the plan" also needs the months shown from now on to hold what is left: an open-ended contract's
+  // past months burn at plan until confirmed, so Hours can have nothing to plan while these months hold less.
+  const left = usage?.left ?? 0
+  const loggedNow = loggedDays(worked, e.id, undefined, { from: `${currentMonth}-01`, to: `${currentMonth}-31` })
+  const held = ahead.reduce((s, c) => s + Math.max(0, c.billableDays - (c.yearMonth === currentMonth ? loggedNow : 0)), 0)
+  const allPlanned = gap === 0 && left > 0 && runOut !== null && !runOut.past && held >= left - 0.005
+
+  // What the Total row counts: ended months as logged, this month on at plan.
+  const counted =
+    loggedDays(worked, e.id, undefined, { from: "0000-01-01", to: `${currentMonth}-00` }) + ahead.reduce((s, c) => s + c.billableDays, 0)
+
   return {
     currentMonth,
     rate,
@@ -184,13 +208,19 @@ export function contractFigures(input: {
     used,
     left: usage?.left ?? null,
     usage,
-    runsOut: runOutMonth(usage, burn?.exhaustionMonth ?? null),
+    runsOut,
+    runOut,
+    gap,
+    allPlanned,
     months,
     quarters,
     sum,
     // With no start month the plan ahead spends the whole budget again: beside hours already logged, the
     // total's plan, value and margin could pass what the contract is worth.
     sumHasPlan: e.startMonth !== null || own.length === 0,
+    // Hours past the plan not yet in it are counted twice, by the month and by the plan ahead: then the
+    // Total's value and margin could pass what the contract is worth.
+    sumFits: total === null || counted <= Math.max(total, used) + 0.005,
     revenue: round2([...soFar.values()].reduce((s, r) => s + r.revenue, 0)),
     cost: round2([...soFar.values()].reduce((s, r) => s + r.cost, 0)),
     margin: round2([...soFar.values()].reduce((s, r) => s + r.margin, 0)),
@@ -210,7 +240,7 @@ export function contractFigures(input: {
       })),
     /** This month: days so far and planned, and what the days so far are worth. */
     current: {
-      logged: loggedDays(worked, e.id, undefined, { from: `${currentMonth}-01`, to: `${currentMonth}-31` }),
+      logged: loggedNow,
       planned: plannedIn(currentMonth),
       worked: soFar.get(currentMonth)?.revenue ?? 0,
     },

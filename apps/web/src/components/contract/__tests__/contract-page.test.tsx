@@ -309,6 +309,43 @@ describe("ContractPage", () => {
     expect(within(total).getAllByRole("cell").map((c) => c.textContent)).toEqual(["–", "13", "13/–", "–", "–", "–", "€4,575", "€1,145"])
   })
 
+  // 80 d at 520: ended months logged 8 + 12 + 12 and the plan ahead still 56 days.
+  it.each([
+    ["more worked than the plan counted", [], "Total803232/80––––€16,640"],
+    ["the months used", ["2026-10", "2026-11"], "Total803232/80€41,600–€41,600100%–€16,640"],
+  ])("the Total row, with %s", async (_, used, row) => {
+    const graph = { ...GRAPH, amendments: [], contractedDays: 80 }
+    DATA.getEngagements = [graph]
+    DATA.getAssignments = []
+    DATA.getInvoices = []
+    DATA.getAllocations = used.map((yearMonth) => ({ engagementId: graph.id, yearMonth, days: 12 }))
+    DATA.getTimecards = [["2026-09-07", 64], ["2026-10-06", 96], ["2026-11-03", 96]].map(([date, hours]) => ({ ...TIMECARDS[1], date, hours }))
+    await show("e1")
+    const total = screen.getByRole("rowheader", { name: "Total" }).closest("tr")!
+    expect(total.textContent).toContain(row)
+  })
+
+  it("writes its decimals with the language's comma", async () => {
+    DATA.getEngagements = [{ ...GRAPH, amendments: [], contractedDays: 12.5 }]
+    DATA.getTimecards = [{ ...TIMECARDS[2], hours: 6.5 }]
+    DATA.getInvoices = []
+    DATA.getAssignments = []
+    const figures = await show("e1", "it")
+    expect(card(figures, "Giorni rimasti")).toContain("su 12,5")
+    expect(screen.getByText("0,81 di 0,81 giorni")).toBeInTheDocument()
+  })
+
+  it("counts more than three months to invoice instead of naming them, and names another year's", async () => {
+    DATA.getInvoices = []
+    DATA.getEngagements = [{ ...RETAINER, startMonth: "2025-12" }]
+    const hours = (dates: string[]) => dates.map((date) => ({ ...TIMECARDS[4], date }))
+    DATA.getTimecards = hours(["2025-12-01", "2026-11-10"])
+    expect(card(await show("e2"), "To invoice")).toContain("December 2025, November · net")
+    cleanup()
+    DATA.getTimecards = hours(["2025-12-01", "2026-09-10", "2026-10-09", "2026-11-10"])
+    expect(card(await show("e2"), "To invoice")).toContain("4 months to invoice")
+  })
+
   it("with its client gone, says so and drops the call signal", async () => {
     DATA.getClients = []
     await show("e1")

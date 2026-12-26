@@ -1,7 +1,7 @@
 "use client"
 
 import { decimal } from "@alter-ego/kernel/currency"
-import { formatDate, formatYearMonth } from "@alter-ego/kernel/dates"
+import { formatDate, formatShortDate, formatYearMonth } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Input } from "@alter-ego/ui/ui/input"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
@@ -11,6 +11,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import { parseISO } from "date-fns"
 import { Plus } from "lucide-react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
 
@@ -24,7 +25,7 @@ import { countIn, formatContractQuantity, hoursToDays, inContractUnit } from "@/
 import { openThreads } from "@/lib/journal-threads"
 
 import type { ContractFigures } from "@/lib/contract-page"
-import type { Client, JournalEntry, Meeting } from "@/types"
+import type { Client, JournalEntry, Meeting, Solution } from "@/types"
 
 /** A narrowed list draws this many days at a time; a month is drawn whole. */
 const PAGE = 30
@@ -37,11 +38,13 @@ export type DayByDayHandle = { add: () => void; showMonth: (yearMonth: string) =
  * the hours of every person and every entry and call. A filter or a search goes over every month. The
  * month and the filter are in the address; what is typed is not.
  */
-export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormData & {
+export function DayByDay({ ref, client, figures, meetings, unfiled, ...data }: DayFormData & {
   ref?: Ref<DayByDayHandle>
   client: Client | undefined
   figures: ContractFigures
   meetings: Meeting[]
+  /** Entries on the contract's solutions that carry no contract, so no day here shows them. */
+  unfiled: { solution: Solution; n: number }[]
 }) {
   const t = useTranslations()
   const { userId, engagement: e, today, journal, timecards, collaborators } = data
@@ -142,6 +145,15 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
   }
 
   function drop(entry: JournalEntry) {
+    // The form holds the step it opened with: saved after the drop, it would write it back.
+    if (request?.entry?.id === entry.id) {
+      if (dirty.current) {
+        setBlocked(true)
+        form.current?.scrollIntoView?.({ block: "start" })
+        return
+      }
+      setRequest(null)
+    }
     const next = entry.next
     update.mutate(
       { id: entry.id, input: { next: null } },
@@ -161,7 +173,12 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     )
   }
 
-  const { unit, total, used } = figures
+  const { unit, total, used, gap, runOut, allPlanned } = figures
+  const left = figures.left ?? 0
+  // The days with no month, or over plan, as Hours says them; with neither, "all in the plan" when it is (allPlanned).
+  const rest = gap
+    ? t.markup(gap > 0 ? "plan.remaining.toPlan" : "plan.remaining.overPlan", { qty: countIn(Math.abs(gap), unit), b: (chunks) => chunks })
+    : allPlanned && t("contractPage.day.allPlanned")
   const planned = figures.months.filter((m) => m.yearMonth <= figures.currentMonth).reduce((s, m) => s + m.planned, 0)
   const summary =
     total === null
@@ -171,9 +188,8 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     total === null
       ? e.endMonth === null ? t("contractPage.day.noEnd") : t("contractPage.figures.noCap")
       : [
-          // A month it runs out in means the plan spends all that is left.
-          [t("contractPage.day.left", { left: countIn(figures.left ?? 0, unit) }), figures.runsOut && (figures.left ?? 0) > 0 && t("contractPage.day.allPlanned")].filter(Boolean).join(", "),
-          figures.runsOut && t("contractPage.day.runsOut", { month: formatYearMonth(figures.runsOut, "MMM yyyy") }),
+          [t("contractPage.day.left", { left: countIn(left, unit) }), rest].filter(Boolean).join(", "),
+          runOut && t(runOut.past ? "contractPage.day.ranOut" : "contractPage.day.runsOut", { month: formatYearMonth(runOut.month, "MMM yyyy") }),
         ].filter(Boolean).join(" · ")
 
   const byMonth = new Map(figures.months.map((m) => [m.yearMonth, m]))
@@ -191,7 +207,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     : [
         formatYearMonth(month, "MMMM yyyy"),
         monthHours
-          ? t("contractPage.day.worked", { days: countIn(hoursToDays(monthHours), unit), hours: decimal(monthHours) })
+          ? t("contractPage.day.worked", { days: countIn(hoursToDays(monthHours), unit), hours: decimal(monthHours), unit })
           : (byMonth.get(month)?.planned ?? 0) > 0 && month >= figures.currentMonth
             ? t("contractPage.day.planned", { days: countIn(byMonth.get(month)!.planned, unit) })
             : null,
@@ -217,7 +233,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
           <div className="min-w-0 flex-[1_1_17rem]">
             <p className="text-meta font-semibold text-area-ink">{t("contractPage.day.stillOpen", { days: waiting })}</p>
             <p className="font-medium">{entry.next}</p>
-            <p className="text-meta text-muted-foreground">{t("contractPage.day.leftOn", { date: formatDate(parseISO(entry.date), "d MMM") })}</p>
+            <p className="text-meta text-muted-foreground">{t("contractPage.day.leftOn", { date: formatShortDate(parseISO(entry.date), parseISO(today)) })}</p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" className="pointer-coarse:min-h-11" onClick={() => openForm({ date: today, follows: entry.id })}>
@@ -228,6 +244,20 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
             </Button>
           </div>
         </div>
+      ))}
+
+      {unfiled.map(({ solution, n }) => (
+        <p key={solution.id} className="text-meta text-muted-foreground [overflow-wrap:anywhere]">
+          {t.rich("contractPage.day.unfiled", {
+            n,
+            name: solution.name,
+            link: (chunks) => (
+              <Link href={`/solutions/${solution.id}`} className="inline-flex items-center underline underline-offset-4 pointer-coarse:min-h-11">
+                {chunks}
+              </Link>
+            ),
+          })}
+        </p>
       ))}
 
       <div ref={form} className="scroll-mt-20 empty:hidden">
