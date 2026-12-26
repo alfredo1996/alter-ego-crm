@@ -131,6 +131,10 @@ const DRAFT_ESTIMATE: CompanyExpense = {
 /** "every month", "every 3 months". */
 export const everyLabel = (t: Translator, months: number | null) => t("costs.every", { months: !months || months <= 1 ? 1 : months })
 
+/** What a link's preset says besides the amount. */
+const linked = (p?: z.infer<typeof costPresetSchema>) =>
+  p && { category: "collaborators" as const, collaboratorId: p.collaboratorId, forMonth: p.forMonth }
+
 function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: CompanyExpense[], today: string, draft: CostDraft | null): Values {
   const blank: Values = {
     description: "", category: "other", amount: "", vat: "0", date: today,
@@ -140,12 +144,9 @@ function valuesOf(state: CostDialogState, accounts: CompanyAccount[], expenses: 
   }
   // A supplier invoice read from an XML: not paid from an account, its number in Document, so it shows in You Owe Suppliers.
   if (state.kind === "new" && draft) {
-    return { ...blank, description: draft.description, category: draft.category, amount: draft.amount, vat: draft.vat, date: draft.date, paidFrom: UNPAID, documentRef: draft.documentRef, notes: draft.notes }
+    return { ...blank, description: draft.description, category: draft.category, amount: draft.amount, vat: draft.vat, date: draft.date, paidFrom: UNPAID, documentRef: draft.documentRef, notes: draft.notes, ...linked(state.preset) }
   }
-  if (state.kind === "new") {
-    const p = state.preset
-    return p ? { ...blank, category: "collaborators", collaboratorId: p.collaboratorId, forMonth: p.forMonth, amount: String(p.amount) } : blank
-  }
+  if (state.kind === "new") return state.preset ? { ...blank, ...linked(state.preset), amount: String(state.preset.amount) } : blank
   // A new estimate counts whole in its payment months; one stored without the field stays spread until the owner picks.
   if (state.kind === "recurring") return { ...blank, isRecurring: true, paidFrom: UNPAID, timing: "paid" }
   if (state.kind === "pay") {
@@ -300,6 +301,12 @@ function CostForm({
     editing?.leaseId ? { leaseId: editing.leaseId, month: editing.forMonth ?? "", part: "rent" } : NO_RENT_LINK,
   )
 
+  // "Not Paid Yet" promises a debt, and only a document makes one (isSupplierDocument). Not asked where nobody
+  // chose it: with no company account it is what the form opens on, and a cost already stored that way stays editable.
+  const storedUnpaid = editing !== null && !editing.isRecurring && !editing.accountId && !editing.paidByOwner && !editing.documentRef
+  const needsDocument = (v: Pick<Values, "isRecurring" | "paidFrom">) =>
+    !v.isRecurring && v.paidFrom === UNPAID && accounts.length > 0 && !storedUnpaid
+
   const schema = z
     .object({
       description: z.string().trim().min(1, t("costs.form.describe")).max(300, t("costs.under", { n: 300 })),
@@ -343,8 +350,7 @@ function CostForm({
       }
       if (!v.isRecurring && v.collaboratorId !== NONE && !MONTH.test(v.forMonth)) issue("forMonth", t("costs.form.enterForMonth"))
       if (paidInCashBook && !v.documentRef.trim()) issue("documentRef", t("costs.form.keepDocument"))
-      // "Not Paid Yet" promises a debt, and only a document makes one (isSupplierDocument).
-      else if (!v.isRecurring && v.paidFrom === UNPAID && !v.documentRef.trim()) issue("documentRef", t("costs.form.needDocument"))
+      else if (needsDocument(v) && !v.documentRef.trim()) issue("documentRef", t("costs.form.needDocument"))
     })
 
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: valuesOf(state, accounts, expenses, today, draftOfFile) })
@@ -388,6 +394,14 @@ function CostForm({
         return e ? [{ id: e.id, name: `${clients.find((c) => c.id === e.clientId)?.name ?? ""} · ${engagementLabel(e)}` }] : []
       })
   const collaborator = collaborators.find((c) => c.id === v.collaboratorId)
+  // A linked collaborator takes their only contract, as one picked by hand does, once the assignments are in.
+  const preset = state.kind === "new" ? state.preset : undefined
+  const theirs = preset ? contractsOf(preset.collaboratorId) : []
+  const onlyContract = theirs.length === 1 ? theirs[0].id : undefined
+  useEffect(() => {
+    if (!onlyContract || form.getFieldState("engagementId").isDirty || form.getValues("collaboratorId") !== preset?.collaboratorId) return
+    form.setValue("engagementId", onlyContract)
+  }, [onlyContract, preset?.collaboratorId, form])
   useEffect(() => {
     if (!monthByHand && /^\d{4}-\d{2}-\d{2}$/.test(v.date)) form.setValue("forMonth", v.date.slice(0, 7))
   }, [v.date, monthByHand, form])
@@ -415,7 +429,7 @@ function CostForm({
     // Several invoices in one file are turned away whichever side it is on; a credit note or an integration document only when received.
     if (why && (why.kind === "several" || side.side === "received")) return setRefusal(refusalText(t, why, read.invoice))
     const onSaved = state.kind === "new" ? state.onSaved : undefined
-    if (side.side === "received") return onStateChange?.({ kind: "new", fill: next, onSaved })
+    if (side.side === "received") return onStateChange?.({ kind: "new", fill: next, onSaved, preset })
     // An invoice the company issued is income: it fills nothing here, and the way to Record Invoice is one click.
     setRefusal({
       title: t("fill.cost.issuedTitle"),
@@ -537,7 +551,7 @@ function CostForm({
         noun="cost"
         disabled={pending || !clientsKnown}
         onFile={(file) => void fillFrom(file)}
-        onClear={() => onStateChange?.({ kind: "new", onSaved: state.kind === "new" ? state.onSaved : undefined })}
+        onClear={() => onStateChange?.({ kind: "new", onSaved: state.kind === "new" ? state.onSaved : undefined, preset })}
         onImport={onImport}
         refusal={refusal ?? undefined}
         filled={fill ? { name: fill.file.name, text: t("fill.cost.filled") } : undefined}
@@ -936,7 +950,7 @@ function CostForm({
               name="documentRef"
               render={({ field }) => (
                 <FormItem>
-                  {tagged(paidInCashBook || (!v.isRecurring && v.paidFrom === UNPAID) ? t("costs.form.document") : t("costs.form.documentOptional"))}
+                  {tagged(paidInCashBook || needsDocument(v) ? t("costs.form.document") : t("costs.form.documentOptional"))}
                   <FormControl>
                     <Input placeholder={t("costs.form.documentExample")} {...field} />
                   </FormControl>

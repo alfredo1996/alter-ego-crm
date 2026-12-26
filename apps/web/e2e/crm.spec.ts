@@ -258,6 +258,40 @@ test.describe("CRM", () => {
       await navigateTo(page, "Projections", "/projections")
       await expect(page.getByText(/no active contracts/i)).toBeVisible()
     })
+
+    test("is refused up front with a paid invoice, linked, and the client is put away as Inactive instead", async ({ page }) => {
+      const client = uniqueName("Paying")
+      await page.evaluate(async (name) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const user = (await backend.auth.getCurrentUser())!
+        const account = await backend.db.createCompanyAccount(user.id, { name: "Main Bank", openingBalance: 0, openingDate: new Date(2026, 0, 1) })
+        const { id: clientId } = await backend.db.createClient(user.id, { name })
+        await backend.db.createInvoice(user.id, {
+          clientId, number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: new Date(2026, 6, 15), paidAccountId: account.id,
+        })
+      }, client)
+
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: `More actions for ${client}` }).click()
+      await page.getByRole("menuitem", { name: "Delete Client" }).click()
+      const confirm = page.getByRole("alertdialog", { name: "Delete Client" })
+      await expect(confirm).toContainText("invoices paid into a company account")
+      await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+      await confirm.getByRole("link", { name: "Invoice 7/2026" }).click()
+      await expect(page.getByRole("dialog", { name: "Invoice 7/2026" })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog")).toBeHidden()
+
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: `More actions for ${client}` }).click()
+      await page.getByRole("menuitem", { name: "Edit Client" }).click()
+      const edit = page.getByRole("dialog", { name: "Edit Client" })
+      await edit.getByRole("switch", { name: "Active" }).click()
+      await edit.getByRole("button", { name: /^save/i }).click()
+      await expect(edit).toBeHidden()
+      await page.getByRole("tab", { name: "Inactive 1" }).click()
+      await expect(page.getByRole("heading", { name: client })).toBeVisible()
+    })
   })
 
   test.describe("contracts", () => {

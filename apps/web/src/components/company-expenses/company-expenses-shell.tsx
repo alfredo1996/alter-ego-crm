@@ -65,7 +65,8 @@ export function CompanyExpensesShell() {
   const { data: loans = [] } = loansQuery
   const { data: accounts = [] } = accountsQuery
   const { data: movements = [] } = movementsQuery
-  const { data: collaborators = [] } = useCollaborators(user?.id)
+  const collaboratorsQuery = useCollaborators(user?.id)
+  const { data: collaborators = [] } = collaboratorsQuery
   const { data: engagements = [] } = useEngagements(user?.id)
   const { data: clients = [], isSuccess: clientsKnown } = useClients(user?.id)
   const deleteExpense = useDeleteCompanyExpense(user?.id)
@@ -79,11 +80,11 @@ export function CompanyExpensesShell() {
   })
   // A missing month on the Collaborators page: New Cost with its collaborator, month and amount.
   useOpenFromQuery(
-    expensesQuery.isSuccess,
+    expensesQuery.isSuccess && collaboratorsQuery.isSuccess,
     (collaboratorId, query) => {
       const preset = costPresetSchema.safeParse({ collaboratorId, forMonth: query.get("month"), amount: query.get("amount") })
-      if (preset.success) setCost({ kind: "new", preset: preset.data })
-      else window.history.replaceState(null, "", window.location.pathname)
+      // A collaborator deleted since the link was made opens nothing.
+      if (preset.success && collaborators.some((c) => c.id === collaboratorId)) setCost({ kind: "new", preset: preset.data })
     },
     "collaborator",
   )

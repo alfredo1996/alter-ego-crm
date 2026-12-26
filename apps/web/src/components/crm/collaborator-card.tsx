@@ -76,6 +76,16 @@ export interface VariablePlan {
 function InvoicedBlock({ collaborator: c, block, earlier }: { collaborator: Collaborator; block: QuarterBlock; earlier?: QuarterBlock | null }) {
   const t = useTranslations()
   const short = (ym: string) => formatYearMonth(ym, "MMM")
+  // The Costs page is Accounting's: a link, so this card imports none of it.
+  const addCost = (m: QuarterBlock["months"][number], label: string) => (
+    <Link
+      href={`/costs?${new URLSearchParams({ collaborator: c.id, month: m.yearMonth, amount: String(m.gap) })}`}
+      className={cn(LINK, "text-info-soft-foreground")}
+      aria-label={t("collaborators.invoiced.add", { value: label, name: c.name, month: mon(m.yearMonth) })}
+    >
+      {label}
+    </Link>
+  )
   return (
     <div role="group" aria-label={t("collaborators.invoiced.aria")} className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
@@ -108,25 +118,26 @@ function InvoicedBlock({ collaborator: c, block, earlier }: { collaborator: Coll
                 ))}
                 {m.days > 0 ? ` · ${t("consulting.common.quantity", { unit: "day", n: m.days })}` : ""}
               </span>
-              {m.gap > 0 ? (
-                // The Costs page is Accounting's: a link, so this card imports none of it.
-                <Link
-                  href={`/costs?${new URLSearchParams({ collaborator: c.id, month: m.yearMonth, amount: String(m.gap) })}`}
-                  className={cn(LINK, "text-info-soft-foreground")}
-                  aria-label={t("collaborators.invoiced.add", { value: figures, name: c.name, month: mon(m.yearMonth) })}
-                >
-                  {figures}
-                </Link>
-              ) : (
-                <span>{figures}</span>
-              )}
+              {m.gap > 0 ? addCost(m, figures) : <span>{figures}</span>}
             </li>
           )
         })}
       </ul>
       {earlier && (
         <p className="tabular-nums text-info-soft-foreground">
-          {t("collaborators.invoiced.earlier", { title: earlier.title, gap: eur(earlier.gap), months: earlier.missing.map(short).join(", ") })}
+          {t.rich("collaborators.invoiced.earlier", {
+            title: earlier.title,
+            gap: eur(earlier.gap),
+            months: () =>
+              earlier.months
+                .filter((m) => m.gap > 0)
+                .map((m, n) => (
+                  <Fragment key={m.yearMonth}>
+                    {n ? ", " : ""}
+                    {addCost(m, short(m.yearMonth))}
+                  </Fragment>
+                )),
+          })}
         </p>
       )}
     </div>

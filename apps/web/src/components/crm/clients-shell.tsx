@@ -57,12 +57,19 @@ export function ClientDeletionRefusal({ block }: { block: NonNullable<ReturnType
   const t = useTranslations("clients.delete")
   return (
     <>
-      {t(block.reason === "cash" ? "hasCash" : "hasFic")}
-      {block.invoices.map((i) => (
-        <Link key={i.id} href={`/invoices?open=${i.id}`} className="mr-3 inline-flex items-center text-foreground underline underline-offset-4 pointer-coarse:min-h-11">
-          {t("invoice", { number: i.number })}
-        </Link>
-      ))}
+      {block.reason === "cash" ? t("hasCash") : t("hasFic")}
+      {block.invoices.map((i) =>
+        // /invoices is Accounting's: without it the number is named, with nowhere to go.
+        isModuleOn("accounting") ? (
+          <Link key={i.id} href={`/invoices?open=${i.id}`} className="mr-3 inline-flex items-center text-foreground underline underline-offset-4 pointer-coarse:min-h-11">
+            {t("invoice", { number: i.number })}
+          </Link>
+        ) : (
+          <span key={i.id} className="mr-3 inline-block text-foreground">
+            {t("invoice", { number: i.number })}
+          </span>
+        ),
+      )}
     </>
   )
 }

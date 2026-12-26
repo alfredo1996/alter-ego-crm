@@ -9,8 +9,9 @@ import type * as Modules from "@/modules"
 
 const updateProfile = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 vi.mock("@/lib/backend", () => ({ getBackend: () => ({ auth: { updateProfile } }) }))
+const profile = vi.hoisted(() => ({ name: "Dana" as string | null }))
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { id: "u1", email: "a@example.com", displayName: "Dana" }, loading: false, refreshUser: vi.fn() }),
+  useAuth: () => ({ user: { id: "u1", email: "a@example.com", displayName: profile.name }, loading: false, refreshUser: vi.fn() }),
 }))
 vi.mock("@alter-ego/ui/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock("@/components/settings/api-keys-section", () => ({ ApiKeysSection: () => null }))
@@ -85,6 +86,17 @@ describe("SettingsShell", () => {
     fireEvent.change(name, { target: { value: "  Dana Rossi " } })
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }))
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ displayName: "Dana Rossi", email: "a@example.com" }))
+  })
+
+  it("saves the email of a user with no display name, sending none", async () => {
+    profile.name = null
+    updateProfile.mockClear()
+    render(<SettingsShell />)
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "b@example.com" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ email: "b@example.com" }))
+    profile.name = "Dana"
   })
 
   it("has no company switch: the company side is the only product", () => {

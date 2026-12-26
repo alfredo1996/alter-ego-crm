@@ -312,7 +312,7 @@ describe("CompanyExpensesShell", () => {
   })
 
   it("asks for the document number on a one-off cost not paid yet, and only there", async () => {
-    const needed = "Enter the document number: it is what you owe the supplier."
+    const needed = "Enter the document number, so the cost shows in You Owe Suppliers. Paid already? Change Paid From."
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
     const dialog = await screen.findByRole("dialog", { name: "New Cost" })
@@ -340,6 +340,41 @@ describe("CompanyExpensesShell", () => {
     fireEvent.change(within(dialog).getByLabelText(/^Amount/), { target: { value: "50" } })
     fireEvent.click(within(dialog).getByRole("button", { name: /^Add (Recurring )?Cost$/ }))
     await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ documentRef: null })))
+  })
+
+  it("asks no document number while there is no company account to have paid it", async () => {
+    DATA.getCompanyAccounts = []
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+    fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Bank stamp duty" } })
+    fireEvent.change(within(dialog).getByLabelText("Amount Before VAT"), { target: { value: "50" } })
+    expect(within(dialog).getByLabelText("Document (optional)")).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Cost" }))
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledWith("u1", expect.objectContaining({ accountId: null, documentRef: null })))
+    expect(await screen.findByText("Added: Bank stamp duty, €50.00 in the Plan.")).toBeInTheDocument()
+  })
+
+  it("saves an edit of a cost stored as not paid with no document, without asking for one", async () => {
+    DATA.getCompanyExpenses = [cost({ id: "duty", description: "Bank stamp duty", amount: 50 })]
+    await show()
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit Bank stamp duty" })[0])
+    const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
+    expect(within(dialog).getByLabelText("Document (optional)")).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText("Notes (optional)"), { target: { value: "2025" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
+    await waitFor(() => expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "duty", expect.objectContaining({ notes: "2025", documentRef: null })))
+  })
+
+  it("asks for the document number when an edit turns a paid cost into Not Paid Yet", async () => {
+    DATA.getCompanyExpenses = [cost({ id: "chair", description: "Chair", amount: 50, accountId: "main" })]
+    await show()
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit Chair" })[0])
+    const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
+    await pick(dialog, "Paid From", "Not Paid Yet")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
+    expect(await within(dialog).findByText(/^Enter the document number/)).toBeInTheDocument()
+    expect(updateCompanyExpense).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -509,7 +544,18 @@ describe("CompanyExpensesShell", () => {
       expect(window.location.search).toBe("")
     })
 
+    it("fills the contract of a linked collaborator who is on exactly one", async () => {
+      window.history.replaceState(null, "", "/costs?collaborator=giulia&month=2026-09&amount=1280")
+      await show()
+      const dialog = await screen.findByRole("dialog", { name: "New Cost" })
+      await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Contract" })).toHaveTextContent("Nordwind · Product Graph"))
+      // A pick by hand is not overwritten.
+      await pick(dialog, "Contract", "None, fixed fee")
+      expect(within(dialog).getByRole("combobox", { name: "Contract" })).toHaveTextContent("None, fixed fee")
+    })
+
     it.each([
+      ["a collaborator who is none", "collaborator=gone&month=2026-09&amount=2400"],
       ["a month that is none", "collaborator=verdi&month=september&amount=2400"],
       ["an amount that is none", "collaborator=verdi&month=2026-09&amount=-1"],
     ])("opens nothing from a link with %s", async (_, query) => {
@@ -1020,6 +1066,26 @@ describe("CompanyExpensesShell: filled in from an XML", () => {
       }),
     )
     expect(upload).toHaveBeenCalledWith("u1", expect.any(File), "standard.xml")
+  })
+
+  it("keeps a missing month's collaborator and month through an XML and Clear", async () => {
+    window.history.replaceState(null, "", "/costs?collaborator=verdi&month=2026-07&amount=2400")
+    await show()
+    await screen.findByRole("dialog", { name: "New Cost" })
+    const kept = () => {
+      expect(within(dialog()).getByRole("combobox", { name: "Collaborator" })).toHaveTextContent("Studio Verdi")
+      expect(within(dialog()).getByRole("combobox", { name: "Category" })).toHaveTextContent("Collaborators")
+      expect(within(dialog()).getByLabelText("For Month")).toHaveValue("2026-07")
+    }
+    await waitFor(() => expect(within(dialog()).getByRole("button", { name: "Choose File" })).toBeEnabled()).catch(() => {})
+    drop(fixture("standard.xml"))
+    expect(await screen.findByText("Filled in from standard.xml")).toBeInTheDocument()
+    // The file's amount, the link's collaborator and month.
+    expect(within(dialog()).getByLabelText("Amount Before VAT")).toHaveValue(1130)
+    kept()
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Clear" }))
+    await waitFor(() => expect(within(dialog()).getByLabelText("Amount Before VAT")).toHaveValue(2400))
+    kept()
   })
 
   it("opens New Cost filled when Record Invoice handed it a received invoice", async () => {

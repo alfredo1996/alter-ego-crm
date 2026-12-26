@@ -2001,7 +2001,7 @@
       "estimateHint": "The Plan counts it every period, until a payment stands for it.",
       "filesRemoved": "Its {count} invoice {count, plural, one {file is} other {files are}} removed when you save.",
       "notes": "Notes (optional)",
-      "needDocument": "Enter the document number: it is what you owe the supplier."
+      "needDocument": "Enter the document number, so the cost shows in You Owe Suppliers. Paid already? Change Paid From."
     },
     "nounRecurring": "Recurring Cost",
     "recurring": {
@@ -3275,7 +3275,7 @@
       "missing": "{n, plural, one {{months} not invoiced} other {{months} not invoiced}}",
       "all": "All invoiced",
       "of": "{invoiced} of {plan}",
-      "earlier": "{title}: {gap} not invoiced ({months})",
+      "earlier": "{title}: {gap} not invoiced (<months></months>)",
       "soFar": "Q{q} so far",
       "last": "Last quarter",
       "quarter": "Q{q}",

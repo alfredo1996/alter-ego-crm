@@ -46,7 +46,7 @@ test.describe("Collaborator invoices", () => {
     await expect(cost.getByLabel("For Month")).toHaveValue(lastMonth)
     await expect(cost.getByLabel("Amount Before VAT")).toHaveValue("1000")
     await cost.getByLabel("Description").fill("Invoice 14/2026")
-    await cost.getByRole("textbox", { name: "Document", exact: true }).fill("14/2026")
+    await cost.getByLabel("Document (optional)").fill("14/2026")
     await cost.getByRole("button", { name: "Add Cost" }).click()
     await expect(page.getByRole("dialog")).toBeHidden()
     await expect(page.getByRole("table").getByText(`${name} · fixed fee for ${format(last, "MMM yyyy")}`)).toBeVisible()

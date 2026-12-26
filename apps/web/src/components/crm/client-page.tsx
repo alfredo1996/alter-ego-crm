@@ -100,6 +100,7 @@ const TASK_PILL = {
   done: { tone: "success" },
 } as const
 
+const NO_INVOICES: Invoice[] = []
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const round = (n: number) => Math.round(n * 100) / 100
 
@@ -118,7 +119,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const hasInvoicing = isModuleOn("accounting")
   const clientsQuery = useClients(userId)
   const engagementsQuery = useEngagements(userId)
-  const invoicesQuery = useInvoices(hasInvoicing ? userId : undefined)
+  const [deleting, setDeleting] = useState(false)
+  // Without Accounting they are read only once Delete is asked for: deleteClient refuses on stored invoices.
+  const invoicesQuery = useInvoices(hasInvoicing || deleting ? userId : undefined)
   const allocationsQuery = useAllocations(userId)
   const timecardsQuery = useTimecards(userId)
   const assignmentsQuery = useAssignments(userId)
@@ -129,7 +132,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const meetingsQuery = useMeetings(userId)
   const { data: clients = [] } = clientsQuery
   const { data: engagements = [] } = engagementsQuery
-  const { data: invoices = [] } = invoicesQuery
+  const { data: storedInvoices = NO_INVOICES } = invoicesQuery
+  const invoices = hasInvoicing ? storedInvoices : NO_INVOICES
   const { data: allocations = [] } = allocationsQuery
   const { data: timecards = [] } = timecardsQuery
   const { data: solutions = [] } = solutionsQuery
@@ -149,7 +153,6 @@ export function ClientPage({ clientId }: { clientId: string }) {
   // The one invoice editor: every entry point sets this, nothing edits inline.
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   const [editingClient, setEditingClient] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const [taskForm, setTaskForm] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -214,7 +217,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
   const clientInvoices = invoices.filter((i) => invoiceClientId(i, engagements) === client.id)
   const owed = outstanding(clientInvoices)
-  const refused = clientDeletionBlock(clientInvoices)
+  const deletable = storedInvoices.filter((i) => invoiceClientId(i, engagements) === client.id)
+  const refused = clientDeletionBlock(deletable)
   const overdue = clientInvoices.filter((i) => isInvoiceOverdue(i)).length
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)

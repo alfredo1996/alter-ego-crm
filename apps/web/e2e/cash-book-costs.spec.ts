@@ -165,8 +165,6 @@ test.describe("Cash Book costs and loans", () => {
     await page.getByRole("button", { name: "Record Payment of Accountant" }).click()
     const pay = page.getByRole("dialog", { name: "Record Payment" })
     await expect(pay.getByRole("combobox", { name: "Pays Recurring Cost" })).toContainText("Accountant")
-    // No company account: it opens on Not Paid Yet, which asks for the document number.
-    await pay.getByRole("textbox", { name: "Document", exact: true }).fill("R 1")
     await pay.getByRole("button", { name: "Record Payment" }).click()
     await expect(pay).toBeHidden()
     await expect(page.getByRole("row").filter({ hasText: "Pays: Accountant" })).toBeVisible()
@@ -179,7 +177,6 @@ test.describe("Cash Book costs and loans", () => {
     const other = page.getByRole("dialog", { name: "New Cost" })
     await other.getByLabel("Description").fill("Office cleaning")
     await other.getByLabel("Amount Before VAT").fill("300")
-    await other.getByRole("textbox", { name: "Document", exact: true }).fill("R 2")
     await expect(other.getByText('Does it pay "Accountant"? Pick it, or the Plan counts both.')).toBeVisible()
     await other.getByRole("button", { name: "Add Cost" }).click()
     await expect(other).toBeHidden()

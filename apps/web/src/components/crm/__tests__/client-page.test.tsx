@@ -565,6 +565,20 @@ describe("ClientPage, deleting a client with money in the accounts", () => {
     expect(within(confirm).getByRole("link", { name: "Invoice 7/2026" })).toHaveAttribute("href", "/invoices?open=i1")
     expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
   })
+
+  it("says so with Accounting off too, naming the invoice without a link into it", async () => {
+    off.add("accounting")
+    DATA.getInvoices = [invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: at, paidAccountId: "main" })]
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    await waitFor(() => expect(confirm).toHaveTextContent(/Invoice 7\/2026/))
+    expect(within(confirm).queryByRole("link")).not.toBeInTheDocument()
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+  })
 })
 
 describe("ClientPage, the contract's More menu", () => {

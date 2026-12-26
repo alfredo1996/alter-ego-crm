@@ -152,6 +152,7 @@ describe("the Collaborators page", () => {
       const block = within(card("Studio Verdi")).getByRole("group", { name: "Invoiced against plan" })
       expect(block).toHaveTextContent("Q4 so far: invoiced €2,400 of €2,400")
       expect(block).toHaveTextContent("Q3: €2,400 not invoiced (Sep)")
+      expect(within(block).getByRole("link", { name: "Sep: add Studio Verdi's cost for Sep 2026" })).toHaveAttribute("href", "/costs?collaborator=verdi&month=2026-09&amount=2400")
       // Verdi's September plus Marco's October fee, which has no invoice either.
       expect(screen.getByText("a month in fixed fees").closest("div")).toHaveTextContent("€3,900 not invoiced yet")
     })
@@ -211,6 +212,8 @@ describe("the Collaborators page", () => {
   })
 
   it("deletes from the edit dialog's Delete, after the same confirmation", async () => {
+    // Someone else's logged days do not stand in the way.
+    DATA.getTimecards = [{ id: "t1", userId: "u1", engagementId: "e1", collaboratorId: "giulia", date: "2026-09-01", hours: 8 }]
     await show()
     fireEvent.pointerDown(within(card("Marco Bianchi")).getByRole("button", { name: "More actions for Marco Bianchi" }), { button: 0, ctrlKey: false })
     fireEvent.click(await screen.findByRole("menuitem", { name: "Edit Collaborator" }))
@@ -219,6 +222,7 @@ describe("the Collaborators page", () => {
     const confirm = await screen.findByRole("alertdialog", { name: "Delete Collaborator" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(calls.find(([m]) => m === "deleteCollaborator")?.[1]).toEqual(["u1", "marco"]))
+    delete DATA.getTimecards
   })
 
   const askToDelete = async (name: string) => {

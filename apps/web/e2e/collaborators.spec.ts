@@ -3,6 +3,8 @@ import { addMonths, format } from "date-fns"
 import { test, expect } from "./fixtures"
 import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 
+import type { BackendAdapter } from "@/lib/backend"
+
 /**
  * Collaborators on the mock backend: a fee with a change is created and edited on the
  * page, then read back on Projections, which splits Collaborators from the rest.
@@ -12,6 +14,29 @@ import { signIn, navigateTo, uniqueName } from "./helpers/test-utils"
 test.describe("Collaborators", () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page)
+  })
+
+  test("offers Make Inactive instead of Delete once days are logged", async ({ page }) => {
+    const name = uniqueName("Worked")
+    await page.evaluate(async (who) => {
+      const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+      const user = (await backend.auth.getCurrentUser())!
+      const { id: clientId } = await backend.db.createClient(user.id, { name: "Nordwind" })
+      const { id: engagementId } = await backend.db.createEngagement(user.id, { clientId, name: "Graph", dailyRate: 520, vatApplicable: true, defaultDaysPerMonth: 8 })
+      const { id: collaboratorId } = await backend.db.createCollaborator(user.id, { name: who, type: "freelancer", fee: null })
+      await backend.db.setTimecard(user.id, { engagementId, collaboratorId, date: "2026-07-01", hours: 8 })
+    }, name)
+
+    await navigateTo(page, "Collaborators", "/collaborators")
+    const card = page.getByRole("article", { name })
+    await card.getByRole("button", { name: `More actions for ${name}` }).click()
+    await page.getByRole("menuitem", { name: "Delete Collaborator" }).click()
+    const confirm = page.getByRole("alertdialog", { name: "Delete Collaborator" })
+    await expect(confirm).toContainText("has days logged")
+    await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0)
+    await confirm.getByRole("button", { name: "Make Inactive" }).click()
+    await expect(confirm).toBeHidden()
+    await expect(card).toContainText("Inactive")
   })
 
   test("creates a collaborator with a fee and a change, edits it, and Projections splits its cost", async ({ page }) => {

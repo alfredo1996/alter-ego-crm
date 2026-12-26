@@ -2001,7 +2001,7 @@
       "estimateHint": "Il Piano la conta a ogni periodo, finché un pagamento non la sostituisce.",
       "filesRemoved": "{count, plural, one {Il suo file della fattura viene rimosso} other {I suoi # file della fattura vengono rimossi}} quando salvi.",
       "notes": "Note (facoltative)",
-      "needDocument": "Inserisci il numero del documento: è quello che devi al fornitore."
+      "needDocument": "Inserisci il numero del documento: così il costo compare in Devi ai fornitori. Già pagato? Cambia Pagato da."
     },
     "nounRecurring": "costo ricorrente",
     "recurring": {
@@ -3275,7 +3275,7 @@
       "missing": "{n, plural, one {{months} non fatturato} other {{months} non fatturati}}",
       "all": "Tutto fatturato",
       "of": "{invoiced} su {plan}",
-      "earlier": "{title}: {gap} non fatturati ({months})",
+      "earlier": "{title}: {gap} non fatturati (<months></months>)",
       "soFar": "T{q} finora",
       "last": "Trimestre scorso",
       "quarter": "T{q}",

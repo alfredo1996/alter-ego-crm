@@ -59,7 +59,8 @@ export function SettingsShell() {
     setSavingProfile(true)
     try {
       await getBackend().auth.updateProfile({
-        displayName: profileDisplayName.trim(),
+        // A user with no name yet may change the email alone: a blank one is never sent.
+        ...(profileDisplayName.trim() && { displayName: profileDisplayName.trim() }),
         email: profileEmail || undefined,
       })
       await refreshUser()
@@ -152,7 +153,7 @@ export function SettingsShell() {
                     />
                   </div>
                   <div className="flex gap-2">
-                    <Button onClick={saveProfile} disabled={savingProfile || !profileDisplayName.trim()}>
+                    <Button onClick={saveProfile} disabled={savingProfile || (!!user?.displayName && !profileDisplayName.trim())}>
                       {savingProfile ? t("settings.profile.saving") : t("settings.profile.save")}
                     </Button>
                     <Button variant="outline" onClick={() => setEditingProfile(false)}>
