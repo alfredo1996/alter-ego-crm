@@ -1,4 +1,5 @@
 import { advanceDate } from "@alter-ego/kernel/dates"
+import { getDaysInMonth } from "date-fns"
 
 import type {
   Currency,
@@ -243,6 +244,14 @@ export function detectSuspectedSubscriptions(
           ? amountMedian * (365 / 7 / 12)
           : amountMedian
 
+    // The day it is charged on: the commonest among charges in months long enough to tell it apart from the
+    // shorter of the last and the next one. A tie takes the lower day, as a weekend moves a charge later.
+    const shortest = Math.min(getDaysInMonth(lastSeen), getDaysInMonth(advanceDate(lastSeen, cadenceEntry.name, 1)))
+    const chargeDay = modalValue(
+      sortedDates.filter((d) => getDaysInMonth(d) > shortest).map((d) => d.getDate()).sort((a, b) => a - b),
+    ) ?? undefined
+    const anchorDate = [...sortedDates].reverse().find((d) => d.getDate() === chargeDay) ?? lastSeen
+
     results.push({
       id: patternKey,
       merchantName: bucket.merchantName,
@@ -259,8 +268,8 @@ export function detectSuspectedSubscriptions(
       confidence,
       transactionIds: sorted.map((s) => s.id),
       suggestedCategoryId: suggestedCategoryId ?? null,
-      // The latest day seen is the one it is charged on: a rule started on a short month's last day would keep it.
-      suggestedStartDate: advanceDate(lastSeen, cadenceEntry.name, 1, Math.max(...sortedDates.map((d) => d.getDate()))),
+      suggestedStartDate: advanceDate(lastSeen, cadenceEntry.name, 1, chargeDay),
+      anchorDate,
       medianGap,
       estimatedMonthlyCost,
     })

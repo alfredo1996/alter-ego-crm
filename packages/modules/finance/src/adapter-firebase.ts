@@ -1095,7 +1095,7 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
         interval: input.interval ?? 1,
         startDate: Timestamp.fromDate(input.startDate),
         endDate: input.endDate ? Timestamp.fromDate(input.endDate) : null,
-        nextDueDate: Timestamp.fromDate(input.startDate),
+        nextDueDate: Timestamp.fromDate(input.nextDueDate ?? input.startDate),
         isActive: true,
         loanMeta: input.loanMeta ?? null,
         createdAt: now(),
