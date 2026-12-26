@@ -1361,6 +1361,17 @@ describe("clientBilling: under an invoice whose period is still running", () => 
     expect(invoiceSuggestions(b).reduce((s, d) => s + d.amount, 0)).toBe(toInvoice)
   })
 
+  it("still tells an amendment's top-up when a running invoice makes it provisional", () => {
+    const e = { id: "e1", userId: "u", clientId: "c", dailyRate: 500, startMonth: "2026-10", endMonth: null, contractedDays: null, defaultDaysPerMonth: 10, isActive: true, vatApplicable: false } as Engagement
+    const after = { ...e, amendments: [{ from: "2026-10", dailyRate: 600, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }
+    const effects = amendmentEffects({
+      before: e, after, from: "2026-10", engagements: [e], allocations: [], timecards: [tc("2026-10-05", 80), tc("2026-11-05", 80)],
+      invoices: [quarter(12000)], today: "2026-12-16",
+    })
+    // October and November go from €5,000 to €6,000 worked, both still inside what December can move back.
+    expect(effects.toInvoiceDelta).toBe(2000)
+  })
+
   it("names the invoice it is to come from, and splits it over the contracts to the cent", () => {
     const invoices = [quarter(12000, { number: "5/2026" })]
     expect(month(read(invoices, "2026-12-16"), "2026-11")).toMatchObject({ unbilled: 0, provisional: 1000, covering: [{ number: "5/2026" }] })
