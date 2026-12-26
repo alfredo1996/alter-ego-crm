@@ -880,23 +880,44 @@ test.describe("CRM", () => {
             backend.db.createCompanyDeadline(u, { title: `${title} ${days}`, date: new Date(Date.now() + days * 864e5), kind: "admin", amount: null, notes: null })
           // One late, and enough after it that the page can scroll the group to its top.
           for (const days of [-3, 40, 41, 42, 43, 44, 45, 46, 47]) await add(days)
+          // One late task: the Tasks source filter keeps the group and leaves the page too short to scroll.
+          const client = await backend.db.createClient(u, { name: title })
+          await backend.db.createTask(u, { clientId: client.id, title, dueDate: new Date(Date.now() - 864e5) })
         },
         uniqueName("Late"),
       )
       // A client-side round trip reads them.
       await navigateTo(page, "Tasks", "/tasks")
       await navigateTo(page, "Deadlines", "/deadlines")
-      await page.setViewportSize({ width: 1280, height: 420 })
+      const size = page.viewportSize()!
+      await page.setViewportSize({ width: size.width, height: 420 })
+
+      const link = page.getByRole("region", { name: "Next 30 days" }).getByRole("link", { name: /^Overdue/ })
+      const overdue = page.getByRole("region", { name: "Overdue" })
+      const heading = overdue.getByRole("heading", { name: "Overdue" })
+      const headingTop = () => heading.evaluate((el) => el.getBoundingClientRect().top)
+      // scroll-mt-20: the group stops 80px under the window's top, clear of a phone's top bar.
+      const expectUnderTheTop = async () => {
+        await expect(overdue).toBeFocused()
+        await expect.poll(headingTop).toBeLessThan(120)
+        expect(await headingTop()).toBeGreaterThan(60)
+        await expect(page).toHaveURL("/deadlines")
+      }
 
       await page.getByRole("tab", { name: "Calendar" }).click()
-      await page.getByRole("region", { name: "Next 30 days" }).getByRole("link", { name: /^Overdue/ }).click()
-      const overdue = page.getByRole("region", { name: "Overdue" })
-      await expect(overdue).toBeFocused()
-      // scroll-mt-20: 80px under the window's top; unscrolled it sits far lower.
-      await expect.poll(() => overdue.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(120)
-      await expect(page).toHaveURL("/deadlines")
+      await link.click()
+      await expectUnderTheTop()
 
-      await page.setViewportSize({ width: 1280, height: 720 })
+      // On the list behind a source filter, the scroll waits for every row.
+      await page.evaluate(() => {
+        window.scrollTo(0, 0)
+        window.history.replaceState(null, "", "/deadlines?source=task")
+      })
+      await expect(page.getByRole("listitem", { name: /^Late.* -3$/ })).toHaveCount(0)
+      await link.click()
+      await expectUnderTheTop()
+
+      await page.setViewportSize(size)
       await navigateTo(page, "Tasks", "/tasks")
       await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible()
       await page.goBack()

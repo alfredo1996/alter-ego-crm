@@ -343,8 +343,10 @@ export function DeadlinesShell() {
             onOverdue={() => {
               flushSync(() => setSearch(""))
               toOverdue.current = true
-              showOverdue(document.getElementById("overdue"))
-              if (view !== "list" || source) go({ view: null, source: null })
+              // Behind a source filter the page can be too short to scroll that far: the section's inline ref is new
+              // on every render, so it is called again on the commit that brings every row back.
+              if (view === "list" && !source) showOverdue(document.getElementById("overdue"))
+              else go({ view: null, source: null })
             }}
           />
         )}
@@ -358,7 +360,8 @@ export function DeadlinesShell() {
           ) : groups.length === 0 ? (
             noMatch
           ) : (
-            <ContentCard as="div" padding="none" className="overflow-hidden">
+            // Clip, not hidden: a hidden card is a scroll container, which swallows the Overdue group's scroll margin.
+            <ContentCard as="div" padding="none" className="overflow-clip">
               {groups.map((group, index) => {
                 const headingId = `${id}-${group.key}`
                 const done = group.key === "done"

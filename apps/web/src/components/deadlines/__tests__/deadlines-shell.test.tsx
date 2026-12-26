@@ -209,12 +209,17 @@ describe("the Deadlines list", () => {
     expect(search()).toHaveValue("")
     expect(rowNames("Overdue")).toHaveLength(2)
 
-    // Already on the list, the section is there: it scrolls at once, a source filter or not.
+    // Already on the list it scrolls once, and past a source filter only when every row is back: before that the
+    // page can be too short to get there.
     for (const source of ["", "?source=task"]) {
       act(() => goTo(`/deadlines${source}`))
       scroll.mockClear()
+      const rowsAtScroll: number[] = []
+      scroll.mockImplementation(function (this: Element) {
+        rowsAtScroll.push(this.querySelectorAll("li").length)
+      })
       fireEvent.click(overdueLink())
-      expect(scroll).toHaveBeenCalledTimes(1)
+      expect(rowsAtScroll).toEqual([2])
       expect(window.location.search).toBe("")
     }
     scroll.mockRestore()
