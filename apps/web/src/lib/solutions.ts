@@ -220,6 +220,22 @@ export function contractState(contract: Pick<Engagement, "isActive"> | undefined
   return contract.isActive ? "Active" : "Closed"
 }
 
+/**
+ * What of `entries` sits on a solution of this contract with no contract at all, so a read by contract leaves
+ * it out: the contract's page and the connector both say it.
+ */
+export function unfiledOn(
+  entries: Pick<JournalEntry, "engagementId" | "solutionId">[],
+  contractId: string,
+  solutions: Solution[],
+  opportunities: Pick<Opportunity, "id" | "engagementId">[],
+): { solution: Solution; n: number }[] {
+  return solutions
+    .filter((s) => solutionContractIds(s, opportunities).includes(contractId))
+    .map((solution) => ({ solution, n: entries.filter((e) => !e.engagementId && e.solutionId === solution.id).length }))
+    .filter((x) => x.n > 0)
+}
+
 /** "14 Oct", with the year once it is not this one: a card's "updated 14 Oct", the page's meta line. */
 export function shortDay(date: Date): string {
   return formatShortDate(date)

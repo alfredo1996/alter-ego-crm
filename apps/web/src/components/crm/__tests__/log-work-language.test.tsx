@@ -101,3 +101,14 @@ describe.each(CASES)("Log Work under $language", (w) => {
     expect(within(dialog).getByRole("button", { name: w.save })).toBeInTheDocument()
   })
 })
+
+it("keeps a text over the limit and says so instead of cutting it", () => {
+  const dialog = within(open("en"))
+  const box = dialog.getByRole("textbox", { name: "Did" })
+  expect(box).not.toHaveAttribute("maxlength")
+  const long = "a".repeat(20_001)
+  fireEvent.change(box, { target: { value: long } })
+  fireEvent.click(dialog.getByRole("button", { name: "Log Work" }))
+  expect(dialog.getByRole("alert")).toHaveTextContent("Did: at most 20,000 characters")
+  expect(box).toHaveValue(long)
+})

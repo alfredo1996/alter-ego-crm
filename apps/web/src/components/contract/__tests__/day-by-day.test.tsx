@@ -14,7 +14,7 @@ import { useSettingsStore } from "@/stores/settings-store"
 
 import { ContractPage } from "../contract-page"
 
-import type { CreateJournalEntryInput, Engagement } from "@/types"
+import type { CreateEngagementInput, CreateJournalEntryInput, Engagement } from "@/types"
 
 const TODAY = "2026-12-20"
 const user = vi.hoisted(() => ({ id: "" }))
@@ -611,6 +611,148 @@ describe("Day by Day's form", () => {
   })
 })
 
+/** A contract of its own, with what was worked (date, days) and planned (month, days) on it. */
+async function other(terms: Partial<CreateEngagementInput> & { isActive?: boolean }, worked: [string, number][] = [], plan: [string, number][] = []) {
+  contract = await db().createEngagement(user.id, {
+    clientId, name: "Short Of Plan", dailyRate: 500, vatApplicable: true, contractedDays: 20, defaultDaysPerMonth: 5, startMonth: "2026-09", ...terms,
+  })
+  // A contract is opened active: closing it is an update.
+  if (terms.isActive === false) await db().updateEngagement(user.id, contract.id, { isActive: false })
+  for (const [day, days] of worked) await timecard(day, days * 8)
+  for (const [yearMonth, days] of plan) await db().createAllocation(user.id, { engagementId: contract.id, yearMonth, days })
+}
+const SHORT: Parameters<typeof other> = [{ endMonth: "2026-12" }, [["2026-09-01", 2], ["2026-10-01", 2], ["2026-11-02", 2], ["2026-12-01", 1]]]
+
+describe("what is left, in one line", () => {
+  // Days with no month and days over plan are Hours' and Projections' own (contractRemaining).
+  it.each([
+    ["ended months worked under plan", SHORT, "13 days left, 9 days to plan", "of 20"],
+    [
+      // Open-ended, Hours fills its default months: nothing to plan there, yet the months here hold 24 of the 38.
+      "months from now hold less than what is left",
+      [{ contractedDays: 40 }, [["2026-10-01", 1], ["2026-12-01", 1]]],
+      "38 days left · runs out Apr 2027", "of 40 · runs out Apr 2027",
+    ],
+    [
+      "more planned than left",
+      [{ startMonth: "2026-12" }, [["2026-11-02", 5]], [["2026-12", 8], ["2027-01", 8], ["2027-02", 8]]],
+      "15 days left, 9 days over plan · runs out Feb 2027", "of 20 · runs out Feb 2027",
+    ],
+    ["behind its plan, run-out month past", [{ startMonth: "2026-08", endMonth: "2027-03" }, [["2026-12-10", 1]]], "19 days left · ran out Nov 2026", "of 20 · ran out Nov 2026"],
+    [
+      "closed, run-out month past",
+      [{ contractedDays: 10, startMonth: "2026-06", endMonth: "2026-10", isActive: false }, [["2026-09-01", 1], ["2026-10-01", 1]]],
+      "8 days left · ran out Jul 2026", "of 10 · ran out Jul 2026",
+    ],
+    ["all worked, run-out month still to come", [{ contractedDays: 2, startMonth: "2027-01" }, [["2026-12-01", 1], ["2026-12-02", 1]]], "0 days left", "of 2"],
+    ["closed, run-out month still to come", [{ startMonth: "2026-12", endMonth: "2027-03", isActive: false }], "20 days left", "of 20"],
+  ] as [string, Parameters<typeof other>, string, string][])("%s", async (_, args, line, card) => {
+    await other(...args)
+    await show()
+    expect(document.querySelector("#day .text-sm.flex span.text-muted-foreground")!.textContent).toBe(line)
+    const figures = screen.getByRole("region", { name: "Contract figures" })
+    expect(within(figures).getByText("Days left").parentElement!.querySelector("[data-slot=stat-value] + *")!.textContent).toBe(card)
+  })
+
+  it("in Italian too", async () => {
+    await other(...SHORT)
+    const section = await show("it")
+    expect(section.getByText("Restano 13 giorni, 9 giorni da pianificare", { exact: true })).toBeInTheDocument()
+  })
+})
+
+describe("Day by Day's walk fixes", () => {
+  it("shows a picked-up step and what a decision replaces", async () => {
+    const step = await add({ date: "2026-12-01", text: "Retry loop", next: "Alert after three" })
+    await add({ date: "2026-12-03", text: "Alert is live", follows: step.id })
+    const old = await add({ date: "2026-12-04", text: "Retry three times", kind: "decision" })
+    await add({ date: "2026-12-05", text: "Retry five times", kind: "decision", replaces: old.id })
+    const section = await show()
+    expect(section.getByRole("article", { name: "Tue 1 Dec" })).toHaveTextContent("Next: Alert after three Picked up")
+    expect(section.getByRole("article", { name: "Sat 5 Dec" })).toHaveTextContent("Replaces 4 Dec: Retry three times")
+  })
+
+  it.each([
+    ["with something typed, asks to finish first", true],
+    ["on an untouched form, closes it", false],
+  ])("Drop It on the entry open in Edit, %s", async (_, typed) => {
+    await add({ date: "2026-12-02", text: "Third piece", next: "Finish the third" })
+    const section = await show()
+    press(section, "Edit Third piece")
+    if (typed) type(form(section, "Edit Entry"), TEXT, "Third piece started")
+    press(section, "Drop It")
+    if (typed) {
+      expect(section.getByRole("alert")).toHaveTextContent("Save or cancel what you typed first.")
+      expect((await journal())[0].next).toBe("Finish the third")
+    } else {
+      await waitFor(async () => expect((await journal())[0].next).toBeNull())
+      expect(section.queryByRole("group", { name: "Edit Entry" })).not.toBeInTheDocument()
+    }
+  })
+
+  it("says the year a step was left in when it is not this one", async () => {
+    await add({ date: "2025-11-01", text: "Old", next: "a" })
+    const section = await show()
+    expect(section.getByText("Left as the next step on 1 Nov 2025. No entry has picked it up.")).toBeInTheDocument()
+  })
+
+  it.each([
+    ["an entry", async () => {}, () => openForm],
+    ["an entry being edited", () => add({ date: "2026-12-02", text: "Short" }), () => (s: Section) => (press(s, "Edit Short"), form(s, "Edit Entry"))],
+  ])("refuses a text over the limit of %s, and keeps it", async (_, seed, open) => {
+    await seed()
+    const section = await show()
+    const dialog = open()(section)
+    const box = dialog.getByRole("textbox", { name: TEXT })
+    expect(box).not.toHaveAttribute("maxlength")
+    const long = `${"a".repeat(20_000)} THE END`
+    fireEvent.change(box, { target: { value: long } })
+    press(dialog, "Save")
+    expect(await dialog.findByRole("alert")).toHaveTextContent("What happened: at most 20,000 characters")
+    expect(box).toHaveValue(long)
+  })
+
+  it("refuses a call's text over the limit in its dialog, and keeps it", async () => {
+    await db().createMeeting(user.id, { clientId, engagementId: contract.id, date: "2026-12-10", time: null, health: "green", text: "Status" })
+    const section = await show()
+    press(section, "Edit Status")
+    const dialog = within(await screen.findByRole("dialog"))
+    const box = dialog.getByDisplayValue("Status")
+    expect(box).not.toHaveAttribute("maxlength")
+    const long = "a".repeat(20_001)
+    fireEvent.change(box, { target: { value: long } })
+    fireEvent.click(dialog.getByRole("button", { name: /^Save/ }))
+    expect(await dialog.findByRole("alert")).toHaveTextContent(/20000|20,000/)
+    expect(box).toHaveValue(long)
+    expect((await db().getMeetings(user.id))[0].text).toBe("Status")
+  })
+
+  it.each([
+    ["en", "day", "December 2026 · 0.5 days worked, 4 h · 1 entry"],
+    ["en", "hour", "December 2026 · 4 hours worked · 1 entry"],
+    ["it", "day", "dicembre 2026 · 0,5 giorni di lavoro, 4 h · 1 voce"],
+    ["it", "hour", "dicembre 2026 · 4 ore di lavoro · 1 voce"],
+  ] as const)("heads a month in %s, contract in %ss", async (language, unit, heading) => {
+    await other({ unit, startMonth: "2026-12" })
+    await add({ date: TODAY, text: "Work" })
+    await timecard(TODAY, 4)
+    const section = await show(language)
+    expect(section.getByRole("heading", { level: 3 }).textContent!.toLowerCase()).toBe(heading.toLowerCase())
+  })
+
+  it.each([
+    ["en", "2 entries on the solution Knowledge graph, filed with no contract."],
+    ["it", "2 voci sulla soluzione Knowledge graph, senza contratto."],
+  ] as const)("says in %s what sits on its solution with no contract, with a link to it", async (language, line) => {
+    const solution = await db().createSolution(user.id, { clientId, engagementId: contract.id, name: "Knowledge graph" })
+    for (const date of ["2026-12-01", "2026-12-02"]) await add({ date, text: "Old session", solutionId: solution.id, engagementId: null })
+    const section = await show(language)
+    const link = section.getByRole("link", { name: "Knowledge graph" })
+    expect(link).toHaveAttribute("href", `/solutions/${solution.id}`)
+    expect(link.closest("p")).toHaveTextContent(line)
+  })
+})
+
 describe("Day by Day's page", () => {
   it("marks the open month in Numbers and takes a clicked one to its days", async () => {
     await db().updateEngagement(user.id, contract.id, { startMonth: "2026-07" })
@@ -653,7 +795,7 @@ describe("Day by Day's page", () => {
   it("writes a half day with the language's comma", async () => {
     await timecard(TODAY, 4)
     const section = await show("it")
-    expect(section.getByText(/^0,5 lavorati su 80 giorni/)).toBeInTheDocument()
+    expect(section.getByText(/^Lavoro: 0,5 su 80 giorni/)).toBeInTheDocument()
     expect(section.getByRole("button", { name: /^dicembre 2026:/i })).toHaveTextContent("0,5 su 8")
   })
 

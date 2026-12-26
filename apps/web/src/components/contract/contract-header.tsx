@@ -13,6 +13,8 @@ import { useRef, type ComponentProps } from "react"
 
 import { countIn, engagementLabel, rateIn } from "@/lib/engagements"
 
+import { monthName } from "./contract-figures"
+
 import type { ContractActions } from "@/components/crm/contract-card"
 import type { ContractFigures } from "@/lib/contract-page"
 import type { Client, Engagement, Opportunity } from "@/types"
@@ -60,7 +62,7 @@ export function ContractHeader({ engagement, client, opportunity, figures, actio
 
   const stateWord = {
     active: t("contractPage.state.active"),
-    future: start ? t("contractPage.state.future", { month: formatYearMonth(start, "MMMM") }) : "",
+    future: start ? t("contractPage.state.future", { month: monthName(start, figures.currentMonth) }) : "",
     ended: t("contractPage.state.ended"),
     closed: t("contractPage.state.closed"),
   }

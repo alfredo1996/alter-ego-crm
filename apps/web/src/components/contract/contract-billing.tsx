@@ -1,6 +1,6 @@
 "use client"
 
-import { eurCents } from "@alter-ego/kernel/currency"
+import { decimal, eurCents } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -64,7 +64,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
                     <span className="font-medium">{month(d.yearMonth)}</span>
                     {d.days !== null && (
                       <span className="text-meta text-muted-foreground">
-                        {t("contractPage.billing.ofDays", { n: inContractUnit(d.days, unit), total: countIn(d.logged, unit) })}
+                        {t("contractPage.billing.ofDays", { n: decimal(inContractUnit(d.days, unit)), total: countIn(d.logged, unit) })}
                       </span>
                     )}
                     {d.clientAmount > d.amount && (

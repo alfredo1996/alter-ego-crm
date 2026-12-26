@@ -4158,6 +4158,7 @@
       "noCap": "No cap",
       "of": "of {total}",
       "runsOut": "of {total} · runs out {month}",
+      "ranOut": "of {total} · ran out {month}",
       "toInvoice": "To invoice",
       "net": "{months} · net",
       "nothingDue": "Nothing from ended months",
@@ -4249,7 +4250,7 @@
       "searchLabel": "Search every day of this contract",
       "full": "Show Full Texts",
       "short": "Shorten Texts",
-      "worked": "{days} worked, {hours} h",
+      "worked": "{unit, select, hour {{days} worked} other {{days} worked, {hours} h}}",
       "planned": "{days} planned",
       "scheduled": "{hours} h scheduled",
       "entries": "{n, plural, one {# entry} other {# entries}}",
@@ -4287,6 +4288,8 @@
       "onlyEntry": "What happened is saved. The hours were not: try again.",
       "finishFirst": "Save or cancel what you typed first.",
       "allPlanned": "all in the plan",
+      "ranOut": "ran out {month}",
+      "unfiled": "{n, plural, one {# entry} other {# entries}} on the solution <link>{name}</link>, filed with no contract.",
       "callKeepsNone": "A call keeps no next step or link: clear them or pick another type."
     }
   }

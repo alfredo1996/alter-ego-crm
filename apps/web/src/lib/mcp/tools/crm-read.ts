@@ -199,7 +199,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "step it is on and the step this contract pays, and the last call with the contract's health. The figures " +
         "are the contract page's own: revenue, cost and margin are so far; in months, ended ones are valued as " +
         "logged, the current one and those after it at plan; days.planned is null when a contract has no start " +
-        "month and has hours, since its plan starts over from this month; in monthsToInvoice amount is this " +
+        "month and has hours, since its plan starts over from this month; days.notPlanned is the days left with no " +
+        "month, negative when the plan holds more than is left; in monthsToInvoice amount is this " +
         "contract's part and clientAmount what the client's invoice for that month would hold; " +
         "contractValue is there only before the contract starts. " +
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
@@ -288,7 +289,7 @@ export function registerCrmReadTools(server: McpServer): void {
             length: e.notes?.length ?? 0,
             updatedAt: e.summaryUpdatedAt ? isoDate(e.summaryUpdatedAt) : null,
           },
-          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: f.sumHasPlan ? inUnit(f.sum.planned) : null, runsOut: f.runsOut },
+          days: { unit: f.unit, total: orNull(f.total), used: inUnit(f.used), left: orNull(f.left), planned: f.sumHasPlan ? inUnit(f.sum.planned) : null, runsOut: f.runOut?.month ?? null, notPlanned: inUnit(f.gap) },
           money: {
             // As on the page: once work has started, the figure prices worked days at the newest rate.
             ...(f.state === "future" && { contractValue: f.contractValue }),
