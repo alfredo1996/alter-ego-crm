@@ -178,7 +178,8 @@ describe("log_work", () => {
     [{ did: "x", next: "n".repeat(501) }, "next is 501 characters: At most 500 characters"],
     [{ did: "x", decisions: ["short", "d".repeat(501)] }, "decisions 2 is 501 characters: At most 500 characters"],
     [{ did: "x", links: ["l".repeat(2001)] }, "links 1 is 2001 characters: At most 300 characters"],
-  ])("names the field a too long text is in, and its length (%#)", async (args, said) => {
+    [{ did: "x", time: "25:00" }, "time: Invalid time: use HH:MM"],
+  ])("names the field refused, and the length of a too long text (%#)", async (args, said) => {
     expect(await refusal("log_work", { engagementId: "Support", ...args })).toBe(said)
   })
 

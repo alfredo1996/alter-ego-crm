@@ -567,6 +567,14 @@ describe("log_work", () => {
     expect(byId(hourly)).toMatchObject({ time: "16:00", replaces: nightly, replacedBy: null })
   })
 
+  it("shortens a long text in get_solution's journal, saying how to read it whole", async () => {
+    const id = (await callTool("log_work", { solution: "Other journal", did: "y".repeat(600) })).entries[0].id as string
+    const { journal } = await callTool("get_solution", { solution: "Other journal" })
+    expect(journal.find((e: Payload) => e.id === id).text).toBe(
+      `${"y".repeat(500)}… [shortened: 600 characters in all, list_work with entry returns it whole]`
+    )
+  })
+
   it("files on a step named by number or title, and a decision alone becomes a decision entry", async () => {
     const out = await callTool("log_work", { solution: solutionId, step: 3, did: "Planned the rollout." })
     expect(out.summary).toBe("Filed on Guest journal, step 3 Rollout. No contract pays for this step, so no tasks to list.")

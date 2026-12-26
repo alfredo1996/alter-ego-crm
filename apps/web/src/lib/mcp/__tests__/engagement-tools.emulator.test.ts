@@ -406,7 +406,7 @@ describe("update_engagement, the Edit form's terms", () => {
     expect(payload.summary).toBe(
       `Contract Terms (Vela): VAT off (was on), signed 60 days (was 40 days), 5 days/month (was 8 days), starts ${older} (was ${prev}).` +
         " Changes VAT on every month since the start; a VAT change is usually a new contract." +
-        ` Changes every past month not confirmed with Use: ${mon(older)}–${mon(prev)}. Confirm them in Edit Plan on Projections first.` +
+        ` Changed every past month not confirmed with Use: ${mon(older)}–${mon(prev)}. To keep them as they were, set 8 days/month again, confirm them in Edit Plan on Projections, then change it.` +
         " Months that ran over budget can bill again."
     )
   })
@@ -465,6 +465,19 @@ describe("log_meeting, the same call again", () => {
     const other = await callTool("log_meeting", { ...args, time: "16:00" })
     expect(other.payload.meeting.id).not.toBe(first.payload.meeting.id)
     expect((await admin.getMeetings(userId)).filter((m) => m.engagementId === retainer)).toHaveLength(2)
+  })
+})
+
+describe("log_meeting, a status said again after another meeting", () => {
+  it("writes it, so the status changes back, and a retry of that one writes nothing", async () => {
+    const clientId = (await admin.createClient(userId, { name: "Faro" })).id
+    const id = (await admin.createEngagement(userId, { clientId, name: "Flapping", vatApplicable: true, dailyRate: 500, defaultDaysPerMonth: 5 })).id
+    const say = (health: string, text: string) => callTool("log_meeting", { engagementId: id, date: `${prev}-12`, health, text })
+    await say("red", "Down.")
+    await say("green", "Up.")
+    expect((await say("red", "Down.")).payload.contractHealth.health).toBe("red")
+    expect((await say("red", "Down.")).payload.summary).toMatch(/^Nothing written/)
+    expect((await admin.getMeetings(userId)).filter((m) => m.engagementId === id)).toHaveLength(3)
   })
 })
 

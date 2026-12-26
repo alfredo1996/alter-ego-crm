@@ -9,7 +9,7 @@ import { differenceInCalendarMonths } from "date-fns"
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth, unitNoun } from "@/lib/engagements"
+import { contractDays, contractEndDate, contractUnit, contractUsage, inContractUnit, runOutMonth, unitNoun } from "@/lib/engagements"
 import { contractBilling, monthRun } from "@/lib/invoices"
 import { WHOLE_PLAN_MONTHS } from "@/lib/timecards"
 import { english, say, type Translator } from "@/lib/translate"
@@ -28,7 +28,8 @@ type Priced = { dailyRate?: number; vatApplicable?: boolean; defaultDaysPerMonth
 /**
  * What a change of terms reprices, in the Edit dialog's words, which update_engagement replies with
  * too: every month since the start the plan holds, so only on a started contract. `before` and `after`
- * are in one unit, the form's or the stored days.
+ * are in one unit, the form's or the stored days. "chat" (stored days) comes after the write, so it
+ * says how to get the past months back.
  */
 export function repriceWarnings(
   { engagement, before, after, allocations, currentMonth }: {
@@ -39,6 +40,7 @@ export function repriceWarnings(
     currentMonth: string
   },
   t: Translator = english,
+  via: "app" | "chat" = "app",
 ): string[] {
   const own = allocations.filter((a) => a.engagementId === engagement.id)
   const anchor = after.startMonth ?? own.map((a) => a.yearMonth).sort()[0]
@@ -56,7 +58,11 @@ export function repriceWarnings(
     after.vatApplicable !== before.vatApplicable && tr("contractForm.warn.vat"),
     after.defaultDaysPerMonth !== before.defaultDaysPerMonth &&
       unconfirmed.length > 0 &&
-      tr("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) }),
+      (via === "app"
+        ? tr("contractForm.warn.unconfirmed", { months: monthRun(unconfirmed) })
+        : `Changed every past month not confirmed with Use: ${monthRun(unconfirmed)}. To keep them as they were, set ` +
+          `${inContractUnit(before.defaultDaysPerMonth ?? 0, contractUnit(engagement))} ${unitNoun(contractUnit(engagement))}/month again, ` +
+          "confirm them in Edit Plan on Projections, then change it."),
     contracted !== signed &&
       (contracted === null || (signed !== null && contracted > signed)
         ? tr("contractForm.warn.raise")

@@ -481,12 +481,12 @@ const dateOf = (day: string) => new Date(`${day}T00:00:00`)
 function valid<S extends z.ZodType>(schema: S, value: z.input<S>, names?: Record<string, string>): z.output<S> {
   const parsed = schema.safeParse(value)
   if (parsed.success) return parsed.data
-  // With `names` (schema field to argument name), each message says which argument, and how long a long one was.
-  const said = parsed.error.issues.map(({ path, message }) => {
+  // With `names` (schema field to argument name), each message says which argument, and how long a too long one was.
+  const said = parsed.error.issues.map(({ code, path, message }) => {
     if (!names || path.length === 0) return message
     const at = path.reduce<unknown>((v, k) => (v as Record<PropertyKey, unknown>)?.[k], value)
     const name = [names[String(path[0])] ?? String(path[0]), ...path.slice(1).map((k) => Number(k) + 1)].join(" ")
-    return `${name}${typeof at === "string" ? ` is ${at.length} characters` : ""}: ${message}`
+    return `${name}${code === "too_big" && typeof at === "string" ? ` is ${at.length} characters` : ""}: ${message}`
   })
   throw new ToolInputError(said.join("; "))
 }
@@ -1797,7 +1797,7 @@ export function registerCrmWriteTools(server: McpServer): void {
               after: updated,
               allocations: await db().getAllocations(userId, { engagementId: updated.id }),
               currentMonth: today.slice(0, 7),
-            })
+            }, undefined, "chat")
           : []
         const budget = (days: number | null) => (days === null ? "no cap" : qtyText(days, unit))
         const vat = (on: boolean) => (on ? "on" : "off")
@@ -3130,7 +3130,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "and decisions; add nothing the user did not say. Follow-ups are tasks: call add_task for each. " +
         "Only calls that already happened; a future call is add_task with a dueDate. date defaults to today " +
         "(Europe/Rome); convert relative dates to YYYY-MM-DD and times to HH:MM yourself. A meeting recorded " +
-        "by mistake: delete_meeting.",
+        "by mistake: delete_meeting. The same call as the last one filed there (after a timeout) writes nothing " +
+        "and returns that one.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         engagementId: z.string().min(1).nullable().optional(),
@@ -3161,11 +3162,12 @@ export function registerCrmWriteTools(server: McpServer): void {
         })
         if (!parsed.success) throw new ToolInputError(parsed.error.issues[0].message)
         refuseFutureMeeting(parsed.data.date)
-        // The same call again, after a timeout.
-        const same = meetings.find((m) =>
-          (["clientId", "engagementId", "date", "time", "health", "text"] as const).every((k) => (m[k] ?? null) === (parsed.data[k] ?? null))
-        )
-        if (same) {
+        // The same call again, after a timeout: it repeats the last one filed there. With another meeting
+        // since, the same words are news (a status that went red, green, red).
+        const same = meetings
+          .filter((m) => m.clientId === clientId && m.engagementId === parsed.data.engagementId)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+        if (same && (["date", "time", "health", "text"] as const).every((k) => (same[k] ?? null) === (parsed.data[k] ?? null))) {
           const card = meetingCard(same, clients, engagements)
           const current = engagement ? stated(healthByContract(meetings).get(engagement.id)) : null
           return {
