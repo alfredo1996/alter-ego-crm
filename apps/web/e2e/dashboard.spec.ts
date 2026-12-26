@@ -114,7 +114,7 @@ test.describe("Dashboard", () => {
     await expect(dialog).not.toBeVisible()
 
     await expect(page.getByRole("img", { name: /Spending by category in .*90\.00 in all/ })).toBeVisible()
-    await expect(page.getByText("This month out").locator("..")).toContainText("90.00")
+    await expect(page.getByRole("link", { name: /^This month out/ })).toContainText("90.00")
   })
 
   test("should post a bill past its date and show the next one", async ({ page }) => {
