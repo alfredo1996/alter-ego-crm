@@ -154,6 +154,30 @@ describe("ContractPage", () => {
     expect(writes).toHaveLength(0)
   })
 
+  it("shows the solution it pays a step of, with who pays each step; without one, only the link", async () => {
+    DATA.getSolutions = [{
+      id: "s1", userId: "u1", clientId: "c1", engagementId: null, name: "Guest 360", kind: "product", status: "building",
+      target: "One record per guest.", sections: {},
+      steps: [
+        { title: "Matching", state: "now", fromMonth: "2026-09", toMonth: "2026-12", paidBy: { type: "contract", id: "e1" } },
+        { title: "Loyalty", state: "later", fromMonth: "2027-01", toMonth: null, paidBy: null },
+      ],
+    }]
+    await show("e1")
+    const section = within(screen.getByRole("region", { name: "Solution" }))
+    expect(section.getByRole("link", { name: "Guest 360" })).toHaveAttribute("href", "/solutions/s1")
+    expect(section.getByText("Step 1 of 2")).toBeInTheDocument()
+    expect(section.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/Matching.*This contract/),
+      expect.stringContaining("Nobody pays for it yet"),
+    ])
+    cleanup()
+
+    await show("e2")
+    expect(screen.queryByRole("heading", { name: "Solution" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Create a Solution" })).toBeInTheDocument()
+  })
+
   it("an unknown id is not found, with the way back", async () => {
     mount(<ContractPage contractId="gone" />)
     expect(await screen.findByText("Contract not found")).toBeInTheDocument()

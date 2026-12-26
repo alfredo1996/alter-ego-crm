@@ -17,7 +17,8 @@ import { inContractUnit } from "@/lib/engagements"
 import type { ContractFigures, ContractFiguresLine } from "@/lib/contract-page"
 
 const DASH = "–"
-const CELL = "px-1 sm:px-2 text-right tabular-nums whitespace-nowrap"
+// Tight: eight columns beside On This Page at 1280 px.
+const CELL = "px-1 sm:px-1.5 text-right tabular-nums whitespace-nowrap"
 /** A phone keeps days, invoiced and to invoice. */
 const WIDE = "max-sm:hidden"
 
@@ -42,7 +43,16 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
       <TableCell className={cn(CELL, "sm:hidden")}>{`${future ? DASH : days(line.logged)}/${days(line.planned)}`}</TableCell>
       <TableCell className={cn(CELL, WIDE)}>{money(line.value)}</TableCell>
       <TableCell className={cn(CELL, WIDE)}>{money(line.cost)}</TableCell>
-      <TableCell className={cn(CELL, WIDE)}>{line.value > 0 ? `${eur(line.margin)} · ${marginPct(line.margin, line.value)}%` : DASH}</TableCell>
+      <TableCell className={cn(CELL, WIDE)}>
+        {line.value > 0 ? (
+          <>
+            {eur(line.margin)}
+            <span className="block text-xs font-normal text-muted-foreground">{marginPct(line.margin, line.value)}%</span>
+          </>
+        ) : (
+          DASH
+        )}
+      </TableCell>
       {invoicing && (
         <>
           <TableCell className={CELL}>{money(line.invoiced)}</TableCell>
@@ -60,7 +70,7 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
       )}
     </>
   )
-  const head = (label: string, className?: string) => <TableHead scope="col" className={cn("px-1 text-right sm:px-2", className)}>{label}</TableHead>
+  const head = (label: string, className?: string) => <TableHead scope="col" className={cn("px-1 text-right tracking-normal normal-case sm:px-1.5", className)}>{label}</TableHead>
 
   return (
     <Section
@@ -73,11 +83,11 @@ export function ContractNumbers({ figures, invoicing }: { figures: ContractFigur
         </Button>
       }
     >
-      <Table className="max-sm:text-[13px]">
+      <Table className="text-[13px]">
         <caption className="sr-only">{t("contractPage.numbers.caption")}</caption>
         <TableHeader>
           <TableRow>
-            <TableHead scope="col" className="px-1">{t("contractPage.numbers.month")}</TableHead>
+            <TableHead scope="col" className="px-1 tracking-normal normal-case sm:px-1.5">{t("contractPage.numbers.month")}</TableHead>
             {head(t("contractPage.numbers.planned"), WIDE)}
             {head(t("contractPage.numbers.logged"), WIDE)}
             {head(t("contractPage.numbers.days"), "sm:hidden")}
