@@ -37,7 +37,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { InvoicedChart, invoicedMonths } from "@/components/crm/billing-shell"
 import { CLIENT_STATUS, clientStatus } from "@/components/crm/client-card"
 import { ClientFormDialog } from "@/components/crm/client-form-dialog"
-import { describeClientDeletion } from "@/components/crm/clients-shell"
+import { ClientDeletionRefusal, describeClientDeletion } from "@/components/crm/clients-shell"
 import { ContractCard, useContractActions } from "@/components/crm/contract-card"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
@@ -66,6 +66,7 @@ import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burn
 import { contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
+  clientDeletionBlock,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -102,6 +103,7 @@ const TASK_PILL = {
   done: { tone: "success" },
 } as const
 
+const NO_INVOICES: Invoice[] = []
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const round = (n: number) => Math.round(n * 100) / 100
 
@@ -120,7 +122,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const hasInvoicing = isModuleOn("accounting")
   const clientsQuery = useClients(userId)
   const engagementsQuery = useEngagements(userId)
-  const invoicesQuery = useInvoices(hasInvoicing ? userId : undefined)
+  const [deleting, setDeleting] = useState(false)
+  // Without Accounting they are read only once Delete is asked for: deleteClient refuses on stored invoices.
+  const invoicesQuery = useInvoices(hasInvoicing || deleting ? userId : undefined)
   const allocationsQuery = useAllocations(userId)
   const timecardsQuery = useTimecards(userId)
   const assignmentsQuery = useAssignments(userId)
@@ -133,7 +137,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const meetingsQuery = useMeetings(userId)
   const { data: clients = [] } = clientsQuery
   const { data: engagements = [] } = engagementsQuery
-  const { data: invoices = [] } = invoicesQuery
+  const { data: storedInvoices = NO_INVOICES } = invoicesQuery
+  const invoices = hasInvoicing ? storedInvoices : NO_INVOICES
   const { data: allocations = [] } = allocationsQuery
   const { data: timecards = [] } = timecardsQuery
   const { data: solutions = [] } = solutionsQuery
@@ -154,7 +159,6 @@ export function ClientPage({ clientId }: { clientId: string }) {
   // The one invoice editor: every entry point sets this, nothing edits inline.
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   const [editingClient, setEditingClient] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const [taskForm, setTaskForm] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -222,6 +226,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
   const clientInvoices = invoices.filter((i) => invoiceClientId(i, engagements) === client.id)
   const owed = outstanding(clientInvoices)
+  const deletable = storedInvoices.filter((i) => invoiceClientId(i, engagements) === client.id)
+  const refused = clientDeletionBlock(deletable)
+  // As in pageState: a failed background refetch keeps what was read.
+  const invoicesUnread = invoicesQuery.data === undefined
   const overdue = clientInvoices.filter((i) => isInvoiceOverdue(i)).length
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
@@ -503,6 +511,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
               {active.length === 0 && !showClosedContracts && <EmptyPrompt variant="inline" title={t("clientPage.noActive")} />}
               {(showClosedContracts ? own : active).map((engagement) => (
                 <ContractCard
+                  hasHours={timecards.some((c) => c.engagementId === engagement.id && c.hours > 0)}
                   key={engagement.id}
                   engagement={engagement}
                   burn={burnDownById.get(engagement.id)}
@@ -722,14 +731,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={t("clients.delete.title")}
-        description={describeClientDeletion(
+        description={refused ? <ClientDeletionRefusal block={refused} /> : invoicesUnread && invoicesQuery.isError ? t("kit.loadFailed") : describeClientDeletion(
           t,
           client.name,
           own.length,
           clientOpportunities.length,
           clientTasks.length,
           clientMeetings.length,
-          clientInvoices.length,
+          deletable.length,
           clientSolutions.length,
           journal.filter((j) => j.clientId === client.id && !j.solutionId).length,
         )}
@@ -738,7 +747,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
           e.preventDefault()
           moreButton.current?.focus()
         }}
-        onConfirm={() => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
+        cancelLabel={refused ? t("amend.ok") : undefined}
+        onConfirm={refused || invoicesUnread ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
       />
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">

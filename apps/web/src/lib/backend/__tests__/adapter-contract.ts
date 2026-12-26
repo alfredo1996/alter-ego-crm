@@ -685,6 +685,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         const created = await db.createClient(userId, { name: "Dormant Client" })
         const updated = await db.updateClient(userId, created.id, { isActive: false })
         expect(updated.isActive).toBe(false)
+        await db.updateClient(userId, created.id, { isActive: true })
+        expect((await db.getClients(userId)).find((c) => c.id === created.id)?.isActive).toBe(true)
       })
     })
 

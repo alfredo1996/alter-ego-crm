@@ -65,10 +65,10 @@ async function openClient(page: Page, client: string) {
   await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible()
 }
 
-/** Delete Contract sits in a contract card's More menu. */
-async function deleteContract(page: Page, card: Locator) {
+/** The last item of a contract card's More menu: Close Contract while it is active with hours. */
+async function deleteContract(page: Page, card: Locator, item = "Delete Contract") {
   await card.getByRole("button", { name: /^More actions for / }).click()
-  await page.getByRole("menuitem", { name: "Delete Contract" }).click()
+  await page.getByRole("menuitem", { name: item }).click()
 }
 
 const ago = (n: number) => subMonths(new Date(), n)
@@ -295,7 +295,7 @@ test.describe("Client billing", () => {
     await openClient(page, client)
     const card = page.getByRole("region", { name: "Contracts", exact: true }).getByRole("article")
     const confirm = page.getByRole("alertdialog")
-    await deleteContract(page, card)
+    await deleteContract(page, card, "Close Contract")
     await expect(confirm).toContainText("has 16 h logged")
     await expect(confirm).toContainText("8 h dated after its last day")
     await expect(confirm).toContainText("still bill once their day passes")
