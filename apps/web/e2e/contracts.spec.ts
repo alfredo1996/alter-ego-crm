@@ -83,7 +83,8 @@ test.describe("Contracts", () => {
     await seed(page)
     await navigateTo(page, "Contracts", "/contracts")
     const timeline = page.getByRole("region", { name: "Timeline" })
-    await expect(timeline.getByRole("link", { name: new RegExp(`^${DEAL}`) })).toBeVisible()
+    // The deal's name is a link beside its bar's, whose own name goes on with the client.
+    await expect(timeline.getByRole("link", { name: new RegExp(`^${DEAL}, ${CLIENT}`) })).toBeVisible()
     await page.getByRole("button", { name: "Hide Pipeline" }).click()
     await expect(page.getByRole("button", { name: "Show Pipeline" })).toBeVisible()
     await expect(timeline.getByRole("link", { name: new RegExp(`^${DEAL}`) })).toHaveCount(0)

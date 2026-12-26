@@ -20,7 +20,7 @@ import { format } from "date-fns"
 import { AlertTriangle, ArrowRight, FileUp, Plus } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
@@ -146,10 +146,29 @@ export function CompanyExpensesShell() {
 
   // Page-wide, not per list: the summary cards read "€0" until the data lands.
   const gate = pageState([expensesQuery, loansQuery, accountsQuery, movementsQuery])
+  const owedDocs = owed.docs.filter((d) => d.owed > 0)
+  const categories = [...new Set(oneOff.map((e) => e.category))]
+  const centres = [...new Set(oneOff.map((e) => e.project).filter((p): p is string => !!p))].sort()
+  const paidOptions = [
+    ...accounts.map((a) => ({ value: a.id, label: a.name })),
+    ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: t("costs.loans.yourCard") }] : []),
+    ...(owedDocs.length > 0 ? [{ value: OWED, label: t("costs.shell.owedToSupplier") }] : []),
+  ]
+  // A value no option has (an old link, a deleted account) is no filter.
+  const known = (key: string, values: string[]) => values.find((v) => v === params.get(key)) ?? null
+  const category = known("category", categories)
+  const centre = known("centre", centres)
+  const paidFilter = known("paid", paidOptions.map((o) => o.value))
+  // It leaves the address too: the select says All, so All could not clear it, and the next such cost would bring it
+  // back. Not from a list still loading: a cached one may not hold yet the cost a link names.
+  const settled = !gate && ![expensesQuery, accountsQuery, movementsQuery].some((q) => q.isFetching)
+  const gone = settled ? Object.entries({ category, centre, paid: paidFilter }).filter(([key, v]) => v === null && params.has(key)).map(([key]) => key).join() : ""
+  useEffect(() => {
+    if (gone) go(Object.fromEntries(gone.split(",").map((key) => [key, null])))
+  }, [gone, go])
   if (gate) return gate
 
   const today = new Date()
-  const owedDocs = owed.docs.filter((d) => d.owed > 0)
   /** A collaborator invoice's line (invoiceLine), its client and contract as links where the contract is still there. */
   const linkOf = (e: CompanyExpense) => {
     const contract = engagements.find((x) => x.id === e.engagementId)
@@ -181,18 +200,6 @@ export function CompanyExpensesShell() {
     }
   }
 
-  const categories = [...new Set(oneOff.map((e) => e.category))]
-  const centres = [...new Set(oneOff.map((e) => e.project).filter((p): p is string => !!p))].sort()
-  const paidOptions = [
-    ...accounts.map((a) => ({ value: a.id, label: a.name })),
-    ...(oneOff.some((e) => e.paidByOwner) ? [{ value: OWNER, label: t("costs.loans.yourCard") }] : []),
-    ...(owedDocs.length > 0 ? [{ value: OWED, label: t("costs.shell.owedToSupplier") }] : []),
-  ]
-  // A value no option has (an old link, a deleted account) is no filter.
-  const known = (key: string, values: string[]) => values.find((v) => v === params.get(key)) ?? null
-  const category = known("category", categories)
-  const centre = known("centre", centres)
-  const paidFilter = known("paid", paidOptions.map((o) => o.value))
   const needle = search.trim().toLowerCase()
   const matching = oneOff.filter(
     (e) =>

@@ -312,7 +312,8 @@ function BalanceChartInner({
         viewBox={`0 0 ${totalW} ${totalH}`}
         role="img"
         aria-label={chartLabel}
-        className="w-full h-auto"
+        className="block w-full"
+        style={{ height: totalH }}
         preserveAspectRatio="xMidYMid meet"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}

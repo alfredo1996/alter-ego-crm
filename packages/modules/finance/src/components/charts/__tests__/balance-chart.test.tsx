@@ -44,6 +44,12 @@ describe("BalanceChart", () => {
     tx("t3", new Date(2026, 5, 20), "income", 1470),
   ]
 
+  it("takes its height from the first draw, before its width is measured", () => {
+    render(<BalanceChart transactions={halfYear} currentBalance={2450} accountId="a1" />)
+    const svg = screen.getByRole("img")
+    expect(svg.style.height).toBe(`${svg.getAttribute("viewBox")!.split(" ")[3]}px`)
+  })
+
   it("is one picture named by its data: the range, the endpoints and the lowest month", () => {
     render(<BalanceChart transactions={halfYear} currentBalance={2450} accountId="a1" />)
     const img = screen.getByRole("img", { name: /Balance from January to June 2026/ })

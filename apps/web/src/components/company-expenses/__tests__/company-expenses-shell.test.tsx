@@ -208,6 +208,28 @@ describe("CompanyExpensesShell", () => {
     expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
   })
 
+  it("drops a filter from the address once its last cost is gone, so the next such cost does not filter by itself", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = () => render(
+      <QueryClientProvider client={qc}>
+        <CompanyExpensesShell />
+      </QueryClientProvider>,
+    )
+    window.history.replaceState(null, "", "/costs?category=office_supplies&centre=Flat+Rental&paid=owner")
+    page()
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Costs", level: 1 })).toBeInTheDocument())
+    DATA.getCompanyExpenses = [GOOGLE, PAID]
+    await act(() => qc.invalidateQueries())
+    await waitFor(() => expect(window.location.search).toBe(""))
+    // A cached list from before the cost was added must not drop the filter a link brings, before the refetch lands.
+    cleanup()
+    DATA.getCompanyExpenses = [GOOGLE, PAID, FRIDGE]
+    window.history.replaceState(null, "", "/costs?category=office_supplies")
+    page()
+    await waitFor(() => expect(screen.getAllByRole("combobox", { name: "Category" })[0]).toHaveTextContent("Office Supplies"))
+    expect(window.location.search).toBe("?category=office_supplies")
+  })
+
   it("adds a cost paid with the owner's card, with its VAT and cost centre", async () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "Add Cost" }))
