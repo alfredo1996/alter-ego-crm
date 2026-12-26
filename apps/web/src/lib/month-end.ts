@@ -356,13 +356,18 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
         items.push(item("invoice_provisional", "check", text, detail, clientId))
         continue
       }
+      // Beside what is certainly unbilled: what a running invoice can still cover.
+      const alsoProvisional =
+        m.provisional > 0
+          ? t("monthEnd.item.alsoProvisional", { amount: eurCents(m.provisional), numbers: m.covering.map((i) => i.number).join(", "), runsTo: formatYearMonth(coveredUntil(m.covering)) })
+          : ""
       // ponytail: a credit note over several months is split evenly; exact for single-month ones, the norm.
       const credits = m.invoices.filter((i) => i.amount < 0)
       const credited = credits.reduce((sum, c) => sum + Math.abs(c.amount) / periodMonths(c).length, 0)
       const numbers = credits.map((c) => c.number).join(", ")
       if (credits.length > 0 && m.unbilled <= credited + 0.005) {
         const text = t("monthEnd.item.creditedBy", { name, when, amount: eurCents(m.unbilled), numbers })
-        items.push(item("invoice_credited", "check", text, t("monthEnd.item.creditedDetail"), clientId))
+        items.push(item("invoice_credited", "check", text, [t("monthEnd.item.creditedDetail"), alsoProvisional].filter(Boolean).join(" "), clientId))
         continue
       }
       const text = t("monthEnd.item.notInvoiced", { name, when, amount: eurCents(m.unbilled) })
@@ -376,7 +381,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       )
       if (misdated) {
         const detail = t("monthEnd.item.misdated", { number: misdated.number, period: invoicePeriodLabel(misdated), month: formatYearMonth(m.yearMonth, "MMMM") })
-        items.push({ ...item("invoice_misdated", "todo", text, detail, clientId), invoiceId: misdated.id })
+        items.push({ ...item("invoice_misdated", "todo", text, [detail, alsoProvisional].filter(Boolean).join(" "), clientId), invoiceId: misdated.id })
         continue
       }
       // Ready to Invoice's draft for it: one invoice over a run of fully open months, or the month alone.
@@ -384,10 +389,7 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       const run = draft && draft.months.length > 1 ? draft : undefined
       const detail = [
         m.invoices.some((i) => i.amount > 0) ? t("monthEnd.item.partly", { covering: coveringLabel(m.invoices.filter((i) => i.amount > 0)) }) : "",
-        // Beside what is certainly unbilled: what a running invoice can still cover.
-        m.provisional > 0
-          ? t("monthEnd.item.atMost", { amount: eurCents(m.provisional), numbers: m.covering.map((i) => i.number).join(", "), runsTo: formatYearMonth(coveredUntil(m.covering)) })
-          : "",
+        alsoProvisional,
         credits.length > 0 ? t("monthEnd.item.creditedOf", { amount: eurCents(credited), numbers }) : "",
         run ? t("monthEnd.item.suggests", { period: invoicePeriodLabel(run), amount: eurCents(run.amount) }) : "",
       ]

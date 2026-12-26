@@ -69,6 +69,7 @@ import {
   invoiceTotal,
   openCredits,
   outstanding,
+  provisionalOf,
 } from "@/lib/invoices"
 import { currentDecision, journalCascade, linkOptions, replacementOf, replaceOptions, sharesHome, threadState } from "@/lib/journal-threads"
 import { publicOrigin } from "@/lib/mcp/config"
@@ -818,7 +819,7 @@ function invoiceCard(i: Invoice, b: { accounts: CompanyAccount[]; clients: Clien
   }
 }
 
-/** To invoice and Unpaid for one customer, as the web's Delete says them (invoice-sheet.tsx), for any set of invoices. */
+/** To invoice, provisional and Unpaid for one customer, as the web's After saving says them (invoice-sheet.tsx), for any set of invoices. */
 function customerOwed(
   b: { engagements: Engagement[] },
   timecards: Timecard[],
@@ -830,6 +831,7 @@ function customerOwed(
     const billing = clientId ? clientBilling({ clientId, engagements: b.engagements, timecards, invoices, today }) : null
     return new Map<string, number | null>([
       [`To invoice for ${customer}`, billing?.toInvoice == null ? null : Math.max(0, billing.toInvoice)],
+      [`Provisional for ${customer}`, billing?.toInvoice == null ? null : provisionalOf(billing.months).amount],
       [`Unpaid for ${customer}`, outstanding(invoices.filter((i) => invoiceClientId(i, b.engagements) === clientId))],
     ])
   }

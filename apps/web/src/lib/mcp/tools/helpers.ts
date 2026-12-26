@@ -1189,7 +1189,9 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
     const e = engagements.find((c) => c.id === i.ref)
     if (!e) continue
     if (i.kind === "hours_outside") {
-      out.set(i, [{ app: `In the app only: Clients → ${clientName(e.clientId)}, the contract's start month. No tool sets it.` }])
+      out.set(i, [
+        { tool: "update_engagement", args: { engagementId: e.id }, note: "startMonth: the month of the first hours, once the owner confirms it. The reply says which months it reprices." },
+      ])
       continue
     }
     const plan = { client: clientName(e.clientId), engagementId: e.id, month, mode: "set" }

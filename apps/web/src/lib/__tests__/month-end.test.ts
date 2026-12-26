@@ -300,7 +300,7 @@ describe("Invoices", () => {
         "invoice_open",
         "todo",
         "Lumen Srl, September 2026: €4,300.00 not invoiced",
-        "Partly covered by 16/2026 (Sep–Oct 2026). At most €100.00 more can come from 16/2026 once October 2026 ends.",
+        "Partly covered by 16/2026 (Sep–Oct 2026). Another €100.00 is provisional, to come from 16/2026 once October 2026 ends.",
       ],
     ])
 
@@ -311,6 +311,20 @@ describe("Invoices", () => {
       ["invoice_open", "Lumen Srl, September 2026: €4,300.00 not invoiced"],
     ])
     expect(openMonths(wide, TODAY)).toEqual(["2026-09", "2026-08"])
+  })
+
+  // September: €4,500 worked, €100 of it on 16/2026 with €100 more to come. The other two wordings say so too.
+  it("keeps the provisional part of a month it asks about, or calls credited", () => {
+    const small = invoice({ number: "16/2026", fromMonth: "2026-09", yearMonth: "2026-10", amount: 200 })
+    const more = "Another €100.00 is provisional, to come from 16/2026 once October 2026 ends."
+    const items = (...invoices: Invoice[]) =>
+      sept(base({ invoices: [...paidInvoices().slice(0, 2), small, ...invoices] })).steps.invoices.items.map((i) => [i.kind, i.text, i.detail])
+    expect(items(invoice({ number: "17/2026", yearMonth: "2026-10", amount: 4300 }))).toEqual([
+      ["invoice_misdated", "Lumen Srl, September 2026: €4,300.00 not invoiced", `Is 17/2026 (Oct 2026) the September invoice? Edit its period. ${more}`],
+    ])
+    expect(items(invoice({ number: "15/2026", yearMonth: "2026-09", amount: 4350 }), invoice({ number: "NC 1/2026", yearMonth: "2026-09", amount: -450 }))).toEqual([
+      ["invoice_credited", "Lumen Srl, September 2026: €400.00 credited by NC 1/2026", `Re-invoice it, or leave it if it was a discount. ${more}`],
+    ])
   })
 
   it("asks to check what a credit note took back, and blocks only for more than that", () => {

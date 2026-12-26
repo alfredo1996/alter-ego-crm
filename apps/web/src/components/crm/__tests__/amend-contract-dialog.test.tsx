@@ -6,7 +6,7 @@
  * tests in lib/__tests__); this checks the dialog shows them, sends what they
  * return, and asks before an invoiced month moves.
  */
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { amendContract } from "@/lib/engagements"
@@ -221,6 +221,25 @@ describe("AmendContractDialog", () => {
     expect(within(dialog).getByRole("button", { name: "Save Amendment" })).toBeEnabled()
     expect(dialog).not.toHaveTextContent("is invoiced")
     expect(dialog).not.toHaveTextContent("Saving reprices")
+  })
+
+  it("under a running invoice, never promises a provisional rise in the next suggestion, nor calls its removal less to invoice", () => {
+    const running = { ...SEP_INVOICE, yearMonth: "2026-10", fromMonth: "2026-09", amount: 16000 }
+    const { dialog } = open(PLATFORM, { timecards: [SEP_HOURS], invoices: [running] })
+    type(dialog, "From", "2026-09")
+    type(dialog, "New Day Rate", "1050")
+    expect(dialog).toHaveTextContent("€400 more to invoice (a top-up), with €400 of the month provisional until Oct 2026 ends.")
+    expect(within(dialog).getByRole("button", { name: "Save and Reprice" })).toHaveAccessibleDescription(
+      expect.stringContaining("the difference shows in your next invoice suggestion, or once the invoiced period ends where it is provisional."),
+    )
+    cleanup()
+
+    const rise = { from: "2026-09", dailyRate: 1050, addedDays: null, lastDay: null, lastDayBefore: null, note: null }
+    open({ ...PLATFORM, amendments: [rise] }, { timecards: [SEP_HOURS], invoices: [running] })
+    fireEvent.click(screen.getByRole("button", { name: "Remove the Sep 2026 amendment" }))
+    const confirm = screen.getByRole("alertdialog", { name: "Remove Amendment" })
+    expect(confirm).toHaveTextContent("at €1,000/day instead of €1,050: €400 less provisional: it is settled.")
+    expect(confirm).not.toHaveTextContent("less to invoice")
   })
 
   it("removes an amendment only through a confirm that says what the removal does", () => {

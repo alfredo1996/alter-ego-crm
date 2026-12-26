@@ -552,6 +552,8 @@ export type AmendmentEffects = {
   invoicedRepriced: { yearMonth: string; invoiced: number; delta: number }[]
   /** How toInvoice moves: positive = a top-up to invoice, negative = invoiced ahead, a credit note. */
   toInvoiceDelta: number
+  /** How what running invoices can still cover moves, when it does: not to invoice until their period ends. */
+  provisionalDelta?: number
   /** Months from the current one to the end the budget still caps. Only when the end or the days change. */
   cappedAhead: string[]
   /** Months before `from` with more hours logged than the plan bills. Only when days are added. */
@@ -607,7 +609,7 @@ export function amendmentEffects(input: {
     })
   const was = bill(before)
   const now = bill(after)
-  const owedIn = (b: ClientBilling) => (b.toInvoice ?? 0) + provisionalOf(b.months).amount
+  const provisionalDelta = round2(provisionalOf(now.months).amount - provisionalOf(was.months).amount)
   const end = after.endMonth
   // One walk from this month to the end, or to a month invoiced further ahead, the lead
   // from the contract's start included.
@@ -669,6 +671,9 @@ export function amendmentEffects(input: {
         : `${head}, with no hours or planned ${unitNoun(unit)} on this contract yet: its hours will be priced ${at}.`
     }
     const rest = m.left ?? 0
+    // A cut that leaves what is to invoice alone comes off the provisional part.
+    const wasIn = was.months.find((x) => x.yearMonth === m.yearMonth)
+    const offProvisional = !!wasIn && m.provisional < wasIn.provisional && m.unbilled >= wasIn.unbilled
     const change = s
       ? delta > 0
         ? rest > 0
@@ -676,17 +681,20 @@ export function amendmentEffects(input: {
           : s("amend.warning.lessAhead", { amount: eurShort(delta) })
         : rest < 0
           ? s("amend.warning.credit", { amount: eurShort(-delta), rest: eurShort(-rest) })
-          : s("amend.warning.less", { amount: eurShort(-delta) })
+          : s(offProvisional ? "amend.warning.lessProvisional" : "amend.warning.less", { amount: eurShort(-delta) })
       : delta > 0
         ? rest > 0
           ? `${eurShort(delta)} more to invoice (a top-up)`
           : `${eurShort(delta)} less invoiced ahead`
         : rest < 0
           ? `${eurShort(-delta)} less, so ${eurShort(-rest)} reads as invoiced ahead: issue a credit note, or it comes off your next invoice suggestion`
-          : `${eurShort(-delta)} less to invoice`
+          : `${eurShort(-delta)} less ${offProvisional ? "provisional" : "to invoice"}`
+    // Under a running invoice part of the month is not to invoice yet, the rise first of all.
+    const until = m.provisional > 0 ? { amount: eurShort(m.provisional), runsTo: mon(coveredUntil(m.covering)) } : null
+    const later = !until ? "" : s ? s("amend.warning.provisional", until) : `, with ${until.amount} of the month provisional until ${until.runsTo} ends`
     return s
-      ? s("amend.warning.worked", { head, qty: countIn(round2(dayCount), unit), at, change, settled: rest === 0 ? "yes" : "no" })
-      : `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${rest === 0 ? ": it is settled" : ""}.`
+      ? s("amend.warning.worked", { head, qty: countIn(round2(dayCount), unit), at, change: `${change}${later}`, settled: rest === 0 ? "yes" : "no" })
+      : `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${later}${rest === 0 ? ": it is settled" : ""}.`
   })
 
   const daysBefore = contractDays(before)
@@ -775,8 +783,9 @@ export function amendmentEffects(input: {
 
   return {
     invoicedRepriced,
-    // Provisional counts: a rise under a running invoice is still a top-up, told once its period ends.
-    toInvoiceDelta: round2(owedIn(now) - owedIn(was)),
+    toInvoiceDelta: round2((now.toInvoice ?? 0) - (was.toInvoice ?? 0)),
+    // A rise under a running invoice is still a top-up, told once its period ends.
+    ...(provisionalDelta !== 0 && { provisionalDelta }),
     cappedAhead,
     cappedWithHours,
     daysLeftAtEnd,

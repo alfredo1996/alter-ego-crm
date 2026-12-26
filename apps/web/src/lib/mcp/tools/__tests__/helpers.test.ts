@@ -1199,11 +1199,13 @@ describe("monthEndNext", () => {
     })
   })
 
-  it("points at the app where no tool can fix it: hours before the contract's start month", () => {
+  it("moves the start month of a contract with hours before it", () => {
     const early = { ...data, timecards: [...data.timecards, ...hours("e1", "2026-08", 2)] }
     const m = monthEndChecklist(early, "2026-08", TODAY)
     const outside = m.steps.hours.items.find((i) => i.kind === "hours_outside")!
-    expect(monthEndNext(m, early, TODAY).get(outside)).toEqual([{ app: "In the app only: Clients → Lumen Srl, the contract's start month. No tool sets it." }])
+    expect(monthEndNext(m, early, TODAY).get(outside)).toEqual([
+      { tool: "update_engagement", args: { engagementId: "e1" }, note: "startMonth: the month of the first hours, once the owner confirms it. The reply says which months it reprices." },
+    ])
   })
 })
 

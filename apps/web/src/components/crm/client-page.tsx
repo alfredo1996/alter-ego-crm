@@ -471,7 +471,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
         owed={owed}
         overdue={overdue}
         ready={ready}
-        usages={active.flatMap((e) => {
+        usages={running.flatMap((e) => {
           const u = usage.get(e.id)
           return u ? [{ usage: u, unit: contractUnit(e), exhaustionMonth: runOutMonth(u, burnDownById.get(e.id)?.exhaustionMonth ?? null) }] : []
         })}
@@ -1085,6 +1085,8 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
     toInvoice < 0 && t("clientPage.month.aheadAmount", { amount: eurCents(-toInvoice) }),
     provisional > 0 && t("clientPage.month.provisional", { amount: eurCents(provisional) }),
   ].filter(Boolean)
+  // With this month's hours in the columns beside it, "All invoiced" would deny them: the card's words, ended months only.
+  const nothingLeft = since && since >= currentMonth ? "clientPage.ready.noEnded" : billing.thisMonth ? "clientPage.ready.allInvoiced" : "clientPage.month.allInvoiced"
   return (
     <>
       {rows.length > 0 && (
@@ -1146,7 +1148,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                   <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{eurCents(logged)}</TableCell>
                   <TableCell className={cn("hidden font-semibold sm:table-cell", MONEY)}>{eurCents(invoiced)}</TableCell>
                   <TableCell className="text-sm text-subtle-foreground tabular-nums">
-                    {leftToSay.join(" · ") || t("clientPage.month.allInvoiced")}
+                    {leftToSay.join(" · ") || t(nothingLeft)}
                   </TableCell>
                 </TableRow>
               </TableFooter>
