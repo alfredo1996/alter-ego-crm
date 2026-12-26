@@ -615,8 +615,11 @@ describe("Steps and History", () => {
 describe("the road", () => {
   const roadOf = () => screen.getByRole("heading", { level: 2, name: "Roadmap" }).closest("section")!
   const nowCard = () => screen.getByRole("heading", { level: 2, name: "MVP on the client's server" }).closest("section")!
+  afterEach(() => vi.useRealTimers())
 
   it("draws a rail of markers, each step with its months and what pays for it, ending at the target", async () => {
+    // Before the Now step's last month is past, so it says nothing is late.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) })
     await withSolution(ROAD, async () => {
       expect(screen.getByText("Step 2 of 5")).toBeInTheDocument()
       const items = within(roadOf()).getAllByRole("listitem")
@@ -650,6 +653,7 @@ describe("the road", () => {
   })
 
   it("gives the Now card the contract's days as the client page counts them, its last call and its open tasks", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) })
     await withSolution(ROAD, async () => {
       const card = nowCard()
       expect(within(card).getByText("6.5 of 11 days used")).toBeInTheDocument()
@@ -1119,6 +1123,104 @@ describe("the journal", () => {
       fireEvent.click(screen.getByRole("button", { name: "Delete session of 27 Oct: Loading rewritten as idempotent Cypher." }))
       fireEvent.click(await screen.findByRole("button", { name: "Delete Work Session" }))
       await waitFor(() => expect(writes.deleteJournalEntry.mock.calls[0]).toEqual(["u1", "j1"]))
+    })
+  })
+})
+
+describe("what is late and what comes next", () => {
+  afterEach(() => vi.useRealTimers())
+  const on = (month: number, day: number) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, month - 1, day) })
+  const section = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!
+  const nowCard = () => section("MVP on the client's server")
+  const nowStepCard = () => within(section("Roadmap")).getByRole("button", { current: "step" })
+  const entry = (id: string, date: string, next: string | null, over: Partial<JournalEntry> = {}): JournalEntry => ({
+    id, userId: "u1", clientId: "c1", solutionId: "s4", engagementId: null, kind: "work", date, time: null, follows: null, replaces: null,
+    stepTitle: null, text: `Worked on ${id}`, decisions: [], links: [], next, source: null, createdAt: new Date(2026, 10, 1), updatedAt: new Date(2026, 10, 1), ...over,
+  })
+  const withJournal = async (entries: JournalEntry[], body: () => Promise<void>) => {
+    const stored = DATA.getJournal
+    DATA.getJournal = entries
+    try {
+      await withSolution(ROAD, body)
+    } finally {
+      DATA.getJournal = stored
+    }
+  }
+  const paidByOpportunity = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type: "opportunity" as const, id: "o1" } } : x)) })
+
+  it("keeps the solution's contract's days and tasks when no contract pays the Now step, and says whose they are", async () => {
+    on(11, 1)
+    await withSolution(paidByOpportunity, async () => {
+      const card = nowCard()
+      expect(within(card).getByText("No contract yet: days and tasks follow once the opportunity is won.")).toBeInTheDocument()
+      expect(within(card).getByText("The solution's contract · Guest MVP · active · last call 25 Oct 2026")).toBeInTheDocument()
+      expect(within(card).getByText("6.5 of 11 days used")).toBeInTheDocument()
+      // Whose days they are comes first for a screen reader too.
+      expect(card.textContent).toMatch(/The solution's contract.*6\.5 of 11 days used/)
+      expect(within(card).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Back up and restore12 Nov", "Handover session20 Nov"])
+      // The road does not give the step days that are not its own.
+      expect(nowStepCard()).not.toHaveTextContent("days used")
+    })
+  })
+
+  it.each([
+    ["contract", "Contract · not found"],
+    ["opportunity", "Opportunity · not found"],
+  ] as const)("says the step's %s is not found when it was deleted, never that there is no contract yet", async (type, said) => {
+    on(11, 1)
+    const gone = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type, id: "gone" } } : x)) })
+    await withSolution(gone, async () => {
+      expect(within(nowCard()).getByText(said)).toBeInTheDocument()
+      expect(nowCard()).not.toHaveTextContent("No contract yet")
+      expect(within(nowCard()).getByText("6.5 of 11 days used")).toBeInTheDocument()
+    })
+  })
+
+  it.each([
+    { day: [11, 30], late: false, overdue: ["Back up and restoreOverdue12 Nov", "Handover sessionOverdue20 Nov"] },
+    { day: [11, 12], late: false, overdue: ["Back up and restore12 Nov", "Handover session20 Nov"] },
+    { day: [12, 1], late: true, overdue: ["Back up and restoreOverdue12 Nov", "Handover sessionOverdue20 Nov"] },
+  ])("says Overdue on a task past its day, and Late on a Now step only after its last month: $day", async ({ day: [m, d], late, overdue }) => {
+    on(m, d)
+    await withSolution(ROAD, async () => {
+      expect(within(nowCard()).getAllByRole("listitem").map((li) => li.textContent)).toEqual(overdue)
+      expect(within(nowCard()).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+      // One on the whole road, and it is the Now step's.
+      expect(within(section("Roadmap")).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+      expect(within(nowStepCard()).queryAllByText("Late")).toHaveLength(late ? 1 : 0)
+    })
+  })
+
+  it("shows the next step the newest open thread left, with its date and wait, until something picks it up", async () => {
+    on(11, 11)
+    const open = [entry("a", "2026-11-01", "Ask for the store list"), entry("b", "2026-11-08", "Load the store list"), entry("c", "2026-11-10", null), entry("f", "2026-11-20", "Dated ahead"), entry("g", "2026-11-11", "Another client's step", { solutionId: "s1", clientId: "c2" })]
+    await withJournal(open, async () => {
+      const card = nowCard()
+      expect(within(card).getByText("Left open in the journal").parentElement).toHaveTextContent("Left open in the journalLoad the store list8 Nov · waiting 3 days")
+      expect(card).not.toHaveTextContent("Ask for the store list")
+    })
+    cleanup()
+    // Picked up from an entry on no solution: the older thread is now the newest open one.
+    await withJournal([...open, entry("d", "2026-11-11", null, { follows: "b", solutionId: null, engagementId: "e4" })], async () => {
+      expect(within(nowCard()).getByText("Left open in the journal").parentElement).toHaveTextContent("Ask for the store list1 Nov · waiting 10 days")
+      expect(nowCard()).not.toHaveTextContent("Load the store list")
+    })
+    cleanup()
+    await withJournal([...open.slice(1, 2), entry("e", "2026-11-11", null, { follows: "b" })], async () => {
+      expect(screen.queryByText("Left open in the journal")).not.toBeInTheDocument()
+    })
+  })
+
+  it("shows none of it while presenting", async () => {
+    on(12, 1)
+    nav.search = "?present=1"
+    await withJournal([entry("a", "2026-11-01", "Ask for the store list")], async () => {
+      for (const words of ["Late", "Overdue", "Left open in the journal", "6.5 of 11 days used"]) expect(screen.queryByText(words)).not.toBeInTheDocument()
+    })
+    cleanup()
+    await withSolution(paidByOpportunity, async () => {
+      expect(nowCard()).not.toHaveTextContent("The solution's contract")
+      expect(within(nowCard()).queryByRole("listitem")).not.toBeInTheDocument()
     })
   })
 })

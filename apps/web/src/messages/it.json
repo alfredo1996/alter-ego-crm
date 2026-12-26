@@ -3644,8 +3644,12 @@
       "noTasks": "Nessuna attività aperta su questo contratto.",
       "openInTasks": "Apri in Attività",
       "noContract": "Ancora nessun contratto: giorni e attività seguono quando la trattativa è vinta.",
-      "nobody": "Ancora nessuno paga questo passo."
+      "nobody": "Ancora nessuno paga questo passo.",
+      "solutionContract": "Contratto della soluzione · {rest}",
+      "leftOpen": "Rimasto in sospeso nel diario",
+      "waiting": "{days, plural, =0 {registrato oggi} one {in attesa da # giorno} other {in attesa da # giorni}}"
     },
+    "late": "In ritardo",
     "pipeline": {
       "title": "Prossimi passi in pipeline",
       "explain": "Ogni passo indica la trattativa che c'è dietro. Una volta vinta, il passo segue il suo contratto: giorni, fatture e andamento.",
