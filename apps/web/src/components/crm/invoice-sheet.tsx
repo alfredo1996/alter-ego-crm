@@ -61,6 +61,7 @@ import {
   invoicePeriodProblem,
   invoiceStatus,
   invoiceSuggestions,
+  monthInProgress,
   outstanding,
   periodMonths,
   rangeSuggestion,
@@ -686,6 +687,11 @@ function InvoiceForm({
     currentMonth,
     t,
   )
+  // The month being worked is never suggested: with hours in it, "€0.00 not yet invoiced" would mislead.
+  const working = base.months.find((m) => m.yearMonth === currentMonth && covered.includes(currentMonth))
+  const workedSoFar = working?.hours ?? 0
+  const inProgress = suggestion.amount === 0 && workedSoFar > 0
+  const leftNow = monthInProgress(base, currentMonth).left
   const own = engagements.filter((e) => e.clientId === clientId)
   const toInvoice = (b: ClientBilling | null) => Math.max(0, b?.toInvoice ?? 0)
   const unpaidNow = outstanding(customerInvoices)
@@ -1188,7 +1194,13 @@ function InvoiceForm({
                             ) : (
                               <>
                                 {t("invoices.sheet.beforeVat")} {fromFile && `${t("fill.invoice.netHint")} `}
-                                {parts ?? (
+                                {parts ?? (inProgress ? (
+                                  t(working?.invoiced ? "invoices.sheet.inProgressLeft" : "invoices.sheet.inProgress", {
+                                    month: formatYearMonth(currentMonth, "MMMM"),
+                                    hours: workedSoFar,
+                                    amount: eurCents(leftNow),
+                                  })
+                                ) : (
                                   <>
                                     {opened
                                       ? t("invoices.sheet.notCovered", { amount: eurCents(suggestion.amount) })
@@ -1196,7 +1208,7 @@ function InvoiceForm({
                                     {/* Hours only when they are what the figure is worth: no month partly invoiced. */}
                                     {suggestion.amount === suggestion.logged && ` (${suggestion.hours} h)`}
                                   </>
-                                )}
+                                ))}
                                 .
                                 {values.amount !== null && suggestion.amount > 0 && net !== suggestion.amount && (
                                   <>
@@ -1207,7 +1219,12 @@ function InvoiceForm({
                               </>
                             )}
                           </FormDescription>
-                          {!credit && net !== null && net > 0 && net !== suggestion.amount && (
+                          {!credit && inProgress && net !== null && net > leftNow && (
+                            <p className="text-[0.8rem] text-muted-foreground">
+                              {t("invoices.sheet.moreThanHours", { amount: eurCents(net - leftNow) })}
+                            </p>
+                          )}
+                          {!credit && !inProgress && net !== null && net > 0 && net !== suggestion.amount && (
                             <p className="text-[0.8rem] text-muted-foreground">
                               {net < suggestion.amount
                                 ? t("invoices.sheet.lessThanHours", { amount: eurCents(suggestion.amount - net) })

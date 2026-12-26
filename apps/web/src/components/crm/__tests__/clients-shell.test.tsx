@@ -10,38 +10,30 @@ import { createTranslator } from "next-intl"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { catalogs } from "@/messages"
+import { goTo } from "@/test-utils/next-address"
 
 import { ClientsShell, describeClientDeletion } from "../clients-shell"
 import { solution } from "./solution-fixtures"
 
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
 const off = vi.hoisted(() => new Set<string>())
 vi.mock("@/modules", async (actual) => ({
   ...(await actual<Record<string, unknown>>()),
   isModuleOn: (id: string) => !off.has(id),
 }))
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 const DATA: Record<string, unknown> = {}
+const writes: [string, unknown[]][] = []
 vi.mock("@/lib/backend", () => ({
-  getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(DATA[String(method)] ?? []) }) }),
+  getBackend: () => ({
+    db: new Proxy({}, {
+      get: (_db, method) => (...args: unknown[]) => {
+        if (!String(method).startsWith("get")) writes.push([String(method), args])
+        return Promise.resolve(DATA[String(method)] ?? [])
+      },
+    }),
+  }),
 }))
 
 const at = new Date(2026, 0, 1)
@@ -77,8 +69,7 @@ afterEach(() => off.clear())
 beforeEach(() => {
   DATA.getTimecards = []
   DATA.getJournal = []
-  url.search = ""
-  replace.mockClear()
+  goTo("/clients")
   DATA.getClients = [
     client("lumen", "Lumen Srl", { contactName: "Paolo Neri", email: "admin@lumen.example", vatNumber: "IT09317460961" }),
     client("nordwind", "Nordwind Retail S.p.A.", { contactName: "Marta Keller, procurement", vatNumber: "IT04821930157" }),
@@ -130,7 +121,7 @@ beforeEach(() => {
 
 async function show(search = "") {
   cleanup()
-  url.search = search
+  goTo(`/clients${search}`)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ClientsShell />
@@ -250,7 +241,7 @@ describe("the Clients page", () => {
     await show()
     expect(screen.getByRole("tab", { name: "All 5", selected: true })).toBeInTheDocument()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Prospects 1" }), { button: 0 })
-    expect(replace).toHaveBeenLastCalledWith("/clients?status=prospect", { scroll: false })
+    expect(address()).toBe("/clients?status=prospect")
     expect(await screen.findByRole("tab", { name: "Prospects 1", selected: true })).toBeInTheDocument()
     expect(cards()).toEqual(["Orto Foods Srl"])
 
@@ -305,6 +296,60 @@ describe("the Clients page", () => {
     )
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(more).toHaveFocus())
+  })
+
+  const openMore = async (name: string, item: string) => {
+    const more = within(card(name)).getByRole("button", { name: `More actions for ${name}` })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }))
+  }
+
+  it.each([
+    ["Vela Analytics Srl", true, false],
+    ["Ostwind Foods", false, true],
+  ])("makes %s active or inactive from Edit Client", async (name, was, becomes) => {
+    writes.length = 0
+    await show()
+    await openMore(name, "Edit Client")
+    const dialog = await screen.findByRole("dialog", { name: "Edit Client" })
+    const active = within(dialog).getByRole("switch", { name: "Active" })
+    expect(active).toHaveAttribute("aria-checked", String(was))
+    fireEvent.click(active)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(writes.find(([m]) => m === "updateClient")?.[1][2]).toEqual(expect.objectContaining({ name, isActive: becomes })))
+  })
+
+  it("has no Active switch on a new client", async () => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "New Client" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Client" })
+    expect(within(dialog).queryByRole("switch")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["paid into a company account", { paidDate: day("2026-10-02"), paidAccountId: "main" }, /invoices paid into a company account/],
+    ["in Fatture in Cloud", { fic: { id: 1 } }, /invoices in Fatture in Cloud/],
+  ])("says up front that a client with an invoice %s cannot be deleted, and links it", async (_, extra, why) => {
+    DATA.getInvoices = [invoice("10/2026", "nordwind", { amount: 4160, vat: 915.2, ...extra })]
+    await show()
+    await openMore("Nordwind Retail S.p.A.", "Delete Client")
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(confirm).toHaveTextContent(why)
+    expect(within(confirm).getByRole("link", { name: "Invoice 10/2026" })).toHaveAttribute("href", "/invoices?open=10/2026")
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    expect(within(confirm).getByRole("button", { name: "OK" })).toBeInTheDocument()
+  })
+
+  it.each([
+    ["closed against a credit note", { paidDate: day("2026-10-02"), paidAccountId: "non-cash" }],
+    ["paid with no account recorded", { paidDate: day("2026-10-02"), paidAccountId: null }],
+  ])("still offers Delete for a client whose invoice is %s", async (_, extra) => {
+    DATA.getInvoices = [invoice("10/2026", "nordwind", { amount: 4160, vat: 915.2, ...extra })]
+    await show()
+    await openMore("Nordwind Retail S.p.A.", "Delete Client")
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(within(confirm).getByRole("button", { name: "Delete" })).toBeInTheDocument()
   })
 
   it("says so when there are no clients yet, with one New Client button", async () => {

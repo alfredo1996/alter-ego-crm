@@ -671,6 +671,8 @@
       "beforeVat": "Before VAT.",
       "notCovered": "Not covered by your other invoices in these months: {amount}",
       "notYetInvoiced": "Not yet invoiced in these months: {amount}",
+      "inProgress": "{month} is still in progress: {hours} h logged so far",
+      "inProgressLeft": "{month} is still in progress: {hours} h logged so far, {amount} left to invoice",
       "lessThanHours": "{amount} less than the hours: {amount} stays to invoice.",
       "moreThanHours": "{amount} more than the hours: counts as invoiced beyond the hours.",
       "moreThanNet": "More than {number}'s net ({amount}).",
@@ -1949,7 +1951,7 @@
       "helpAccount": "{refund, select, yes {Money back into} other {Paid from}} {account}: a row in the Cash Book and its balance.",
       "helpCard": "Paid with your own card: the SRL owes it to you (SRL Owes You). No company account moves.",
       "helpUnpaidDoc": "A supplier invoice to pay later: it shows in You Owe Suppliers. Pay it in the Cash Book with Supplier Invoice Payment.",
-      "helpUnpaid": "Not paid from a company account. For a supplier invoice to pay later, add its number under Document: it then shows in You Owe Suppliers.",
+      "helpUnpaid": "Not paid from a company account. Add the supplier's document number: the cost then shows in You Owe Suppliers.",
       "helpNoAccounts": "Add your company accounts in the Cash Book to say which one paid.",
       "helpWhichAccount": "Which account paid it, or your own card.",
       "descPay": "A payment of \"{name}\": the Plan counts it instead of the estimate.",
@@ -2001,7 +2003,8 @@
       "estimate": "Recurring Estimate",
       "estimateHint": "The Plan counts it every period, until a payment stands for it.",
       "filesRemoved": "Its {count} invoice {count, plural, one {file is} other {files are}} removed when you save.",
-      "notes": "Notes (optional)"
+      "notes": "Notes (optional)",
+      "needDocument": "Enter the document number, so the cost shows in You Owe Suppliers. Paid already? Change Paid From."
     },
     "nounRecurring": "Recurring Cost",
     "recurring": {
@@ -2544,7 +2547,8 @@
     "menu": {
       "more": "More actions for {title}",
       "edit": "Edit Opportunity",
-      "delete": "Delete Opportunity"
+      "delete": "Delete Opportunity",
+      "createContract": "Create Contract"
     },
     "card": {
       "overdue": "Overdue",
@@ -2643,6 +2647,9 @@
       "meetings": "{n, plural, one {# meeting} other {# meetings}}",
       "invoices": "{n, plural, one {# invoice} other {# invoices}}",
       "solutions": "{n, plural, one {# solution} other {# solutions}}",
+      "hasCash": "This client has invoices paid into a company account, so it can't be deleted: your Cash Book balances would change. Mark these invoices unpaid first: ",
+      "hasFic": "This client has invoices in Fatture in Cloud, so it can't be deleted. Delete those documents there, open each invoice here once, then delete the client: ",
+      "invoice": "Invoice {number}",
       "journal": "{n, plural, one {# journal entry on no solution} other {# journal entries on no solution}}"
     },
     "card": {
@@ -2691,7 +2698,8 @@
       "contact": "Contact person",
       "contactPlaceholder": "e.g. Maria Rossi",
       "phone": "Phone",
-      "create": "Create Client"
+      "create": "Create Client",
+      "active": "Active"
     }
   },
   "contracts": {
@@ -2969,7 +2977,7 @@
     "since": "Client since {month}",
     "vat": "VAT <mono>{vat}</mono>",
     "moreActions": "More actions",
-    "marginLine": "{margin} on {revenue} billed",
+    "marginLine": "{margin} on {revenue} revenue",
     "unpaid": "{n, plural, one {# invoice} other {# invoices}} unpaid, {late} · <link>See Invoices</link>",
     "lastMeeting": "Last meeting{health, select, none {} other { {health}}} · {date}",
     "noneOverdue": "none overdue",
@@ -3017,6 +3025,7 @@
       "noHours": "No hours logged yet: log them on Hours, or ask Claude (log_time).",
       "noEnded": "No ended month logged yet.",
       "allInvoiced": "Ended months are all invoiced.",
+      "monthInvoiced": "{month} is all invoiced",
       "ahead": "Invoiced {amount} more than the hours, usually an invoice in advance.",
       "closesAt": " At plan {month} closes at {amount} on {day}.",
       "net": "{amount} net"
@@ -3213,7 +3222,9 @@
     },
     "delete": {
       "title": "Delete Collaborator",
-      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan."
+      "description": "\"{name}\" is deleted, and its fixed fee leaves the Plan.",
+      "hasDays": "“{name}” has days logged, so they can't be deleted.{active, select, yes { Make them Inactive instead.} other { They are already Inactive.}}",
+      "makeInactive": "Make Inactive"
     },
     "type": {
       "freelancer": "Freelancer",
@@ -3256,10 +3267,12 @@
       "missing": "{n, plural, one {{months} not invoiced} other {{months} not invoiced}}",
       "all": "All invoiced",
       "of": "{invoiced} of {plan}",
-      "earlier": "{title}: {gap} not invoiced ({months})",
+      "earlier": "{title}: {gap} not invoiced (<months></months>)",
       "soFar": "Q{q} so far",
       "last": "Last quarter",
-      "quarter": "Q{q}"
+      "quarter": "Q{q}",
+      "add": "{value}: add {name}'s cost for {month}",
+      "open": "{ref}: open the cost"
     },
     "form": {
       "newTitle": "New Collaborator",
@@ -3600,8 +3613,12 @@
       "noTasks": "No open tasks on this contract.",
       "openInTasks": "Open in Tasks",
       "noContract": "No contract yet: days and tasks follow once the opportunity is won.",
-      "nobody": "Nothing pays for this step yet."
+      "nobody": "Nothing pays for this step yet.",
+      "solutionContract": "The solution's contract · {rest}",
+      "leftOpen": "Left open in the journal",
+      "waiting": "{days, plural, =0 {logged today} one {waiting # day} other {waiting # days}}"
     },
+    "late": "Late",
     "pipeline": {
       "title": "Next Steps in the Pipeline",
       "explain": "Each step names the opportunity behind it. Once won, the step follows its contract: days, invoices and health.",
@@ -3813,6 +3830,7 @@
       "timeOffDays": "Time off, {month}: {n, plural, one {# day} other {# days}}{hasReason, select, yes {, {reason}} other {}}",
       "timeOffNone": "Time off, {month}: none. Click to type days off",
       "timeOffBad": "Type a number of days, like 2 or 2.5.",
+      "notANumber": "Type a number, like 2 or 2.5.",
       "available": "Available",
       "availableHint": "weekdays less time off",
       "youPlan": "You plan",

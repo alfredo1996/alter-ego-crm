@@ -243,7 +243,8 @@ export function EngagementFormDialog({
               notes: engagement.notes,
               ...(reopen && { isActive: true, ...endFields(null) }),
             }
-          : { ...EMPTY, ...prefill, unit: prefill?.unit ?? "day" },
+          : // This month unless prefilled: a contract with no start plans days in past months.
+            { ...EMPTY, startMonth: format(new Date(), "yyyy-MM"), ...prefill, unit: prefill?.unit ?? "day" },
       ),
     )
   }, [open, engagement, prefill, reopen, form])

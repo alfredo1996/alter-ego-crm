@@ -1,4 +1,5 @@
 /** The browser tab's title follows the language and the route: set by the LocaleProvider, not by each page. */
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { act, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -64,6 +65,36 @@ describe("tab title", () => {
   it.each(["/invoices/xyz", "/settings/foo"])("%s, no route of the app, reads the brand", (path) => {
     show(path, "it")
     expect(document.title).toBe("Alter Ego")
+  })
+
+  it.each([
+    ["/clients/c1", "Client"],
+    ["/solutions/s1", "Solution"],
+    ["/accounts/a1", "Account"],
+    ["/contracts/e1", "Contract"],
+  ])("%s reads the record's name once it is loaded, and %s again after leaving", (path, word) => {
+    function Page({ name }: { name?: string }) {
+      useRecordTitle(name)
+      return null
+    }
+    pathname = path
+    const view = render(<LocaleProvider><Page /></LocaleProvider>)
+    expect(document.title).toBe(word)
+    view.rerender(<LocaleProvider><Page name="Nordwind" /></LocaleProvider>)
+    expect(document.title).toBe("Nordwind")
+    view.rerender(<LocaleProvider>{null}</LocaleProvider>)
+    expect(document.title).toBe(word)
+  })
+
+  // The title's getter collapses spaces: a name written as stored would never equal it, and the observer would loop.
+  it("writes a record's name with its spaces collapsed", () => {
+    function Page() {
+      useRecordTitle(" Nordwind \n Retail ")
+      return null
+    }
+    pathname = "/clients/c1"
+    render(<LocaleProvider><Page /></LocaleProvider>)
+    expect(document.title).toBe("Nordwind Retail")
   })
 
   it("leaves the docs to their own title", () => {

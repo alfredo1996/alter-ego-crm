@@ -218,7 +218,7 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
                         <li key={c.from} className="flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
                           <span className="font-medium">{t("collaborators.form.changeFrom", { month: mon(c.from) })}</span>
                           <span className="flex-1 tabular-nums">{t("collaborators.form.amountMonth", { amount: eur(c.amount) })}</span>
-                          <Button type="button" variant="ghost" size="sm" aria-label={t("collaborators.form.removeChange", { month: mon(c.from) })} onClick={() => setChanges(changes.filter((x) => x !== c))}>
+                          <Button type="button" variant="ghost" size="sm" aria-label={t("collaborators.form.removeChange", { month: mon(c.from) })} data-edit onClick={() => setChanges(changes.filter((x) => x !== c))}>
                             {t("collaborators.form.remove")}
                           </Button>
                         </li>

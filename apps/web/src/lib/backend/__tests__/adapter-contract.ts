@@ -687,6 +687,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         const created = await db.createClient(userId, { name: "Dormant Client" })
         const updated = await db.updateClient(userId, created.id, { isActive: false })
         expect(updated.isActive).toBe(false)
+        await db.updateClient(userId, created.id, { isActive: true })
+        expect((await db.getClients(userId)).find((c) => c.id === created.id)?.isActive).toBe(true)
       })
     })
 
@@ -780,6 +782,11 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect(won.engagementId).toBe(engagement.id)
         expect(won.closedAt).toBeInstanceOf(Date)
         expect(engagement.opportunityId).toBe(opportunity.id)
+      })
+
+      it.each(["won", "lost"] as const)("stamps the close date on a deal created as %s", async (stage) => {
+        const created = await db.createOpportunity(userId, baseInput({ title: "Born closed", stage }))
+        expect(created.closedAt).toBeInstanceOf(Date)
       })
 
       it("records why a deal was lost", async () => {

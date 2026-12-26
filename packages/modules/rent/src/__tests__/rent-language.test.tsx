@@ -50,7 +50,8 @@ function show(lang: AppLanguage) {
           costs={[]}
           accounts={[{ id: "a1", name: "Bank One" }]}
           figures={() => ({ income: 8400, costs: 1000, result: 7400 })}
-          costCentresHref="/cash-book"
+          costCentresHref={() => "/cash-book"}
+          onOpenPayment={() => {}}
           onReturnDeposit={() => {}}
           onCashBookChanged={() => {}}
           today="2026-10-15"

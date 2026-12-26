@@ -12,11 +12,11 @@ import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { badgeVariants } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
+import { pushInPlace, useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { format, subMonths } from "date-fns"
 import { ChevronRight, Plus } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useMemo, useState } from "react"
 
@@ -41,6 +41,7 @@ import {
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
+  monthInProgress,
   outstanding,
 } from "@/lib/invoices"
 
@@ -94,8 +95,7 @@ export function BillingShell() {
   const { data: engagements = [] } = engagementsQuery
   const { data: invoices = [] } = invoicesQuery
   const { data: timecards = [] } = timecardsQuery
-  const router = useRouter()
-  const params = useSearchParams()
+  const [params, go] = useViewParams()
   // The one editor: every entry point sets this, nothing edits inline.
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   // Back from an invoice's file lands on that invoice.
@@ -141,18 +141,9 @@ export function BillingShell() {
     // Next scrolls to #invoices once, on arrival, while the spinner still stands
     // in for the cards: scroll again once they exist.
     if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
-  }, [loaded])
+  }, [loaded, params])
   if (gate) return gate
 
-  const go = (patch: Record<string, string | null>) => {
-    const next = new URLSearchParams(params.toString())
-    for (const [key, value] of Object.entries(patch)) {
-      if (value) next.set(key, value)
-      else next.delete(key)
-    }
-    const query = next.toString()
-    router.replace(query ? `/invoices?${query}` : "/invoices", { scroll: false })
-  }
   const statusParam = params.get("status")
   const tab = TAB_KEYS.find((k) => k !== "all" && k === statusParam) ?? "all"
   const customer = params.get("customer")
@@ -347,7 +338,16 @@ function Summary({
   )
   // To the Overdue tab, whatever tab, customer or search the table was on.
   const overdueLink = (className?: string) => (
-    <Link href="/invoices?status=overdue#invoices" onClick={onOverdue} className={cn(OVERDUE_PILL, className)}>
+    <Link
+      href="/invoices?status=overdue#invoices"
+      onClick={(e) => {
+        onOverdue()
+        pushInPlace(e)
+        // Again when the tab has rendered (the effect above); this one is for a click already on that address.
+        // Not on a modified click: that one opens a new tab, and this page stays where it is.
+        if (e.defaultPrevented) document.getElementById("invoices")?.scrollIntoView()
+      }}
+      className={cn(OVERDUE_PILL, className)}>
       {t("invoices.overdueCount", { count: overdue })}
     </Link>
   )
@@ -469,16 +469,16 @@ function readyItems({
   const month = rows
     .flatMap((r) => {
       const m = r.billing.months.find((b) => b.yearMonth === currentMonth)
-      const logged = m?.logged ?? 0
-      // An invoice in advance already covers the month, as the chart reads it: nothing to offer until it ends.
-      return m && logged > 0 && m.invoices.length === 0 ? [{ r, m, logged }] : []
+      // What invoices on the month, one in advance too, do not cover yet.
+      const { left } = monthInProgress(r.billing, currentMonth)
+      return m && left > 0 ? [{ r, m, left }] : []
     })
-    .sort((a, b) => b.logged - a.logged)
+    .sort((a, b) => b.left - a.left)
     .map(
-      ({ r, m, logged }): ReadyItem => ({
+      ({ r, m, left }): ReadyItem => ({
         key: `${r.client.id}-${currentMonth}`,
         name: r.client.name,
-        amount: logged,
+        amount: left,
         vat: m.vatShare > 0,
         period: formatYearMonth(currentMonth, "MMM yyyy"),
         periodLong: formatYearMonth(currentMonth, "MMMM yyyy"),

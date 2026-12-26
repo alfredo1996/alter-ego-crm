@@ -115,6 +115,7 @@
     "payment": {
       "title": "Record Payment",
       "forMonth": "For Month",
+      "recorded": "{amount} recorded for {tenant}, {month}.",
       "forMonthHint": "The month this pays for, whatever day it arrived.",
       "account": "Account",
       "pickAccount": "Pick an account",
@@ -165,6 +166,7 @@
       "pickTenant": "Pick a tenant",
       "addTenantFirst": "Add a tenant first",
       "property": "Property",
+      "roomTaken": "Already let to {names} in these dates. You can still save.",
       "propertyHint": "Pick a house, or type a new name to add one. It's also the cost centre.",
       "room": "Room (optional)",
       "rent": "Rent a Month",

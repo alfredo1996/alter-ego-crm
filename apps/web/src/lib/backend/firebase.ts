@@ -45,6 +45,7 @@ import { normalizeAmendments } from "@/lib/engagements"
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, storedFiles } from "@/lib/invoice-files"
 import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
+import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   assignmentFields,
@@ -1213,7 +1214,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
         nextActionNote: input.nextActionNote ?? null,
         notes: input.notes ?? null,
         lostReason: null,
-        closedAt: null,
+        closedAt: isOpen(input) ? null : now(),
         engagementId: null,
         createdAt: now(),
         updatedAt: now(),

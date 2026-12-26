@@ -10,6 +10,7 @@ import {
   setDate,
 } from "date-fns"
 
+import { invoicePaidInto } from "@/lib/cash-book"
 import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractUnit, countIn, hoursToDays, inContractUnit, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
@@ -41,6 +42,17 @@ export const invoiceClientId: (
  * reuse `eur` from the kernel (whole euros). Hours × rate can carry cents too.
  */
 export { eurCents } from "@alter-ego/kernel/currency"
+
+/**
+ * Why deleteClient will refuse a client with these invoices, and which of them do it: money on a
+ * company account (CLIENT_HAS_CASH) first, then Fatture in Cloud (CLIENT_HAS_FIC). null = it goes through.
+ */
+export function clientDeletionBlock(invoices: readonly Invoice[]): { reason: "cash" | "fic"; invoices: Invoice[] } | null {
+  const cash = invoices.filter(invoicePaidInto)
+  if (cash.length) return { reason: "cash", invoices: cash }
+  const fic = invoices.filter((i) => i.fic)
+  return fic.length ? { reason: "fic", invoices: fic } : null
+}
 
 /**
  * What the client actually owes: imponibile plus the VAT as charged.
@@ -360,6 +372,21 @@ export function clientBilling(input: {
     thisMonth: current?.logged ?? 0,
     thisMonthHours: current?.hours ?? 0,
   }
+}
+
+/**
+ * What is left to invoice of the month being worked: its logged value less what its invoices
+ * cover, never below 0. covered: an invoice is on the month and leaves nothing, so none is offered.
+ * An invoice over several months leaves nothing until the month ends: its share is only an even
+ * one until then. One a credit note cancels covers nothing.
+ * The month is still "so far": thisMonth stays the logged value.
+ */
+export function monthInProgress(billing: ClientBilling, currentMonth: string): { left: number; covered: boolean } {
+  const month = billing.months.find((m) => m.yearMonth === currentMonth)
+  if (!month || month.left === null) return { left: 0, covered: false }
+  const invoiced = month.invoiced > 0
+  const left = invoiced && month.invoices.some((i) => periodMonths(i).length > 1) ? 0 : Math.max(0, month.left)
+  return { left, covered: invoiced && left === 0 }
 }
 
 // ─── Billing by contract: a client's invoices split over its contracts ──────

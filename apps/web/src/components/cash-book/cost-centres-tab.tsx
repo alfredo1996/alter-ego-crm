@@ -5,6 +5,7 @@ import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { StatusPill, type Tone } from "@alter-ego/ui/page/status-pill"
 import { cn } from "@alter-ego/ui/utils"
+import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useId, useMemo, useState } from "react"
 
@@ -33,7 +34,9 @@ export function CostCentresTab({
   accountName: string | null
 }) {
   const t = useTranslations()
-  const [period, setPeriod] = useState<"month" | "year">("month")
+  // Rent's link asks for the year (?period=year): its figures are a year's.
+  const params = useSearchParams()
+  const [period, setPeriod] = useState<"month" | "year">(() => (params.get("period") === "year" ? "year" : "month"))
   const year = ym.slice(0, 4)
   const from = period === "month" ? `${ym}-01` : `${year}-01-01`
   const to = period === "month" ? monthEnd(ym) : `${year}-12-31`

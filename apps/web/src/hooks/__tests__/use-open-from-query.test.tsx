@@ -13,7 +13,7 @@ describe("useOpenFromQuery", () => {
     expect(open).not.toHaveBeenCalled()
     rerender({ ready: true })
     rerender({ ready: true })
-    expect(open).toHaveBeenCalledExactlyOnceWith("c1")
+    expect(open).toHaveBeenCalledExactlyOnceWith("c1", expect.any(URLSearchParams))
     expect(window.location.pathname + window.location.search).toBe("/costs")
   })
 

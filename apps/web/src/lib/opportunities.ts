@@ -46,7 +46,7 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
-export function isOpen(opportunity: Opportunity): boolean {
+export function isOpen(opportunity: Pick<Opportunity, "stage">): boolean {
   return opportunity.stage !== "won" && opportunity.stage !== "lost"
 }
 

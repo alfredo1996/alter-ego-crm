@@ -7,6 +7,7 @@ import { byActiveThenName } from "@/lib/collaborators"
 import { CONTRACT_HAS_HOURS, normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
 import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
+import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   capacityDocSchema,
@@ -713,7 +714,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       nextActionNote: input.nextActionNote ?? null,
       notes: input.notes ?? null,
       lostReason: null,
-      closedAt: null,
+      closedAt: isOpen(input) ? null : now,
       engagementId: null,
       createdAt: now,
       updatedAt: now,

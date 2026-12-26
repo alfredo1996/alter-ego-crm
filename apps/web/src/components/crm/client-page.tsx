@@ -14,6 +14,7 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Timeline } from "@alter-ego/ui/page/timeline"
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import {
@@ -35,7 +36,7 @@ import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { InvoicedChart, invoicedMonths } from "@/components/crm/billing-shell"
 import { CLIENT_STATUS, clientStatus } from "@/components/crm/client-card"
 import { ClientFormDialog } from "@/components/crm/client-form-dialog"
-import { describeClientDeletion } from "@/components/crm/clients-shell"
+import { ClientDeletionRefusal, describeClientDeletion } from "@/components/crm/clients-shell"
 import { ContractCard, useContractActions } from "@/components/crm/contract-card"
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
 import { InvoiceTable } from "@/components/crm/invoice-table"
@@ -65,11 +66,13 @@ import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burn
 import { contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
+  clientDeletionBlock,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
+  monthInProgress,
   outstanding,
   periodMonths,
   plannedBilling,
@@ -94,6 +97,7 @@ const SUMMARY_ROWS = 6
 const HORIZON_MONTHS = 36
 const MONEY = "text-right tabular-nums whitespace-nowrap"
 
+const NO_INVOICES: Invoice[] = []
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const round = (n: number) => Math.round(n * 100) / 100
 
@@ -112,7 +116,9 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const hasInvoicing = isModuleOn("accounting")
   const clientsQuery = useClients(userId)
   const engagementsQuery = useEngagements(userId)
-  const invoicesQuery = useInvoices(hasInvoicing ? userId : undefined)
+  const [deleting, setDeleting] = useState(false)
+  // Without Accounting they are read only once Delete is asked for: deleteClient refuses on stored invoices.
+  const invoicesQuery = useInvoices(hasInvoicing || deleting ? userId : undefined)
   const allocationsQuery = useAllocations(userId)
   const timecardsQuery = useTimecards(userId)
   const assignmentsQuery = useAssignments(userId)
@@ -125,7 +131,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const meetingsQuery = useMeetings(userId)
   const { data: clients = [] } = clientsQuery
   const { data: engagements = [] } = engagementsQuery
-  const { data: invoices = [] } = invoicesQuery
+  const { data: storedInvoices = NO_INVOICES } = invoicesQuery
+  const invoices = hasInvoicing ? storedInvoices : NO_INVOICES
   const { data: allocations = [] } = allocationsQuery
   const { data: timecards = [] } = timecardsQuery
   const { data: solutions = [] } = solutionsQuery
@@ -146,7 +153,6 @@ export function ClientPage({ clientId }: { clientId: string }) {
   // The one invoice editor: every entry point sets this, nothing edits inline.
   const [sheet, setSheet] = useState<InvoiceSheetState | null>(null)
   const [editingClient, setEditingClient] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const [taskForm, setTaskForm] = useState(false)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)
@@ -175,6 +181,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
     const burnDowns = computeBurnDown({ sources, allocations, fromMonth: currentMonth, months: HORIZON_MONTHS })
     return new Map(burnDowns.map((b) => [b.sourceId, b]))
   }, [own, clients, allocations, currentMonth])
+
+  useRecordTitle(clients.find((c) => c.id === clientId)?.name)
 
   const gate = pageState([
     clientsQuery,
@@ -212,6 +220,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
 
   const clientInvoices = invoices.filter((i) => invoiceClientId(i, engagements) === client.id)
   const owed = outstanding(clientInvoices)
+  const deletable = storedInvoices.filter((i) => invoiceClientId(i, engagements) === client.id)
+  const refused = clientDeletionBlock(deletable)
+  // As in pageState: a failed background refetch keeps what was read.
+  const invoicesUnread = invoicesQuery.data === undefined
   const overdue = clientInvoices.filter((i) => isInvoiceOverdue(i)).length
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
@@ -224,7 +236,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
   // Margin over the current quarter. The client's line rolls up every contract it has (a contract
   // with nobody on it costs 0); a contract shows its own table once it has a collaborator or logged days.
   const quarter = Math.floor((Number(currentMonth.slice(5)) - 1) / 3) + 1
-  const quarterLabel = `Q${quarter} ${currentMonth.slice(0, 4)}`
+  const quarterLabel = t("contracts.quarters.short", { q: quarter, year: currentMonth.slice(0, 4) })
   const allCollaborators = collaboratorsQuery.data ?? []
   const everyAssignment = assignmentsQuery.data ?? []
   const live = liveAssignments(everyAssignment, allCollaborators)
@@ -493,6 +505,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
               {active.length === 0 && !showClosedContracts && <EmptyPrompt variant="inline" title={t("clientPage.noActive")} />}
               {(showClosedContracts ? own : active).map((engagement) => (
                 <ContractCard
+                  hasHours={timecards.some((c) => c.engagementId === engagement.id && c.hours > 0)}
                   key={engagement.id}
                   engagement={engagement}
                   burn={burnDownById.get(engagement.id)}
@@ -529,7 +542,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
               hourly={active.length > 0 && active.every((e) => contractUnit(e) === "hour")}
               thisMonthValue={sum(planThisMonth.map((p) => p.value))}
               onRecord={record}
-              onCreate={() => setSheet({ kind: "record", clientId: client.id })}
+              onCreate={() =>
+                // Hours in the month being worked: the sheet opens on it, not on the last ended one.
+                setSheet({ kind: "record", clientId: client.id, ...(billing.thisMonth ? { from: currentMonth, to: currentMonth } : {}) })
+              }
             />
             <MonthsTable billing={billing} currentMonth={currentMonth} onOpen={openInvoice} />
           </section>
@@ -614,7 +630,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
                   const contract = m.engagementId ? engagementById.get(m.engagementId) : undefined
                   return {
                     key: m.id,
-                    date: `${m.date}${m.time ? ` ${m.time}` : ""}`,
+                    date: `${formatMeetingDate(m.date)}${m.time ? `, ${m.time}` : ""}`,
                     tone: m.health ? MEETING_HEALTH[m.health].tone : "neutral",
                     content: (
                       <>
@@ -709,14 +725,14 @@ export function ClientPage({ clientId }: { clientId: string }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={t("clients.delete.title")}
-        description={describeClientDeletion(
+        description={refused ? <ClientDeletionRefusal block={refused} /> : invoicesUnread && invoicesQuery.isError ? t("kit.loadFailed") : describeClientDeletion(
           t,
           client.name,
           own.length,
           clientOpportunities.length,
           clientTasks.length,
           clientMeetings.length,
-          clientInvoices.length,
+          deletable.length,
           clientSolutions.length,
           journal.filter((j) => j.clientId === client.id && !j.solutionId).length,
         )}
@@ -725,7 +741,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
           e.preventDefault()
           moreButton.current?.focus()
         }}
-        onConfirm={() => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
+        cancelLabel={refused ? t("amend.ok") : undefined}
+        onConfirm={refused || invoicesUnread ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
       />
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">
@@ -820,6 +837,7 @@ function Figures({
   const left = round(inContractUnit(sum(usages.map((u) => u.usage.left)), unit))
   const total = round(inContractUnit(sum(usages.map((u) => u.usage.total)), unit))
   const lastDay = formatDate(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
+  const now = monthInProgress(billing, currentMonth)
   return (
     // A 2×2 grid on a phone, as drawn (Client-phone.dc), so the values step down a size there.
     <section aria-label={t("clientPage.summary")} className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-sm:**:data-[slot=stat-value]:text-[22px]">
@@ -868,13 +886,15 @@ function Figures({
       />
       {invoicing && <StatCard
         label={t("clientPage.fig.next")}
-        value={ready.length ? eurCents(sum(ready.map((s) => s.amount))) : billing.thisMonth !== null ? eurCents(billing.thisMonth) : "—"}
+        value={ready.length ? eurCents(sum(ready.map((s) => s.amount))) : billing.thisMonth !== null && !now.covered ? eurCents(now.left) : "—"}
         detail={
           ready.length === 1
             ? t("clientPage.fig.readyOne", { period: invoicePeriodLabel(ready[0]), hours: ready[0].hours })
             : ready.length > 1
               ? t("clientPage.fig.readyMany", { n: ready.length })
-              : billing.thisMonth !== null
+              : now.covered
+                ? sentenceCase(t("clientPage.ready.monthInvoiced", { month: formatYearMonth(currentMonth, "MMMM") }))
+                : billing.thisMonth !== null
                 ? sentenceCase(t("clientPage.fig.soFar", { month: formatYearMonth(currentMonth, "MMMM"), hours: billing.thisMonthHours ?? 0, day: lastDay }))
                 : t("invoices.stat.noHours")
         }
@@ -922,6 +942,8 @@ function BillingHero({
           ? t("clientPage.ready.allInvoiced")
           : t("clientPage.ready.ahead", { amount: eurCents(-toInvoice) })
   const one = ready.length === 1 ? ready[0] : undefined
+  const now = monthInProgress(billing, currentMonth)
+  const done = !ready.length && now.covered
   return (
     <ContentCard id="ready" as="div" className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-col items-start gap-1.5">
@@ -929,7 +951,7 @@ function BillingHero({
           {ready.length ? t("clientPage.ready.label") : t("clientPage.ready.labelMonth")}
         </p>
         <p className="text-[28px] leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-          {eurCents(ready.length ? sum(ready.map((s) => s.amount)) : (billing.thisMonth ?? 0))}
+          {done ? sentenceCase(t("clientPage.ready.monthInvoiced", { month })) : eurCents(ready.length ? sum(ready.map((s) => s.amount)) : now.left)}
         </p>
         <p className="text-sm tabular-nums">
           {one
@@ -957,7 +979,7 @@ function BillingHero({
           </Button>
         ) : ready.length ? (
           <ReadyList items={ready} onRecord={onRecord} />
-        ) : (
+        ) : done ? null : (
           <Button size="lg" className="mt-3" onClick={onCreate}>
             <Plus aria-hidden /> {t("invoices.create")}
           </Button>

@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 
 import { readXlsx } from "@/lib/xlsx"
+import { goTo } from "@/test-utils/next-address"
 
 import { CashBookShell } from "../cash-book-shell"
 
@@ -85,12 +86,6 @@ const WRITES: Record<string, unknown> = {
 const off = vi.hoisted(() => new Set<string>())
 vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
-/** The page's query string: Month End links to ?tab= and ?month=. */
-const url = vi.hoisted(() => ({ search: "" }))
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(url.search),
-}))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({
     db: new Proxy({}, { get: (_db, method) => WRITES[String(method)] ?? (() => Promise.resolve(DATA[String(method)] ?? [])) }),
@@ -108,7 +103,6 @@ afterAll(() => vi.useRealTimers())
 beforeEach(() => {
   off.clear()
   reset()
-  url.search = ""
   localStorage.clear()
   createCompanyMovement.mockReset().mockResolvedValue({ id: "new" })
   updateCompanyAccount.mockReset().mockResolvedValue(undefined)
@@ -636,6 +630,16 @@ describe("CashBookShell, costs and loans", () => {
     expect(within(edit).getByText("Total paid:")).toHaveTextContent("€976.00")
   })
 
+  it.each([
+    ["", "October 2026"],
+    ["&period=year", "Year 2026"],
+  ])("opens Cost Centres from a link on the period it asks for (%s)", async (query, pressed) => {
+    goTo(`/cash-book?tab=centres${query}`)
+    await show()
+    const panel = within(await screen.findByRole("tabpanel", { name: "Cost Centres" }))
+    expect(panel.getByRole("button", { pressed: true })).toHaveTextContent(pressed)
+  })
+
   it("gives each cost centre its gain or loss, deposits and loans apart", async () => {
     await show()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Cost Centres" }))
@@ -770,25 +774,61 @@ describe("CashBookShell, costs and loans", () => {
   })
 
   it("opens on the tab and month a link asks for, and ignores what it does not know", async () => {
-    url.search = "?tab=chase&month=2026-09"
+    goTo("/cash-book?tab=chase&month=2026-09")
     await show()
     expect(screen.getByRole("tab", { name: /To Chase/ })).toHaveAttribute("aria-selected", "true")
     expect(screen.getByText("Invoice 14/2026 paid on 15/09/2026, no account")).toBeInTheDocument()
     expect(screen.getByText("September 2026")).toBeInTheDocument()
     cleanup()
 
-    url.search = "?tab=movements&month=2026-09"
+    goTo("/cash-book?tab=movements&month=2026-09")
     await show()
     expect(screen.getByRole("region", { name: "September 2026 totals" })).toBeInTheDocument()
     cleanup()
 
-    // An unknown tab, a month that is not one, a month still to come: the page's own start.
-    for (const search of ["?tab=ledger&month=2026-13", "?month=2026-11", "?month=sept"]) {
-      url.search = search
+    // An unknown tab, or a month that is not one: the page's own start.
+    for (const search of ["?tab=ledger&month=2026-13", "?month=2026-00", "?month=9999-12", "?month=0000-01", "?month=sept&account=nope"]) {
+      goTo(`/cash-book${search}`)
       await show()
       expect(screen.getByRole("tab", { name: "Movements" })).toHaveAttribute("aria-selected", "true")
       expect(screen.getByRole("region", { name: "October 2026 totals" })).toBeInTheDocument()
       cleanup()
     }
+  })
+})
+
+describe("the Cash Book's view is in the address", () => {
+  const chosen = (name: string | RegExp) => expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true")
+
+  it("writes the tab, the month and the account, keeps what else is there, and leaves the default clean", async () => {
+    goTo("/cash-book?present=1")
+    await show()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Owed & Held" }))
+    expect(window.location.search).toBe("?present=1&tab=owed")
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }))
+    expect(window.location.search).toBe("?present=1&tab=owed&month=2026-09")
+    await pick(document.body, "Account", "Second Bank")
+    expect(window.location.search).toBe("?present=1&tab=owed&month=2026-09&account=second")
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }))
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Movements" }))
+    await pick(document.body, "Account", "All accounts")
+    expect(window.location.search).toBe("?present=1")
+  })
+
+  it("opens the address as it was left, a month stepped ahead included", async () => {
+    goTo("/cash-book?tab=owed&month=2026-11&account=second")
+    await show()
+    chosen("Owed & Held")
+    expect(screen.getByText("November 2026")).toBeInTheDocument()
+    expect(screen.getByRole("combobox", { name: "Account" })).toHaveTextContent("Second Bank")
+  })
+
+  it("follows a link to a tab while already on the page", async () => {
+    await show()
+    chosen("Movements")
+    act(() => goTo("/cash-book?tab=owed"))
+    chosen("Owed & Held")
+    act(() => goTo("/cash-book"))
+    chosen("Movements")
   })
 })
