@@ -3,6 +3,7 @@ import * as React from "react"
 
 import { buttonVariants } from "./button"
 import { cn } from "../utils"
+import { useReturnFocus } from "./use-return-focus"
 
 const AlertDialog = AlertDialogPrimitive.Root
 
@@ -25,13 +26,14 @@ const AlertDialogOverlay = React.forwardRef<
 ))
 AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName
 
-const AlertDialogContent = React.forwardRef<
+// Its own component under the Portal, so it remembers the opener of each opening.
+// As Dialog: a gutter on a phone, rounded at every width, and a scroll of its own when taller than the screen.
+const AlertDialogPanel = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
-    {/* As Dialog: a gutter on a phone, rounded at every width, and a scroll of its own when taller than the screen. */}
+>(({ className, ...props }, ref) => {
+  const onCloseAutoFocus = useReturnFocus(props.onCloseAutoFocus)
+  return (
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
@@ -39,7 +41,19 @@ const AlertDialogContent = React.forwardRef<
         className
       )}
       {...props}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
+  )
+})
+AlertDialogPanel.displayName = "AlertDialogPanel"
+
+const AlertDialogContent = React.forwardRef<
+  React.ElementRef<typeof AlertDialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
+>((props, ref) => (
+  <AlertDialogPortal>
+    <AlertDialogOverlay />
+    <AlertDialogPanel ref={ref} {...props} />
   </AlertDialogPortal>
 ))
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName

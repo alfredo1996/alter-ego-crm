@@ -1,5 +1,5 @@
 import { setAppLanguage } from "@alter-ego/kernel/locale"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { DateRangePicker } from "../date-range-picker"
@@ -46,6 +46,20 @@ describe("DateRangePicker", () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(trigger).toHaveFocus()
+  })
+
+  it.each([
+    ["an outside press", () => fireEvent.pointerDown(document.querySelector("[data-state=open].fixed.inset-0")!)],
+    ["Escape", () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })],
+  ])("closes the phone's dialog on %s after a day was picked: each pick already applied", async (_, leave) => {
+    phone(true)
+    render(<DateRangePicker />)
+    fireEvent.click(screen.getByRole("button", { name: "Pick a date range" }))
+    const dialog = await screen.findByRole("dialog", { name: "Date Range" })
+    fireEvent.click(within(dialog).getAllByRole("gridcell")[10]!.querySelector("button")!)
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)))
+    leave()
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
   })
 
   it("keeps the popover beside the trigger on a wider screen, with two months", async () => {

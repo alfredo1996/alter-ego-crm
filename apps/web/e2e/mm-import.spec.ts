@@ -142,6 +142,19 @@ test.describe("Money Manager Import", () => {
     await expect(dialog(page).getByText("Money Manager format detected")).toBeVisible()
   })
 
+  // Every row is already written by then, so the dialog's edit guard must not hold the finished screen.
+  test("should close on Escape once the import is done", async ({ page }) => {
+    await openMMDialog(page)
+    await uploadTSV(page, VALID_TSV)
+    await clickNext(page)
+    await clickNext(page)
+    await dialog(page).getByRole("button", { name: /^Import \d+/ }).click()
+    await expect(dialog(page).getByRole("button", { name: "Done" })).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await expect(dialog(page)).toBeHidden()
+  })
+
   test("should show preview step with transaction table", async ({ page }) => {
     await openMMDialog(page)
     await uploadTSV(page, VALID_TSV)
