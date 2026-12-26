@@ -36,7 +36,7 @@ const renderShell = () =>
 describe("DashboardShell, daily writes", () => {
   beforeEach(() => localStorage.clear())
 
-  it("takes no account balance snapshot, remembers only the day's net worth one, and reads accounts and categories once each", async () => {
+  it("takes no account balance snapshot, and on a day with nothing due reads accounts and categories once each", async () => {
     const db = mockFinance
     const getAccounts = vi.spyOn(db, "getAccounts")
     const getCategories = vi.spyOn(db, "getCategories")
@@ -44,12 +44,15 @@ describe("DashboardShell, daily writes", () => {
     vi.spyOn(db, "takeSnapshot").mockResolvedValue({ id: "s", userId: "u1", date: new Date(), totalAssets: 0, totalLiabilities: 0, netWorth: 0 })
     renderShell()
     await screen.findByRole("heading", { name: "Dashboard" })
+    // The due bills run is over and whatever it refreshes has been read.
+    await waitFor(() => expect(localStorage.getItem(`alter-ego-generate-due-u1-${isoDate(new Date())}`)).toBe("1"))
+    await act(() => new Promise((r) => setTimeout(r, 50)))
     // The dashboard read both; its own hooks and the dialogs reuse them.
     expect(getAccounts).toHaveBeenCalledTimes(1)
     expect(getCategories).toHaveBeenCalledTimes(1)
     expect(db).not.toHaveProperty("takeAccountBalanceSnapshots")
-    // The page remembers two things: today's net worth snapshot is taken, and today's due bills are posted.
-    await waitFor(() => expect(Object.keys(localStorage).sort()).toEqual([`alter-ego-generate-due-${isoDate(new Date())}`, `alter-ego-snapshot-${isoDate(new Date())}`]))
+    // Both daily marks are the person's own: another one signing in on this browser gets theirs.
+    await waitFor(() => expect(Object.keys(localStorage).sort()).toEqual([`alter-ego-generate-due-u1-${isoDate(new Date())}`, `alter-ego-snapshot-u1-${isoDate(new Date())}`]))
   })
 })
 
@@ -71,7 +74,7 @@ describe("DashboardShell, net worth", () => {
     const first = renderShell()
     expect(await screen.findByText("Net worth")).toBeInTheDocument()
     expect(await screen.findByText(new RegExp(`^Up .*150.* since ${format(lastMonthEnd, "d MMMM")}$`))).toBeInTheDocument()
-    await waitFor(() => expect(localStorage.getItem(`alter-ego-snapshot-${isoDate(new Date())}`)).toBe("1"))
+    await waitFor(() => expect(localStorage.getItem(`alter-ego-snapshot-u1-${isoDate(new Date())}`)).toBe("1"))
     first.unmount()
     renderShell()
     await screen.findByText("Net worth")
@@ -194,5 +197,53 @@ describe("DashboardShell, bills past their date", () => {
     render(<QueryClientProvider client={new QueryClient()}><RecurringShell /></QueryClientProvider>)
     await screen.findByRole("heading", { name: "Dashboard" })
     expect(generate).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("DashboardShell, the snapshot and the due bills", () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.restoreAllMocks()
+    clearMockFinance()
+  })
+
+  const billDue = async () => {
+    const account = await mockFinance.createAccount("u1", { name: "Everyday", type: "checking", currency: "EUR", balance: 1000 })
+    await mockFinance.createRecurringTransaction("u1", {
+      accountId: account.id, type: "expense", amount: 13, currency: "EUR", description: "Phone plan", frequency: "monthly", interval: 1, startDate: subDays(new Date(), 5),
+    })
+  }
+
+  it("waits for the run in progress, so the day's figure counts the bill", async () => {
+    await billDue()
+    const real = mockFinance.generateDue.bind(mockFinance)
+    vi.spyOn(mockFinance, "generateDue").mockImplementation(async (u, d) => {
+      await new Promise((r) => setTimeout(r, 300))
+      return real(u, d)
+    })
+    renderShell()
+    await waitFor(() => expect(localStorage.getItem(`alter-ego-snapshot-u1-${isoDate(new Date())}`)).toBe("1"))
+    expect((await mockFinance.getNetWorthAt("u1", new Date()))?.netWorth).toBe(987)
+  })
+
+  it.each([
+    ["fails", 0],
+    ["never settles, after half a minute", 30_000],
+  ])("is still taken when the run %s", async (_, wait) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await billDue()
+    let fail!: (e: Error) => void
+    const run = vi.spyOn(mockFinance, "generateDue").mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+    const takeSnapshot = vi.spyOn(mockFinance, "takeSnapshot")
+    renderShell()
+    await screen.findByText("Net worth")
+    await waitFor(() => expect(run).toHaveBeenCalled())
+    expect(takeSnapshot).not.toHaveBeenCalled()
+    if (wait) await act(() => vi.advanceTimersByTimeAsync(wait))
+    else await act(async () => fail(new Error("offline")))
+    await waitFor(() => expect(takeSnapshot).toHaveBeenCalledTimes(1))
+    // Frees the shared run for the tests after this one.
+    await act(async () => fail(new Error("offline")))
+    vi.useRealTimers()
   })
 })

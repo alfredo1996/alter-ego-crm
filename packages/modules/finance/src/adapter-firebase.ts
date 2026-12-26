@@ -31,6 +31,7 @@ import {
   type QueryDocumentSnapshot,
   type QueryFilterConstraint,
   type Firestore,
+  type SetOptions,
   type WriteBatch,
 } from "firebase/firestore"
 
@@ -343,6 +344,9 @@ async function deleteAllDocs(db: Firestore, ...queries: Parameters<typeof getDoc
   await commitInChunks(db, snaps.flatMap((s) => s.docs.map((d) => d.ref)), (batch, ref) => batch.delete(ref))
 }
 
+// What a WriteBatch and a Firestore transaction share, so both stage the same writes.
+type Writer = { set(ref: DocumentReference, data: DocumentData, options?: SetOptions): unknown }
+
 /**
  * The finance half of the Firestore adapter. The host passes the SDK instance in (a getter, read on
  * every call so the emulator can be wired after the adapter is built); this file imports no app code.
@@ -367,7 +371,7 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
   // the writes: the lazy fill uses it to notice a write that landed while it computed.
   // increment() makes parallel writers (the importer's batches) add up instead of overwrite.
   const stageTotals = (
-    batch: WriteBatch,
+    batch: Writer,
     userId: string,
     before: CountedTransaction | null,
     after: CountedTransaction | null,
@@ -386,6 +390,49 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
         { merge: true },
       )
     }
+  }
+
+  // A new transaction (single row, including transfers) and its share of the month totals.
+  // The balances are the caller's.
+  const stageTransaction = (writer: Writer, userId: string, ref: DocumentReference, input: CreateTransactionInput) => {
+    assertLedgerValid({
+      type: input.type,
+      amount: input.amount,
+      accountId: input.accountId,
+      transferToAccountId: input.transferToAccountId ?? null,
+    })
+    const baseData = {
+      userId,
+      type: input.type,
+      amount: input.amount,
+      currency: input.currency,
+      categoryId: input.categoryId ?? null,
+      description: input.description,
+      rawDescription: input.rawDescription ?? null,
+      date: Timestamp.fromDate(input.date),
+      notes: input.notes ?? null,
+      tagIds: input.tagIds ?? [],
+      splits: (input.splits ?? []).map((s) => ({
+        id: s.id,
+        categoryId: s.categoryId,
+        amount: s.amount,
+        note: s.note ?? null,
+      })),
+      attachments: [],
+      status: input.status ?? "cleared",
+      isRecurring: input.isRecurring ?? false,
+      importHash: input.importHash ?? null,
+      excludeFromReports: input.excludeFromReports ?? false,
+      createdAt: now(),
+      updatedAt: now(),
+    }
+    writer.set(ref, {
+      ...baseData,
+      accountId: input.accountId,
+      transferToAccountId: input.transferToAccountId ?? null,
+      linkedTransactionId: input.linkedTransactionId ?? null,
+    })
+    stageTotals(writer, userId, null, afterCreate(input))
   }
 
   // Firestore Security Rules throw FirebaseError with code "permission-denied"
@@ -654,49 +701,9 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
     },
 
     async createTransaction(userId: string, input: CreateTransactionInput): Promise<Transaction> {
-      assertLedgerValid({
-        type: input.type,
-        amount: input.amount,
-        accountId: input.accountId,
-        transferToAccountId: input.transferToAccountId ?? null,
-      })
-      const baseData = {
-        userId,
-        type: input.type,
-        amount: input.amount,
-        currency: input.currency,
-        categoryId: input.categoryId ?? null,
-        description: input.description,
-        rawDescription: input.rawDescription ?? null,
-        date: Timestamp.fromDate(input.date),
-        notes: input.notes ?? null,
-        tagIds: input.tagIds ?? [],
-        splits: (input.splits ?? []).map((s) => ({
-          id: s.id,
-          categoryId: s.categoryId,
-          amount: s.amount,
-          note: s.note ?? null,
-        })),
-        attachments: [],
-        status: input.status ?? "cleared",
-        isRecurring: input.isRecurring ?? false,
-        importHash: input.importHash ?? null,
-        excludeFromReports: input.excludeFromReports ?? false,
-        createdAt: now(),
-        updatedAt: now(),
-      }
-
-      // Standard transaction (single row, including transfers), with its share of the
-      // month totals in the same batch.
       const ref = doc(col(userId, "transactions"))
       const batch = writeBatch(getDb())
-      batch.set(ref, {
-        ...baseData,
-        accountId: input.accountId,
-        transferToAccountId: input.transferToAccountId ?? null,
-        linkedTransactionId: input.linkedTransactionId ?? null,
-      })
-      stageTotals(batch, userId, null, afterCreate(input))
+      stageTransaction(batch, userId, ref, input)
       await batch.commit()
       // Atomically apply the balance effects to every affected account (source,
       // plus the destination for a transfer). increment() is race-safe under the
@@ -1131,72 +1138,104 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
       await deleteDoc(docRef(userId, "recurring", recurringId))
     },
 
+    // Each due date is one transaction that reads the rule and moves its next date on together with
+    // the money. Two tabs or devices posting at once: the loser is retried, reads the new date and
+    // goes on from there. Offline it rejects instead of queueing: nothing is written, the next open retries.
     async generateDue(userId: string, upToDate: Date): Promise<Transaction[]> {
       const rulesSnap = await getDocs(query(col(userId, "recurring"), where("isActive", "==", true)))
-      const rules = rulesSnap.docs.map((d) => mapRecurringTransaction(docData(d)))
+      const isDue = (rule: RecurringTransaction) =>
+        rule.isActive && rule.nextDueDate <= upToDate && !(rule.endDate && rule.nextDueDate > rule.endDate)
       const generated: Transaction[] = []
 
-      for (const rule of rules) {
-        let nextDue = new Date(rule.nextDueDate)
+      for (const found of rulesSnap.docs) {
+        if (!isDue(mapRecurringTransaction(docData(found)))) continue
+        const ruleRef = docRef(userId, "recurring", found.id)
 
-        while (nextDue <= upToDate) {
-          if (rule.endDate && nextDue > rule.endDate) break
+        for (;;) {
+          let seen: Date | undefined
+          const posted = await runTransaction(getDb(), async (t) => {
+            const snap = await t.get(ruleRef)
+            if (!snap.exists()) return null
+            const rule = mapRecurringTransaction(docData(snap))
+            if (!isDue(rule)) return null
+            const nextDue = (seen = rule.nextDueDate)
+            const key = `${rule.id}:${format(nextDue, "yyyy-MM-dd")}`
 
-          const key = `${rule.id}:${format(nextDue, "yyyy-MM-dd")}`
+            // Entries posted before this date moved with them (or by an older app) are found by their key.
+            const existingSnap = await getDocs(
+              query(col(userId, "transactions"), where("linkedTransactionId", "==", key))
+            )
+            let ref: DocumentReference | null = null
+            if (existingSnap.empty) {
+              let txAmount = rule.amount
+              let txNotes = rule.notes
 
-          // Idempotency check
-          const existingSnap = await getDocs(
-            query(col(userId, "transactions"), where("linkedTransactionId", "==", key))
-          )
-          if (existingSnap.empty) {
-            let txAmount = rule.amount
-            let txNotes = rule.notes
-
-            if (rule.loanMeta) {
-              const monthsElapsed = differenceInCalendarMonths(nextDue, rule.startDate)
-              const paymentIdx = rule.loanMeta.paymentStartMonth - 1 + monthsElapsed
-              const schedule = calculateMortgage({
-                homePrice: rule.loanMeta.loanAmount,
-                downPayment: 0,
-                annualRate: rule.loanMeta.annualRate,
-                termYears: rule.loanMeta.termMonths / 12,
-              })
-              const row = schedule.amortization[paymentIdx]
-              if (row) {
-                txAmount = row.payment
-                txNotes = encodeLoanNote({
-                  loanId: rule.id,
-                  paymentNumber: paymentIdx + 1,
-                  principal: row.principal,
-                  interest: row.interest,
-                  remainingBalance: row.balance,
+              if (rule.loanMeta) {
+                const monthsElapsed = differenceInCalendarMonths(nextDue, rule.startDate)
+                const paymentIdx = rule.loanMeta.paymentStartMonth - 1 + monthsElapsed
+                const schedule = calculateMortgage({
+                  homePrice: rule.loanMeta.loanAmount,
+                  downPayment: 0,
+                  annualRate: rule.loanMeta.annualRate,
+                  termYears: rule.loanMeta.termMonths / 12,
                 })
+                const row = schedule.amortization[paymentIdx]
+                if (row) {
+                  txAmount = row.payment
+                  txNotes = encodeLoanNote({
+                    loanId: rule.id,
+                    paymentNumber: paymentIdx + 1,
+                    principal: row.principal,
+                    interest: row.interest,
+                    remainingBalance: row.balance,
+                  })
+                }
+              }
+
+              const input: CreateTransactionInput = {
+                accountId: rule.accountId,
+                type: rule.type,
+                amount: txAmount,
+                currency: rule.currency,
+                categoryId: rule.categoryId,
+                description: rule.description,
+                date: nextDue,
+                notes: txNotes,
+                isRecurring: true,
+                linkedTransactionId: key,
+              }
+              // Read before the first write, as transactions require. A rule of a deleted account
+              // still posts, with no balance to move, and does not hold up the other rules.
+              const accountRef = docRef(userId, "accounts", rule.accountId)
+              const account = await t.get(accountRef)
+              ref = doc(col(userId, "transactions"))
+              stageTransaction(t, userId, ref, input)
+              if (account.exists()) {
+                for (const e of balanceEffects({ ...input, transferToAccountId: null })) {
+                  t.update(accountRef, { balance: increment(e.delta), updatedAt: now() })
+                }
               }
             }
 
-            const tx = await this.createTransaction(userId, {
-              accountId: rule.accountId,
-              type: rule.type,
-              amount: txAmount,
-              currency: rule.currency,
-              categoryId: rule.categoryId,
-              description: rule.description,
-              date: new Date(nextDue),
-              notes: txNotes,
-              isRecurring: true,
-              linkedTransactionId: key,
+            t.update(ruleRef, {
+              nextDueDate: Timestamp.fromDate(advanceDate(nextDue, rule.frequency, rule.interval, rule.startDate.getDate())),
+              updatedAt: now(),
             })
-            generated.push(tx)
-          }
+            return { ref }
+          }).catch(async (err) => {
+            // Losing to another session is not a failure: with many dates due it wins all five
+            // attempts. Go round again if the rule has moved on; each time it has, so this ends.
+            if (err?.code === "failed-precondition" || err?.code === "aborted") {
+              const latest = await getDoc(ruleRef)
+              const moved = !latest.exists() || mapRecurringTransaction(docData(latest)).nextDueDate > seen!
+              if (moved) return { ref: null }
+            }
+            return plainOffline(err)
+          })
 
-          nextDue = advanceDate(nextDue, rule.frequency, rule.interval, rule.startDate.getDate())
+          if (!posted) break
+          if (posted.ref) generated.push(mapTransaction(docData(await readBack(posted.ref))))
         }
-
-        // Update nextDueDate on the rule
-        await updateDoc(docRef(userId, "recurring", rule.id), {
-          nextDueDate: Timestamp.fromDate(nextDue),
-          updatedAt: now(),
-        })
       }
 
       return generated
