@@ -397,7 +397,8 @@ export function MonthEndShell() {
   /** An item's own actions, and the way to its contract: the line's words are one built string. */
   const actionsOf = (item: MonthEndItem, step: StepKey, describedBy: string): ReactNode => {
     const own = ownActions(item, step, describedBy)
-    if (!isModuleOn("consulting") || !engagements.some((e) => e.id === item.ref)) return own
+    // Set Start Month is already the way to its contract.
+    if (item.kind === "hours_outside" || !isModuleOn("consulting") || !engagements.some((e) => e.id === item.ref)) return own
     return (
       <>
         {own}
@@ -485,7 +486,7 @@ export function MonthEndShell() {
       case "hours_over":
         return link(t("monthEnd.fixHours"), week)
       case "hours_outside":
-        return link(t("monthEnd.setStartMonth"), `/clients/${item.ref}`)
+        return link(t("monthEnd.setStartMonth"), `/contracts/${item.ref}`)
       case "invoice_open":
         return item.period && dialog(t("monthEnd.recordInvoice"), () => setSheet({ kind: "record", clientId: item.ref, ...item.period }))
       case "invoice_misdated":

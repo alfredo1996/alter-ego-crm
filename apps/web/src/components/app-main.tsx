@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { Suspense, useLayoutEffect } from "react"
+import { Suspense, useEffect, useLayoutEffect } from "react"
 
 import { useIsPresenting } from "@/hooks/use-present"
 import { areaOf } from "@/lib/nav"
@@ -44,6 +44,29 @@ export function AppMain({ className, children }: { className?: string; children:
       delete root.dataset.takeArea
     }
   }, [area])
+  // A section link (<a href="#x">) makes a history entry with no state, and Next's Back ignores such an entry: the
+  // address changed and the page stayed. Next's replaceState writes its own state on it.
+  useEffect(() => {
+    // The state of the entry a section link leaves, which is the same page's.
+    let left: { path: string; state: unknown } | undefined
+    const remember = ({ target }: Event) => {
+      if (target instanceof Element && target.closest('a[href^="#"]')) left = { path: window.location.pathname, state: window.history.state }
+    }
+    const adopt = () => {
+      if (window.history.state) return
+      const { pathname, href } = window.location
+      // Next writes a new entry's state only when React commits, and a second jump can come first. The state just
+      // left has Next's mark, so it lands at once; the write after it keeps it and tells Next the address.
+      if (left?.path === pathname) window.history.replaceState(left.state, "", href)
+      window.history.replaceState(null, "", href)
+    }
+    window.addEventListener("click", remember, true)
+    window.addEventListener("hashchange", adopt)
+    return () => {
+      window.removeEventListener("click", remember, true)
+      window.removeEventListener("hashchange", adopt)
+    }
+  }, [])
   // The label is a CSS string: JSON.stringify quotes it and escapes what a name may hold.
   const style = area ? ({ "--area-label": JSON.stringify(t(`nav.group.${area}`)) } as CSSProperties) : undefined
   return (

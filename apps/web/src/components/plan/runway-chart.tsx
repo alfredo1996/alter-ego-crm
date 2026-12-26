@@ -51,7 +51,7 @@ export function RunwayChart({ points, floor }: { points: RunwayPoint[]; floor: n
 
   return (
     <div ref={measure}>
-      <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full" role="img" aria-label={t("plan.chart.runwayLabel")}>
+      <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full" style={{ height: totalH }} role="img" aria-label={t("plan.chart.runwayLabel")}>
         {ticks.map((t) => (
           <g key={t}>
             <line

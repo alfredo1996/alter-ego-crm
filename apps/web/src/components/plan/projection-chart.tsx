@@ -95,7 +95,7 @@ export function ProjectionChart({ timeline }: ProjectionChartProps) {
       <p className="text-meta text-muted-foreground">{t(hasRent ? "projections.moneyAhead.subtitleRent" : "projections.moneyAhead.subtitle")}</p>
 
       <div ref={measure}>
-        <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full">
+        <svg viewBox={`0 0 ${totalW} ${totalH}`} className="block w-full" style={{ height: totalH }}>
           {ticks.map((v) => (
             <g key={v}>
               <line

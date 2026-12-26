@@ -38,3 +38,13 @@ describe("the last month's label", () => {
     expect(Number(label.getAttribute("x")) + (last.length * CHAR_W) / 2).toBeLessThanOrEqual(drawing)
   })
 })
+
+it("takes its height from the first draw, before its width is measured", () => {
+  const { container } = render(
+    <LocaleProvider>
+      <RunwayChart points={[{ yearMonth: null, balance: 1000 }, { yearMonth: "2026-11", balance: 900 }]} floor={null} />
+    </LocaleProvider>,
+  )
+  const svg = container.querySelector("svg")!
+  expect(svg.style.height).toBe(`${svg.getAttribute("viewBox")!.split(" ")[3]}px`)
+})

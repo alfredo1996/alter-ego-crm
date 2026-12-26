@@ -2,10 +2,12 @@
 
 import { formatDate, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import {
   addMonths,
   eachDayOfInterval,
+  format,
   endOfMonth,
   endOfWeek,
   isSameMonth,
@@ -14,7 +16,7 @@ import {
 } from "date-fns"
 import { Check, ChevronLeft, ChevronRight, CircleAlert } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 
 import { say, sentenceCase } from "@/lib/translate"
 
@@ -53,7 +55,21 @@ export function CalendarMonth({
   onSelectDate: (date: string) => void
 }) {
   const t = say(useTranslations())
-  const [month, setMonth] = useState(() => startOfMonth(new Date(`${selectedDate ?? today}T00:00:00`)))
+  // The month shown is in the address, so Back returns to it; left out while it is the picked day's, or today's.
+  const [params, go] = useViewParams()
+  const ownMonth = (selectedDate ?? today).slice(0, 7)
+  const asked = params.get("month") ?? ""
+  const shown = /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : ownMonth
+  const month = useMemo(() => new Date(`${shown}-01T00:00:00`), [shown])
+  const step = (by: number) => {
+    const next = format(addMonths(month, by), "yyyy-MM")
+    go({ month: next === ownMonth ? null : next })
+  }
+  // A grey day of another month is picked where it is: the month on screen stays.
+  const pick = (date: string) => {
+    go({ month: shown === date.slice(0, 7) ? null : shown })
+    onSelectDate(date)
+  }
 
   const byDate = useMemo(() => {
     const map = new Map<string, CalendarItem[]>()
@@ -77,10 +93,10 @@ export function CalendarMonth({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.prev")} onClick={() => setMonth((m) => addMonths(m, -1))}>
+        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.prev")} onClick={() => step(-1)}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.next")} onClick={() => setMonth((m) => addMonths(m, 1))}>
+        <Button variant="outline" size="icon" aria-label={t("deadlines.calendar.next")} onClick={() => step(1)}>
           <ChevronRight className="h-4 w-4" />
         </Button>
         <span className="text-lg font-semibold tracking-tight">{sentenceCase(formatDate(month, "MMMM yyyy"))}</span>
@@ -89,8 +105,7 @@ export function CalendarMonth({
           size="sm"
           className="ml-auto"
           onClick={() => {
-            const now = new Date(`${today}T00:00:00`)
-            setMonth(startOfMonth(now))
+            go({ month: null })
             onSelectDate(today)
           }}
         >
@@ -124,7 +139,7 @@ export function CalendarMonth({
                 count: overdueCount,
               })}
               aria-pressed={selectedDate === date}
-              onClick={() => onSelectDate(date)}
+              onClick={() => pick(date)}
               className={cn(
                 // Never faded: another month's days are told apart by their muted number and fill.
                 "flex min-h-12 min-w-0 flex-col gap-1 rounded-lg border border-hairline bg-card p-1 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:min-h-24 sm:p-1.5",

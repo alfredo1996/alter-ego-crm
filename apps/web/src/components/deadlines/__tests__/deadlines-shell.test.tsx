@@ -317,6 +317,30 @@ describe("the Deadlines view is in the address", () => {
     expect(rowNames("Sunday 1 November 2026")).toEqual(["Renew professional insurance"])
   })
 
+  it("keeps the calendar's month in the address, through a day picked in another month", async () => {
+    goTo("/deadlines?view=calendar")
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }))
+    expect(window.location.search).toBe("?view=calendar&month=2026-11")
+    cleanup()
+    await show()
+    expect(screen.getByText("November 2026")).toBeInTheDocument()
+    // A grey day of the month after: picked, and the month stays.
+    fireEvent.click(screen.getByRole("button", { name: /^1 December 2026/ }))
+    expect(window.location.search).toBe("?view=calendar&month=2026-11&day=2026-12-01")
+    expect(screen.getByText("November 2026")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Next month" }))
+    // The picked day's own month is the default again.
+    expect(window.location.search).toBe("?view=calendar&day=2026-12-01")
+    expect(screen.getByText("December 2026")).toBeInTheDocument()
+  })
+
+  it("reads a month it does not know as the picked day's", async () => {
+    goTo("/deadlines?view=calendar&month=2026-13&day=2026-11-01")
+    await show()
+    expect(screen.getByText("November 2026")).toBeInTheDocument()
+  })
+
   it("reads a view, a source and a day it does not know as none", async () => {
     goTo("/deadlines?view=grid&source=nope&day=2026-13-40")
     await show()

@@ -2238,7 +2238,7 @@
       "hoursOver": "{label}: registrato, {days}, più di {max}",
       "hoursOverDetail": "Alcune ore sono sul giorno o sul contratto sbagliato.",
       "hoursOutside": "{label}: registrato fuori dal piano, {days}",
-      "hoursOutsideDetail": "Il mese di inizio del contratto viene dopo queste ore: impostalo sul cliente.",
+      "hoursOutsideDetail": "Il mese di inizio del contratto viene dopo queste ore: impostalo sul contratto.",
       "hoursUse": "{label}: registrato {days}, pianificato {planned}",
       "hoursUseDetail": "Usa mette le ore nel piano.",
       "provisional": "{name}, {when}: provvisorio, {amount} da {covering}",

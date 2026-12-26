@@ -1,8 +1,9 @@
 import { test, expect } from "./fixtures"
+import { seedDemo } from "./helpers/demo"
 import { signIn, navigateTo } from "./helpers/test-utils"
 
 import type { BackendAdapter } from "@/lib/backend"
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 
 /**
  * A contract's name opens its page from the pages that list it, and Back returns (mock backend, made-up data only).
@@ -96,4 +97,133 @@ test.describe("on a 375px touch screen", () => {
     for (const name of [LONG_CLIENT, ...LONG]) await staysInCard(page, name)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
   })
+})
+
+/** Signed in, with the demo data: every page lived in. */
+async function demo(page: Page) {
+  await signIn(page)
+  await seedDemo(page)
+}
+
+// A section link's own history entry has no state of Next's: Back changed the address and left the next page on screen.
+test("after a section link, one Back brings back the page and its section, and a second leaves the section", async ({ page }) => {
+  await demo(page)
+  await navigateTo(page, "Contracts", "/contracts")
+  await page.getByRole("link", { name: "Product Graph", exact: true }).first().click()
+  const contract = page.getByRole("heading", { name: "Product Graph", level: 1 })
+  await expect(contract).toBeVisible()
+  const address = new URL(page.url()).pathname
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Solution/ }).click()
+  await expect(page).toHaveURL(`${address}#solution`)
+  await page.getByRole("link", { name: "Product Knowledge Graph", exact: true }).first().click()
+  await expect(page.getByRole("heading", { name: "Product Knowledge Graph", level: 1 })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(`${address}#solution`)
+  await expect(contract).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(address)
+  await expect(contract).toBeVisible()
+})
+
+// On a slow machine the second jump comes before React has drawn the first.
+test("two quick section jumps, and Back to the first loads no page anew", async ({ page }) => {
+  await demo(page)
+  await navigateTo(page, "Contracts", "/contracts")
+  await page.getByRole("link", { name: "Product Graph", exact: true }).first().click()
+  const contract = page.getByRole("heading", { name: "Product Graph", level: 1 })
+  await expect(contract).toBeVisible()
+  const address = new URL(page.url()).pathname
+  const cpu = await page.context().newCDPSession(page)
+  await cpu.send("Emulation.setCPUThrottlingRate", { rate: 6 })
+  await page.evaluate(async () => {
+    ;(window as { stayed?: boolean }).stayed = true
+    const link = (name: string) => document.querySelector<HTMLAnchorElement>(`nav[aria-label="Sections"] a[href="#${name}"]`)!
+    link("solution").click()
+    await new Promise((done) => setTimeout(done, 40))
+    link("numbers").click()
+  })
+  await expect(page).toHaveURL(`${address}#numbers`)
+  await cpu.send("Emulation.setCPUThrottlingRate", { rate: 1 })
+  await page.goBack()
+  await expect(page).toHaveURL(`${address}#solution`)
+  await expect(contract).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(address)
+  await expect(contract).toBeVisible()
+  expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true)
+})
+
+/** The element in the middle of the screen, and how far down the page is then. */
+async function middle(page: Page, link: Locator) {
+  await link.evaluate((a) => a.scrollIntoView({ block: "center" }))
+  return page.evaluate(() => window.scrollY)
+}
+
+test("Back with a deal still open returns to the place on Deadlines, not its top", async ({ page }) => {
+  await demo(page)
+  // Short, so the link is a scroll away on any screen.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 })
+  await navigateTo(page, "Deadlines", "/deadlines")
+  const link = page.getByRole("link", { name: "Open Deal" }).first()
+  const left = await middle(page, link)
+  expect(left).toBeGreaterThan(0)
+  await link.click()
+  await expect(page.getByRole("dialog", { name: "Edit Opportunity" })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Deadlines", level: 1 })).not.toBeFocused()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left)
+})
+
+/** The Costs filters are in a sheet on a phone. */
+async function inFilters(page: Page, isMobile: boolean, act: () => Promise<void>) {
+  if (isMobile) await page.getByRole("button", { name: /^Filters/ }).click()
+  await act()
+  if (isMobile) await page.keyboard.press("Escape")
+}
+
+test("Back to Costs finds the category picked before a row's contract was opened", async ({ page, isMobile }) => {
+  await demo(page)
+  await navigateTo(page, "Costs", "/costs")
+  const category = page.getByRole("combobox", { name: "Category" }).filter({ visible: true })
+  await inFilters(page, isMobile, async () => {
+    await category.click()
+    await page.getByRole("option", { name: "Collaborators" }).click()
+  })
+  await expect(page).toHaveURL(/\/costs\?category=collaborators$/)
+  await page.getByRole("link", { name: "Product Graph", exact: true }).filter({ visible: true }).first().click()
+  await expect(page.getByRole("heading", { name: "Product Graph", level: 1 })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/costs\?category=collaborators$/)
+  await inFilters(page, isMobile, () => expect(category).toContainText("Collaborators"))
+})
+
+test.describe("on a phone, a row under a chart", () => {
+  test.use({ viewport: { width: 393, height: 851 }, hasTouch: true, isMobile: true })
+
+  // The charts drew short until measured, then grew, and Chrome added the growth to the restored scroll.
+  for (const [nav, url, row] of [["Projections", "/projections", "Lumen Srl"], ["Reports", "/reports", "Groceries"]] as const) {
+    test(`Back to ${nav} leaves it where it was`, async ({ page }) => {
+      await demo(page)
+      await navigateTo(page, nav, url)
+      const link = page.getByRole("main").getByRole("link", { name: row }).filter({ visible: true }).last()
+      await middle(page, link)
+      const top = async () => Math.round((await link.boundingBox())!.y)
+      const before = await top()
+      await link.tap()
+      await expect(page).not.toHaveURL(new RegExp(`${url}$`))
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(`${url}$`))
+      await expect(link).toBeVisible()
+      // The charts are measured once each is drawn at its own width.
+      await expect
+        .poll(() =>
+          page.locator("main svg.w-full").evaluateAll((all) =>
+            all.length > 0 && all.every((s) => Math.round((s as SVGSVGElement).viewBox.baseVal.width) === Math.round(s.getBoundingClientRect().width))
+          )
+        )
+        .toBe(true)
+      await expect.poll(top).toBe(before)
+    })
+  }
 })

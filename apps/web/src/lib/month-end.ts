@@ -156,7 +156,7 @@ export interface MonthEndItem {
   detail: string | null
   /**
    * The record the action is about: the contract (hours), the client
-   * (hours_outside and invoices), the account, the invoice (waiting), the cost
+   * (invoices), the account, the invoice (waiting), the cost
    * (supplier, recurring) or the deadline. chase: the record to fix (`record`
    * says which kind), or the account that went below zero.
    */
@@ -319,7 +319,7 @@ function hoursStep(ctx: Context, month: string): MonthEndStep {
     } else if (line.action === "over") {
       items.push(item("hours_over", "todo", t("monthEnd.item.hoursOver", { label, days, max: inContractUnit(31, contractUnit(e)) }), t("monthEnd.item.hoursOverDetail"), e.id))
     } else if (line.action === "outside") {
-      items.push(item("hours_outside", "todo", t("monthEnd.item.hoursOutside", { label, days }), t("monthEnd.item.hoursOutsideDetail"), e.clientId))
+      items.push(item("hours_outside", "todo", t("monthEnd.item.hoursOutside", { label, days }), t("monthEnd.item.hoursOutsideDetail"), e.id))
     } else {
       // "use": a month that has ended goes either way ("pace" and "none" only come for an open one).
       const text = t("monthEnd.item.hoursUse", { label, days, planned: formatContractQuantity(e, line.planned ?? 0) })

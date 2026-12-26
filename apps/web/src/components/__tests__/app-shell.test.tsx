@@ -327,3 +327,53 @@ describe("the page column", () => {
     expect(main.style.getPropertyValue("--area-label")).toBe("")
   })
 })
+
+// A plain <a href="#x"> leaves a history entry with no state, and Next ignores Back to such an entry.
+it("gives a section link's history entry a state, and leaves one that has its own", () => {
+  window.history.replaceState(null, "", "/contracts/c1#solution")
+  const write = vi.spyOn(window.history, "replaceState")
+  const view = render(<AppMain>x</AppMain>)
+  window.dispatchEvent(new Event("hashchange"))
+  expect(write.mock.calls).toEqual([[null, "", window.location.href]])
+  write.mockClear()
+  window.history.pushState({ __NA: true }, "", "/contracts/c1#terms")
+  window.dispatchEvent(new Event("hashchange"))
+  view.unmount()
+  window.history.pushState(null, "", "/contracts/c1#day")
+  window.dispatchEvent(new Event("hashchange"))
+  expect(write).not.toHaveBeenCalled()
+  write.mockRestore()
+  window.history.replaceState(null, "", "/")
+})
+
+// Two quick jumps: Next writes the first entry's state only when React commits, so the handler hands it the state of
+// the entry being left, at once. Without it that entry stayed blank, and Back to it reloaded the whole page.
+it("gives a section link's entry the state of the page it was followed on, at once", () => {
+  const original = window.history.replaceState.bind(window.history)
+  original({ __NA: true, tree: "contract" }, "", "/contracts/c1")
+  // As under Next: a state with __NA is kept as it is, any other write gets the current one's.
+  const write = vi.spyOn(window.history, "replaceState").mockImplementation((data, unused, url) => {
+    const current = window.history.state
+    original(data?.__NA ? data : current?.__NA ? { __NA: true, tree: current.tree } : {}, unused, url)
+  })
+  const view = render(
+    <AppMain>
+      <a href="#terms" onClick={(e) => e.preventDefault()}>Terms</a>
+    </AppMain>
+  )
+  const jump = (url: string) => {
+    fireEvent.click(view.getByRole("link", { name: "Terms" }))
+    window.history.pushState(null, "", url)
+    window.dispatchEvent(new Event("hashchange"))
+  }
+  jump("/contracts/c1#terms")
+  expect(window.history.state).toEqual({ __NA: true, tree: "contract" })
+  // The state of one page is never written on another's entry.
+  fireEvent.click(view.getByRole("link", { name: "Terms" }))
+  window.history.pushState(null, "", "/clients/c2#terms")
+  window.dispatchEvent(new Event("hashchange"))
+  expect(window.history.state).toEqual({})
+  view.unmount()
+  write.mockRestore()
+  window.history.replaceState(null, "", "/")
+})

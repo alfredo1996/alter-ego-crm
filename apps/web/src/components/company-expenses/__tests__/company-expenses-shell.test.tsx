@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { strToU8, zipSync } from "fflate"
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -179,6 +179,55 @@ describe("CompanyExpensesShell", () => {
     await pick(screen.getAllByRole("combobox", { name: "Paid From" })[0].parentElement!, "Paid From", "Your card")
     expect(within(screen.getByRole("table")).queryByText("Renovation")).not.toBeInTheDocument()
     expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
+  })
+
+  it("keeps its filters in the address, the defaults out of it, so Back finds the same list", async () => {
+    await show()
+    const combo = (label: string) => screen.getAllByRole("combobox", { name: label })[0]
+    const choose = (label: string, option: string) => pick(combo(label).parentElement!, label, option)
+    await choose("Category", "Other")
+    await choose("Cost Centre", "Flat Rental")
+    await choose("Paid From", "Your card")
+    expect(window.location.search).toBe("?category=other&centre=Flat+Rental&paid=owner")
+    cleanup()
+    await show()
+    expect(combo("Category")).toHaveTextContent("Other")
+    expect(combo("Cost Centre")).toHaveTextContent("Flat Rental")
+    expect(combo("Paid From")).toHaveTextContent("Your card")
+    fireEvent.change(screen.getAllByRole("searchbox", { name: "Search costs" })[0], { target: { value: "zzz" } })
+    fireEvent.click(await screen.findByRole("button", { name: "Show All" }))
+    expect(window.location.search).toBe("")
+    expect(combo("Category")).toHaveTextContent("Category: All")
+  })
+
+  it("reads a filter it does not know as none", async () => {
+    window.history.replaceState(null, "", "/costs?category=nope&centre=nope&paid=nope")
+    await show()
+    expect(screen.getAllByRole("combobox", { name: "Category" })[0]).toHaveTextContent("Category: All")
+    expect(screen.getAllByRole("combobox", { name: "Paid From" })[0]).toHaveTextContent("Paid From: All")
+    expect(within(screen.getByRole("table")).getByText("Fridge")).toBeInTheDocument()
+  })
+
+  it("drops a filter from the address once its last cost is gone, so the next such cost does not filter by itself", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const page = () => render(
+      <QueryClientProvider client={qc}>
+        <CompanyExpensesShell />
+      </QueryClientProvider>,
+    )
+    window.history.replaceState(null, "", "/costs?category=office_supplies&centre=Flat+Rental&paid=owner")
+    page()
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Costs", level: 1 })).toBeInTheDocument())
+    DATA.getCompanyExpenses = [GOOGLE, PAID]
+    await act(() => qc.invalidateQueries())
+    await waitFor(() => expect(window.location.search).toBe(""))
+    // A cached list from before the cost was added must not drop the filter a link brings, before the refetch lands.
+    cleanup()
+    DATA.getCompanyExpenses = [GOOGLE, PAID, FRIDGE]
+    window.history.replaceState(null, "", "/costs?category=office_supplies")
+    page()
+    await waitFor(() => expect(screen.getAllByRole("combobox", { name: "Category" })[0]).toHaveTextContent("Office Supplies"))
+    expect(window.location.search).toBe("?category=office_supplies")
   })
 
   it("adds a cost paid with the owner's card, with its VAT and cost centre", async () => {

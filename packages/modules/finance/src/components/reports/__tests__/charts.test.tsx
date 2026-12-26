@@ -48,6 +48,12 @@ describe("InOutChart", () => {
     expect(labels(container)).toEqual(expect.arrayContaining(["€2,850", "€1,489"]))
   })
 
+  it("takes its height from the first draw, before its width is measured", () => {
+    const { container } = render(<InOutChart months={four} format={eur} whole={whole} compact={compact} />)
+    const svg = container.querySelector("svg")!
+    expect(svg.style.height).toBe(`${svg.getAttribute("viewBox")!.split(" ")[3]}px`)
+  })
+
   it("is one picture with the whole story as its name", () => {
     const { container } = render(<InOutChart months={four} format={eur} whole={whole} compact={compact} />)
     expect(container.querySelector("svg")!.getAttribute("aria-label")).toBe(
@@ -74,6 +80,12 @@ describe("InOutChart", () => {
 
 describe("NetWorthChart", () => {
   const snap = (i: number, netWorth: number) => ({ id: String(i), userId: "u", date: new Date(2026, i, 28), netWorth, totalAssets: 0, totalLiabilities: 0 })
+  it("takes its height from the first draw, before its width is measured", () => {
+    const { container } = render(<NetWorthChart data={[snap(6, 100), snap(7, 200)] as never} format={eur} whole={whole} compact={compact} />)
+    const svg = container.querySelector("svg")!
+    expect(svg.style.height).toBe(`${svg.getAttribute("viewBox")!.split(" ")[3]}px`)
+  })
+
   it("draws at its card's width, a dot per snapshot, every other date on a phone, the first value and the last date as Today", () => {
     const data = [snap(6, 12719.22), snap(7, 14396.49), snap(8, 15405.61), { ...snap(9, 16766.68), date: new Date() }]
     const { container } = render(<NetWorthChart data={data as never} format={eur} whole={whole} compact={compact} />)
