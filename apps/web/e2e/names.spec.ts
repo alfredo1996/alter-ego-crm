@@ -125,6 +125,34 @@ test("after a section link, one Back brings back the page and its section, and a
   await expect(contract).toBeVisible()
 })
 
+// On a slow machine the second jump comes before React has drawn the first.
+test("two quick section jumps, and Back to the first loads no page anew", async ({ page }) => {
+  await demo(page)
+  await navigateTo(page, "Contracts", "/contracts")
+  await page.getByRole("link", { name: "Product Graph", exact: true }).first().click()
+  const contract = page.getByRole("heading", { name: "Product Graph", level: 1 })
+  await expect(contract).toBeVisible()
+  const address = new URL(page.url()).pathname
+  const cpu = await page.context().newCDPSession(page)
+  await cpu.send("Emulation.setCPUThrottlingRate", { rate: 6 })
+  await page.evaluate(async () => {
+    ;(window as { stayed?: boolean }).stayed = true
+    const link = (name: string) => document.querySelector<HTMLAnchorElement>(`nav[aria-label="Sections"] a[href="#${name}"]`)!
+    link("solution").click()
+    await new Promise((done) => setTimeout(done, 40))
+    link("numbers").click()
+  })
+  await expect(page).toHaveURL(`${address}#numbers`)
+  await cpu.send("Emulation.setCPUThrottlingRate", { rate: 1 })
+  await page.goBack()
+  await expect(page).toHaveURL(`${address}#solution`)
+  await expect(contract).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(address)
+  await expect(contract).toBeVisible()
+  expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true)
+})
+
 /** The element in the middle of the screen, and how far down the page is then. */
 async function middle(page: Page, link: Locator) {
   await link.evaluate((a) => a.scrollIntoView({ block: "center" }))
@@ -187,9 +215,15 @@ test.describe("on a phone, a row under a chart", () => {
       await page.goBack()
       await expect(page).toHaveURL(new RegExp(`${url}$`))
       await expect(link).toBeVisible()
-      // Past the measuring of the charts.
-      await page.waitForTimeout(500)
-      expect(await top()).toBe(before)
+      // The charts are measured once each is drawn at its own width.
+      await expect
+        .poll(() =>
+          page.locator("main svg.w-full").evaluateAll((all) =>
+            all.length > 0 && all.every((s) => Math.round((s as SVGSVGElement).viewBox.baseVal.width) === Math.round(s.getBoundingClientRect().width))
+          )
+        )
+        .toBe(true)
+      await expect.poll(top).toBe(before)
     })
   }
 })

@@ -65,7 +65,9 @@ export function RecurringShell() {
   const tab: TabId = (["loans", "paused", "suggested"] as const).find((v) => v === params.get("tab")) ?? "active"
   // The 13-month expense read behind Suggested is the heavy one: it starts when the tab is
   // first opened, and the count shows from then on. Until then the tab has no count.
-  const [suggestedOpened, setSuggestedOpened] = useState(tab === "suggested")
+  // Read off the tab, not the click: Back and a link open it too.
+  const [suggestedOpened, setSuggestedOpened] = useState(false)
+  if (tab === "suggested" && !suggestedOpened) setSuggestedOpened(true)
   const suggestions = useSuspectedSubscriptions(suggestedOpened)
 
   function handleCreate() {
@@ -190,10 +192,7 @@ export function RecurringShell() {
         </StatStrip>
       )}
 
-      <StatusTabs items={tabs} value={shown} onValueChange={(v) => {
-          go({ tab: v === "active" ? null : v })
-          if (v === "suggested") setSuggestedOpened(true)
-        }} aria-label={t("recurring.tabs.status")}>
+      <StatusTabs items={tabs} value={shown} onValueChange={(v) => go({ tab: v === "active" ? null : v })} aria-label={t("recurring.tabs.status")}>
         {shown === "suggested" ? (
           suggestions.isLoading ? (
             <Skeleton className="h-60 w-full rounded-xl" />

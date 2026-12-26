@@ -156,7 +156,7 @@ export interface MonthEndItem {
   detail: string | null
   /**
    * The record the action is about: the contract (hours), the client
-   * (hours_outside and invoices), the account, the invoice (waiting), the cost
+   * (invoices), the account, the invoice (waiting), the cost
    * (supplier, recurring) or the deadline. chase: the record to fix (`record`
    * says which kind), or the account that went below zero.
    */
