@@ -1,7 +1,7 @@
 /** Day by Day's pure half: a day holds the hours of each person, then every entry and call, latest first. */
 import { describe, expect, it } from "vitest"
 
-import { dayByDay, findDays, openingMonth, type DayFilter } from "../day-by-day"
+import { dayByDay, findDays, foldText, openingMonth, titleAndBody, type DayFilter } from "../day-by-day"
 
 import type { Collaborator, JournalEntry, Meeting, Timecard } from "@/types"
 
@@ -68,5 +68,22 @@ describe("openingMonth", () => {
     ["the last month of an ended one", [], "2027-05", "2027-01"],
   ])("opens on %s", (_, content, current, expected) => {
     expect(openingMonth(content, months, current)).toBe(expected)
+  })
+})
+
+describe("titleAndBody and foldText", () => {
+  it("cuts a title at a space near the limit, and at the limit when the last space is far back", () => {
+    expect(titleAndBody(`See https://example.com/${"a".repeat(200)}`).title).toBe(`See https://example.com/${"a".repeat(96)}…`)
+    expect(titleAndBody(`${"word ".repeat(30)}end`).title).toBe(`${"word ".repeat(23)}word…`)
+    expect(titleAndBody("Title\n\nBody")).toEqual({ title: "Title", body: "Body" })
+  })
+
+  it.each<[string, string, string | null]>([
+    ["a short text", "One\nTwo", null],
+    ["a short list past four lines", "Next week\n- one\n- two\n- three\n- four\n- five", "Next week\n- one\n- two\n- three…"],
+    ["one long line", "word ".repeat(50).trim(), `${"word ".repeat(37)}word…`],
+    ["long lines past four", `${"word ".repeat(50)}\nb\nc\nd\ne`, `${"word ".repeat(37)}word…`],
+  ])("folds %s", (_, body, folded) => {
+    expect(foldText(body)).toBe(folded)
   })
 })

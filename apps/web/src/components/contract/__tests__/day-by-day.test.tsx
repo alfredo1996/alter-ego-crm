@@ -2,6 +2,7 @@
  * Day by Day on the contract's page, over the mock backend: what it shows and what its form writes. The
  * grouping is lib/__tests__/day-by-day.test.ts.
  */
+import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { useSyncExternalStore } from "react"
@@ -75,6 +76,7 @@ async function show(language: "en" | "it" = "en") {
     <LocaleProvider>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ContractPage contractId={contract.id} />
+        <Toaster />
       </QueryClientProvider>
     </LocaleProvider>,
   )
@@ -305,5 +307,358 @@ describe("Day by Day", () => {
     const dialog = within(section.getByRole("group", { name: "Aggiungi a un giorno" }))
     press(dialog, "Salva")
     expect(await dialog.findByRole("alert")).toHaveTextContent("Aggiungi le ore, cosa è successo, o entrambi.")
+  })
+})
+
+const clear = (within_: Pick<Section, "getByRole">) => type(within_, "Hours", "")
+const date = (dialog: ReturnType<typeof form>, value: string) => fireEvent.change(dialog.getByLabelText("Date"), { target: { value } })
+const timecard = (day: string, h: number, collaboratorId?: string) => db().setTimecard(user.id, { engagementId: contract.id, date: day, hours: h, collaboratorId })
+const giulia = async (from: string, until: string | null = null) => {
+  const person = await db().createCollaborator(user.id, { name: "Giulia Neri", type: "freelancer" })
+  await db().createAssignment(user.id, { collaboratorId: person.id, engagementId: contract.id, dailyRate: 300, defaultDays: 4, from, until })
+  return person
+}
+
+describe("Day by Day's form", () => {
+  it("an edit whose hours fail keeps them in the field, and the second Save writes them once", async () => {
+    await add({ date: "2026-12-16", text: "First" })
+    const spy = vi.spyOn(db(), "setTimecard")
+    spy.mockRejectedValueOnce(new Error("offline"))
+    const section = await show()
+    press(section, "Edit First")
+    const dialog = form(section, "Edit Entry")
+    type(dialog, "Hours", "6")
+    type(dialog, TEXT, "First, corrected")
+    press(dialog, "Save")
+    expect(await dialog.findByRole("alert")).toHaveTextContent("What happened is saved. The hours were not: try again.")
+    expect(dialog.getByRole("textbox", { name: "Hours" })).toHaveValue("6")
+    await waitFor(() => expect(dialog.getByRole("alert").closest("ul")).toHaveFocus())
+    press(dialog, "Save")
+    await waitFor(() => expect(section.queryByRole("group", { name: "Edit Entry" })).not.toBeInTheDocument())
+    expect(await hours()).toEqual([["2026-12-16", "you", 6]])
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it("writes a collaborator's hours on their own row, beside the owner's", async () => {
+    const person = await giulia("2026-10")
+    await timecard(TODAY, 4)
+    await timecard(TODAY, 3, person.id)
+    const section = await show()
+    const dialog = openForm(section)
+    await choose(dialog, "Who", "Giulia Neri")
+    expect(dialog.getByText(/This day already has 3 h/)).toBeInTheDocument()
+    type(dialog, "Hours", "2")
+    press(dialog, "Save")
+    await closed(section)
+    expect(await hours()).toEqual([[TODAY, "them", 2], [TODAY, "you", 4]])
+  })
+
+  it("refuses hours for someone not on the contract on the new date, and leaves the owner's", async () => {
+    await giulia("2026-10", "2026-11")
+    await timecard("2026-12-08", 8)
+    const section = await show()
+    const dialog = openForm(section)
+    date(dialog, "2026-11-27")
+    await choose(dialog, "Who", "Giulia Neri")
+    type(dialog, "Hours", "3")
+    date(dialog, "2026-12-08")
+    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("Giulia Neri")
+    press(dialog, "Save")
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Giulia Neri is not on this contract that week: pick who the hours are for.")
+    expect(await hours()).toEqual([["2026-12-08", "you", 8]])
+  })
+
+  it("with no hours typed it falls back to the owner, and what is typed then stays theirs", async () => {
+    await giulia("2026-10", "2026-11")
+    const section = await show()
+    const dialog = openForm(section)
+    date(dialog, "2026-11-27")
+    await choose(dialog, "Who", "Giulia Neri")
+    date(dialog, "2026-12-08")
+    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("You")
+    type(dialog, "Hours", "3")
+    date(dialog, "2026-11-27")
+    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("You")
+    press(dialog, "Save")
+    await closed(section)
+    expect(await hours()).toEqual([["2026-11-27", "you", 3]])
+  })
+
+  it("offers who is on the contract that ISO week, as the Hours page does", async () => {
+    await giulia("2026-12")
+    const section = await show()
+    const dialog = openForm(section)
+    date(dialog, "2026-11-30")
+    await choose(dialog, "Who", "Giulia Neri")
+    expect(dialog.getByRole("combobox", { name: "Who" })).toHaveTextContent("Giulia Neri")
+  })
+
+  it.each<[string, (dialog: ReturnType<typeof form>) => void, unknown[], string]>([
+    ["emptied alone", clear, [], ""],
+    ["typed as 0", (d) => type(d, "Hours", "0"), [], ""],
+    ["emptied with an entry", (d) => { clear(d); type(d, TEXT, "Off") }, [], "Off"],
+  ])("hours %s are deleted, as on the Hours page", async (_, fill, left, text) => {
+    await timecard(TODAY, 8)
+    const section = await show()
+    const dialog = openForm(section)
+    fill(dialog)
+    press(dialog, "Save")
+    await closed(section)
+    expect(await hours()).toEqual(left)
+    expect((await journal()).map((e) => e.text).join()).toBe(text)
+    // The day is gone when nothing else is on it: the month's heading takes the focus.
+    if (!text) await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /December 2026/ })).toHaveFocus())
+  })
+
+  it("a blank left over from one day never deletes another day's hours", async () => {
+    await timecard(TODAY, 8)
+    await timecard("2026-12-18", 4)
+    const section = await show()
+    const dialog = openForm(section)
+    clear(dialog)
+    date(dialog, "2026-12-18")
+    expect(dialog.getByRole("textbox", { name: "Hours" })).toHaveValue("4")
+    type(dialog, TEXT, "Note")
+    press(dialog, "Save")
+    await closed(section)
+    expect(await hours()).toEqual([["2026-12-18", "you", 4], [TODAY, "you", 8]])
+  })
+
+  it.each<[string, (dialog: ReturnType<typeof form>) => Promise<void> | void, string]>([
+    ["a date before the start month", (d) => { date(d, "2026-09-30"); type(d, "Hours", "1") }, "The contract has not started on this day."],
+    ["4 h on the client's other contract plus 5", (d) => type(d, "Hours", "5"), "That makes 9 h on this client in one day: more than 8."],
+    ["a call dated tomorrow", async (d) => { await choose(d, "Type", "Call"); date(d, "2026-12-21"); type(d, TEXT, "Later") }, "A future call is a task with a due date"],
+    ["a half-typed time", (d) => { Object.defineProperty(d.getByLabelText("Time"), "validity", { value: { badInput: true } }); type(d, TEXT, "x") }, "Time: invalid"],
+    ["no date", (d) => { date(d, ""); type(d, TEXT, "x") }, "Date: invalid date"],
+  ])("refuses %s and writes nothing", async (_, fill, message) => {
+    const other = await db().createEngagement(user.id, { clientId, name: "Support", dailyRate: 400, vatApplicable: true, contractedDays: 10, defaultDaysPerMonth: 4, startMonth: "2026-10" })
+    await db().setTimecard(user.id, { engagementId: other.id, date: TODAY, hours: 4 })
+    const section = await show()
+    const dialog = openForm(section)
+    await fill(dialog)
+    press(dialog, "Save")
+    expect(await dialog.findByRole("alert")).toHaveTextContent(message)
+    expect((await hours()).filter(([, , h]) => h !== 4)).toEqual([])
+    expect(await journal()).toEqual([])
+    expect(await db().getMeetings(user.id)).toEqual([])
+  })
+
+  it("saves hours past the month's plan, with the warning", async () => {
+    contract = await db().createEngagement(user.id, { clientId, name: "Small", dailyRate: 500, vatApplicable: true, contractedDays: 20, defaultDaysPerMonth: 1, startMonth: "2026-10" })
+    await timecard("2026-12-01", 8)
+    const section = await show()
+    const dialog = openForm(section)
+    type(dialog, "Hours", "8")
+    press(dialog, "Save")
+    await closed(section)
+    expect(await screen.findByText(/plan/i, { selector: "[role=status] *, li *" })).toBeInTheDocument()
+    expect(await hours()).toHaveLength(2)
+  })
+
+  it("a call keeps no next step or link: Continue then Call is refused until they are cleared", async () => {
+    await add({ date: "2026-11-18", text: "Tree", next: "Review" })
+    const section = await show()
+    press(section, "Continue")
+    const dialog = form(section)
+    type(dialog, "Next step, if any", "Send offer")
+    await choose(dialog, "Type", "Call")
+    type(dialog, TEXT, "Talked")
+    press(dialog, "Save")
+    expect(await dialog.findByRole("alert")).toHaveTextContent("A call keeps no next step or link: clear them or pick another type.")
+    expect(await db().getMeetings(user.id)).toEqual([])
+    type(dialog, "Next step, if any", "")
+    await choose(dialog, "Continues", "Nothing")
+    expect(dialog.queryByRole("combobox", { name: "Continues" })).not.toBeInTheDocument()
+    press(dialog, "Save")
+    await closed(section)
+    expect((await db().getMeetings(user.id)).map((m) => m.text)).toEqual(["Talked"])
+    expect((await journal()).map((e) => [e.text, e.next])).toEqual([["Tree", "Review"]])
+  })
+
+  it("takes no typing and no Cancel while it saves, then puts the focus back in the text", async () => {
+    let release = () => {}
+    const real = db().createJournalEntry.bind(db())
+    vi.spyOn(db(), "createJournalEntry").mockImplementationOnce(async (...args) => {
+      await new Promise<void>((done) => (release = done))
+      return real(...args)
+    })
+    const section = await show()
+    const dialog = openForm(section)
+    type(dialog, TEXT, "Third")
+    press(dialog, "Save and Add Another")
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: TEXT })).toBeDisabled())
+    expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled()
+    ;(document.activeElement as HTMLElement).blur()
+    release()
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: TEXT })).toHaveFocus())
+  })
+
+  it("Cancel goes back to the entry it edited, or to the month", async () => {
+    await add({ date: "2026-12-02", text: "First" })
+    const section = await show()
+    press(section, "Edit First")
+    press(form(section, "Edit Entry"), "Cancel")
+    await waitFor(() => expect(section.getByRole("heading", { level: 4, name: "First" }).closest("[id^=entry-]")).toHaveFocus())
+    press(openForm(section), "Cancel")
+    await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /December 2026/ })).toHaveFocus())
+  })
+
+  it("deleting a day's only entry, or dropping a next step, leaves the focus on the month", async () => {
+    await add({ date: "2026-12-02", text: "Only" })
+    await add({ date: "2026-12-03", text: "Open one", next: "Do it" })
+    const section = await show()
+    press(section, "Edit Only")
+    press(form(section, "Edit Entry"), "Delete Entry")
+    press(within(await screen.findByRole("alertdialog")), "Delete Entry")
+    const heading = () => section.getByRole("heading", { level: 3, name: /December 2026/ })
+    await waitFor(() => expect(heading()).toHaveFocus())
+    heading().blur()
+    press(section, "Drop It")
+    await waitFor(() => expect(heading()).toHaveFocus())
+    press(await screen.findByRole("region", { name: /Notifications/ }).then((r) => within(r)), "Undo")
+    await waitFor(async () => expect((await journal()).find((e) => e.text === "Open one")!.next).toBe("Do it"))
+  })
+
+  it("keeps the search after saving an entry found by it", async () => {
+    await add({ date: "2026-11-18", text: "Category tree" })
+    const section = await show()
+    fireEvent.change(section.getByRole("searchbox"), { target: { value: "tree" } })
+    press(section, "Edit Category tree")
+    type(form(section, "Edit Entry"), TEXT, "Category tree, again")
+    press(form(section, "Edit Entry"), "Save")
+    await waitFor(() => expect(section.queryByRole("group", { name: "Edit Entry" })).not.toBeInTheDocument())
+    expect(section.getByRole("searchbox")).toHaveValue("tree")
+    await waitFor(() => expect(section.getByRole("heading", { level: 4, name: "Category tree, again" }).closest("[id^=entry-]")).toHaveFocus())
+    // Edited out of the results, the month is shown instead.
+    press(section, "Edit Category tree, again")
+    type(form(section, "Edit Entry"), TEXT, "Shelves")
+    press(form(section, "Edit Entry"), "Save")
+    await waitFor(() => expect(section.getByRole("searchbox")).toHaveValue(""))
+    expect(window.location.search).toBe("?month=2026-11")
+  })
+
+  it("asks before a link leaves the page with something typed, and a reload too", async () => {
+    const section = await show()
+    const link = screen.getByRole("link", { name: "Edit Plan" })
+    const followed = vi.fn((e: Event) => e.preventDefault())
+    link.addEventListener("click", followed)
+    const unload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
+    const dialog = openForm(section)
+    expect(unload()).toBe(false)
+    type(dialog, TEXT, "Half written")
+    expect(unload()).toBe(true)
+    fireEvent.click(link)
+    let ask = within(await screen.findByRole("alertdialog", { name: "Discard Changes" }))
+    expect(followed).not.toHaveBeenCalled()
+    press(ask, "Keep Editing")
+    expect(dialog.getByRole("textbox", { name: TEXT })).toHaveValue("Half written")
+    fireEvent.click(link)
+    ask = within(await screen.findByRole("alertdialog", { name: "Discard Changes" }))
+    press(ask, "Discard Changes")
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("Day by Day's page", () => {
+  it("marks the open month in Numbers and takes a clicked one to its days", async () => {
+    await db().updateEngagement(user.id, contract.id, { startMonth: "2026-07" })
+    await add({ date: "2026-09-18", text: "Early" })
+    await add({ date: "2026-12-02", text: "Now" })
+    const section = await show()
+    const numbers = within(screen.getByRole("region", { name: "Numbers" }))
+    expect(numbers.getByRole("link", { name: /December/ })).toHaveAttribute("aria-current", "true")
+    expect(numbers.getByRole("link", { name: /December/ }).closest("tr")).toHaveClass("bg-area-soft")
+    fireEvent.click(numbers.getByRole("link", { name: /November/ }))
+    await waitFor(() => expect(section.getByRole("heading", { level: 3, name: /November 2026/ })).toHaveFocus())
+    expect(numbers.getByRole("link", { name: /November/ })).toHaveAttribute("aria-current", "true")
+    expect(numbers.getByRole("link", { name: /December/ })).not.toHaveAttribute("aria-current")
+    // A month of another quarter, picked in the bar, opens that quarter.
+    fireEvent.click(section.getByRole("button", { name: /^September 2026:/ }))
+    expect(await numbers.findByRole("link", { name: /September/ })).toHaveAttribute("aria-current", "true")
+  })
+
+  it("scrolls the month bar to the open month", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { left: (this as HTMLElement).dataset.month === "2026-12" ? 500 : 0, width: (this as HTMLElement).dataset.month ? 56 : 271 } as DOMRect
+    })
+    const section = await show()
+    expect(section.getByRole("group", { name: "Months of the contract" }).scrollLeft).toBe(392.5)
+  })
+
+  it("counts the hour notes a search finds", async () => {
+    await db().setTimecard(user.id, { engagementId: contract.id, date: TODAY, hours: 4, notes: "Stores loader" })
+    const section = await show()
+    fireEvent.change(section.getByRole("searchbox"), { target: { value: "stores" } })
+    expect(section.getByRole("heading", { name: "“stores” in every month · 1" })).toBeInTheDocument()
+  })
+
+  it("says what is left is all in the plan", async () => {
+    contract = await db().createEngagement(user.id, { clientId, name: "Planned", dailyRate: 500, vatApplicable: true, contractedDays: 20, defaultDaysPerMonth: 8, startMonth: "2026-12" })
+    const section = await show()
+    expect(section.getByText("20 days left, all in the plan · runs out Feb 2027")).toBeInTheDocument()
+  })
+
+  it("writes a half day with the language's comma", async () => {
+    await timecard(TODAY, 4)
+    const section = await show("it")
+    expect(section.getByText(/^0,5 lavorati su 80 giorni/)).toBeInTheDocument()
+    expect(section.getByRole("button", { name: /^dicembre 2026:/i })).toHaveTextContent("0,5 su 8")
+  })
+
+  it("shows every field of an entry, and only this contract's threads", async () => {
+    const before = await add({ date: "2026-12-01", text: "Kickoff" })
+    const other = await db().createEngagement(user.id, { clientId, name: "Support", dailyRate: 400, vatApplicable: true, contractedDays: 10, defaultDaysPerMonth: 4, startMonth: "2026-10" })
+    await db().createJournalEntry(user.id, { clientId, engagementId: other.id, date: "2026-11-01", text: "Elsewhere", next: "Not here" })
+    await add({
+      date: "2026-12-02", time: "10:30", text: "Retries\nThree of them.", decisions: ["Alert after three"],
+      next: "Write the alert", follows: before.id, links: ["https://example.com/pr/7", "PR #7"], source: "chat",
+    })
+    const section = await show()
+    const article = section.getByRole("article", { name: "Wed 2 Dec" })
+    expect(article.textContent).toBe(
+      "Wed 2 Dec AddWorkRetries10:30Open, 18 daysEditThree of them.Decided: Alert after threeNext: Write the alertContinues 1 Dec: Kickoffhttps://example.com/pr/7PR #7Filed from chat",
+    )
+    expect(within(article).getByRole("link", { name: "https://example.com/pr/7" })).toHaveClass("pointer-coarse:min-h-11")
+    expect(section.queryByText("Not here")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "1 thread open for 18 days" })).toBeInTheDocument()
+  })
+
+  it("adds from the header and from a day, on that day", async () => {
+    await add({ date: "2026-12-02", text: "First" })
+    const section = await show()
+    const header = screen.getAllByRole("button", { name: "Add to a Day" }).find((b) => !b.closest("section"))!
+    fireEvent.click(header)
+    expect(form(section).getByLabelText("Date")).toHaveValue(TODAY)
+    press(section, "Add to 2 Dec")
+    expect(form(section).getByLabelText("Date")).toHaveValue("2026-12-02")
+  })
+
+  it("saves a time and a next step, and goes to the saved day's month", async () => {
+    const section = await show()
+    const dialog = openForm(section)
+    date(dialog, "2026-11-05")
+    fireEvent.change(dialog.getByLabelText("Time"), { target: { value: "09:15" } })
+    type(dialog, TEXT, "Call list")
+    type(dialog, "Next step, if any", "Ring them")
+    press(dialog, "Save")
+    await closed(section)
+    expect((await journal())[0]).toMatchObject({ date: "2026-11-05", time: "09:15", next: "Ring them" })
+    expect(window.location.search).toBe("?month=2026-11")
+    await waitFor(() => expect(section.getByRole("article", { name: "Thu 5 Nov" })).toHaveFocus())
+  })
+
+  it("opens on the last month with something in it", async () => {
+    await add({ date: "2026-11-05", text: "Call list" })
+    const section = await show()
+    expect(section.getByRole("heading", { level: 3, name: /^November 2026/ })).toBeInTheDocument()
+  })
+
+  it("signals the open threads and the last call above the page", async () => {
+    await add({ date: "2026-11-14", text: "One", next: "a" })
+    await add({ date: "2026-12-19", text: "Two", next: "b" })
+    await db().createMeeting(user.id, { clientId, engagementId: contract.id, date: "2026-12-10", time: null, health: "green", text: "Status" })
+    await show()
+    expect(await screen.findByRole("link", { name: "2 threads open, the oldest for 36 days" })).toHaveAttribute("href", "#day")
+    expect(screen.getByRole("link", { name: /Green.*10 Dec/ })).toHaveAttribute("href", "#day")
   })
 })

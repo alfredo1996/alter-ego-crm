@@ -122,6 +122,9 @@ test.describe("Contracts", () => {
 
     await story.getByRole("button", { name: "Add to a Day" }).first().click()
     const add = story.getByRole("group", { name: "Add to a Day" })
+    // A day of last month, so that "Add" on it has to carry its date, not today's.
+    const past = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15)
+    await add.getByLabel("Date").fill(`${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, "0")}-15`)
     await add.getByRole("textbox", { name: "Hours" }).fill("8")
     await add.getByRole("combobox", { name: "Type" }).click()
     await page.getByRole("option", { name: "Event" }).click()
@@ -139,13 +142,15 @@ test.describe("Contracts", () => {
 
     await expect(day.getByRole("listitem")).toHaveText("8 hYou")
     await expect(day.getByRole("heading", { level: 4 })).toHaveText(["Retry the load three times", "Export missing overnight"])
+    await expect(day.getByText("Event", { exact: true })).toBeVisible()
+    await expect(day.getByText("Decision", { exact: true })).toBeVisible()
     await expect(day).not.toContainText("Alert after the third.")
     await day.getByRole("button", { name: "Read All" }).click()
     await expect(day).toContainText("Alert after the third.")
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
-    const last = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
-    await story.getByRole("button", { name: new RegExp(`^${last}:`) }).click()
+    const now = new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    await story.getByRole("button", { name: new RegExp(`^${now}:`) }).click()
     await expect(day).toHaveCount(0)
     await story.getByRole("searchbox").fill("third")
     await expect(story.getByRole("heading", { name: "“third” in every month · 1" })).toBeVisible()

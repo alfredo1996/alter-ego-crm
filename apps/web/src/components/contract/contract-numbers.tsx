@@ -23,19 +23,29 @@ const CELL = "px-1 sm:px-1.5 text-right tabular-nums whitespace-nowrap"
 const WIDE = "max-sm:hidden"
 
 /** The table by quarter, each quarter opening its months, with a total. */
-export function ContractNumbers({ figures, invoicing, onMonth }: {
+export function ContractNumbers({ figures, invoicing, openMonth, onMonth }: {
   figures: ContractFigures
   invoicing: boolean
+  /** The month Day by Day has open: marked here, its quarter unfolded. */
+  openMonth: string
   /** A month opens its days in Day by Day. */
   onMonth: (yearMonth: string) => void
 }) {
   const t = useTranslations()
   const { quarters, currentMonth, unit, sum, sumHasPlan, state } = figures
   const keyOf = (q: { year: number; quarter: number }) => `${q.year}-${q.quarter}`
+  const quarterOf = (ym: string) => quarters.find((q) => q.months.some((m) => m.yearMonth === ym))
   const [open, setOpen] = useState<Set<string>>(() => {
-    const now = quarters.find((q) => q.months.some((m) => m.yearMonth === currentMonth)) ?? quarters[0]
-    return new Set(now ? [keyOf(now)] : [])
+    const now = quarterOf(currentMonth) ?? quarters[0]
+    return new Set([now, quarterOf(openMonth)].filter((q) => !!q).map(keyOf))
   })
+  // Picked in Day by Day's bar, a month's quarter unfolds; it can be folded again.
+  const [seen, setSeen] = useState(openMonth)
+  if (seen !== openMonth) {
+    setSeen(openMonth)
+    const q = quarterOf(openMonth)
+    if (q) setOpen((s) => new Set([...s, keyOf(q)]))
+  }
   const days = (n: number) => decimal(inContractUnit(n, unit))
   const money = (n: number) => (n === 0 ? DASH : eur(n))
   // The month being worked says so instead of an amount.
@@ -137,10 +147,11 @@ export function ContractNumbers({ figures, invoicing, onMonth }: {
               </TableRow>,
               ...(on
                 ? q.months.map((m) => (
-                    <TableRow key={m.yearMonth}>
+                    <TableRow key={m.yearMonth} className={cn(m.yearMonth === openMonth && "bg-area-soft")}>
                       <th scope="row" className="pr-1 pl-5 text-left font-normal whitespace-nowrap">
                         <a
                           href="#day"
+                          aria-current={m.yearMonth === openMonth ? "true" : undefined}
                           className="inline-flex min-h-7 items-center underline underline-offset-4 pointer-coarse:min-h-11"
                           onClick={(e) => {
                             e.preventDefault()

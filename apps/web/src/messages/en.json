@@ -4114,7 +4114,7 @@
       "open": "{n, plural, one {# task open} other {# tasks open}}{due, select, none {} other {, due {due}}}",
       "due": "{n, plural, one {# month to invoice} other {# months to invoice}}",
       "allInvoiced": "All ended months invoiced",
-      "thread": "{n, plural, one {# thread open} other {# threads open}} for {days, plural, one {# day} other {# days}}"
+      "thread": "{n, plural, one {# thread open for {days, plural, one {# day} other {# days}}} other {# threads open, the oldest for {days, plural, one {# day} other {# days}}}}"
     },
     "summary": {
       "title": "Summary",
@@ -4267,7 +4267,10 @@
       "callSaved": "Call saved.",
       "onlyHours": "The hours are saved. What happened was not: try again.",
       "onlyEntry": "What happened is saved. The hours were not: try again.",
-      "finishFirst": "Save or cancel what you typed first."
+      "finishFirst": "Save or cancel what you typed first.",
+      "allPlanned": "all in the plan",
+      "notOnContract": "{name} is not on this contract that week: pick who the hours are for.",
+      "callKeepsNone": "A call keeps no next step or link: clear them or pick another type."
     }
   }
 }

@@ -7,18 +7,19 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
+import { useQueryClient } from "@tanstack/react-query"
 import { parseISO } from "date-fns"
 import { Plus } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
 
 import { DayEntry } from "@/components/contract/day-entry"
-import { DayForm, type DayFormData, type DayRequest } from "@/components/contract/day-form"
+import { DayForm, type DayFormData, type DayGone, type DayRequest } from "@/components/contract/day-form"
 import { Section } from "@/components/contract/section"
 import { MeetingDialog } from "@/components/crm/meeting-dialog"
 import { useUpdateJournalEntry } from "@/hooks/use-journal"
 import { useViewParams } from "@/hooks/use-view-params"
-import { DAY_FILTERS, dayByDay, findDays, openingMonth, type Day, type DayFilter } from "@/lib/day-by-day"
+import { DAY_FILTERS, dayByDay, findDays, shownMonth, type Day, type DayFilter } from "@/lib/day-by-day"
 import { countIn, formatContractQuantity, hoursToDays, inContractUnit } from "@/lib/engagements"
 import { openThreads } from "@/lib/journal-threads"
 
@@ -61,10 +62,16 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
   const openings = useRef(0)
 
   const days = dayByDay({ engagementId: e.id, entries: journal, meetings, timecards, collaborators })
-  const content = [...new Set(days.map((d) => d.date.slice(0, 7)))]
-  const months = [...new Set([...figures.months.map((m) => m.yearMonth), ...content])].sort()
-  const asked = params.get("month")
-  const month = asked && months.includes(asked) ? asked : openingMonth(content, months, figures.currentMonth)
+  const { months, month } = shownMonth(params.get("month"), days, figures)
+  const queryClient = useQueryClient()
+  const bar = useRef<HTMLDivElement>(null)
+  // The bar's own scroll, never the page's (scrollIntoView would move that too).
+  useEffect(() => {
+    const block = bar.current?.querySelector(`[data-month="${month}"]`)
+    if (!block) return
+    const [outer, inner] = [bar.current!.getBoundingClientRect(), block.getBoundingClientRect()]
+    bar.current!.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2
+  }, [month])
   const filter: DayFilter = DAY_FILTERS.find((f) => f === params.get("kind")) ?? "all"
   const narrowed = filter !== "all" || query.trim() !== ""
   const found = findDays(days, filter, query)
@@ -83,6 +90,8 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
       return
     }
     setBlocked(false)
+    // A day still waited for must not take the focus from the form later.
+    target.current = null
     setRequest({ ...next, key: ++openings.current })
   }
   function showMonth(yearMonth: string) {
@@ -93,7 +102,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     add: () => openForm({ date: today }),
     showMonth: (yearMonth) => {
       showMonth(yearMonth)
-      scrollTo("day-title")
+      scrollTo("day-month")
     },
   }))
   function scrollTo(id: string) {
@@ -108,10 +117,27 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     target.current = null
   })
 
-  function done(date: string) {
+  function done(date: string, gone?: DayGone) {
+    const edited = request?.entry?.id
     setRequest(null)
+    // From a search or a filter, what was saved and is still among the results keeps them.
+    if (narrowed && edited) {
+      // The list as refetched after the write: `journal` is from before it.
+      const entries = queryClient.getQueryData<JournalEntry[]>(["journal", userId]) ?? journal
+      const left = findDays(dayByDay({ engagementId: e.id, entries, meetings, timecards, collaborators }), filter, query).flatMap((d) => d.items)
+      if (gone?.entry) return scrollTo("day-month")
+      if (left.some((i) => i.id === edited)) return scrollTo(`entry-${edited}`)
+    }
     showMonth(date.slice(0, 7))
-    scrollTo(`day-${date}`)
+    const day = days.find((d) => d.date === date)
+    const emptied = !!gone && !day?.items.some((i) => i.id !== gone.entry) && !day?.hours.some((h) => h.who !== gone.who)
+    scrollTo(emptied ? "day-month" : `day-${date}`)
+  }
+
+  function cancel() {
+    const edited = request?.entry?.id
+    setRequest(null)
+    scrollTo(edited ? `entry-${edited}` : "day-month")
   }
 
   function drop(entry: JournalEntry) {
@@ -119,7 +145,8 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
     update.mutate(
       { id: entry.id, input: { next: null } },
       {
-        onSuccess: () =>
+        onSuccess: () => {
+          scrollTo("day-month")
           toast({
             title: t("contractPage.day.dropped"),
             action: (
@@ -127,7 +154,8 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
                 {t("contractPage.day.undo")}
               </ToastAction>
             ),
-          }),
+          })
+        },
       },
     )
   }
@@ -137,12 +165,13 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
   const summary =
     total === null
       ? t("contractPage.day.usedNoCap", { used: countIn(used, unit), planned: countIn(planned, unit) })
-      : `${t("contractPage.day.used", { used: String(inContractUnit(used, unit)), total: countIn(total, unit) })}${total > 0 ? ` · ${Math.round((100 * used) / total)}%` : ""}`
+      : `${t("contractPage.day.used", { used: decimal(inContractUnit(used, unit)), total: countIn(total, unit) })}${total > 0 ? ` · ${Math.round((100 * used) / total)}%` : ""}`
   const remaining =
     total === null
       ? e.endMonth === null ? t("contractPage.day.noEnd") : t("contractPage.figures.noCap")
       : [
-          t("contractPage.day.left", { left: countIn(figures.left ?? 0, unit) }),
+          // A month it runs out in means the plan spends all that is left.
+          [t("contractPage.day.left", { left: countIn(figures.left ?? 0, unit) }), figures.runsOut && (figures.left ?? 0) > 0 && t("contractPage.day.allPlanned")].filter(Boolean).join(", "),
           figures.runsOut && t("contractPage.day.runsOut", { month: formatYearMonth(figures.runsOut, "MMM yyyy") }),
         ].filter(Boolean).join(" · ")
 
@@ -152,10 +181,12 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
   const monthHours = listed.reduce((s, d) => s + d.hours.reduce((n, h) => n + (d.date <= today ? h.hours : 0), 0), 0)
   const scheduled = listed.reduce((s, d) => s + d.hours.reduce((n, h) => n + (d.date > today ? h.hours : 0), 0), 0)
   const count = (list: Day[]) => list.reduce((n, d) => n + d.items.length, 0)
+  // A search also lists the days it found by an hour note.
+  const results = found.reduce((n, d) => n + d.items.length + d.hours.length, 0)
   const heading = narrowed
     ? query.trim()
-      ? t("contractPage.day.foundQuery", { query: query.trim(), n: count(found) })
-      : t("contractPage.day.foundFilter", { filter: t(`solutionPage.journal.filter.${filter}`), n: count(found) })
+      ? t("contractPage.day.foundQuery", { query: query.trim(), n: results })
+      : t("contractPage.day.foundFilter", { filter: t(`solutionPage.journal.filter.${filter}`), n: results })
     : [
         formatYearMonth(month, "MMMM yyyy"),
         monthHours
@@ -205,7 +236,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
           </p>
         )}
         {request && (
-          <DayForm key={request.key} request={request} data={data} onDirty={onDirty} onDone={done} onCancel={() => setRequest(null)} />
+          <DayForm key={request.key} request={request} data={data} onDirty={onDirty} onDone={done} onCancel={cancel} />
         )}
       </div>
 
@@ -215,7 +246,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
           <span className="text-muted-foreground">{remaining}</span>
         </div>
         {/* Its own sideways scroll: a long contract never moves the page. */}
-        <div role="group" aria-label={t("contractPage.day.months")} className="mt-1 flex gap-1 overflow-x-auto p-1">
+        <div ref={bar} role="group" aria-label={t("contractPage.day.months")} className="mt-1 flex gap-1 overflow-x-auto p-1">
           {months.map((ym) => {
             const m = byMonth.get(ym)
             const logged = m?.logged ?? 0
@@ -224,16 +255,18 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
             const q = (n: number) => formatContractQuantity({ unit }, n)
             const past = ym < figures.currentMonth
             const current = ym === figures.currentMonth
-            const [done, of] = [String(inContractUnit(logged, unit)), String(inContractUnit(plan, unit))]
+            const [done, of] = [decimal(inContractUnit(logged, unit)), decimal(inContractUnit(plan, unit))]
             return (
               <button
                 key={ym}
                 type="button"
+                data-month={ym}
                 aria-pressed={on}
                 aria-label={t("contractPage.day.monthName", { month: formatYearMonth(ym, "MMMM yyyy"), logged: countIn(logged, unit), planned: countIn(plan, unit) })}
                 onClick={() => showMonth(ym)}
                 style={{ flexGrow: Math.max(plan, 1) }}
-                className="min-h-15 min-w-12 flex-[1_1_0] rounded-sm pt-2 pb-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                // Wide enough for "28.25 d", and on a desktop the current one for "23.75 of 20".
+                className={cn(current && "sm:min-w-22", "min-h-15 min-w-14 flex-[1_1_0] rounded-sm pt-2 pb-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
               >
                 <span className={cn("block h-3.5 overflow-hidden rounded bg-muted", on && "ring-2 ring-area ring-offset-2 ring-offset-background")}>
                   <span className="block h-full bg-area" style={{ width: `${plan ? Math.min(100, (100 * logged) / plan) : logged ? 100 : 0}%` }} />
@@ -293,7 +326,7 @@ export function DayByDay({ ref, client, figures, meetings, ...data }: DayFormDat
       </div>
 
       <div>
-        <h3 id="day-title" tabIndex={-1} className="scroll-mt-20 text-base font-semibold">{heading}</h3>
+        <h3 id="day-month" tabIndex={-1} className="scroll-mt-20 text-base font-semibold">{heading}</h3>
         {days.length === 0 ? (
           <div className="mt-2 flex flex-col items-start gap-2">
             <p className="text-sm text-muted-foreground">{t("contractPage.day.empty")}</p>

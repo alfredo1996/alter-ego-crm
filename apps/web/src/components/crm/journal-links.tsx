@@ -14,7 +14,7 @@ export function JournalLinks({ entry }: { entry: Pick<JournalEntry, "links" | "s
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
       {entry.links.map((l, i) =>
         isWebLink(l) ? (
-          <a key={i} href={l} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2 [overflow-wrap:anywhere]">
+          <a key={i} href={l} target="_blank" rel="noopener noreferrer" className="inline-flex items-center text-foreground underline underline-offset-2 [overflow-wrap:anywhere] pointer-coarse:min-h-11">
             {l}
           </a>
         ) : (

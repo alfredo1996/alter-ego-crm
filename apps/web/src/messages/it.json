@@ -4114,7 +4114,7 @@
       "open": "{n, plural, one {# attività aperta} other {# attività aperte}}{due, select, none {} other {, scadenza {due}}}",
       "due": "{n, plural, one {# mese da fatturare} other {# mesi da fatturare}}",
       "allInvoiced": "Tutti i mesi conclusi sono fatturati",
-      "thread": "{n, plural, one {# punto in sospeso} other {# punti in sospeso}} da {days, plural, one {# giorno} other {# giorni}}"
+      "thread": "{n, plural, one {# punto in sospeso da {days, plural, one {# giorno} other {# giorni}}} other {# punti in sospeso, il più vecchio da {days, plural, one {# giorno} other {# giorni}}}}"
     },
     "summary": {
       "title": "Riepilogo",
@@ -4267,7 +4267,10 @@
       "callSaved": "Chiamata salvata.",
       "onlyHours": "Le ore sono salvate. Quello che è successo no: riprova.",
       "onlyEntry": "Quello che è successo è salvato. Le ore no: riprova.",
-      "finishFirst": "Prima salva o annulla quello che hai scritto."
+      "finishFirst": "Prima salva o annulla quello che hai scritto.",
+      "allPlanned": "tutti in piano",
+      "notOnContract": "{name} non è su questo contratto in quella settimana: scegli di chi sono le ore.",
+      "callKeepsNone": "Una chiamata non tiene un prossimo passo né un collegamento: svuotali o scegli un altro tipo."
     }
   }
 }

@@ -70,6 +70,42 @@ export function findDays(days: Day[], filter: DayFilter, query: string): Day[] {
   })
 }
 
+/** A first line longer than this is not a title: it is cut, and the whole text follows. */
+const TITLE_MAX = 120
+/** Past this many characters a text is folded to its first FOLD, and past this many lines to those. */
+const LONG = 200
+const LONG_LINES = 4
+const FOLD = 190
+
+/** At the last space near the limit; a long link would otherwise leave one short word. */
+const cut = (text: string, at: number) => {
+  const space = text.lastIndexOf(" ", at)
+  return `${text.slice(0, space > at * 0.6 ? space : at)}…`
+}
+
+export function titleAndBody(text: string): { title: string; body: string } {
+  const [first, ...rest] = text.split("\n")
+  return first.length > TITLE_MAX ? { title: cut(first, TITLE_MAX), body: text } : { title: first, body: rest.join("\n").trim() }
+}
+
+/** What shows of a long text until it is opened; null when the whole of it fits. */
+export function foldText(body: string): string | null {
+  const lines = body.split("\n")
+  const head = lines.slice(0, LONG_LINES).join("\n").trimEnd()
+  if (head.length > LONG) return cut(head, FOLD)
+  return lines.length > LONG_LINES ? `${head}…` : null
+}
+
+/**
+ * The month shown, "YYYY-MM", and the months there are: the contract's and any other with something in
+ * it. The one asked for in the address when it is one of them, else the one the page opens on.
+ */
+export function shownMonth(asked: string | null, days: Day[], figures: { months: { yearMonth: string }[]; currentMonth: string }) {
+  const content = [...new Set(days.map((d) => d.date.slice(0, 7)))]
+  const months = [...new Set([...figures.months.map((m) => m.yearMonth), ...content])].sort()
+  return { months, month: asked && months.includes(asked) ? asked : openingMonth(content, months, figures.currentMonth) }
+}
+
 /**
  * The month the page opens on, "YYYY-MM": this one when something is in it, else the last one before
  * it with something, else the first one to come. With nothing logged, this month, kept inside the

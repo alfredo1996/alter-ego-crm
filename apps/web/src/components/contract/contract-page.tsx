@@ -33,7 +33,9 @@ import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useViewParams } from "@/hooks/use-view-params"
 import { contractFigures } from "@/lib/contract-page"
+import { dayByDay, shownMonth } from "@/lib/day-by-day"
 import { engagementLabel } from "@/lib/engagements"
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
@@ -60,6 +62,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const meetingsQuery = useMeetings(userId)
   // The whole journal, read once: threads and replaced decisions reach past this contract.
   const journalQuery = useJournal(userId)
+  const [params] = useViewParams()
   const day = useRef<DayByDayHandle>(null)
   const clients = clientsQuery.data ?? []
   const engagements = engagementsQuery.data ?? []
@@ -113,6 +116,8 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const open = sortTasks(tasks.filter((k) => k.engagementId === engagement.id && !k.isDone))
   const overdue = open.filter((k) => isTaskOverdue(k))
   const shortDate = (d: Date) => formatMeetingDate(isoDate(d), "d MMM")
+  const days = dayByDay({ engagementId: engagement.id, entries: journal, meetings, timecards, collaborators })
+  const openMonth = shownMonth(params.get("month"), days, figures).month
   const signals: Signal[] = []
   if (figures.state === "future") {
     signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: formatYearMonth(engagement.startMonth!, "MMMM") }) })
@@ -169,7 +174,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
         />
       ),
     },
-    { id: "numbers", label: t("contractPage.numbers.title"), node: <ContractNumbers figures={figures} invoicing={invoicing} onMonth={(ym) => day.current?.showMonth(ym)} /> },
+    { id: "numbers", label: t("contractPage.numbers.title"), node: <ContractNumbers figures={figures} invoicing={invoicing} openMonth={openMonth} onMonth={(ym) => day.current?.showMonth(ym)} /> },
     ...(invoicing
       ? [{
           id: "billing",

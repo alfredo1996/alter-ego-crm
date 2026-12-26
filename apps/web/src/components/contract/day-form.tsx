@@ -17,7 +17,7 @@ import { useDeleteTimecard, useSetTimecard } from "@/hooks/use-timecards"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { pointerOptions } from "@/lib/journal-threads"
 import { entryName, issueLines } from "@/lib/solution-journal"
-import { cellLimits, hoursEdit, hoursRefusal, monthPlanDays, weekPeople } from "@/lib/timecards"
+import { cellLimits, hoursEdit, hoursRefusal, monthPlanDays, weekDays, weekMonday, weekPeople } from "@/lib/timecards"
 import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, MEETING_TEXT_MAX, journalEntrySchemas, meetingSchemas } from "@/types/schemas"
 
 import type { Allocation, Assignment, Collaborator, Engagement, JournalEntry, JournalKind, MeetingHealth, Timecard } from "@/types"
@@ -59,6 +59,9 @@ const start = ({ date, follows, entry }: DayRequest): Fields => ({
   health: NONE,
 })
 
+/** What a save or a delete took off a day: an entry, or a person's hours (null = the owner's). */
+export type DayGone = { entry?: string; who?: string | null }
+
 export interface DayFormData {
   userId: string | undefined
   engagement: Engagement
@@ -75,6 +78,55 @@ export interface DayFormData {
 }
 
 /**
+ * With something typed, a link to another page asks first (Discard Changes), and so does the browser
+ * on a reload or a closed tab. Not the dialogs' useLeaveGuard: the links here are the whole page's.
+ * ponytail: Back and a push from code leave without asking; a router guard if lost text gets reported.
+ */
+function useAskBeforeLeaving(dirty: boolean) {
+  const t = useTranslations()
+  const [held, setHeld] = useState<HTMLAnchorElement | null>(null)
+  const going = useRef(false)
+  useEffect(() => {
+    if (!dirty) return
+    const unload = (ev: BeforeUnloadEvent) => ev.preventDefault()
+    // On the document, capturing: before the router's own handler sees the click.
+    const click = (ev: MouseEvent) => {
+      const link = (ev.target as Element).closest<HTMLAnchorElement>("a[href]")
+      if (!link || going.current || link.target === "_blank" || ev.metaKey || ev.ctrlKey || ev.shiftKey) return
+      if (link.pathname === location.pathname && link.search === location.search) return
+      ev.preventDefault()
+      ev.stopPropagation()
+      setHeld(link)
+    }
+    window.addEventListener("beforeunload", unload)
+    document.addEventListener("click", click, true)
+    return () => {
+      window.removeEventListener("beforeunload", unload)
+      document.removeEventListener("click", click, true)
+    }
+  }, [dirty])
+
+  const ask = (
+    <ConfirmDeleteDialog
+      open={!!held}
+      isPending={false}
+      onOpenChange={(open) => !open && setHeld(null)}
+      title={t("solutionPage.discard.title")}
+      description={t("solutionPage.discard.description")}
+      confirmLabel={t("solutionPage.discard.title")}
+      cancelLabel={t("solutionPage.discard.keep")}
+      onConfirm={() => {
+        going.current = true
+        held?.click()
+        going.current = false
+        setHeld(null)
+      }}
+    />
+  )
+  return { ask }
+}
+
+/**
  * One date, its hours and what happened, each optional and at least one given. Hours go through the
  * Hours page's rules and writes, an entry through Log Work's schema and hooks, a call to the meetings.
  * Both are checked before either is written; when one write fails the other's part is cleared, so
@@ -84,8 +136,8 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
   request: DayRequest
   data: DayFormData
   onDirty: (dirty: boolean) => void
-  /** Saved or deleted: close, and show that day. */
-  onDone: (date: string) => void
+  /** Saved or deleted: close, and show that day. `gone` is what may have left it with nothing. */
+  onDone: (date: string, gone?: DayGone) => void
   onCancel: () => void
 }) {
   const t = useTranslations()
@@ -111,6 +163,15 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     setForm((f) => ({ ...f, ...patch }))
     setErrors([])
   }
+  // A field emptied for one day or person says nothing about another one's hours.
+  const unblank = (f: Fields): Partial<Fields> => (f.hours?.trim() === "" ? { hours: null } : {})
+  /** Where the focus goes once the fields are enabled again: a save disables the button that had it. */
+  const refocus = useRef<"textarea" | "[role=alert]" | null>(null)
+  useEffect(() => {
+    if (saving || !refocus.current) return
+    root.current?.querySelector<HTMLElement>(refocus.current)?.focus()
+    refocus.current = null
+  })
   const dirty = form.hours !== saved.hours || happened(form).some((v, i) => v !== happened(saved)[i])
   useEffect(() => onDirty(dirty), [dirty, onDirty])
   useEffect(() => () => onDirty(false), [onDirty])
@@ -119,29 +180,37 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     root.current?.querySelector<HTMLElement>("textarea")?.focus({ preventScroll: true })
   }, [])
 
+  const leaving = useAskBeforeLeaving(dirty)
   const isCall = form.kind === "call"
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(form.date)
   const people = validDate
-    ? weekPeople({ engagement: e, assignments: data.assignments, collaborators: data.collaborators, timecards: data.timecards, days: [form.date], you: t("timecards.you") })
+    ? weekPeople({ engagement: e, assignments: data.assignments, collaborators: data.collaborators, timecards: data.timecards, days: weekDays(weekMonday(form.date, new Date())), you: t("timecards.you") })
     : []
-  const rows = people.length ? people : [{ id: null, name: t("timecards.you") }]
-  // Someone not on the contract that day falls back to the owner.
-  const who = rows.find((p) => p.id === form.who)?.id ?? null
+  const onDay = people.length ? people : [{ id: null, name: t("timecards.you") }]
+  // Someone not on the contract that week falls back to the owner, unless hours are typed for them:
+  // those stay theirs, and Save refuses them.
+  const found = form.who === OWNER || onDay.some((p) => p.id === form.who)
+  const off = !found && !!form.hours?.trim()
+  const rows = off ? [...onDay, { id: form.who, name: data.collaborators.find((c) => c.id === form.who)?.name ?? "—" }] : onDay
+  const who = form.who === OWNER || !(found || off) ? null : form.who
   const stored = data.timecards.find((c) => c.engagementId === e.id && c.date === form.date && (c.collaboratorId ?? null) === who)?.hours ?? 0
   const home = { engagementId: e.id, solutionId: editing ? editing.solutionId : data.solutionId }
   const followOptions = pointerOptions(journal, home, editing, "follows")
   const follows = followOptions.some((x) => x.id === form.follows) ? form.follows : NONE
 
   async function save(another: boolean) {
-    if (timeInput.current?.validity.badInput) return setErrors([`${t("journalDialog.time")}: ${messages.invalidTime}`])
-    const typedHours = form.hours !== null && form.hours.trim() !== ""
+    const labels = { date: t("journalDialog.date"), time: t("journalDialog.time"), text: t("contractPage.day.happened"), next: t("journalDialog.next") }
+    if (timeInput.current?.validity.badInput) return setErrors(issueLines([{ path: ["time"], message: messages.invalidTime }], labels))
+    // Emptied over stored hours is typed too: it deletes them, as on the Hours page.
+    const typedHours = form.hours !== null && (form.hours.trim() !== "" || stored > 0)
     const typedEntry = !!(form.text.trim() || form.next.trim() || form.time || follows !== NONE || (isCall && form.health !== NONE))
     const writesEntry = editing ? happened(form).some((v, i) => v !== happened(saved)[i]) : typedEntry
     if (!typedHours && !writesEntry) {
       if (editing) return onDone(form.date)
       return setErrors([t("contractPage.day.nothing")])
     }
-    if (!validDate) return setErrors([`${t("journalDialog.date")}: ${messages.invalidDate}`])
+    if (!validDate) return setErrors(issueLines([{ path: ["date"], message: messages.invalidDate }], labels))
+    if (off) return setErrors([t("contractPage.day.notOnContract", { name: rows.at(-1)!.name })])
 
     // Hours: the grid's own reading of the cell, so the form never writes what the grid would refuse.
     const edit = typedHours
@@ -168,8 +237,8 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     let writeEntry: (() => Promise<unknown>) | null = null
     if (writesEntry) {
       const fields = { date: form.date, time: form.time || null, text: form.text, follows: follows === NONE ? null : follows, next: form.next.trim() || null }
-      const labels = { date: t("journalDialog.date"), time: t("journalDialog.time"), text: t("contractPage.day.happened"), next: t("journalDialog.next") }
       if (isCall) {
+        if (fields.next || fields.follows) return setErrors([...refused, t("contractPage.day.callKeepsNone")])
         if (form.date > today) return setErrors([...refused, t("consulting.meeting.future")])
         const parsed = meetingSchemas(messages).create.safeParse({
           clientId: e.clientId,
@@ -219,21 +288,25 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
     if (!hoursOk || !entryOk) {
       if (hoursOk && writeHours) {
         setForm((f) => ({ ...f, hours: null }))
+        refocus.current = "[role=alert]"
         return setErrors([t("contractPage.day.onlyHours")])
       }
       if (entryOk && writeEntry) {
         // Saved: an edit's fields become the baseline, a new entry's are emptied.
-        const next = editing ? { ...form, hours: null } : { ...start({ key: 0, date: form.date }), who: form.who, hours: form.hours }
+        const next = editing ? form : { ...start({ key: 0, date: form.date }), who: form.who, hours: form.hours }
         setForm(next)
         setSaved({ ...next, hours: null })
+        refocus.current = "[role=alert]"
         return setErrors([t("contractPage.day.onlyEntry")])
       }
+      refocus.current = "[role=alert]"
       return setErrors([t("consulting.meeting.saveFailed")])
     }
 
     const title = !writeEntry ? t("contractPage.day.hoursSaved") : isCall ? t("contractPage.day.callSaved") : t("contractPage.day.saved")
     toast({ title, ...(edit?.kind === "set" && edit.warning ? { description: edit.warning } : {}) })
-    if (!another) return onDone(form.date)
+    if (!another) return onDone(form.date, edit?.kind === "delete" ? { who } : undefined)
+    refocus.current = "textarea"
     const next = { ...start({ key: 0, date: form.date }), who: form.who }
     setForm(next)
     setSaved(next)
@@ -253,11 +326,13 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
           void save(false)
         }}
       >
+        {/* Nothing is typed, or cancelled, under a save: what it writes is what the fields show. */}
+        <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h3 className="text-[17px] font-semibold">{heading}</h3>
           <div className="space-y-1">
             <Label htmlFor="day-date">{t("journalDialog.date")}</Label>
-            <Input id="day-date" type="date" className={`w-44 ${control}`} value={form.date} onChange={(ev) => set({ date: ev.target.value })} />
+            <Input id="day-date" type="date" className={`w-44 ${control}`} value={form.date} onChange={(ev) => set({ date: ev.target.value, ...unblank(form) })} />
           </div>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,5fr)] lg:gap-7">
@@ -268,7 +343,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
             <div className="grid grid-cols-[minmax(0,1fr)_5.25rem] gap-2.5">
               <div className="min-w-0 space-y-1">
                 <Label htmlFor="day-who">{t("contractPage.day.who")}</Label>
-                <Select value={who ?? OWNER} onValueChange={(v) => set({ who: v })}>
+                <Select value={who ?? OWNER} onValueChange={(v) => set({ who: v, ...unblank(form) })}>
                   <SelectTrigger id="day-who" className={control}>
                     <SelectValue />
                   </SelectTrigger>
@@ -288,7 +363,8 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
                   inputMode="decimal"
                   className={control}
                   value={form.hours ?? (stored ? decimal(stored) : "")}
-                  onChange={(ev) => set({ hours: ev.target.value })}
+                  // The hours are of the person shown, even one Who fell back to.
+                  onChange={(ev) => set({ hours: ev.target.value, who: who ?? OWNER })}
                 />
               </div>
             </div>
@@ -333,7 +409,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
                 onChange={(ev) => set({ text: ev.target.value })}
               />
             </div>
-            {isCall ? (
+            {isCall && (
               <div className="space-y-1">
                 <Label htmlFor="day-health">{t("consulting.meeting.contractStatus")}</Label>
                 <Select value={form.health} onValueChange={(v) => set({ health: v as Fields["health"] })}>
@@ -350,7 +426,9 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
                   </SelectContent>
                 </Select>
               </div>
-            ) : (
+            )}
+            {/* A call keeps neither: filled already, they stay in sight until cleared. */}
+            {(!isCall || !!form.next || follows !== NONE) && (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:grid-cols-2">
                 <div className="min-w-0 space-y-1">
                   <Label htmlFor="day-follows">{t("journalDialog.continues")}</Label>
@@ -377,7 +455,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
           </fieldset>
         </div>
         {errors.length > 0 && (
-          <ul role="alert" className="space-y-1 text-sm text-destructive">
+          <ul role="alert" tabIndex={-1} className="space-y-1 text-sm text-destructive">
             {errors.map((m, i) => (
               <li key={i}>{m}</li>
             ))}
@@ -401,7 +479,9 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
             {t("consulting.common.save")}
           </Button>
         </div>
+        </fieldset>
       </form>
+      {leaving.ask}
       {editing && (
         <ConfirmDeleteDialog
           open={confirmDelete}
@@ -410,7 +490,7 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
           description={t("solutionPage.journal.deleteDescription", { date: editing.date })}
           confirmLabel={t("contractPage.day.delete")}
           isPending={removeEntry.isPending}
-          onConfirm={() => removeEntry.mutate(editing.id, { onSuccess: () => onDone(editing.date) })}
+          onConfirm={() => removeEntry.mutate(editing.id, { onSuccess: () => onDone(editing.date, { entry: editing.id }) })}
         />
       )}
     </div>
