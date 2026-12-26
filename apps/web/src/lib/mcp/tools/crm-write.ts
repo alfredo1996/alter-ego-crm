@@ -29,6 +29,7 @@ import {
   statementLabel,
   supplierDocuments,
 } from "@/lib/cash-book"
+import { solutionFor } from "@/lib/contract-timeline"
 import { bankFeeNumbers, defaultMovement, defaultTransfer, isDefaultLoan } from "@/lib/default-description"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import {
@@ -67,6 +68,7 @@ import {
   openCredits,
   outstanding,
 } from "@/lib/invoices"
+import { currentDecision, journalCascade, linkOptions, replacementOf, replaceOptions, sharesHome, threadState } from "@/lib/journal-threads"
 import { publicOrigin } from "@/lib/mcp/config"
 import { monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
@@ -109,6 +111,10 @@ import {
   resolveInvoice,
   resolveInvoiceContract,
   resolvePreferringActive,
+  entryCard,
+  entryLine,
+  entryNames,
+  findEntry,
   resolveSolution,
   resolveStepPayer,
   planMonths,
@@ -165,9 +171,11 @@ import {
   INVOICE_FILES_MAX,
   updateMeetingSchema,
   MAX_SUMMARY,
+  updateJournalEntrySchema,
 } from "@/types/schemas"
 
-import type { CapacityMonth, Figure, PlanBook } from "@/lib/mcp/tools/helpers"
+import type { JournalHome } from "@/lib/journal-threads"
+import type { CapacityMonth, Figure, JournalBook, PlanBook } from "@/lib/mcp/tools/helpers"
 import type {
   Allocation,
   Assignment,
@@ -182,6 +190,7 @@ import type {
   Engagement,
   Invoice,
   InvoiceFile,
+  JournalEntry,
   Meeting,
   Opportunity,
   Solution,
@@ -242,6 +251,8 @@ export const WRITE_TOOLS = new Set([
   "create_solution",
   "update_solution",
   "log_work",
+  "update_work",
+  "delete_work",
   "add_collaborator",
   "update_collaborator",
   "assign_collaborator",
@@ -4930,87 +4941,437 @@ export function registerCrmWriteTools(server: McpServer): void {
       })
   )
 
+  /** The whole journal and what names its entries. */
+  async function journalBook(userId: string): Promise<JournalBook> {
+    const [journal, clients, engagements, solutions] = await Promise.all([
+      db().getJournal(userId),
+      db().getClients(userId),
+      db().getEngagements(userId),
+      db().getSolutions(userId),
+    ])
+    return { journal, clients, engagements, solutions }
+  }
+
+  /** The entry a new or edited one points at: offered by the same rule the page's dialog uses. */
+  const linked = (book: JournalBook, home: JournalHome, self: string | null, key: "follows" | "replaces", query: string) => {
+    const pool = (key === "follows" ? linkOptions : replaceOptions)(book.journal, home, self)
+    // An id that is real but not offered: say why, not that it matches nothing.
+    const named = book.journal.find((e) => e.id === query)
+    if (named && !pool.includes(named)) {
+      const why =
+        named.id === self ? "is this very entry"
+        : !sharesHome(named, home) ? "shares no contract or solution with this one"
+        : key === "follows" ? "already continues this one"
+        : named.kind !== "decision" ? "is not a decision"
+        : replacementOf(book.journal.filter((e) => e.id !== self), named.id)
+          ? `is already replaced by ${entryLine(currentDecision(book.journal, named.id)!)}`
+          : "already replaces this one"
+      throw new ToolInputError(`${entryLine(named)} ${why}.`)
+    }
+    return findEntry(
+      pool,
+      book,
+      query,
+      isoDate(new Date()),
+      key === "follows" ? "entry that can be continued from here" : "standing decision that can be replaced from here",
+    )
+  }
+
   server.registerTool(
     "log_work",
     {
       title: "Log Work",
       description:
-        "Files a work session on a solution's journal, the page's Log Work: did (what was done), decisions (each shown as " +
-        "its own Decision line), links (PRs, commits), next, and source (the repository's name; the entry says which app filed it). " +
-        "step is its number (1 is the first) or its title; the default is the Now step, and a step of another solution is " +
-        "refused. With decisions and no did, each decision is filed on its own. Dated today. The reply names the step and " +
-        "the open tasks of the contract that pays for it. «segna la sessione di oggi sul grafo» → did, with the step Now. " +
-        "solution is a name or id; client narrows it when two clients have one by that name. Entries are edited and deleted " +
-        "on the solution page, not here.",
+        "Files one journal entry on a contract, a solution or both, the page's Log Work: did (what was done), decisions " +
+        "(each shown as its own Decision line), links (PRs, commits), next, and source (the repository's name; the entry " +
+        "says which app filed it). «segna la sessione di oggi sul grafo» → did, with the step Now. kind is work (default), " +
+        "decision (did is its one line) or event; with decisions and no did, each decision is filed on its own. date is " +
+        "today unless given, never later; time is HH:MM. follows is the entry this one continues and replaces the decision " +
+        "a new decision takes over from: an id, or words that fit one entry. Pass solution (name or id), engagementId (the " +
+        "contract's id or name), or both; client narrows them. A contract alone also files on the solution its page shows, " +
+        "a solution alone on the contract that pays the step, else on the solution's own. " +
+        "step is a solution step's number (1 is the first) or title; the default is the Now step. An entry identical in " +
+        "every field is not filed twice: if it happened twice, give it a time. The reply names where it landed and the open tasks there. update_work changes an " +
+        "entry, delete_work removes it.",
       inputSchema: z.object({
-        solution: z.string().trim().min(1),
+        solution: z.string().trim().min(1).optional(),
+        engagementId: z.string().min(1).optional(),
         client: z.string().min(1).optional(),
         step: z.union([z.number().int().min(1), z.string().trim().min(1)]).optional(),
+        kind: z.enum(["work", "decision", "event"]).optional(),
+        date: dayInput.optional(),
+        time: z.string().optional(),
         // Lengths are checked by the shared schema, which names them.
         did: z.string().optional(),
         decisions: z.array(z.string()).optional(),
         links: z.array(z.string()).optional(),
         next: z.string().nullable().optional(),
+        follows: z.string().trim().min(1).optional(),
+        replaces: z.string().trim().min(1).optional(),
         source: z.string().optional(),
       }),
     },
     async (input, ctx) =>
       audited(ctx, "log_work", input, async (userId) => {
         const did = input.did?.trim()
-        const decisions = (input.decisions ?? []).map((d) => d.trim()).filter(Boolean)
+        const decisions = [...new Set((input.decisions ?? []).map((d) => d.trim()).filter(Boolean))]
         if (!did && decisions.length === 0) throw new ToolInputError("Pass did (what was done), or decisions.")
+        const kind = input.kind ?? (did ? "work" : "decision")
+        if (!did && kind !== "decision") throw new ToolInputError(`A ${kind} entry needs did (its words).`)
         if (!did && (input.links?.length || input.next?.trim())) throw new ToolInputError("links and next go with did (a work session).")
+        if (kind === "event" && decisions.length) throw new ToolInputError("decisions go with a work session, not an event.")
+        if (input.kind === "decision" && did && decisions.length) throw new ToolInputError("A decision is one line: pass did or decisions, not both.")
+        if (kind === "decision" && input.links?.length) throw new ToolInputError("A decision takes no links.")
+        if (input.replaces && kind !== "decision") throw new ToolInputError("Only a decision replaces one: pass kind decision.")
+        const texts = kind === "decision" && !did ? decisions : [did!]
+        if (texts.length > 1 && (input.follows || input.replaces)) throw new ToolInputError("follows and replaces take one decision per call.")
         valid(journalLines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, "decisions"), decisions)
-        const [solutions, clients, opportunities, tasks] = await Promise.all([
-          db().getSolutions(userId),
-          db().getClients(userId),
-          db().getOpportunities(userId),
-          db().getTasks(userId),
-        ])
+        const today = isoDateInRome(new Date())
+        const date = input.date ?? today
+        if (date > today) {
+          throw new ToolInputError(`${date} has not come yet: today is ${today}, and the journal records what already happened.`)
+        }
+
+        const [book, opportunities, tasks] = await Promise.all([journalBook(userId), db().getOpportunities(userId), db().getTasks(userId)])
+        const { clients, engagements, solutions } = book
         const narrowed = input.client ? resolveClient(clients, input.client, true) : null
-        const s = resolveSolution(solutions, clients, input.solution, narrowed?.id)
+        const named = input.solution ? resolveSolution(solutions, clients, input.solution, narrowed?.id) : null
+        if (!named && !input.engagementId) {
+          const contracts = engagements.filter((e) => e.isActive && (!narrowed || e.clientId === narrowed.id))
+          const theirs = solutions.filter((s) => !narrowed || s.clientId === narrowed.id)
+          throw new ToolInputError(
+            `Pass solution or engagementId. Contracts: ${contracts.map((e) => `${contractLabel(e, clients)} (id ${e.id})`).join("; ") || "none"}. ` +
+              `Solutions: ${theirs.map((s) => `${s.name} (id ${s.id})`).join("; ") || "none"}.`
+          )
+        }
+        const owner = named?.clientId ?? narrowed?.id
+        const contract = input.engagementId
+          ? resolvePreferringActive(owner ? engagements.filter((e) => e.clientId === owner) : engagements, clients, input.engagementId)
+          : null
+        // A contract alone: the solution its page shows, and no other.
+        const shown = !named && contract ? solutionFor({ type: "contract", id: contract.id }, solutions, opportunities) : null
+        const s = named ?? solutions.find((x) => x.id === shown?.id && x.clientId === contract!.clientId) ?? null
         let at = -1
         if (input.step !== undefined) {
+          if (!s) throw new ToolInputError("A step belongs to a solution, and this contract has no solution: leave step out.")
           at = stepIndex(s.steps, input.step)
           if (at < 0) {
             const list = s.steps.map((x, k) => `${k + 1} ${x.title}`).join("; ")
             throw new ToolInputError(`No single step is "${input.step}" on ${s.name}. ${s.steps.length ? `Its steps: ${list}.` : "It has no steps."}`)
           }
-        } else {
+        } else if (s) {
           const now = nowStep(s.steps)
           at = now ? s.steps.indexOf(now) : -1
+          // Filed by contract: the step that contract pays, when the Now step is another's.
+          if (shown?.step && (!now || stepContract(now, opportunities)?.id !== contract!.id)) at = shown.step.number - 1
         }
-        const step = at >= 0 ? s.steps[at] : null
+        const step = s && at >= 0 ? s.steps[at] : null
+        const payer = step ? stepContract(step, opportunities) : null
+        // A solution alone: the contract that pays the step, else the one it is written on, when it is this client's.
+        const paidOn = (id: string | null | undefined) => engagements.find((e) => e.id === id && e.clientId === s?.clientId)
+        const filedOn = contract ?? (s && (paidOn(payer?.type === "contract" ? payer.id : null) ?? paidOn(s.engagementId))) ?? null
+        const home = { solutionId: s?.id ?? null, engagementId: filedOn?.id ?? null }
+
         // The registered name of the OAuth client; stdio and API keys have none.
         const oauthId = ctx.http?.authInfo?.clientId
         const client = oauthId && oauthId !== "api-key" ? await getOAuthClient(oauthId).catch(() => null) : null
-        const source = journalSource(client?.clientName, input.source)
-        const base = { solutionId: s.id, clientId: s.clientId, date: isoDateInRome(new Date()), stepTitle: step?.title ?? null, source }
-        const docs = did
-          ? [valid(createJournalEntrySchema, { ...base, kind: "work", text: did, decisions, links: input.links ?? [], next: input.next ?? null })]
-          : decisions.map((text) => valid(createJournalEntrySchema, { ...base, kind: "decision", text }))
-        const created = []
-        for (const doc of docs) created.push(await db().createJournalEntry(userId, doc))
+        const base = {
+          ...home,
+          clientId: s?.clientId ?? contract!.clientId,
+          kind,
+          date,
+          time: input.time ?? null,
+          stepTitle: step?.title ?? null,
+          follows: null as string | null,
+          replaces: null as string | null,
+          source: journalSource(client?.clientName, input.source),
+        }
+        const drafts = texts.map((text) =>
+          valid(createJournalEntrySchema, {
+            ...base,
+            text,
+            ...(kind === "work" && { decisions }),
+            ...(kind !== "decision" && { links: input.links ?? [] }),
+            next: input.next?.trim() || null,
+          })
+        )
+        // Identical in every field the caller gives (not the source): a repeated call, not a second piece of work.
+        const same = (e: JournalEntry, doc: (typeof drafts)[number]) =>
+          [
+            ...(["kind", "date", "time", "text", "decisions", "links", "next", "follows", "replaces", "engagementId", "solutionId"] as const),
+            ...(input.step === undefined ? [] : (["stepTitle"] as const)),
+          ].every((key) => {
+              const empty = key === "decisions" || key === "links" ? [] : null
+              return JSON.stringify(e[key] ?? empty) === JSON.stringify(doc[key] ?? empty)
+            })
+        const target = (id: string | null) => book.journal.find((e) => e.id === id) ?? null
+        const fits = (id: string | null, query: string | undefined) => {
+          if (!query) return true
+          const named = target(id)
+          try {
+            return !!findEntry(named ? [named] : [], book, query, today)
+          } catch {
+            return false
+          }
+        }
+        // The same call again, after a timeout. Its words would now resolve elsewhere (what they named is taken,
+        // and the new entry may carry them too), so the entry it made answers for them. An id goes the same way.
+        const twin =
+          input.follows || input.replaces
+            ? book.journal.find(
+                (e) =>
+                  same(e, { ...drafts[0], follows: input.follows ? e.follows : null, replaces: input.replaces ? e.replaces : null }) &&
+                  fits(e.follows, input.follows) &&
+                  fits(e.replaces, input.replaces)
+              )
+            : undefined
+        const pointer = (key: "follows" | "replaces") => {
+          const query = input[key]
+          if (!query) return null
+          return twin ? target(twin[key]) : linked(book, home, null, key, query)
+        }
+        const follows = pointer("follows")
+        const replaces = pointer("replaces")
+        const docs = drafts.map((d) => ({ ...d, follows: follows?.id ?? null, replaces: replaces?.id ?? null }))
+        const created: JournalEntry[] = []
+        const already: JournalEntry[] = []
+        for (const doc of docs) {
+          const found = book.journal.find((e) => same(e, doc))
+          if (found) already.push(found)
+          else created.push(await db().createJournalEntry(userId, doc))
+        }
 
-        const payer = step ? stepContract(step, opportunities) : null
-        const open = payer?.type === "contract" ? tasks.filter((t) => !t.isDone && t.engagementId === payer.id) : []
-        const where = step ? `step ${at + 1} ${step.title}` : "no step (none is Now)"
-        const tail = !step
-          ? ""
-          : payer?.type !== "contract"
-            ? " No contract pays for this step, so no tasks to list."
-            : open.length === 0
-              ? " No open tasks on this step."
-              : ` ${plural(open.length, "open task", "open tasks")} on this step: ${open.map((t) => t.title).sort().join(", ")}.`
+        const taskContract = s ? (payer?.type === "contract" ? payer.id : null) : contract!.id
+        const open = taskContract ? tasks.filter((t) => !t.isDone && t.engagementId === taskContract) : []
+        const where = !s
+          ? `contract ${contractLabel(contract!, clients)}`
+          : `${s.name}, ${step ? `step ${at + 1} ${step.title}` : "no step (none is Now)"}`
+        const place = step ? "step" : "contract"
+        const tail =
+          s && !step
+            ? ""
+            : s && payer?.type !== "contract"
+              ? " No contract pays for this step, so no tasks to list."
+              : open.length === 0
+                ? s ? " No open tasks on this step." : ""
+                : ` ${plural(open.length, "open task", "open tasks")} on this ${place}: ${open.map((t) => t.title).sort().join(", ")}.`
+        const twice = already.length
+          ? ` Already filed: ${already.map(entryLine).join("; ")}, not written again. update_work changes it. If it happened twice, give it a time.`
+          : ""
+        const links =
+          (follows ? ` It continues ${entryLine(follows)}.` : "") + (replaces ? ` It replaces ${entryLine(replaces)}.` : "")
         return {
           payload: {
-            summary: `Filed on ${s.name}, ${where}.${tail}`,
-            entries: created.map((e) => ({ id: e.id, kind: e.kind, date: e.date, step: e.stepTitle })),
+            summary: created.length
+              ? `Filed ${date === today ? "" : `for ${date} `}on ${where}.` +
+                (shown && s ? ` The contract ${contractLabel(contract!, clients)} shows that solution, so the entry is on both.` : "") +
+                (!contract && s && filedOn ? ` It is on contract ${contractLabel(filedOn, clients)} too.` : "") +
+                links + tail + twice
+              : `Nothing written.${twice}`,
+            entries: [...created, ...already].map((e) => ({ id: e.id, kind: e.kind, date: e.date, step: e.stepTitle })),
             openTasks: open.map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate ? isoDate(t.dueDate) : null })),
           },
           documentIds: created.map((e) => e.id),
         }
       })
+  )
+
+  server.registerTool(
+    "update_work",
+    {
+      title: "Update Work",
+      description:
+        "Changes a journal entry: date, time, text, decisions, links, next (the next step), step, engagementId (its " +
+        "contract), follows (the entry it continues) and replaces (the decision it takes over from). Only what is given " +
+        "changes; null clears time, next, step, follows, replaces or engagementId (an entry keeps a contract or a " +
+        "solution). text, decisions and links replace the whole value: read the entry whole first (list_work with " +
+        "entry), since lists shorten long ones; the reply returns what they were. The kind never changes. entry is an id from list_work, or words that fit one entry «quella " +
+        "sull'albero delle categorie», «quella di ieri» (translate to English date words: yesterday, today, monday...): several " +
+        "matches are listed and nothing is written. Replies with what changed, before and after.",
+      inputSchema: z.object({
+        entry: z.string().trim().min(1),
+        kind: z.enum(["work", "decision", "event"]).optional(),
+        date: dayInput.optional(),
+        time: z.string().nullable().optional(),
+        text: z.string().optional(),
+        decisions: z.array(z.string()).optional(),
+        links: z.array(z.string()).optional(),
+        next: z.string().nullable().optional(),
+        step: z.union([z.number().int().min(1), z.string().trim().min(1)]).nullable().optional(),
+        engagementId: z.string().min(1).nullable().optional(),
+        follows: z.string().trim().min(1).nullable().optional(),
+        replaces: z.string().trim().min(1).nullable().optional(),
+      }),
+    },
+    async (input, ctx) =>
+      audited(ctx, "update_work", input, async (userId) => {
+        const book = await journalBook(userId)
+        const today = isoDateInRome(new Date())
+        const entry = findEntry(book.journal, book, input.entry, today)
+        if (input.kind && input.kind !== entry.kind) {
+          throw new ToolInputError(`The kind of an entry never changes (this one is ${entry.kind}): delete_work it and log_work again.`)
+        }
+        if (input.date && input.date > today) throw new ToolInputError(`${input.date} has not come yet: today is ${today}.`)
+        if (input.decisions?.length && entry.kind !== "work") throw new ToolInputError(`decisions go with a work session, not a ${entry.kind}.`)
+        if (input.links?.length && entry.kind === "decision") throw new ToolInputError("A decision takes no links.")
+        if (input.replaces && entry.kind !== "decision") throw new ToolInputError("Only a decision replaces one.")
+        if ([input.text, ...(input.decisions ?? [])].some((t) => t?.includes("[shortened:"))) {
+          throw new ToolInputError("That is a shortened copy: read the entry whole with list_work with entry, then pass the full text.")
+        }
+
+        let engagementId = input.engagementId === undefined ? entry.engagementId : input.engagementId
+        if (input.engagementId) {
+          const own = book.engagements.filter((e) => e.clientId === entry.clientId)
+          engagementId = resolvePreferringActive(own, book.clients, input.engagementId).id
+        }
+        if (!engagementId && !entry.solutionId) {
+          throw new ToolInputError("An entry keeps a contract or a solution, and this one has no solution: pass another engagementId.")
+        }
+        const home = { solutionId: entry.solutionId, engagementId }
+        const moved = engagementId !== entry.engagementId
+        const pointer = (key: "follows" | "replaces"): string | null | undefined => {
+          const given = input[key]
+          if (given) return given === entry[key] && !moved ? given : linked(book, home, entry.id, key, given).id
+          if (given === undefined && moved && entry[key]) {
+            const target = book.journal.find((e) => e.id === entry[key])
+            if (!target || !sharesHome(target, home)) {
+              throw new ToolInputError(
+                `It ${key === "follows" ? "continues" : "replaces"} ${target ? entryLine(target) : "an entry that is gone"}, ` +
+                  `which shares no contract or solution with the new home: pass ${key} null too.`
+              )
+            }
+          }
+          return given
+        }
+
+        let stepTitle: string | null | undefined = input.step === null ? null : undefined
+        if (input.step) {
+          const s = book.solutions.find((x) => x.id === entry.solutionId)
+          const at = s ? stepIndex(s.steps, input.step) : -1
+          if (!s || at < 0) throw new ToolInputError(s ? `No single step is "${input.step}" on ${s.name}.` : "This entry is on no solution, so it has no step.")
+          stepTitle = s.steps[at].title
+        }
+
+        const given = {
+          date: input.date,
+          time: input.time,
+          text: input.text,
+          decisions: input.decisions?.map((d) => d.trim()).filter(Boolean),
+          links: input.links,
+          next: input.next === undefined ? undefined : input.next?.trim() || null,
+          stepTitle,
+          engagementId: input.engagementId === undefined ? undefined : engagementId,
+          follows: pointer("follows"),
+          replaces: pointer("replaces"),
+        }
+        const parsed = valid(updateJournalEntrySchema, given)
+        const changed = Object.entries(parsed).filter(
+          ([key, value]) => value !== undefined && JSON.stringify(value) !== JSON.stringify(entry[key as keyof JournalEntry])
+        )
+        if (changed.length === 0) {
+          return { payload: { summary: "Nothing to change: it already reads so.", entry: entryCard(entry, book, today) }, documentIds: [] }
+        }
+        const update = Object.fromEntries(changed)
+        const updated = await db().updateJournalEntry(userId, entry.id, update)
+
+        const show = (key: string, value: unknown): string => {
+          if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) return "none"
+          if (key === "follows" || key === "replaces") {
+            const target = book.journal.find((e) => e.id === value)
+            return target ? entryLine(target) : String(value)
+          }
+          if (key === "engagementId") return entryNames({ ...entry, engagementId: value as string }, book).contract ?? String(value)
+          const text = Array.isArray(value) ? value.join("; ") : String(value)
+          return `"${text.length > 80 ? `${text.slice(0, 80)}...` : text}"`
+        }
+        const label: Record<string, string> = { engagementId: "contract", stepTitle: "step" }
+        const changes = changed.map(([key, value]) => `${label[key] ?? key} ${show(key, entry[key as keyof JournalEntry])} → ${show(key, value)}`)
+        const after = { ...book, journal: book.journal.map((e) => (e.id === entry.id ? updated : e)) }
+        // It may have been put on its solution by log_work: a new contract does not take it off.
+        const solution = update.engagementId !== undefined ? book.solutions.find((s) => s.id === updated.solutionId) : null
+        const still = solution ? ` It is still on the solution ${solution.name}${updated.stepTitle ? `, step ${updated.stepTitle}` : ""}.` : ""
+        return {
+          payload: {
+            summary: `Updated the entry of ${updated.date}: ${changes.join(", ")}.${still}`,
+            changes,
+            // What was replaced whole, so that it can be put back.
+            ...("text" in update && { textBefore: entry.text }),
+            ...("decisions" in update && { decisionsBefore: entry.decisions }),
+            ...("links" in update && { linksBefore: entry.links }),
+            entry: entryCard(updated, after, today),
+          },
+          documentIds: [entry.id],
+        }
+      })
+  )
+
+  server.registerTool(
+    "delete_work",
+    {
+      title: "Delete Work",
+      description:
+        "Deletes a journal entry filed by mistake «cancella quella voce». Irreversible: one that is only wrong is " +
+        "update_work. What continued or replaced it is linked to the entry before it, so a thread stays whole. Preview, " +
+        "then confirm: called without confirm it changes nothing and returns the whole entry and what would be " +
+        "re-linked. Show that to the owner and ask; only once they agree call again with entry set to its id and " +
+        "confirm: true. The reply then holds the deleted text, the only copy left. entry is an id, or (for the " +
+        "preview) words that fit one entry.",
+      inputSchema: z.object({ entry: z.string().trim().min(1), confirm: confirmInput }),
+    },
+    async (input, ctx) =>
+      audited(
+        ctx,
+        "delete_work",
+        input,
+        async (userId) => {
+          const book = await journalBook(userId)
+          const today = isoDateInRome(new Date())
+          const entry = findEntry(book.journal, book, input.entry, today)
+          // Words or "yesterday" may fit another entry by now: what is deleted is named by id.
+          if (input.confirm && input.entry !== entry.id) {
+            throw new ToolInputError(`Confirm with the id: entry "${entry.id}" is ${entryLine(entry)}.`)
+          }
+          const find = (id: string) => book.journal.find((e) => e.id === id)!
+          const { updates } = journalCascade(book.journal, (e) => (e.id === entry.id ? "delete" : null))
+          const relinked = updates.flatMap(({ id, fields }) =>
+            (["follows", "replaces"] as const)
+              .filter((key) => fields[key] !== undefined)
+              .map((key) => `${entryLine(find(id))} ${key} ${fields[key] ? entryLine(find(fields[key])) : "nothing"}`)
+          )
+          const card = entryCard(entry, book, today, true)
+          const names = entryNames(entry, book)
+          const what = `the ${entry.kind} entry of ${entry.date} (${[names.client, names.contract ?? names.solution].filter(Boolean).join(", ")})`
+          const after = book.journal
+            .filter((e) => e.id !== entry.id)
+            .map((e) => ({ ...e, ...updates.find((u) => u.id === e.id)?.fields }))
+          // What the delete changes besides pointers: a thread open again, a decision standing again.
+          const before = entry.follows ? after.find((e) => e.id === entry.follows) : undefined
+          const reopened = before && threadState(book.journal, before) === "pickedUp" && threadState(after, before) === "open"
+          const old = entry.replaces ? after.find((e) => e.id === entry.replaces) : undefined
+          const effects = [
+            ...(relinked.length ? [`Re-linked: ${relinked.join("; ")}.`] : []),
+            ...(reopened ? [`${entryLine(before)} becomes open again.`] : []),
+            ...(old && !replacementOf(after, old.id) ? [`${entryLine(old)} stands again.`] : []),
+          ]
+          const links = effects.length ? ` ${effects.join(" ")}` : " Nothing pointed at it."
+          if (!input.confirm) {
+            return {
+              payload: {
+                preview: true,
+                summary:
+                  `Preview, nothing changed yet: delete ${what}.${links} Show this to the owner and ask; ` +
+                  `if they agree, call again with entry "${entry.id}" and confirm: true.`,
+                entry: card,
+                relinked,
+              },
+              documentIds: [],
+            }
+          }
+          await db().deleteJournalEntry(userId, entry.id)
+          return { payload: { summary: `Deleted ${what}.${links}`, entry: card, relinked }, documentIds: [entry.id] }
+        },
+        !input.confirm,
+      )
   )
 
   // ─── Collaborators (#329) ──────────────────────────────────────────────────
