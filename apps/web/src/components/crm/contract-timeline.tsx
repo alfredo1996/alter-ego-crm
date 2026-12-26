@@ -1,28 +1,22 @@
 "use client"
 
-import { decimal, eurShort } from "@alter-ego/kernel/currency"
+import { decimal } from "@alter-ego/kernel/currency"
 import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
-import { StatusDot } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
-import { ProgressBar } from "@alter-ego/ui/page/progress"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
-import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useCallback, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useState } from "react"
 
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
-import { useInvoices } from "@/hooks/use-invoices"
-import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
@@ -38,12 +32,9 @@ import {
   type TimelineBar,
 } from "@/lib/contract-timeline"
 import { monthsFrom } from "@/lib/engagement-burndown"
-import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
 import { num } from "@/lib/timecards"
-import { isModuleOn } from "@/modules"
 
 import type { Translator } from "@/lib/translate"
-import type { Meeting } from "@/types"
 
 /** A bar's look, by state. The state is said in words beside it as well: colour is never the only cue. */
 const BAR: Record<BarState, { track: string; fill: string; word: "active" | "full" | "ended" | "opportunity" }> = {
@@ -112,19 +103,6 @@ function useScrollToToday() {
   }, [])
 }
 
-const phoneQuery = "(max-width: 767px)"
-function usePhone(): boolean {
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia?.(phoneQuery)
-      list?.addEventListener("change", notify)
-      return () => list?.removeEventListener("change", notify)
-    },
-    () => window.matchMedia?.(phoneQuery).matches ?? false,
-    () => false,
-  )
-}
-
 function Toggle({ pressed, onClick, children }: { pressed?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <Button type="button" variant="outline" size="lg" aria-pressed={pressed} onClick={onClick} className="aria-pressed:border-border-strong aria-pressed:bg-accent">
@@ -133,27 +111,33 @@ function Toggle({ pressed, onClick, children }: { pressed?: boolean; onClick: ()
   )
 }
 
-function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: TimelineBar; selected: boolean; onPick: (opener: HTMLElement) => void; todayLeft: number | null; showClient: boolean }) {
+function BarRow({ bar, todayLeft, showClient }: { bar: TimelineBar; todayLeft: number | null; showClient: boolean }) {
   const t = useTranslations()
   const look = BAR[bar.state]
   const line = barLine(t, bar)
-  // A bar running to the window's edge has no room beside it: its figure is in the row line and the detail.
+  // A bar running to the window's edge has no room beside it: its figure is in the row line.
   const after = bar.toEdge ? "" : afterWord(t, bar)
   const open = bar.toEdge
+  // A contract has a page of its own; a deal is worked in the pipeline.
+  const href = bar.kind === "contract" ? `/contracts/${bar.id}` : "/pipeline"
   return (
     <div className="grid grid-cols-[168px_minmax(0,1fr)] border-t border-hairline sm:grid-cols-[280px_minmax(0,1fr)]">
       <div className="sticky left-0 z-10 flex min-w-0 flex-col justify-center gap-0.5 border-r border-hairline bg-card px-4 py-2.5 md:border-r-0">
-        <span className="truncate text-sm font-medium">{bar.name}</span>
+        {bar.kind === "contract" ? (
+          <Link href={href} className="truncate text-sm font-medium underline-offset-4 hover:underline pointer-coarse:py-1">
+            {bar.name}
+          </Link>
+        ) : (
+          <span className="truncate text-sm font-medium">{bar.name}</span>
+        )}
         <span className="truncate text-xs text-muted-foreground">{showClient ? `${bar.clientName} · ${line}` : line}</span>
       </div>
       <div className="relative h-14 bg-[repeating-linear-gradient(to_right,var(--color-border)_0_1px,transparent_1px_25%),repeating-linear-gradient(to_right,var(--color-hairline)_0_1px,transparent_1px_8.3333%)]">
         {todayLeft !== null && <span aria-hidden className="absolute inset-y-0 w-0.5 bg-danger" style={{ left: `${todayLeft * 100}%` }} />}
-        <button
-          type="button"
-          aria-pressed={selected}
+        <Link
+          href={href}
           aria-label={t("contracts.bar.label", { name: bar.name, client: bar.clientName, line, state: t(`contracts.state.${look.word}`), when: barWhen(t, bar) ? `, ${barWhen(t, bar)}` : "" })}
-          onClick={(e) => onPick(e.currentTarget)}
-          // The button is the row's height, so a thumb finds it; the visible bar is the span inside.
+          // The link is the row's height, so a thumb finds it; the visible bar is the span inside.
           className="group absolute inset-y-0 flex items-center outline-hidden"
           style={{ left: `${bar.left * 100}%`, width: `${bar.width * 100}%` }}
         >
@@ -161,7 +145,6 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
             className={cn(
               "relative flex h-7 w-full items-center overflow-hidden rounded-[7px] text-xs font-semibold group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-ring",
               look.track,
-              selected && "ring-2 ring-info",
               bar.fromEdge && "rounded-l-none",
               open && "rounded-r-none",
             )}
@@ -171,7 +154,7 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
             )}
             {bar.kind === "opportunity" && <span className="absolute left-2.5 whitespace-nowrap text-info-soft-foreground">{t(`consulting.stage.${bar.stage!}`)}</span>}
           </span>
-        </button>
+        </Link>
         {after && (
           <span
             className="absolute top-[19px] ml-2 text-xs whitespace-nowrap text-subtle-foreground tabular-nums"
@@ -185,165 +168,26 @@ function BarRow({ bar, selected, onPick, todayLeft, showClient }: { bar: Timelin
   )
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-    </>
-  )
-}
-
-/** One bar's detail: the facts, then its quarters, or what an unsigned deal is. */
-function BarDetail({ bar, health, withInvoiced, sheet }: { bar: TimelineBar; health: Meeting | undefined; withInvoiced: boolean; sheet: boolean }) {
-  const t = useTranslations()
-  const opportunity = bar.kind === "opportunity"
-  const light = health?.health ?? null
-  const state = opportunity ? t(`consulting.stage.${bar.stage!}`) : t(`contracts.state.${BAR[bar.state].word}`)
-  const left = bar.total !== null ? Math.max(0, bar.total - bar.used) : null
-  return (
-    <div className="grid min-w-0 gap-7 md:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-3.5">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{bar.clientName}</span>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {sheet ? (
-              <SheetTitle className="text-xl font-semibold [overflow-wrap:anywhere]">{bar.name}</SheetTitle>
-            ) : (
-              <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{bar.name}</h2>
-            )}
-            <StatusPill tone={opportunity ? "info" : bar.state === "ended" ? "neutral" : bar.state === "full" ? "warning" : "success"}>{state}</StatusPill>
-          </div>
-        </div>
-        <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-          <Fact label={t("contracts.detail.solution")}>
-            {bar.solution ? (
-              <Link href={`/solutions/${bar.solution.id}`} className="font-medium underline-offset-4 hover:underline">
-                {bar.solution.step ? t("contracts.detail.solutionStep", { name: bar.solution.name, number: bar.solution.step.number, title: bar.solution.step.title }) : bar.solution.name}
-              </Link>
-            ) : (
-              t("contracts.detail.none")
-            )}
-          </Fact>
-          <Fact label={t("contracts.detail.health")}>
-            {opportunity ? (
-              t("contracts.detail.noContract")
-            ) : light && health ? (
-              <StatusDot tone={MEETING_HEALTH[light].tone}>
-                {t("contracts.detail.lastCall", { health: t(`consulting.health.${light}`), date: formatMeetingDate(health.date, "d MMM") })}
-              </StatusDot>
-            ) : (
-              <StatusDot outline>{t("contracts.detail.noCall")}</StatusDot>
-            )}
-          </Fact>
-          <Fact label={opportunity ? t("contracts.detail.size") : t("contracts.detail.rate")}>
-            <span className="tabular-nums">{opportunity ? days(t, bar.estimate ?? 0) : bar.rate}</span>
-          </Fact>
-        </dl>
-        {!opportunity && bar.fill !== null && (
-          <div className="flex flex-col gap-2">
-            <div className="flex justify-between gap-3 text-[13px] text-subtle-foreground tabular-nums">
-              <span>
-                {bar.total !== null
-                  ? t("contracts.detail.logged", { used: nf(bar.used), total: num(bar.total) }) + (left ? t("contracts.detail.left", { n: num(left) }) : "")
-                  : t("contracts.detail.uncapped", { used: nf(bar.used), planned: num(bar.plannedToDate) })}
-              </span>
-              <span className="font-semibold text-foreground">{percent(bar.fill)}</span>
-            </div>
-            <ProgressBar value={bar.fill} tone={bar.state === "full" ? "warning" : "default"} label={t("contracts.detail.filled", { name: bar.name })} />
-          </div>
-        )}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button asChild variant="outline" size="lg">
-            <Link href={opportunity ? "/pipeline" : `/clients/${bar.clientId}`}>{opportunity ? t("contracts.detail.openOpportunity") : t("contracts.detail.openContract")}</Link>
-          </Button>
-          {bar.solution && (
-            <Button asChild variant="outline" size="lg">
-              <Link href={`/solutions/${bar.solution.id}`}>{t("contracts.detail.openSolution")}</Link>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-2.5">
-        {opportunity ? (
-          <>
-            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">{t("contracts.deal.title")}</h3>
-            <p className="text-sm leading-relaxed">
-              {t("contracts.deal.body", {
-                when: bar.start && bar.end ? t("contracts.when.range", { start: monthName(bar.start), end: monthName(bar.end) }) : t("contracts.deal.soon"),
-                days: days(t, bar.estimate ?? 0),
-                road: bar.solution?.step ? "yes" : "no",
-              })}
-            </p>
-            <Link href="/pipeline" className="text-sm font-medium underline-offset-4 hover:underline">
-              {t("contracts.deal.open")}
-            </Link>
-          </>
-        ) : (
-          <>
-            <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">{t("contracts.quarters.title")}</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
-                <thead>
-                  <tr className="text-xs text-muted-foreground">
-                    <th scope="col" className="py-2 text-left font-normal">{t("contracts.quarters.quarter")}</th>
-                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.planned")}</th>
-                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.logged")}</th>
-                    {withInvoiced && <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.invoiced")}</th>}
-                    <th scope="col" className="py-2 text-right font-normal">{t("contracts.quarters.fill")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...bar.quarters, bar.sum].map((q, i, all) => (
-                    <tr key={q.label} className={cn("border-t border-hairline", i === all.length - 1 && "border-border-strong font-semibold")}>
-                      <th scope="row" className="py-2.5 text-left font-[inherit]">{i === all.length - 1 ? t("contracts.quarters.total") : quarterText(t, q.label)}</th>
-                      <td className="py-2.5 text-right">{nf(q.planned)}</td>
-                      <td className="py-2.5 text-right">{nf(q.logged)}</td>
-                      {withInvoiced && <td className="py-2.5 text-right">{eurShort(q.invoiced ?? 0)}</td>}
-                      <td className="py-2.5 text-right">{q.fill === null ? "–" : percent(q.fill)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="text-[13px] leading-normal text-muted-foreground">
-              {t("contracts.quarters.note", { invoiced: withInvoiced ? "yes" : "no" })}
-            </p>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
 /**
  * Contracts: every contract and open deal on one 12-month timeline, by client or by start. A bar's
- * position and state come from lib/contract-timeline; a click opens its detail below, or on a phone in a sheet.
+ * position and state come from lib/contract-timeline; a contract opens its own page, a deal the pipeline.
  */
 export function ContractTimeline() {
   const t = useTranslations()
   const { user } = useAuth()
-  const hasInvoices = isModuleOn("accounting")
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
   const opportunitiesQuery = useOpportunities(user?.id)
   const allocationsQuery = useAllocations(user?.id)
   const timecardsQuery = useTimecards(user?.id)
-  const meetingsQuery = useMeetings(user?.id)
-  const invoicesQuery = useInvoices(hasInvoices ? user?.id : undefined)
   const solutionsQuery = useSolutions(user?.id)
   const [shift, setShift] = useState(0)
   const [grouped, setGrouped] = useState(true)
   const [pipeline, setPipeline] = useState(true)
-  const [picked, setPicked] = useState<string | null>(null)
-  const opener = useRef<HTMLElement | null>(null)
-  const phone = usePhone()
   const scrollToToday = useScrollToToday()
 
   const gate = pageState([
-    clientsQuery, engagementsQuery, opportunitiesQuery, allocationsQuery, timecardsQuery, meetingsQuery,
-    ...(hasInvoices ? [invoicesQuery] : []),
+    clientsQuery, engagementsQuery, opportunitiesQuery, allocationsQuery, timecardsQuery,
     solutionsQuery,
   ])
   if (gate) return gate
@@ -360,31 +204,17 @@ export function ContractTimeline() {
     opportunities: opportunitiesQuery.data ?? [],
     allocations: allocationsQuery.data ?? [],
     timecards: timecardsQuery.data ?? [],
-    invoices: hasInvoices ? (invoicesQuery.data ?? []) : null,
     solutions: solutionsQuery.data ?? [],
   })
   const bars = pipeline ? all : all.filter((b) => b.kind === "contract")
-  const health = healthByContract(meetingsQuery.data ?? [])
   const rows = bars
   // No contract and no open deal anywhere: paging the window cannot help.
   const hasAnything = all.length > 0 || (engagementsQuery.data ?? []).length > 0 || stats.openDeals > 0
-  // The detail follows the pick; with none, the first live contract, so the panel is never empty.
-  const shown = rows.find((b) => b.id === picked) ?? rows.find((b) => b.state !== "ended" && b.kind === "contract") ?? rows[0]
   const todayLeft = todayAt(today, from)
   const nowQuarter = quarterLabel(today.slice(0, 7))
   const quarters = [0, 3, 6, 9].map((i) => quarterLabel(months[i]))
 
-  const row = (b: TimelineBar, showClient: boolean) => (
-    <BarRow key={b.id} bar={b} selected={(phone ? picked : shown?.id) === b.id} onPick={(el) => { opener.current = el; setPicked(b.id) }} todayLeft={todayLeft} showClient={showClient} />
-  )
-  const detail = shown && (
-    <BarDetail
-      bar={shown}
-      health={health.get(shown.id)}
-      withInvoiced={hasInvoices}
-      sheet={phone}
-    />
-  )
+  const row = (b: TimelineBar, showClient: boolean) => <BarRow key={b.id} bar={b} todayLeft={todayLeft} showClient={showClient} />
 
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
@@ -494,27 +324,6 @@ export function ContractTimeline() {
         </section>
       )}
 
-      {detail && !phone && (
-        <section aria-label={t("contracts.detail.label")} className="rounded-xl border bg-card p-6 shadow-xs">
-          {detail}
-        </section>
-      )}
-      {detail && phone && (
-        <Sheet open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
-          <SheetContent
-            side="bottom"
-            className="max-h-[85vh] overflow-y-auto"
-            // The sheet has no trigger of its own, so focus goes back to the bar that opened it.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              opener.current?.focus()
-            }}
-          >
-            <SheetDescription className="sr-only">{shown.clientName}</SheetDescription>
-            {detail}
-          </SheetContent>
-        </Sheet>
-      )}
     </div>
   )
 }

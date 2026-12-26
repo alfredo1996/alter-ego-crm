@@ -113,7 +113,7 @@ describe("the dated list in Italian", () => {
 describe("a client that is gone", () => {
   // The contract's client "c1" is in no list: the Contracts timeline and the revenue sources (the Deadlines detail, the revenue cliff) name it.
   const timeline = (t?: Translator) =>
-    contractTimeline({ today: "2026-10-20", from: "2026-07", clients: [], engagements: [contract as unknown as Engagement], opportunities: [], allocations: [], timecards: [], invoices: [], solutions: [], ...(t && { t }) }).bars[0].clientName
+    contractTimeline({ today: "2026-10-20", from: "2026-07", clients: [], engagements: [contract as unknown as Engagement], opportunities: [], allocations: [], timecards: [], solutions: [], ...(t && { t }) }).bars[0].clientName
   const sources = (t?: Translator) => toRevenueSources({ engagements: [contract as unknown as Engagement], opportunities: [], clients: [], scenario: "committed", ...(t && { t }) })[0].clientName
 
   it.each([

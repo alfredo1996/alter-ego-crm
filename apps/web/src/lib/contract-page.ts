@@ -5,7 +5,7 @@
  */
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
-import { computeBurnDown, monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources } from "@/lib/engagement-burndown"
+import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth } from "@/lib/engagements"
 import { contractBilling } from "@/lib/invoices"
 
@@ -13,6 +13,8 @@ import type { Allocation, Assignment, Collaborator, Engagement, Invoice, Timecar
 
 /** As on the client page: long enough to see most contracts run out. */
 const HORIZON_MONTHS = 36
+/** The table goes on to the end month, or to where the budget runs out: 50 years is past both. */
+const TABLE_MONTHS = 600
 /** A contract with no cap and no end is shown this far ahead. */
 const OPEN_MONTHS_AHEAD = 6
 
@@ -36,10 +38,12 @@ export type ContractQuarterLine = { year: number; quarter: number; months: Contr
 export type ContractState = "active" | "future" | "ended" | "closed"
 
 const sumOf = (lines: ContractFiguresLine[]): ContractFiguresLine => {
-  const sum = (f: (l: ContractFiguresLine) => number) => round2(lines.reduce((s, l) => s + f(l), 0))
+  // Days stay unrounded: they are rounded once, when shown in the contract's unit.
+  const days = (f: (l: ContractFiguresLine) => number) => lines.reduce((s, l) => s + f(l), 0)
+  const money = (f: (l: ContractFiguresLine) => number) => round2(days(f))
   return {
-    planned: sum((l) => l.planned), logged: sum((l) => l.logged), value: sum((l) => l.value), cost: sum((l) => l.cost),
-    margin: sum((l) => l.margin), invoiced: sum((l) => l.invoiced), toInvoice: sum((l) => l.toInvoice),
+    planned: days((l) => l.planned), logged: days((l) => l.logged), value: money((l) => l.value), cost: money((l) => l.cost),
+    margin: money((l) => l.margin), invoiced: money((l) => l.invoiced), toInvoice: money((l) => l.toInvoice),
   }
 }
 
@@ -68,23 +72,19 @@ export function contractFigures(input: {
   // The client page's burn-down: from this month, so both say the same "runs out" and the same plan ahead.
   const burn = computeBurnDown({ sources: source, allocations, fromMonth: currentMonth, months: HORIZON_MONTHS })[0]
 
-  // The plan of past months, for every contract of the client: an invoice with no hours is split by it.
-  const earliest = [
-    currentMonth,
-    ...engagements.flatMap((x) => (x.clientId === e.clientId && x.startMonth ? [x.startMonth] : [])),
-    ...allocations.map((a) => a.yearMonth),
-    ...input.invoices.map((i) => i.fromMonth ?? i.yearMonth),
-    ...worked.map((t) => t.date.slice(0, 7)),
-  ].sort()[0]
-  const pastMonths = monthsFrom(earliest, 600).indexOf(currentMonth)
-  const past = resolveAllocationGrid({ sources, allocations, fromMonth: earliest, months: pastMonths + HORIZON_MONTHS })
-  const planned = new Map(past.map((c) => [`${c.sourceId}:${c.yearMonth}`, c.billableDays]))
-  const ahead = new Map((burn?.cells ?? []).map((c) => [c.yearMonth, c.billableDays]))
-  const plannedIn = (ym: string) => (ym < currentMonth ? planned.get(`${e.id}:${ym}`) : ahead.get(ym)) ?? 0
+  // The table's plan: the same walk, with an anchored contract's past months, run past the horizon so a
+  // long contract shows every month. A contract with no start month and no stored row has no past plan.
+  const grid = walkGrid({ sources, allocations, fromMonth: currentMonth, months: TABLE_MONTHS })
+  const planned = new Map(grid.map((c) => [`${c.sourceId}:${c.yearMonth}`, c]))
+  const ahead = grid.filter((c) => c.sourceId === e.id && c.yearMonth >= currentMonth)
+  const plannedIn = (ym: string) => planned.get(`${e.id}:${ym}`)?.billableDays ?? 0
 
   const billing = contractBilling({
     engagement: e, engagements, timecards: input.timecards, invoices: input.invoices, today,
-    planned: (id, ym) => planned.get(`${id}:${ym}`) ?? 0,
+    // Splitting an invoice needs a weight: with no plan for a month, a contract with no start month
+    // counts its default days, which no other data can move.
+    planned: (id, ym) =>
+      planned.get(`${id}:${ym}`)?.billableDays ?? sources.find((s) => s.id === id && !s.startMonth)?.daysPerMonth ?? 0,
   })
 
   const total = contractDays(e)
@@ -111,7 +111,7 @@ export function contractFigures(input: {
     ...logged,
     ...billed,
     ...(e.endMonth ? [e.endMonth] : []),
-    ...(openEnded ? [monthsFrom(currentMonth > first ? currentMonth : first, OPEN_MONTHS_AHEAD + 1).at(-1)!] : [...ahead].filter(([, d]) => d > 0).map(([ym]) => ym)),
+    ...(openEnded ? [monthsFrom(currentMonth > first ? currentMonth : first, OPEN_MONTHS_AHEAD + 1).at(-1)!] : ahead.filter((c) => c.billableDays > 0).map((c) => c.yearMonth)),
   ].sort()
   const last = ends.at(-1)!
 
@@ -123,11 +123,11 @@ export function contractFigures(input: {
   }
   const assigned = onContract(input.assignments, e.id)
   const byMonth = (table: ReturnType<typeof marginTable>) => new Map(table.rows.map((r) => [r.yearMonth, r]))
-  // The table's months are the client page's margin table: ended months as logged, this one at plan.
+  // The table's months are the client page's margin table: ended months as logged, from this one on at plan.
   const table = byMonth(
     marginTable({
       engagement: e, assignments: assigned, live: onContract(liveAssignments(input.assignments, input.collaborators), e.id),
-      cells: new Map((burn?.cells ?? []).map((c) => [c.yearMonth, c])), timecards: input.timecards, months: workedMonths, today,
+      cells: new Map(ahead.map((c) => [c.yearMonth, c])), timecards: input.timecards, months: all, today,
     }),
   )
   // "So far" is what was worked: marginTable counts a month's logged days once it has ended, so it is
@@ -167,14 +167,18 @@ export function contractFigures(input: {
   const sum = sumOf(months)
 
   // What is not planned yet is billed at the newest rate.
-  const plannedAll = [...ahead.values()].reduce((s, d) => s + d, 0)
+  const plannedAll = (burn?.cells ?? []).reduce((s, c) => s + c.billableDays, 0)
   const contractValue =
     total === null
       ? null
       : round2((burn?.cells ?? []).reduce((s, c) => s + c.billableDays * c.dailyRate, 0) + Math.max(0, total - plannedAll) * rateAt(e, "9999-12"))
 
+  // The rate the contract bills at: today's, or its start month's when it has not started.
+  const rate = rateAt(e, e.startMonth !== null && e.startMonth > currentMonth ? e.startMonth : currentMonth)
+
   return {
     currentMonth,
+    rate,
     unit: contractUnit(e),
     state,
     total,
@@ -185,6 +189,9 @@ export function contractFigures(input: {
     months,
     quarters,
     sum,
+    // With no start month the plan ahead spends the whole budget again: beside hours already logged, the
+    // total's plan, value and margin could pass what the contract is worth.
+    sumHasPlan: e.startMonth !== null || own.length === 0,
     revenue: round2([...soFar.values()].reduce((s, r) => s + r.revenue, 0)),
     cost: round2([...soFar.values()].reduce((s, r) => s + r.cost, 0)),
     margin: round2([...soFar.values()].reduce((s, r) => s + r.margin, 0)),
@@ -194,7 +201,14 @@ export function contractFigures(input: {
     /** The ended months still holding something of this contract's, oldest first. */
     due: months
       .filter((m) => m.toInvoice > 0)
-      .map((m) => ({ yearMonth: m.yearMonth, amount: m.toInvoice, days: round2(m.toInvoice / rateAt(e, m.yearMonth)), logged: m.logged })),
+      .map((m) => ({
+        yearMonth: m.yearMonth,
+        amount: m.toInvoice,
+        clientAmount: billing.months.get(m.yearMonth)!.clientUnbilled,
+        // null when a credit note leaves more to invoice than was logged (a cent is rounding).
+        days: m.toInvoice > m.logged * rateAt(e, m.yearMonth) + 0.01 ? null : m.toInvoice / rateAt(e, m.yearMonth),
+        logged: m.logged,
+      })),
     /** This month: days so far and planned, and what the days so far are worth. */
     current: {
       logged: loggedDays(worked, e.id, undefined, { from: `${currentMonth}-01`, to: `${currentMonth}-31` }),

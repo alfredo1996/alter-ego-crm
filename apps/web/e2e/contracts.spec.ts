@@ -44,46 +44,49 @@ test.describe("Contracts", () => {
     if (isMobile) await page.setViewportSize({ width: 375, height: 667 })
   })
 
-  test("opens a bar for its quarters, and Earlier moves the window", async ({ page, isMobile }) => {
+  test("a contract's name and bar open its page, and Earlier moves the window", async ({ page }) => {
     await seed(page)
     await navigateTo(page, "Contracts", "/contracts")
     await expect(page.getByRole("heading", { name: "Contracts", level: 1 })).toBeVisible()
-    const timeline = page.getByRole("region", { name: "Timeline" })
-    await expect(timeline.getByRole("button", { name: new RegExp(`^${DEAL}, ${CLIENT}`) })).toBeVisible()
-
-    const bar = timeline.getByRole("button", { name: new RegExp(`^${CONTRACT}, ${CLIENT}`) })
-    if (!isMobile) {
-      // The contract is shown by default, so a click on the deal first proves the click changes the detail.
-      await timeline.getByRole("button", { name: new RegExp(`^${DEAL}, ${CLIENT}`) }).click()
-      await expect(page.getByRole("region", { name: "Contract detail" }).getByRole("heading", { name: DEAL })).toBeVisible()
-    }
-    await bar.click()
-    // A phone opens the detail as a sheet, a desktop shows it below the timeline.
-    const detail = isMobile ? page.getByRole("dialog", { name: CONTRACT }) : page.getByRole("region", { name: "Contract detail" })
-    await expect(detail.getByRole("heading", { name: CONTRACT })).toBeVisible()
-    await expect(detail.getByRole("columnheader", { name: "Planned" })).toBeVisible()
-    await expect(detail.getByRole("row", { name: /^Q\d \d{4}/ }).first()).toBeVisible()
-    await expect(detail.getByRole("row", { name: /^Total/ })).toBeVisible()
-    if (isMobile) {
-      await page.keyboard.press("Escape")
-      // The sheet has no trigger: focus must go back to the bar that opened it.
-      await expect(bar).toBeFocused()
-    }
-
     const range = page.getByText(/^[A-Z][a-z]{2} \d{4} – [A-Z][a-z]{2} \d{4}$/)
     const before = await range.textContent()
     await page.getByRole("button", { name: "Earlier" }).click()
     await expect(range).not.toHaveText(before!)
+
+    const timeline = page.getByRole("region", { name: "Timeline" })
+    for (const link of [timeline.getByRole("link", { name: CONTRACT, exact: true }), timeline.getByRole("link", { name: new RegExp(`^${CONTRACT}, ${CLIENT}`) })]) {
+      await link.click()
+      await expect(page.getByRole("heading", { name: CONTRACT, level: 1 })).toBeVisible()
+      await expect(page).toHaveTitle("Contract")
+      await page.getByRole("main").getByRole("link", { name: "Back to Contracts" }).click()
+      await expect(page.getByRole("heading", { name: "Contracts", level: 1 })).toBeVisible()
+    }
+  })
+
+  test("Create Invoice for a listed month opens on that month, and the page never scrolls sideways", async ({ page }) => {
+    await seed(page)
+    await navigateTo(page, "Contracts", "/contracts")
+    await page.getByRole("region", { name: "Timeline" }).getByRole("link", { name: CONTRACT, exact: true }).click()
+    await expect(page.getByRole("heading", { name: CONTRACT, level: 1 })).toBeVisible()
+    for (const name of ["Summary", "Numbers", "Billing", "Tasks", "Terms"]) await expect(page.getByRole("heading", { name, exact: true })).toBeVisible()
+    await expect(page.getByRole("row", { name: /^Total/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+    const month = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    await page.getByRole("button", { name: `Create Invoice for ${month}` }).click()
+    const sheet = page.getByRole("dialog")
+    await expect(sheet.getByRole("combobox", { name: "From" })).toContainText(month.split(" ")[0].slice(0, 3))
+    await expect(sheet.getByRole("combobox", { name: "To" })).toContainText(month.split(" ")[0].slice(0, 3))
   })
 
   test("Hide Pipeline takes the deal off the timeline", async ({ page }) => {
     await seed(page)
     await navigateTo(page, "Contracts", "/contracts")
     const timeline = page.getByRole("region", { name: "Timeline" })
-    await expect(timeline.getByRole("button", { name: new RegExp(`^${DEAL}`) })).toBeVisible()
+    await expect(timeline.getByRole("link", { name: new RegExp(`^${DEAL}`) })).toBeVisible()
     await page.getByRole("button", { name: "Hide Pipeline" }).click()
     await expect(page.getByRole("button", { name: "Show Pipeline" })).toBeVisible()
-    await expect(timeline.getByRole("button", { name: new RegExp(`^${DEAL}`) })).toHaveCount(0)
+    await expect(timeline.getByRole("link", { name: new RegExp(`^${DEAL}`) })).toHaveCount(0)
   })
 
   test("on a phone the bars are thumb-sized and the contract column stays put while the card scrolls", async ({ page, isMobile }) => {
@@ -91,7 +94,7 @@ test.describe("Contracts", () => {
     await seed(page)
     await navigateTo(page, "Contracts", "/contracts")
     const timeline = page.getByRole("region", { name: "Timeline" })
-    const box = await timeline.getByRole("button", { name: new RegExp(`^${CONTRACT}, ${CLIENT}`) }).boundingBox()
+    const box = await timeline.getByRole("link", { name: new RegExp(`^${CONTRACT}, ${CLIENT}`) }).boundingBox()
     expect(box!.height).toBeGreaterThanOrEqual(44)
     const name = timeline.getByText(CONTRACT, { exact: true })
     const x = (await name.boundingBox())!.x
