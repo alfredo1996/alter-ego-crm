@@ -381,6 +381,9 @@ const contractAmendmentSchemaWith = (m: CrmMessages) => z
   })
 export const contractAmendmentSchema = contractAmendmentSchemaWith(crmEnglish)
 
+/** A contract's summary (`notes`). Kept in step with engagements.notes in firestore/crm.rules. */
+export const MAX_SUMMARY = 20_000
+
 const engagementFields = (m: CrmMessages) => z.object({
   clientId: z.string().min(1, m.clientRequired),
   name: z.string().trim().max(120).nullish(),
@@ -394,7 +397,8 @@ const engagementFields = (m: CrmMessages) => z.object({
   endMonth: yearMonthWith(m).nullish(),
   // The last day hours go on; endMonth is its month (endFields writes both).
   endDate: z.iso.date(m.invalidDate).nullish(),
-  notes: z.string().max(1000).nullish(),
+  // The contract's summary.
+  notes: z.string().max(MAX_SUMMARY).nullish(),
 })
 
 // A contract ending before it starts would bill nothing at all. Checked only when

@@ -113,7 +113,7 @@
         function engagementKeys() {
           return ['userId', 'clientId', 'name', 'opportunityId', 'dailyRate', 'unit', 'vatApplicable', 'contractedDays',
                   'defaultDaysPerMonth', 'startMonth', 'endMonth', 'endDate', 'isActive', 'notes', 'amendments',
-                  'createdAt', 'updatedAt'];
+                  'summaryUpdatedAt', 'createdAt', 'updatedAt'];
         }
         function engagementRequired() {
           return ['userId', 'clientId', 'dailyRate', 'vatApplicable', 'defaultDaysPerMonth', 'isActive'];
@@ -134,7 +134,8 @@
             && (d.get('endMonth', null) == null || isYearMonth(d.endMonth))
             && (d.get('endDate', null) == null || isIsoDate(d.endDate))
             && d.get('isActive', true) is bool
-            && isOptionalString(d.get('notes', null), 5000)
+            && isOptionalString(d.get('notes', null), 20000)
+            && d.get('summaryUpdatedAt', request.time) is timestamp
             && d.get('amendments', []) is list
             && d.get('amendments', []).size() <= 24
             && isStamped(d);

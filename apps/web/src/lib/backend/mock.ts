@@ -4,7 +4,7 @@ import { createMockRent } from "@alter-ego/rent/adapter-mock"
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, COLLABORATOR_HAS_DAYS, timecardId } from "@/lib/assignments"
 import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
 import { byActiveThenName } from "@/lib/collaborators"
-import { CONTRACT_HAS_HOURS, normalizeAmendments } from "@/lib/engagements"
+import { CONTRACT_HAS_HOURS, normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
 import { normalizeLabels } from "@/lib/tasks"
 import {
@@ -752,6 +752,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       endMonth: input.endMonth ?? null,
       endDate: input.endDate ?? null,
       isActive: true,
+      summaryUpdatedAt: input.notes ? now : null,
       notes: input.notes ?? null,
       createdAt: now,
       updatedAt: now,
@@ -791,6 +792,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       ...(input.notes !== undefined && { notes: input.notes }),
       // A copy, as Firestore would store it: the caller's array must not alias the store.
       ...(input.amendments !== undefined && { amendments: normalizeAmendments(input.amendments) }),
+      ...(summaryChanges(e.notes, input.notes) && { summaryUpdatedAt: new Date() }),
       updatedAt: new Date(),
     }
     engagements.set(engagementId, updated)

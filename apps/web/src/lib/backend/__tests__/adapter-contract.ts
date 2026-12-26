@@ -848,6 +848,26 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect((await db.getEngagements(userId)).find((e) => e.id === created.id)).toBeUndefined()
       })
 
+      it("round-trips a 20,000-character summary and stamps it only when its text changes", async () => {
+        const terms = { clientId, dailyRate: 60, vatApplicable: true, defaultDaysPerMonth: 10 }
+        const bare = await db.createEngagement(userId, terms)
+        expect(bare.summaryUpdatedAt).toBeNull()
+
+        const text = "x".repeat(20_000)
+        const written = await db.updateEngagement(userId, bare.id, { notes: text })
+        expect(written.notes).toBe(text)
+        expect(written.summaryUpdatedAt).toBeInstanceOf(Date)
+        const fetched = (await db.getEngagements(userId)).find((e) => e.id === bare.id)!
+        expect(fetched.summaryUpdatedAt).toEqual(written.summaryUpdatedAt)
+
+        // Another field, and the same text sent again as the Edit form does: the stamp stays.
+        const same = await db.updateEngagement(userId, bare.id, { dailyRate: 70, notes: text })
+        expect(same.summaryUpdatedAt).toEqual(written.summaryUpdatedAt)
+
+        const created = await db.createEngagement(userId, { ...terms, notes: "Signed for the pilot" })
+        expect(created.summaryUpdatedAt).toBeInstanceOf(Date)
+      })
+
       it("lists engagements for user only", async () => {
         await db.createEngagement(userId, {
           clientId,

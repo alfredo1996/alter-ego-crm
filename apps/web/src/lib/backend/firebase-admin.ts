@@ -18,7 +18,7 @@ import { FieldValue, Timestamp, type DocumentData } from "firebase-admin/firesto
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, timecardId } from "@/lib/assignments"
 import { readCapacityDoc } from "@/lib/capacity"
 import { BILL_HAS_PAYMENTS, leavesSupplierDocument } from "@/lib/cash-book"
-import { normalizeAmendments } from "@/lib/engagements"
+import { normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, INVOICE_FILE_EXTENSION, storedFiles } from "@/lib/invoice-files"
 import { normalizeLabels } from "@/lib/tasks"
@@ -303,6 +303,7 @@ function mapEngagement(data: DocumentData): Engagement {
     endDate: (data.endDate as string | null) ?? null,
     isActive: (data.isActive as boolean) ?? true,
     notes: (data.notes as string | null) ?? null,
+    summaryUpdatedAt: data.summaryUpdatedAt ? toDate(data.summaryUpdatedAt) : null,
     amendments: normalizeAmendments(data.amendments),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -464,6 +465,7 @@ export async function createEngagement(
     endDate: input.endDate ?? null,
     isActive: true,
     notes: input.notes ?? null,
+    ...(input.notes && { summaryUpdatedAt: now() }),
     createdAt: now(),
     updatedAt: now(),
   })
@@ -494,6 +496,7 @@ export async function updateEngagement(
   if (input.endDate !== undefined) updates.endDate = input.endDate
   if (input.isActive !== undefined) updates.isActive = input.isActive
   if (input.notes !== undefined) updates.notes = input.notes
+  if (summaryChanges((snap.data()?.notes as string | null) ?? null, input.notes)) updates.summaryUpdatedAt = now()
   // ponytail: whole-list last write wins, as in firebase.ts.
   if (input.amendments !== undefined) updates.amendments = input.amendments
   await ref.update(updates)

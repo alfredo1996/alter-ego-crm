@@ -362,6 +362,79 @@ export function clientBilling(input: {
   }
 }
 
+// ─── Billing by contract: a client's invoices split over its contracts ──────
+
+export type ContractBilling = {
+  /** Month → the contract's share of that month's invoiced, and of what it still holds to invoice. */
+  months: Map<string, { invoiced: number; unbilled: number }>
+  /** The invoices with a share on the contract, newest period first: `part` is this contract's net share. */
+  bills: { invoice: Invoice; part: number }[]
+}
+
+/**
+ * One contract's part of its client's billing. Invoices bill the client, not a contract, so each month's
+ * figure goes to the contracts by what each logged in it; with no hours, by planned days; with neither,
+ * evenly between the contracts running then (all of the client's, if none is). The parts of every contract
+ * add up to clientBilling's to the cent: the last contract of a month takes the remainder.
+ */
+export function contractBilling(input: {
+  engagement: Pick<Engagement, "id" | "clientId">
+  engagements: Parameters<typeof clientBilling>[0]["engagements"] & Pick<Engagement, "endMonth">[]
+  timecards: Parameters<typeof clientBilling>[0]["timecards"]
+  invoices: Invoice[]
+  /** A contract's planned days in a month. */
+  planned: (engagementId: string, yearMonth: string) => number
+  today: string
+}): ContractBilling {
+  const { engagements, timecards, today, planned } = input
+  const { id, clientId } = input.engagement
+  const own = input.engagements.filter((e) => e.clientId === clientId)
+  const invoices = input.invoices.filter((i) => invoiceClientId(i, engagements) === clientId)
+  const billing = clientBilling({ clientId, engagements, timecards, invoices, today })
+  const lines = new Map(billing.months.map((m) => [m.yearMonth, m.contracts]))
+
+  /** This contract's share of `amount` of a month. */
+  const share = (amount: number, yearMonth: string): number => {
+    const running = own.filter((e) => (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
+    const candidates = running.length > 0 ? running : own
+    const weights = [
+      (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged]),
+      candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth)]),
+      candidates.map((e): [string, number] => [e.id, 1]),
+    ]
+    const pick = weights.map((w) => w.filter(([, x]) => x > 0)).find((w) => w.length > 0) ?? []
+    const worth = pick.reduce((s, [, x]) => s + x, 0)
+    let rest = amount
+    for (let k = 0; k < pick.length; k++) {
+      const part = k === pick.length - 1 ? round2(rest) : round2((amount * pick[k][1]) / worth)
+      if (pick[k][0] === id) return part
+      rest -= part
+    }
+    return 0
+  }
+
+  const months = new Map<string, { invoiced: number; unbilled: number }>()
+  const at = (yearMonth: string) => {
+    const m = months.get(yearMonth) ?? { invoiced: 0, unbilled: 0 }
+    months.set(yearMonth, m)
+    return m
+  }
+  for (const m of billing.months) if (m.unbilled > 0) at(m.yearMonth).unbilled = share(m.unbilled, m.yearMonth)
+  const bills: ContractBilling["bills"] = []
+  for (const invoice of [...invoices].sort((a, b) => b.yearMonth.localeCompare(a.yearMonth) || b.createdAt.getTime() - a.createdAt.getTime())) {
+    // An invoice's share of each month depends on the hours alone, so it can be read on its own.
+    let part = 0
+    for (const m of clientBilling({ clientId, engagements, timecards, invoices: [invoice], today }).months) {
+      if (m.invoices.length === 0) continue
+      const mine = share(m.invoiced, m.yearMonth)
+      at(m.yearMonth).invoiced = round2(at(m.yearMonth).invoiced + mine)
+      part = round2(part + mine)
+    }
+    if (part !== 0) bills.push({ invoice, part })
+  }
+  return { months, bills }
+}
+
 // ─── Amendment effects: what an amendment changes, before it is saved ───────
 
 export type AmendmentEffects = {

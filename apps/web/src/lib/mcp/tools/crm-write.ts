@@ -162,6 +162,7 @@ import {
   SOLUTION_TARGET_MAX,
   INVOICE_FILES_MAX,
   updateMeetingSchema,
+  MAX_SUMMARY,
 } from "@/types/schemas"
 
 import type { CapacityMonth, Figure, PlanBook } from "@/lib/mcp/tools/helpers"
@@ -1384,7 +1385,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         startMonth: monthInput.optional(),
         endMonth: monthInput.nullable().optional(),
         vatApplicable: z.boolean().optional(),
-        notes: z.string().max(1000).optional(),
+        notes: z.string().max(MAX_SUMMARY).optional(),
       }),
     },
     async (input, ctx) =>
@@ -1497,7 +1498,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         startMonth: monthInput.optional(),
         endMonth: monthInput.nullable().optional(),
         vatApplicable: z.boolean().optional(),
-        notes: z.string().max(1000).optional(),
+        notes: z.string().max(MAX_SUMMARY).optional(),
       }),
     },
     async (input, ctx) =>
@@ -1598,7 +1599,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         engagementId: z.string().optional(),
         client: z.string().min(1).optional(),
         name: z.string().trim().max(120).nullable().optional(),
-        notes: z.string().max(1000).nullable().optional(),
+        notes: z.string().max(MAX_SUMMARY).nullable().optional(),
         active: z.boolean().optional(),
         endDate: z.iso.date("Use YYYY-MM-DD").optional(),
         // Strict: a day passed here would silently widen to the month's end.
@@ -1681,7 +1682,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (stranded) throw new ToolInputError(stranded)
         if (closing && input.reason) {
           const line = `Closed on ${isoDate(new Date())}: ${input.reason}`
-          notes = appendNote(notes === undefined ? engagement.notes : notes, line)
+          notes = appendNote(notes === undefined ? engagement.notes : notes, line, MAX_SUMMARY)
         }
         const isActive = input.active
 
