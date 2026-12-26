@@ -29,6 +29,7 @@ import {
 } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
+import { useJournal } from "@/hooks/use-journal"
 import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
@@ -67,8 +68,10 @@ export function describeClientDeletion(
   meetings: number,
   invoices = 0,
   solutions = 0,
+  /** The journal entries on no solution: the others are counted with their solution. */
+  entries = 0,
 ) {
-  if (!contracts && !opportunities && !tasks && !meetings && !invoices && !solutions) {
+  if (!contracts && !opportunities && !tasks && !meetings && !invoices && !solutions && !entries) {
     return t("clients.delete.nothing", { name })
   }
   const parts: string[] = []
@@ -78,6 +81,7 @@ export function describeClientDeletion(
   if (meetings) parts.push(t("clients.delete.meetings", { n: meetings }))
   if (invoices) parts.push(t("clients.delete.invoices", { n: invoices }))
   if (solutions) parts.push(t("clients.delete.solutions", { n: solutions }))
+  if (entries) parts.push(t("clients.delete.journal", { n: entries }))
   const allocations = contracts ? t("clients.delete.allocations") : ""
   // Tasks, verbali and solutions carry no revenue, so only contracts or opportunities cost the plan.
   const plan = contracts || opportunities ? t("clients.delete.plan") : ""
@@ -107,6 +111,8 @@ export function ClientsShell() {
   const meetingsQuery = useMeetings(user?.id)
   // Waited for too: each card's Solutions link and the delete dialog's count read it.
   const solutionsQuery = useSolutions(user?.id)
+  // Waited for too: the delete dialog's count reads it.
+  const journalQuery = useJournal(user?.id)
   // The client page reads the same collection, once, and it shares this cache entry.
   const timecardsQuery = useTimecards(user?.id)
   const { data: clients = [] } = clientsQuery
@@ -117,6 +123,7 @@ export function ClientsShell() {
   const { data: invoices = [] } = invoicesQuery
   const { data: meetings = [] } = meetingsQuery
   const { data: solutions = [] } = solutionsQuery
+  const { data: journal = [] } = journalQuery
   const { data: timecards = [] } = timecardsQuery
 
   const createClient = useCreateClient(user?.id)
@@ -164,6 +171,7 @@ export function ClientsShell() {
     invoicesQuery,
     meetingsQuery,
     solutionsQuery,
+    journalQuery,
     timecardsQuery,
   ])
   if (gate) return gate
@@ -387,6 +395,7 @@ export function ClientsShell() {
                 meetings.filter((m) => m.clientId === deletingClient.id).length,
                 invoicesOf(deletingClient.id).length,
                 solutions.filter((x) => x.clientId === deletingClient.id).length,
+                journal.filter((j) => j.clientId === deletingClient.id && !j.solutionId).length,
               )
             : ""
         }

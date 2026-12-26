@@ -36,7 +36,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
   [/^hooks\/use-(company-accounts|company-expenses|company-files|company-loans|company-movements|invoices)\./, "accounting"],
   [/^hooks\/use-leases\./, "rent"],
   [
-    /^lib\/(assignment-plan|assignments|capacity|collaborator-invoices|collaborators|company-calendar|contract-timeline|engagement-burndown|engagements|meetings|opportunities|projection|projections|quarters|runway|solution-graph|solution-journal|solutions|tasks|timecards)\.ts$/,
+    /^lib\/(assignment-plan|assignments|capacity|collaborator-invoices|collaborators|company-calendar|contract-timeline|engagement-burndown|engagements|journal-threads|meetings|opportunities|projection|projections|quarters|runway|solution-graph|solution-journal|solutions|tasks|timecards)\.ts$/,
     "consulting",
   ],
   [

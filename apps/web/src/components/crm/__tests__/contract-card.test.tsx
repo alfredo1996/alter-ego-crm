@@ -62,6 +62,8 @@ vi.mock("@/lib/backend", () => ({
             if (answer === "fail") return Promise.reject(new Error("offline"))
             if (answer === "hold") return new Promise((resolve) => reads.held.push(() => resolve([])))
           }
+          // The page's own first read of the journal answers; a scripted Error fails the dialog's.
+          if (name === "getJournal" && DATA[name] instanceof Error) return reads.calls[name] > 1 ? Promise.reject(DATA[name]) : Promise.resolve([])
           return Promise.resolve(DATA[name] ?? (name.endsWith("Settings") ? null : []))
         },
       },
@@ -167,6 +169,36 @@ describe("The contract dialogs", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit Contract" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(more()).toHaveFocus())
+  })
+})
+
+describe("Delete Contract", () => {
+  it("says how many journal entries are only on it, and go with it", async () => {
+    const entry = (id: string, solutionId: string | null) => ({ id, engagementId: "e1", solutionId })
+    DATA.getJournal = [entry("j1", null), entry("j2", null), entry("j3", "s1")]
+    try {
+      await renderPage()
+      await menu("Delete Contract")
+      const dialog = await screen.findByRole("alertdialog", { name: "Delete Contract" })
+      expect(dialog).toHaveTextContent("So do its invoices. 2 journal entries only on this contract are deleted with it.")
+    } finally {
+      delete DATA.getJournal
+    }
+  })
+})
+
+describe("Delete Contract without a journal read", () => {
+  it("opens nothing when the journal can't be read: the confirm could not say what goes", async () => {
+    DATA.getJournal = new Error("offline")
+    try {
+      await renderPage()
+      await menu("Delete Contract")
+      await waitFor(() => expect(reads.calls.getJournal).toBeGreaterThan(0))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    } finally {
+      delete DATA.getJournal
+    }
   })
 })
 

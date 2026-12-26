@@ -24,7 +24,7 @@ interface Common {
   /** What the row still lacks (room, tax ID, residence), for its sky line; empty when complete. */
   notSetOf: (row: GridRow) => NotSetItem[]
   /** Opens a month: record a payment or set an agreed amount. */
-  onCell: (row: GridRow, month: string) => void
+  onCell: (row: GridRow, month: string, button: HTMLElement) => void
   /** Opens the lease: edit, renew or end it. */
   onLease: (row: GridRow) => void
 }
@@ -99,7 +99,7 @@ export function GridTable({ grid, year, today, nameOf, notSetOf, onCell, onLease
                 if (!c || c.status === "outside") return <td key={m} className="px-2 py-2" />
                 return (
                   <td key={m} className={`px-1 py-1.5 ${m === now ? "bg-muted/50" : ""}`}>
-                    <button type="button" aria-label={cellName(nameOf(r), m, c)} className={cellButton} onClick={() => onCell(r, m)}>
+                    <button type="button" aria-label={cellName(nameOf(r), m, c)} className={cellButton} onClick={(e) => onCell(r, m, e.currentTarget)}>
                       {c.status === "due-later" ? <span className="text-muted-foreground tabular-nums">{money(c.due)}</span> : <StatusBadge cell={c} />}
                       {c.status !== "due-later" && statusNotes(c).map((n) => (
                         <span key={n} className="text-xs text-muted-foreground">{n}</span>
@@ -158,7 +158,7 @@ export function MonthList({ grid, nameOf, notSetOf, onCell, onLease, month }: Co
                 type="button"
                 aria-label={cellName(nameOf(r), month, c)}
                 className="flex min-h-11 w-full items-center justify-between gap-3 px-4 pb-3 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => onCell(r, month)}
+                onClick={(e) => onCell(r, month, e.currentTarget)}
               >
                 <span className="block text-meta text-muted-foreground">{[r.room, ...notes].filter(Boolean).join(" · ")}</span>
                 <StatusBadge cell={c} />

@@ -42,6 +42,19 @@ export interface PropertyGroup {
   leases: Lease[]
 }
 
+const fold = (name: string | null) => (name ?? "").trim().toLowerCase()
+
+/** Two leases of the same house with a day in common. House names ignore case and outer spaces. */
+export const sharesDays = (a: Span, b: Span) => fold(a.property) === fold(b.property) && a.startDate <= b.endDate && b.startDate <= a.endDate
+
+type Span = { property: string; startDate: string; endDate: string }
+
+/** The other leases on the same room in days that cross these. With no room named there is no telling, and nothing is returned. */
+export function sharingRoom(leases: Lease[], at: { property: string; room: string; startDate: string; endDate: string }, exceptId?: string) {
+  if (!fold(at.room) || !at.startDate || !at.endDate) return []
+  return leases.filter((l) => l.id !== exceptId && fold(l.room) === fold(at.room) && sharesDays(l, at))
+}
+
 /** One block per trimmed property name, by name; leases by room, then start. */
 export function groupByProperty(leases: Lease[]): PropertyGroup[] {
   const byName = new Map<string, Lease[]>()

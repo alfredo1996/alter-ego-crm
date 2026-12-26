@@ -2446,7 +2446,9 @@
       "atMostDays": "Al massimo 31 giorni al mese",
       "atMostDecisions": "Al massimo {n, plural, one {# decisione} other {# decisioni}}",
       "atMostLinks": "Al massimo {n, plural, one {# link} other {# link}}",
-      "decisionOneLine": "Una decisione è una sola riga"
+      "decisionOneLine": "Una decisione è una sola riga",
+      "entryNeedsHome": "Scegli un contratto o una soluzione",
+      "onlyDecisionsReplace": "Solo una decisione ne sostituisce un'altra"
     },
     "clientPicker": {
       "choose": "Scegli o scrivi un cliente",
@@ -2642,7 +2644,8 @@
       "tasks": "{n, plural, one {# attività} other {# attività}}",
       "meetings": "{n, plural, one {# incontro} other {# incontri}}",
       "invoices": "{n, plural, one {# fattura} other {# fatture}}",
-      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}"
+      "solutions": "{n, plural, one {# soluzione} other {# soluzioni}}",
+      "journal": "{n, plural, one {# voce del diario senza soluzione} other {# voci del diario senza soluzione}}"
     },
     "card": {
       "more": "Altre azioni per {name}",
@@ -2827,7 +2830,8 @@
       "closeIt": "{sentence} Chiudilo invece: conserva ore e fatture e dopo l'ultimo giorno non accetta nuove ore.{leftover}",
       "closedAlready": "{sentence} È già chiuso, e così le conserva come storico.{leftover}",
       "lateHours": " {last, select, yes {{total} h datate dopo l'ultimo giorno} other {Senza ultimo giorno, tutte le {total} h}} ({range}) verranno comunque fatturate quando passa il loro giorno: cancellale in Ore se non ci saranno{deletable, select, yes {, e poi il contratto si può eliminare.} other {.}}",
-      "lateDays": " {unit, select, hour {{n} ore pianificate dopo {month} contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo {month} contano ancora come ricavi: azzerali}} in Modifica piano su Proiezioni se non ci saranno."
+      "lateDays": " {unit, select, hour {{n} ore pianificate dopo {month} contano ancora come ricavi: azzerale} other {{n} giorni pianificati dopo {month} contano ancora come ricavi: azzerali}} in Modifica piano su Proiezioni se non ci saranno.",
+      "journal": "{n, plural, one {Con il contratto si elimina # voce del diario che è solo sua.} other {Con il contratto si eliminano # voci del diario che sono solo sue.}}"
     },
     "bar": {
       "label": "{unit, select, hour {Ore del contratto per mese.} other {Giorni del contratto per mese.}}",
@@ -3122,7 +3126,7 @@
     "titleEdit": "Modifica sessione di lavoro",
     "titleDecision": "Modifica decisione",
     "descEdit": "Voce del {date} su {name}.",
-    "descNew": "Una sessione di lavoro su {name}. È datata oggi se non cambi la data.",
+    "descNew": "Una voce del diario di {name}. È datata oggi se non cambi la data.",
     "date": "Data",
     "did": "Fatto",
     "decision": "Decisione",
@@ -3137,7 +3141,22 @@
     "stepOption": "{n}. {title}{now, select, yes { (Adesso)} other {}}",
     "saveEntry": "Salva voce",
     "saved": "Voce salvata.",
-    "logged": "Lavoro registrato."
+    "logged": "Lavoro registrato.",
+    "titleEvent": "Modifica evento",
+    "happened": "Cosa è successo",
+    "added": "Voce aggiunta.",
+    "kind": "Tipo",
+    "kinds": {
+      "work": "Lavoro",
+      "decision": "Decisione",
+      "event": "Evento"
+    },
+    "time": "Ora",
+    "contract": "Contratto",
+    "noContract": "Nessun contratto",
+    "continues": "Continua",
+    "replaces": "Sostituisce",
+    "nothing": "Niente"
   },
   "timecards": {
     "weekLabel": "Settimana {week} · {from} – {to}",
@@ -3662,8 +3681,10 @@
       "description": "\"{title}\" viene tolto dal percorso. Non si può annullare."
     },
     "deleteSolution": {
-      "description": "\"{name}\" viene eliminata, con le sue nove sezioni, il suo modello dati e il suo diario. Non si può annullare.",
-      "toast": "Soluzione \"{name}\" eliminata."
+      "description": "\"{name}\" viene eliminata, con le sue nove sezioni e il suo modello dati. Non si può annullare.",
+      "toast": "Soluzione \"{name}\" eliminata.",
+      "journal": "{n, plural, one {Con la soluzione si elimina # voce del diario che è solo sua.} other {Con la soluzione si eliminano # voci del diario che sono solo sue.}}",
+      "kept": "{n, plural, one {# voce del diario resta sul suo contratto.} other {# voci del diario restano sul loro contratto.}}"
     },
     "discard": {
       "title": "Scarta modifiche",
@@ -3695,7 +3716,7 @@
     },
     "journal": {
       "title": "Diario",
-      "description": "Sessioni di lavoro, chiamate, decisioni e passi, dai più recenti.",
+      "description": "Sessioni di lavoro, chiamate, decisioni, eventi e passi, dai più recenti.",
       "show": "Mostra",
       "older": "Mostra le precedenti",
       "today": "Oggi",
@@ -3708,8 +3729,8 @@
       "call": "Chiamata: {title}",
       "fromMeetings": "Dagli incontri",
       "stepDone": "Passo {number} fatto: {title}",
-      "edit": "{what, select, decision {Modifica la decisione del {name}} other {Modifica la sessione del {name}}}",
-      "delete": "{what, select, decision {Elimina la decisione del {name}} other {Elimina la sessione del {name}}}",
+      "edit": "{what, select, decision {Modifica la decisione del {name}} event {Modifica l'evento del {name}} other {Modifica la sessione del {name}}}",
+      "delete": "{what, select, decision {Elimina la decisione del {name}} event {Elimina l'evento del {name}} other {Elimina la sessione del {name}}}",
       "editShort": "Modifica",
       "deleteShort": "Elimina",
       "deleteDecision": "Elimina decisione",
@@ -3720,15 +3741,25 @@
         "work": "Lavoro",
         "calls": "Chiamate",
         "decisions": "Decisioni",
-        "steps": "Passi"
+        "steps": "Passi",
+        "events": "Eventi"
       },
       "empty": {
         "all": "Ancora niente registrato. Registra lavoro aggiunge la prima voce.",
         "work": "Ancora nessuna sessione di lavoro.",
         "calls": "Ancora nessuna chiamata. Le chiamate sono gli incontri del suo contratto e dei contratti che i suoi passi seguono.",
         "decisions": "Ancora nessuna decisione.",
-        "steps": "Nessun passo è ancora Fatto."
-      }
+        "steps": "Nessun passo è ancora Fatto.",
+        "events": "Ancora nessun evento."
+      },
+      "event": "Evento",
+      "continues": "Continua {name}",
+      "replaces": "Sostituisce {name}",
+      "replacedBy": "Sostituita da {name}",
+      "replaced": "Sostituita",
+      "open": "Aperto",
+      "pickedUp": "Ripreso",
+      "deleteEvent": "Elimina evento"
     },
     "graph": {
       "summary": "Grafo del modello dati: {entities}, {relations}",

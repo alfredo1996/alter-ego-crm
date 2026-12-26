@@ -114,7 +114,7 @@ test.describe("Dashboard", () => {
     await expect(dialog).not.toBeVisible()
 
     await expect(page.getByRole("img", { name: /Spending by category in .*90\.00 in all/ })).toBeVisible()
-    await expect(page.getByText("This month out").locator("..")).toContainText("90.00")
+    await expect(page.getByRole("link", { name: /^This month out/ })).toContainText("90.00")
   })
 
   test("should post a bill past its date and show the next one", async ({ page }) => {
@@ -144,5 +144,37 @@ test.describe("Dashboard", () => {
     await expect(bills.getByText(next).first()).toBeVisible()
     await expect(bills.getByText(/overdue/i)).toHaveCount(0)
     await expect(page.getByText("€987.00").first()).toBeVisible()
+  })
+
+  test("the list opened from a Dashboard category adds up to the figure clicked", async ({ page }) => {
+    // This month's two, and an older one in the same category that the figure leaves out.
+    const [bread, market, old] = [uniqueName("Bread"), uniqueName("Market"), uniqueName("Old")]
+    await page.evaluate(async ({ accountName, rows }) => {
+      const w = window as unknown as { __mockBackend: BackendAdapter; __clearQueryCache: () => void }
+      const { auth, db } = w.__mockBackend
+      const u = (await auth.getCurrentUser())!.id
+      const account = await db.createAccount(u, { name: accountName, type: "checking", balance: 5000, currency: "EUR", color: "#3b82f6", icon: "Wallet" })
+      const groceries = (await db.getCategories(u)).find((c) => c.name === "Groceries")!
+      const now = new Date()
+      for (const [back, amount, description] of rows)
+        await db.createTransaction(u, { accountId: account.id, categoryId: groceries.id, type: "expense", amount, currency: "EUR", description, date: new Date(now.getFullYear(), now.getMonth() - back, 1) })
+      // The Dashboard loaded empty before the seed, and a minute of cache would show it again.
+      w.__clearQueryCache()
+    }, { accountName: uniqueName("Drill"), rows: [[0, 12.5, bread], [0, 30, market], [1, 99, old]] as const })
+    await navigateTo(page, "Accounts", "/accounts")
+    await navigateTo(page, "Dashboard", "/dashboard")
+
+    const figure = page.getByRole("region", { name: "Spending by Category" }).getByRole("link", { name: /Groceries/ })
+    await expect(figure).toContainText("€42.50")
+    await figure.click()
+
+    const main = page.getByRole("main")
+    // A row's name opens it: a button, on the table and on a phone alike.
+    const row = (description: string) => main.getByRole("button", { name: description })
+    await expect(row(bread)).toHaveCount(1)
+    await expect(row(market)).toHaveCount(1)
+    await expect(row(old)).toHaveCount(0)
+    // Both fall on one day, so its heading's net is the whole list.
+    await expect(main.getByText(/^Net/).locator("visible=true")).toHaveText("Net −€42.50")
   })
 })

@@ -1,3 +1,4 @@
+import { getCurrentMonthRange, isoDate } from "@alter-ego/kernel/dates"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -17,6 +18,17 @@ beforeEach(() => {
   vi.restoreAllMocks()
 })
 afterEach(cleanup)
+
+describe("CategoriesShell, drill-down", () => {
+  it("links a category with a month amount to this month's expenses", async () => {
+    const pet = await mockFinance.createCategory("u1", { name: "Pet Care", group: "other", icon: "HelpCircle", color: "#6b7280" })
+    await mockFinance.createTransaction("u1", { accountId: "a1", categoryId: pet.id, type: "expense", amount: 40, currency: "EUR", description: "Vet", date: new Date() })
+    showIn("en", <CategoriesShell />)
+    const { from, to } = getCurrentMonthRange()
+    const href = `/transactions?categoryId=${pet.id}&type=expense&dateFrom=${isoDate(from)}&dateTo=${isoDate(to)}`
+    await waitFor(() => expect(screen.getByRole("link", { name: "Pet Care" })).toHaveAttribute("href", href))
+  })
+})
 
 describe("CategoriesShell, names", () => {
   it.each([

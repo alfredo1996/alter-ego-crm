@@ -6,6 +6,7 @@ import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC
 import { byActiveThenName } from "@/lib/collaborators"
 import { CONTRACT_HAS_HOURS, normalizeAmendments } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
+import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
 import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
@@ -115,6 +116,22 @@ const timecards: Map<string, Timecard> = new Map()
 const meetings: Map<string, Meeting> = new Map()
 const solutions: Map<string, Solution> = new Map()
 const journal: Map<string, JournalEntry> = new Map()
+
+/** A delete or a move applied to the user's journal, pointers included (lib/journal-threads). */
+function changeJournal(userId: string, change: Parameters<typeof journalCascade>[1]): void {
+  const { deletes, updates } = journalCascade([...journal.values()].filter((e) => e.userId === userId), change)
+  for (const { id, fields } of updates) journal.set(id, { ...journal.get(id)!, ...fields, updatedAt: new Date() })
+  for (const id of deletes) journal.delete(id)
+}
+
+function journalReader(userId: string): Parameters<typeof assertJournalLinks>[2] {
+  const own = <T extends { userId: string }>(x: T | undefined) => (x && x.userId === userId ? x : null)
+  return {
+    entry: async (id) => own(journal.get(id)),
+    engagement: async (id) => own(engagements.get(id)),
+    solution: async (id) => own(solutions.get(id)),
+  }
+}
 const collaborators: Map<string, Collaborator> = new Map()
 const assignments: Map<string, Assignment> = new Map()
 const invoices: Map<string, Invoice> = new Map()
@@ -766,6 +783,9 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     if (!e || e.userId !== userId) throw new Error("Engagement not found")
     // A contract moved to another client takes its tasks along (see firebase.ts).
     if (input.clientId !== undefined) {
+      const clientId = input.clientId
+      const moving = new Set([...solutions.values()].filter((x) => x.userId === userId && x.engagementId === engagementId).map((x) => x.id))
+      changeJournal(userId, journalMove(engagementId, moving, clientId))
       for (const [id, t] of tasks) {
         if (t.engagementId === engagementId) tasks.set(id, { ...t, clientId: input.clientId })
       }
@@ -806,6 +826,8 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       throw new Error(CONTRACT_HAS_HOURS)
     }
     deleteAssignmentsOf(engagementId)
+    // Journal entries that also have a solution stay there; the ones only on the contract go with it.
+    changeJournal(userId, (j) => (j.engagementId !== engagementId ? null : j.solutionId ? { engagementId: null } : "delete"))
     // Its tasks outlive it, as tasks of its client (#164).
     for (const [id, t] of tasks) {
       if (t.engagementId === engagementId) tasks.set(id, { ...t, engagementId: null, clientId: e.clientId })
@@ -1044,9 +1066,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
   async deleteSolution(userId: string, solutionId: string): Promise<void> {
     const x = solutions.get(solutionId)
     if (x && x.userId === userId) solutions.delete(solutionId)
-    for (const [id, e] of journal) {
-      if (e.userId === userId && e.solutionId === solutionId) journal.delete(id)
-    }
+    changeJournal(userId, (j) => (j.solutionId !== solutionId ? null : j.engagementId ? { solutionId: null } : "delete"))
   },
 
   // ── Journal (work sessions and decisions on a solution) ────────────────────
@@ -1058,6 +1078,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
   async createJournalEntry(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
     const now = new Date()
     const entry: JournalEntry = { id: nextId(), userId, ...journalFields(input), createdAt: now, updatedAt: now }
+    await assertJournalLinks(entry, null, journalReader(userId))
     journal.set(entry.id, entry)
     return entry
   },
@@ -1066,13 +1087,13 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     const e = journal.get(entryId)
     if (!e || e.userId !== userId) throw new Error("Journal entry not found")
     const updated: JournalEntry = { ...e, ...journalFields(e, input), updatedAt: new Date() }
+    await assertJournalLinks(updated, e, journalReader(userId))
     journal.set(entryId, updated)
     return updated
   },
 
   async deleteJournalEntry(userId: string, entryId: string): Promise<void> {
-    const e = journal.get(entryId)
-    if (e && e.userId === userId) journal.delete(entryId)
+    changeJournal(userId, (j) => (j.id === entryId ? "delete" : null))
   },
 
   // ── Invoices (a customer's record of issued paper) ───────────────────────

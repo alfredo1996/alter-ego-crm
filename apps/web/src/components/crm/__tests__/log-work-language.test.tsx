@@ -34,7 +34,7 @@ function open(language: "en" | "it", e: unknown = "new") {
   render(
     <LocaleProvider>
       <QueryClientProvider client={new QueryClient()}>
-        <LogWorkDialog entry={e as never} session={1} solution={solution} userId="u1" today="2026-09-15" onClose={() => {}} />
+        <LogWorkDialog entry={e as never} session={1} solution={solution} userId="u1" entries={[]} engagements={[]} today="2026-09-15" onClose={() => {}} />
       </QueryClientProvider>
     </LocaleProvider>,
   )
@@ -46,8 +46,8 @@ const CASES = [
   {
     language: "it" as const,
     title: "Registra lavoro",
-    description: "Una sessione di lavoro su Guest 360. È datata oggi se non cambi la data.",
-    labels: ["Data", "Fatto", "Deciso", "Link", "Dopo", "Passo"],
+    description: "Una voce del diario di Guest 360. È datata oggi se non cambi la data.",
+    labels: ["Data", "Fatto", "Deciso", "Link", "Dopo", "Passo", "Tipo", "Ora", "Contratto", "Continua"],
     hints: ["Una decisione per riga. Ognuna compare come riga Decisione nel Diario.", "Una per riga: un indirizzo web, o un nome come PR #7."],
     step: "2. Load it (Adesso)",
     submit: "Registra lavoro",
@@ -61,8 +61,8 @@ const CASES = [
   {
     language: "en" as const,
     title: "Log Work",
-    description: "A work session on Guest 360. It is dated today unless you change the date.",
-    labels: ["Date", "Did", "Decided", "Links", "Next", "Step"],
+    description: "A journal entry on Guest 360. It is dated today unless you change the date.",
+    labels: ["Date", "Did", "Decided", "Links", "Next", "Step", "Type", "Time", "Contract", "Continues"],
     hints: ["One decision per line. Each shows as its own Decision line in the Journal.", "One per line: a web address, or a name such as PR #7."],
     step: "2. Load it (Now)",
     submit: "Log Work",
@@ -82,7 +82,7 @@ describe.each(CASES)("Log Work under $language", (w) => {
     expect(dialog).toHaveAccessibleDescription(w.description)
     for (const label of w.labels) expect(within(dialog).getByLabelText(label)).toBeInTheDocument()
     for (const hint of w.hints) expect(text(dialog)).toContain(hint)
-    expect(text(within(dialog).getByRole("combobox"))).toBe(w.step)
+    expect(text(within(dialog).getByRole("combobox", { name: w.labels[5] }))).toBe(w.step)
     expect(within(dialog).getByRole("button", { name: w.cancel })).toBeInTheDocument()
     expect(within(dialog).getByRole("button", { name: w.submit })).toBeInTheDocument()
   })
@@ -97,7 +97,7 @@ describe.each(CASES)("Log Work under $language", (w) => {
     const dialog = open(w.language, entry)
     expect(within(dialog).getByRole("heading", { name: w.editTitle })).toBeInTheDocument()
     expect(dialog).toHaveAccessibleDescription(w.editDescription)
-    expect(text(within(dialog).getByRole("combobox"))).toBe(w.gone)
+    expect(text(within(dialog).getByRole("combobox", { name: w.labels[5] }))).toBe(w.gone)
     expect(within(dialog).getByRole("button", { name: w.save })).toBeInTheDocument()
   })
 })

@@ -54,6 +54,7 @@ import { useClients, useCreateClient, useDeleteClient, useUpdateClient } from "@
 import { useCollaborators } from "@/hooks/use-collaborators"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
+import { useJournal } from "@/hooks/use-journal"
 import { useMeetings } from "@/hooks/use-meetings"
 import { useCreateOpportunity, useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
@@ -125,6 +126,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const assignmentsQuery = useAssignments(userId)
   const collaboratorsQuery = useCollaborators(userId)
   const solutionsQuery = useSolutions(userId)
+  // Read for the Delete Client confirm, which counts the entries that go.
+  const journalQuery = useJournal(userId)
   const opportunitiesQuery = useOpportunities(userId)
   const tasksQuery = useTasks(userId)
   const meetingsQuery = useMeetings(userId)
@@ -134,6 +137,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const { data: allocations = [] } = allocationsQuery
   const { data: timecards = [] } = timecardsQuery
   const { data: solutions = [] } = solutionsQuery
+  const { data: journal = [] } = journalQuery
   const { data: opportunities = [] } = opportunitiesQuery
   const { data: tasks = [] } = tasksQuery
   const { data: meetings = [] } = meetingsQuery
@@ -191,6 +195,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
     assignmentsQuery,
     collaboratorsQuery,
     solutionsQuery,
+    journalQuery,
     opportunitiesQuery,
     tasksQuery,
     meetingsQuery,
@@ -726,6 +731,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           clientMeetings.length,
           clientInvoices.length,
           clientSolutions.length,
+          journal.filter((j) => j.clientId === client.id && !j.solutionId).length,
         )}
         isPending={deleteClient.isPending}
         onCloseAutoFocus={(e) => {
