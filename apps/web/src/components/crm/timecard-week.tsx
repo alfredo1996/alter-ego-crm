@@ -45,6 +45,7 @@ import {
   NOTE_MAX,
   noteEdit,
   planCells,
+  WHOLE_PLAN_MONTHS,
   refusalText,
   shiftDays,
   weekContracts,
@@ -216,7 +217,7 @@ export function TimecardWeek() {
   const people = new Map(
     rows.map((e) => [e.id, weekPeople({ engagement: e, assignments, collaborators: collaboratorsQuery.data ?? [], timecards, days, you: t("timecards.you") })]),
   )
-  const cells = planCells(engagements, allocationsQuery.data ?? [], today.slice(0, 7))
+  const cells = planCells(engagements, allocationsQuery.data ?? [], today.slice(0, 7), WHOLE_PLAN_MONTHS)
   const result = weekResult({
     engagements,
     timecards,

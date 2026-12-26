@@ -475,7 +475,7 @@ describe("ClientPage", () => {
     const graph = within(card("contracts")).getByRole("article", { name: "Support" })
     expect(within(graph).getByText(/^40 hours\/month ×/)).toHaveTextContent("40 hours/month × €75/h · 100 hours · runs out Nov 2026")
     expect(graph).toHaveTextContent("3 h of 100 h used · 3%")
-    expect(graph).toHaveTextContent("97 hours left at plan")
+    expect(graph).toHaveTextContent("97 hours left")
     expect(within(graph).getByRole("img")).toHaveAccessibleName(/^Contract hours by month\. Used: September 3 of 40 so far\./)
     expect(figure("Hours left on contracts")).toHaveTextContent("97 hours")
     // 3 h × €75 = €225. 3 h is 0.375 d: rounded to hundredths first it read 3.04 h used, 96.96 h left.
@@ -498,7 +498,7 @@ describe("ClientPage", () => {
     const graph = within(card("contracts")).getByRole("article", { name: contractName })
     const over = within(graph).getByText(new RegExp(`^${line}`))
     expect(over).toHaveClass("font-medium", "text-danger")
-    expect(graph).not.toHaveTextContent("left at plan")
+    expect(graph).not.toHaveTextContent(/(days|hours) left/)
   })
 
   it("says no month the days run out once the budget is spent, anywhere on the page", async () => {
@@ -529,10 +529,10 @@ describe("ClientPage", () => {
     expect(card("ready")).toHaveTextContent("0 of 0.3 planned days")
   })
 
-  it("at exactly the budget the contract still has 0 hours left at plan", async () => {
+  it("at exactly the budget the contract still has 0 hours left", async () => {
     await renderPage("c10", "Juliet")
     const graph = within(card("contracts")).getByRole("article", { name: "Support" })
-    expect(graph).toHaveTextContent("0 hours left at plan")
+    expect(graph).toHaveTextContent("0 hours left")
     expect(graph).not.toHaveTextContent("over budget")
   })
 
@@ -540,7 +540,7 @@ describe("ClientPage", () => {
     await renderPage("c11", "Kilo")
     const graph = within(card("contracts")).getByRole("article", { name: "Retainer" })
     expect(graph).toHaveTextContent("10.3 of 10.3 days used")
-    expect(graph).toHaveTextContent("0 days left at plan")
+    expect(graph).toHaveTextContent("0 days left")
     expect(graph).not.toHaveTextContent("over budget")
   })
 
@@ -573,7 +573,7 @@ describe("ClientPage", () => {
     expect(within(graph).getByText(/^5 days\/month × €520/)).toHaveTextContent(/^5 days\/month × €520 · 20 days · runs out Oct 2026$/)
     expect(within(graph).getByTitle("Status from the meeting on 9 Sep 2026")).toHaveTextContent("Green · 9 Sep")
     expect(graph).toHaveTextContent("12 of 20 days used · 60%")
-    expect(graph).toHaveTextContent("8 days left at plan · runs out Oct 2026")
+    expect(graph).toHaveTextContent("8 days left · runs out Oct 2026")
     expect(within(graph).getByRole("img")).toHaveAccessibleName(
       "Contract days by month. Used: July 5, August 5, September 2 of 5 so far. Planned: October 5. The 20 days run out in October 2026.",
     )

@@ -109,6 +109,18 @@ const valueOf = (label: string | RegExp) => within(card(label)).getByText((_, el
 // Six months of €5,000 billed, less Giulia's 4 days at €320 each month.
 const SIX = 6 * 5000 - 6 * 4 * 320
 
+// 240 d at 10 a month over 24 months: the plan holds them all, past the 12 months of the table.
+it("a contract longer than a year has nothing to plan, and its last month stays within the year shown", async () => {
+  Object.assign(data.current.getEngagements[0] as object, { contractedDays: 240, startMonth: ym(0), endMonth: ym(23) })
+  renderPage()
+  const contracts = (await screen.findByRole("heading", { level: 2, name: "Contracts" })).closest("section")!
+  const row = within(contracts).getByText("Platform").closest("li")!
+  await waitFor(() => expect(row).toHaveTextContent("240 d left of 240"))
+  expect(row).toHaveTextContent("0 spent · 240 planned")
+  expect(row).not.toHaveTextContent("to plan")
+  expect(row).toHaveTextContent(format(addMonths(now, 11), "MMM yyyy"))
+})
+
 it("shows the three cards, both charts, Contracts, and Month by Month folded", async () => {
   data.current.getCompanyAccounts = [
     { id: "a1", userId: "u1", name: "Bank", openingBalance: 8000, openingDate: new Date(2020, 0, 1), statementBalance: null, statementDate: null, importRef: null, createdAt: now, updatedAt: now },

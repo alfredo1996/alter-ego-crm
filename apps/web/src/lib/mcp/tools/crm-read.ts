@@ -886,7 +886,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "Monthly Plan",
       description:
         "The next months' plan exactly as Edit Plan, on the Projections page, shows it: per month, each contract's planned " +
-        "and billable days, the budget left after the month (remainingDays, null = no budget) and " +
+        "and billable days, the budget the plan has not used up by the end of that month (remainingDays, null = no budget; later months' planned days are still in it) and " +
         "revenue (billable days × the daily rate in force that month; a contract signed in hours says plannedHours, billableHours and remainingHours), plus capacity (available days, time off, overbooking flag). " +
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
         "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +
@@ -1393,8 +1393,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Dunder?» → client 'Dunder'. Takes log_time's own inputs (client, engagementId as id or name, date, default " +
         "today in Europe/Rome), so one set of arguments goes to both. It answers for the owner's hours only: " +
         "log_time's collaborator does not apply here. Replies with the day on the client (logged, left, " +
-        "of 8: other clients' hours that day count only on them), the contract's days and hours left (null with no " +
-        "contracted days), the month's planned days with this contract's hours and what is left (null with no plan; past " +
+        "of 8: other clients' hours that day count only on them), the contract's free days and hours, the hours already " +
+        "scheduled counted as taken (null with no contracted days), the month's planned days with this contract's hours and what is left (null with no plan; past " +
         "it is only a warning), the most that can be added and which limit binds (day, contract or date), and the reason " +
         "when the date takes no hours. Computed by the functions log_time enforces: hours at most `most` pass, one " +
         "more is refused. hours is the day's TOTAL on the contract, so to add to stored hours, log_time takes " +
@@ -1435,6 +1435,9 @@ export function registerCrmReadTools(server: McpServer): void {
         const hourly = room.unit === "hour"
         const left = (days: number | null, hours: number | null) =>
           hours === null ? null : hourly ? `${hours} h left` : `${plural(round2(days ?? 0), "day", "days")} left (${hours} h)`
+        // "Left" is the days not worked yet, on every page; the hours already scheduled are not free either.
+        const free = (days: number | null, hours: number) =>
+          hourly ? `${hours} h free` : `${plural(round2(days ?? 0), "day", "days")} free (${hours} h)`
         const when = date === today ? "Today" : date
         const client = clientName(engagement.clientId)
         const monthName = format(new Date(`${date}T00:00:00`), "MMMM")
@@ -1450,7 +1453,9 @@ export function registerCrmReadTools(server: McpServer): void {
           ...(otherClients.length > 0
             ? [`Your ${otherClients.map((o) => `${o.hours} h on ${o.client}`).join(", ")} ${date === today ? "today" : "that day"} count only there.`]
             : []),
-          contractLeft.hoursLeft === null ? "Contract: no contracted days." : `Contract: ${left(contractLeft.daysLeft, contractLeft.hoursLeft)}.`,
+          contractLeft.hoursLeft === null
+            ? "Contract: no contracted days."
+            : `Contract: ${free(contractLeft.daysLeft, contractLeft.hoursLeft)}, counting the hours already scheduled.`,
           monthLine,
           room.refusal
             ? `${refusalMessage[room.refusal]} No hours can be added.`

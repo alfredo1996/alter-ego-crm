@@ -102,6 +102,16 @@ describe("what is left on a contract", () => {
   const saved = { getEngagements: DATA.getEngagements, getTimecards: DATA.getTimecards, getCollaborators: [], getAssignments: [] }
   afterEach(() => void Object.assign(DATA, saved))
 
+  it("has nothing to plan on a contract longer than a year", async () => {
+    // 240 d at 10 a month, Sep 2026 to Aug 2028.
+    DATA.getEngagements = [{ ...contract("e1", "Platform", null), contractedDays: 240, startMonth: "2026-09", endMonth: "2028-08" }]
+    DATA.getTimecards = []
+    renderGrid()
+    const row = await screen.findByRole("rowheader", { name: /Platform/ })
+    expect(row).toHaveTextContent("0 spent · 240 planned")
+    expect(row).not.toHaveTextContent("to plan")
+  })
+
   it("moves while an hour is typed, before it is saved", async () => {
     // 100 h: 6 h and 4 h worked up to today.
     DATA.getEngagements = [{ ...contract("e1", "Platform", null), unit: "hour", contractedDays: 12.5 }]

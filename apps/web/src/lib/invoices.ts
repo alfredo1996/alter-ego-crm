@@ -646,8 +646,8 @@ export function amendmentEffects(input: {
     warnings.push(
       s
         ? s("amend.warning.daysLeft", { qty: countIn(daysLeftAtEnd, unit), n: inContractUnit(daysLeftAtEnd, unit), month: mon(endCell.yearMonth), unit })
-        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} left after ${mon(endCell.yearMonth)}, ` +
-          `the last month: the Plan never bills them. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
+        : `${countIn(daysLeftAtEnd, unit)} of the budget ${inContractUnit(daysLeftAtEnd, unit) === 1 ? "is" : "are"} not billed by the Plan by ${mon(endCell.yearMonth)}, ` +
+          `the last month. Extend the end, or plan more ${unitNoun(unit)} in the months before it.`,
     )
   }
   const oldEnd = before.endMonth
