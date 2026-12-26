@@ -73,6 +73,12 @@ export function linkOptions(entries: JournalEntry[], home: JournalHome, selfId: 
   return entries.filter((e) => !after.has(e.id) && sharesHome(e, home))
 }
 
+/** What a decision may take over from: the decisions linkOptions offers that no other entry has replaced already. */
+export function replaceOptions(entries: JournalEntry[], home: JournalHome, selfId: string | null): JournalEntry[] {
+  const others = entries.filter((e) => e.id !== selfId)
+  return linkOptions(entries, home, selfId, "replaces").filter((e) => e.kind === "decision" && !replacementOf(others, e.id))
+}
+
 export type JournalChange = Partial<Pick<JournalEntry, "engagementId" | "solutionId" | "clientId" | "follows" | "replaces">>
 
 /**
@@ -136,7 +142,8 @@ export function journalMove(engagementId: string, moving: ReadonlySet<string>, c
 /**
  * The pointer checks the rules cannot afford, run by every adapter before a write: a contract or a
  * solution newly named is the client's, and a newly named entry exists where this one lives (and is a
- * decision, when replaced). Only what changes is checked, so an old dangling pointer blocks no edit.
+ * decision, when replaced), and that chain never comes back round: no entry continues or replaces one that
+ * already continues or replaces it. Only what changes is checked, so an old dangling pointer blocks no edit.
  */
 export async function assertJournalLinks(
   entry: JournalHome & Pick<JournalEntry, "id" | "clientId" | "follows" | "replaces">,
@@ -161,6 +168,15 @@ export async function assertJournalLinks(
     const target = await read.entry(id)
     if (!target || target.id === entry.id || !sharesHome(target, entry) || (key === "replaces" && target.kind !== "decision")) {
       throw new Error(key === "follows" ? "That entry can't be continued from here" : "That decision can't be replaced from here")
+    }
+    // Only an entry already filed can be pointed back at. ponytail: one read a link; threads are short.
+    const seen = new Set<string>()
+    // Only a new pointer can close one: an entry already in a loop can still move.
+    for (let at: JournalEntry | null = before && changed(key) ? target : null; at && !seen.has(at.id); ) {
+      seen.add(at.id)
+      const up: string | null = at[key]
+      if (up === entry.id) throw new Error(key === "follows" ? "That entry already continues this one" : "That decision already replaces this one")
+      at = up ? await read.entry(up) : null
     }
   }
 }

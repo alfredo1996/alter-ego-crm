@@ -12,6 +12,7 @@ import { Button } from "@alter-ego/ui/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alter-ego/ui/ui/tabs"
 import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { isValid, parseISO } from "date-fns"
 import { ArrowRight, Check, ChevronDown, CircleCheck, Plus, Undo2 } from "lucide-react"
@@ -39,7 +40,6 @@ import { useInvoices, useUpdateInvoice } from "@/hooks/use-invoices"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTasks, useUpdateTask } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import { buildCompanyCalendar, groupByPeriod, nextDays, overdueItems, overdueSummary } from "@/lib/company-calendar"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
@@ -657,7 +657,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
             onClick={onOpen}
             className={cn(
               title,
-              "self-start rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "self-start rounded-sm text-left pointer-coarse:min-h-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
             {item.label}

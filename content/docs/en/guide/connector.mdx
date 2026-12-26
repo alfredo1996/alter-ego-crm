@@ -92,7 +92,10 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `delete_meeting` | write | Deletes a meeting recorded by mistake; previews first. |
 | `create_solution` | write | Adds a solution to the catalog. |
 | `update_solution` | write | Edits one section, the data model, the road or the status of a solution. |
-| `log_work` | write | Files a work session on a solution's journal. |
+| `log_work` | write | Files a journal entry on a contract or a solution, on any day up to today. |
+| `list_work` | read | The journal across projects, with the hours of the same days, and what is still open. |
+| `update_work` | write | Changes a journal entry. |
+| `delete_work` | write | Deletes a journal entry filed by mistake; previews first. |
 | `add_collaborator` | write | Adds a collaborator, with an optional fixed fee. |
 | `update_collaborator` | write | Changes a collaborator or their fee; previews first. |
 | `assign_collaborator` | write | Puts a collaborator on a contract, or edits the assignment; previews first. |

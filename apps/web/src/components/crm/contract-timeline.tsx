@@ -7,6 +7,7 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
@@ -20,7 +21,6 @@ import { useEngagements } from "@/hooks/use-engagements"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import {
   WINDOW_MONTHS,
   contractTimeline,

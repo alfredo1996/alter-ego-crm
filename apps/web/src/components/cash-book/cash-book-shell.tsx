@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@alter-ego/ui/ui/tabs"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addMonths, format, parseISO } from "date-fns"
 import { AlertTriangle, ArrowRight, CircleCheck, MoreHorizontal, Plus } from "lucide-react"
@@ -53,7 +54,6 @@ import { useCompanyLoans } from "@/hooks/use-company-loans"
 import { useCompanyMovements } from "@/hooks/use-company-movements"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
-import { useViewParams } from "@/hooks/use-view-params"
 import {
   accountInUse,
   balancesAt,

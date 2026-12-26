@@ -8,6 +8,7 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -30,7 +31,6 @@ import { useCompanyExpenses } from "@/hooks/use-company-expenses"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import { countedIn, liveAssignments, onContract, planOver } from "@/lib/assignment-plan"
 import { assignmentUsage } from "@/lib/assignments"
 import { earlierGapBlock, lastQuarterBlock } from "@/lib/collaborator-invoices"
@@ -140,6 +140,9 @@ export function CollaboratorsShell() {
   const earlier = new Map(hasAccounting ? collaborators.map((c) => [c.id, earlierGapBlock(c, { assignments, timecards, expenses, today }, t)]) : [])
   const notInvoiced = [...invoiced.values(), ...earlier.values()].reduce((s, b) => s + (b?.gap ?? 0), 0)
 
+  // The backend refuses to delete someone with days logged: say so first, and offer Inactive.
+  const hasDays = !!deleting && timecards.some((c) => c.collaboratorId === deleting.id)
+
   const open = (c: Collaborator | null, from: HTMLElement | null) => {
     opener.current = from
     setEditing(c)
@@ -232,7 +235,8 @@ export function CollaboratorsShell() {
         onDelete={editing ? () => { setFormOpen(false); setDeleting(editing) } : undefined}
         onSubmit={(values) => {
           if (editing) updateCollaborator.mutate({ id: editing.id, input: values }, { onSuccess: () => setFormOpen(false) })
-          else createCollaborator.mutate(values, { onSuccess: () => setFormOpen(false) })
+          // Stays open on the new record: On Contracts needs its id.
+          else createCollaborator.mutate(values, { onSuccess: setEditing })
         }}
       />
 
@@ -241,11 +245,20 @@ export function CollaboratorsShell() {
         onOpenChange={(o) => !o && setDeleting(null)}
         onCloseAutoFocus={restoreFocus}
         title={t("collaborators.delete.title")}
-        description={deleting ? t("collaborators.delete.description", { name: deleting.name }) : ""}
-        isPending={deleteCollaborator.isPending}
-        onConfirm={() => {
-          if (deleting) deleteCollaborator.mutate(deleting.id, { onSuccess: () => setDeleting(null) })
-        }}
+        description={deleting ? t(hasDays ? "collaborators.delete.hasDays" : "collaborators.delete.description", { name: deleting.name, active: deleting.isActive ? "yes" : "no" }) : ""}
+        isPending={deleteCollaborator.isPending || updateCollaborator.isPending}
+        confirmLabel={hasDays ? t("collaborators.delete.makeInactive") : undefined}
+        pendingLabel={hasDays ? t("consulting.common.saving") : undefined}
+        cancelLabel={hasDays && !deleting?.isActive ? t("amend.ok") : undefined}
+        onConfirm={
+          !deleting || (hasDays && !deleting.isActive)
+            ? undefined
+            : () => {
+                const done = { onSuccess: () => setDeleting(null) }
+                if (hasDays) updateCollaborator.mutate({ id: deleting.id, input: { isActive: false } }, done)
+                else deleteCollaborator.mutate(deleting.id, done)
+              }
+        }
       />
     </div>
   )

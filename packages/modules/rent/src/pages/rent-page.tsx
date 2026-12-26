@@ -244,7 +244,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
                     ) : (
                       <>{t.rich("page.house.figures", { year, income: money(f.income), costs: money(f.costs), result: money(f.result), b: bold })} </>
                     ))}
-                  <Link href={costCentresHref(year)} className="underline underline-offset-2">
+                  <Link href={costCentresHref(year)} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                     {t("page.house.costCentres")}
                   </Link>
                 </p>

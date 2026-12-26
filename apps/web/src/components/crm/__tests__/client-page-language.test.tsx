@@ -130,7 +130,7 @@ const CASES = [
       preview: "Da ott 2026: 520 €/gg · 30 giorni (20 + 10)", cancel: "Annulla", submit: "Salva addendum",
     },
     close: {
-      more: "Altre azioni per Graph", item: "Elimina contratto", title: "Chiudi contratto",
+      more: "Altre azioni per Graph", item: "Chiudi contratto", title: "Chiudi contratto",
       text: "“Graph” ha 112 h registrate, quindi non può essere eliminato: sono le sue ore a confermare le fatture del cliente. Chiudilo invece: conserva ore e fatture e dopo l'ultimo giorno non accetta nuove ore.",
     },
   },
@@ -174,7 +174,7 @@ const CASES = [
       preview: "From Oct 2026: €520/day · 30 days (20 + 10)", cancel: "Cancel", submit: "Save Amendment",
     },
     close: {
-      more: "More actions for Graph", item: "Delete Contract", title: "Close Contract",
+      more: "More actions for Graph", item: "Close Contract", title: "Close Contract",
       text: "“Graph” has 112 h logged, so it can’t be deleted: its hours are what the client’s invoices are checked against. Close it instead — it keeps its hours and invoices, and takes no new hours after its last day.",
     },
   },

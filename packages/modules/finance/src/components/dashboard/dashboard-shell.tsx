@@ -1,6 +1,6 @@
 "use client"
 
-import { formatDate, formatMonthYear, isoDate } from "@alter-ego/kernel/dates"
+import { formatDate, formatMonthYear, getCurrentMonthRange, isoDate } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { MetaRow } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -27,7 +27,7 @@ import { useCategories } from "../../hooks/use-categories"
 import { useCurrency } from "../../hooks/use-currency"
 import { useDashboard } from "../../hooks/use-dashboard"
 import { useNetWorthAt, useTakeSnapshot } from "../../hooks/use-net-worth"
-import { useRecurring } from "../../hooks/use-recurring"
+import { useGenerateDue, useRecurring } from "../../hooks/use-recurring"
 import { useSavingsGoalsWithProgress } from "../../hooks/use-savings-goals"
 import { useAuth } from "../../host"
 import { getBudgetStatus } from "../../lib/budgets"
@@ -80,6 +80,7 @@ export function DashboardShell() {
   const [newAccountOpen, setNewAccountOpen] = useState(false)
   const { toast } = useToast()
   const takeSnapshot = useTakeSnapshot(user?.id)
+  useGenerateDue(user?.id)
   const lastMonthEnd = endOfMonth(subMonths(new Date(), 1))
   // One limit-1 document, read beside the dashboard so the card's change line arrives with it; the
   // card holds the line's place while this is pending.
@@ -241,6 +242,7 @@ export function DashboardShell() {
               categorySpending={data.categorySpending}
               categories={categories}
               period={formatDate(now, "MMMM")}
+              range={getCurrentMonthRange(now)}
               format={format}
             />
           </div>

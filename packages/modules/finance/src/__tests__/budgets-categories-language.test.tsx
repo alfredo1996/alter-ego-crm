@@ -9,6 +9,7 @@ import { clearMockFinance, mockFinance } from "../adapter-mock"
 import { plain, showIn } from "./helpers/language"
 import { BudgetsShell } from "../components/budgets/budgets-shell"
 import { CategoriesShell } from "../components/categories/categories-shell"
+import { useFinanceSettingsStore } from "../stores/finance-settings-store"
 
 vi.mock("@alter-ego/ui/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock("../host", async (importOriginal) => ({
@@ -25,6 +26,8 @@ vi.mock("next/navigation", () => ({
 beforeEach(() => {
   localStorage.clear()
   clearMockFinance()
+  // The fixtures are in USD, and the page totals only the default currency.
+  useFinanceSettingsStore.setState({ defaultCurrency: "USD" })
 })
 afterEach(cleanup)
 

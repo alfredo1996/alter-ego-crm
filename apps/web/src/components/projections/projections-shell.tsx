@@ -9,6 +9,7 @@ import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@alter-ego/ui/ui/sheet"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { differenceInCalendarMonths, format } from "date-fns"
 import { Pencil } from "lucide-react"
@@ -38,7 +39,6 @@ import { useOpenFromQuery } from "@/hooks/use-open-from-query"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useRentByMonth } from "@/hooks/use-rent-by-month"
 import { useTimecards } from "@/hooks/use-timecards"
-import { useViewParams } from "@/hooks/use-view-params"
 import { capacityForMonths } from "@/lib/capacity"
 import { balancesAt, bookRows, round2 } from "@/lib/cash-book"
 import { feeChangeEvents } from "@/lib/collaborators"
@@ -94,7 +94,7 @@ export function ProjectionsShell() {
   const { data: timecards = [] } = timecardsQuery
   const { data: invoices = [] } = invoicesQuery
 
-  const { apply: applyHours, change: changeDays, undo, setMonthDays } = useApplyHours(user?.id)
+  const { apply: applyHours, change: changeDays, undo, clearUndo, setMonthDays } = useApplyHours(user?.id)
 
   const [params, go] = useViewParams()
   const horizon = HORIZONS.find((h) => h === params.get("months")) ?? "6"
@@ -450,10 +450,16 @@ export function ProjectionsShell() {
               const c = collaborators.find((x) => x.id === a.collaboratorId)
               return c?.isActive ? [{ assignment: a, name: c.name }] : []
             })}
-            onSetAssignment={(assignmentId, yearMonth, days) => setAssignmentDays.mutate({ assignmentId, yearMonth, days })}
+            onSetAssignment={(assignmentId, yearMonth, days) => {
+              clearUndo()
+              setAssignmentDays.mutate({ assignmentId, yearMonth, days })
+            }}
             // Time off is a side read: a slow or failed one leaves the grid up, without Your time.
             capacity={capacityQuery.isSuccess ? capacity : undefined}
-            onSetTimeOff={(yearMonth, daysOff) => setTimeOff.mutate({ yearMonth, daysOff })}
+            onSetTimeOff={(yearMonth, daysOff) => {
+              clearUndo()
+              setTimeOff.mutate({ yearMonth, daysOff })
+            }}
           />
           <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm">
             <p className="flex flex-wrap gap-x-5 gap-y-1">

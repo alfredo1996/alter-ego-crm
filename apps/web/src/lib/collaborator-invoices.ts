@@ -50,7 +50,7 @@ export interface CollaboratorMonth {
   invoiced: number
   /** What the plan has that no invoice covers (0 when covered or over). */
   gap: number
-  invoices: { ref: string | null; amount: number }[]
+  invoices: { id: string; ref: string | null; amount: number }[]
 }
 
 export function collaboratorMonth(c: Collaborator, input: InvoiceInputs & { yearMonth: string }): CollaboratorMonth {
@@ -71,7 +71,7 @@ export function collaboratorMonth(c: Collaborator, input: InvoiceInputs & { year
     days: round2(logged.reduce((sum, l) => sum + l.days, 0)),
     invoiced,
     gap: round2(Math.max(0, plan - invoiced)),
-    invoices: mine.map((e) => ({ ref: e.documentRef, amount: e.amount })),
+    invoices: mine.map((e) => ({ id: e.id, ref: e.documentRef, amount: e.amount })),
   }
 }
 

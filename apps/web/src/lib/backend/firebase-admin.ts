@@ -21,7 +21,7 @@ import { BILL_HAS_PAYMENTS, leavesSupplierDocument } from "@/lib/cash-book"
 import { normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, INVOICE_FILE_EXTENSION, storedFiles } from "@/lib/invoice-files"
-import { assertJournalLinks } from "@/lib/journal-threads"
+import { assertJournalLinks, journalCascade } from "@/lib/journal-threads"
 import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
@@ -104,6 +104,7 @@ import type {
   UpdateSolutionInput,
   JournalEntry,
   CreateJournalEntryInput,
+  UpdateJournalEntryInput,
 } from "@/types"
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -1383,24 +1384,51 @@ export async function getJournal(userId: string): Promise<JournalEntry[]> {
   return snap.docs.map((d) => mapJournalEntry(withId(d)))
 }
 
-// The Admin SDK skips the rules, so every write is parsed (journalFields). The page edits and deletes; the MCP only files.
-export async function createJournalEntry(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
-  const fields = journalFields(input)
-  const ref = userCol(userId, "journal").doc()
+// The Admin SDK skips the rules, so every write is parsed (journalFields) and its pointers checked.
+function journalReader(userId: string): Parameters<typeof assertJournalLinks>[2] {
   const read = async (name: string, id: string) => {
     const snap = await userDoc(userId, name, id).get()
     return snap.exists ? withId(snap) : null
   }
-  await assertJournalLinks({ id: ref.id, ...fields }, null, {
+  return {
     entry: async (id) => {
       const d = await read("journal", id)
       return d && mapJournalEntry(d)
     },
     engagement: (id) => read("engagements", id) as Promise<{ clientId: string } | null>,
     solution: (id) => read("solutions", id) as Promise<{ clientId: string } | null>,
-  })
+  }
+}
+
+export async function createJournalEntry(userId: string, input: CreateJournalEntryInput): Promise<JournalEntry> {
+  const fields = journalFields(input)
+  const ref = userCol(userId, "journal").doc()
+  await assertJournalLinks({ id: ref.id, ...fields }, null, journalReader(userId))
   await ref.set({ userId, ...fields, createdAt: now(), updatedAt: now() })
   return mapJournalEntry(withId(await ref.get()))
+}
+
+export async function updateJournalEntry(userId: string, entryId: string, input: UpdateJournalEntryInput): Promise<JournalEntry> {
+  const ref = userDoc(userId, "journal", entryId)
+  const snap = await ref.get()
+  if (!snap.exists) throw new Error("Journal entry not found")
+  const before = mapJournalEntry(withId(snap))
+  const fields = journalFields(before, input)
+  await assertJournalLinks({ id: entryId, ...fields }, before, journalReader(userId))
+  // Only the keys given: writing the rest back would undo a save made since the read above.
+  const given = Object.entries(input).filter(([, v]) => v !== undefined)
+  await ref.update({ ...Object.fromEntries(given.map(([k]) => [k, fields[k as keyof typeof fields]])), updatedAt: now() })
+  return mapJournalEntry(withId(await ref.get()))
+}
+
+/** What pointed at the entry is pointed at the one before it, in the same batch (journalCascade, as in firebase.ts). */
+export async function deleteJournalEntry(userId: string, entryId: string): Promise<void> {
+  const { deletes, updates } = journalCascade(await getJournal(userId), (e) => (e.id === entryId ? "delete" : null))
+  // ponytail: one batch, so an entry with over 499 followers is refused by Firestore.
+  const batch = getAdminFirestore().batch()
+  for (const { id, fields } of updates) batch.update(userDoc(userId, "journal", id), { ...fields, updatedAt: now() })
+  for (const id of deletes) batch.delete(userDoc(userId, "journal", id))
+  await batch.commit()
 }
 
 export async function getAllocations(

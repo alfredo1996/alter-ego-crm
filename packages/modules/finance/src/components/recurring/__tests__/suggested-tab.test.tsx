@@ -23,7 +23,7 @@ const sub = (o: Partial<SuspectedSubscription> = {}): SuspectedSubscription => (
   id: "lumina", merchantName: "lumina energia bill", accountId: "a1", estimatedAmount: 68.4, currency: "EUR",
   cadence: "monthly", interval: 1, observationCount: 4, firstSeen: at(6, 6), lastSeen: at(9, 6), daysSinceLastSeen: 10,
   looksCancelled: false, confidence: "high", transactionIds: ["t1", "t2", "t3", "t4"], suggestedCategoryId: "c1",
-  suggestedStartDate: at(10, 6), medianGapDays: 31, ...o,
+  anchorDate: at(9, 6), suggestedStartDate: at(10, 6), medianGapDays: 31, ...o,
 } as SuspectedSubscription)
 const txs = [6, 7, 8, 9].map((m, i) => ({ id: `t${i + 1}`, date: at(m, 6) })) as Transaction[]
 
@@ -61,6 +61,20 @@ describe("SuggestedTab", () => {
       expect.objectContaining({ accountId: "a1", amount: 68.4, description: "lumina energia bill", categoryId: "c1" }),
       expect.anything(),
     )
+  })
+
+  // The rule keeps the day of its start date: a due date a short month cut must not become that day.
+  it.each([
+    ["the suggested date", null, new Date(2027, 0, 31, 12), new Date(2027, 1, 28, 12)],
+    ["a date typed instead", "2027-02-15", new Date(2027, 1, 15, 12), new Date(2027, 1, 15, 12)],
+  ])("Create starts the rule on the charge day when a short month cut it: %s", (_, typed, startDate, nextDueDate) => {
+    createRule.mockClear()
+    render(<SuggestedTab data={[sub({ lastSeen: new Date(2027, 0, 31, 12), anchorDate: new Date(2027, 0, 31, 12), suggestedStartDate: new Date(2027, 1, 28, 12) })]} transactions={txs} />)
+    fireEvent.click(screen.getByRole("button", { name: "Confirm lumina energia bill as recurring" }))
+    const dialog = screen.getByRole("dialog")
+    if (typed) fireEvent.change(within(dialog).getByDisplayValue("2027-02-28"), { target: { value: typed } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }))
+    expect(createRule).toHaveBeenCalledWith(expect.objectContaining({ startDate, nextDueDate }), expect.anything())
   })
 
   it("says so when there is nothing to suggest", () => {
