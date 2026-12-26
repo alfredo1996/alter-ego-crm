@@ -27,6 +27,7 @@ describe("tab title", () => {
     ["/cash-book", "Cash Book", "Prima nota"],
     ["/settings", "Settings", "Impostazioni"],
     ["/clients/c1", "Client", "Cliente"],
+    ["/contracts/e1", "Contract", "Contratto"],
     ["/solutions/s1", "Solution", "Soluzione"],
     ["/accounts/a1", "Account", "Conto"],
     ["/invoices/i1/file", "Invoice File", "File della fattura"],
@@ -70,7 +71,7 @@ describe("tab title", () => {
     ["/clients/c1", "Client"],
     ["/solutions/s1", "Solution"],
     ["/accounts/a1", "Account"],
-    ["/contracts/e1", "Alter Ego"],
+    ["/contracts/e1", "Contract"],
   ])("%s reads the record's name once it is loaded, and %s again after leaving", (path, word) => {
     function Page({ name }: { name?: string }) {
       useRecordTitle(name)

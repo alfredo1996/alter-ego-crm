@@ -329,6 +329,12 @@ describe("engagement validation", () => {
     await expect(updateDoc(ref, { endDate: 20260601 })).rejects.toThrow()
   })
 
+  it("takes a summary of 20,000 characters and its stamp, not 20,001 or a stamp that is no time", async () => {
+    await setDoc(mine("engagements"), validEngagement({ notes: "x".repeat(20_000), summaryUpdatedAt: new Date() }))
+    await expect(setDoc(mine("engagements"), validEngagement({ notes: "x".repeat(20_001) }))).rejects.toThrow()
+    await expect(setDoc(mine("engagements"), validEngagement({ summaryUpdatedAt: "2026-12-01" }))).rejects.toThrow()
+  })
+
   describe("amendments", () => {
     const amendments = (n: number) =>
       Array.from({ length: n }, (_, i) => ({

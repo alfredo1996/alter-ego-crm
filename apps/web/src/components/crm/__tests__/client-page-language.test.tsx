@@ -120,7 +120,7 @@ const CASES = [
     ],
     newContract: {
       title: "Nuovo contratto", description: "I giorni contrattati sono il budget: quando finiscono i ricavi scendono a zero, e il piano ti avvisa in anticipo.",
-      labels: ["Cliente", "Nome", "Unità", "Tariffa giornaliera", "Giorni al mese", "Giorni contrattati", "Inizio", "IVA applicabile", "Data di fine", "Note"],
+      labels: ["Cliente", "Nome", "Unità", "Tariffa giornaliera", "Giorni al mese", "Giorni contrattati", "Inizio", "IVA applicabile", "Data di fine", "Riepilogo"],
       rate: "Tariffa giornaliera", error: "La tariffa deve essere maggiore di zero", cancel: "Annulla", submit: "Crea contratto",
     },
     amend: {
@@ -164,7 +164,7 @@ const CASES = [
     ],
     newContract: {
       title: "New Contract", description: "Contracted days are the budget: when they run out, revenue drops to zero, and the plan tells you ahead of time.",
-      labels: ["Client", "Name", "Unit", "Day rate", "Days/month", "Contracted days", "Start", "VAT applicable", "End date", "Notes"],
+      labels: ["Client", "Name", "Unit", "Day rate", "Days/month", "Contracted days", "Start", "VAT applicable", "End date", "Summary"],
       rate: "Day rate", error: "Rate must be positive", cancel: "Cancel", submit: "Create Contract",
     },
     amend: {

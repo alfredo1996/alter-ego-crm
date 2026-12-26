@@ -44,6 +44,7 @@ function TabTitle({ skip }: { skip: boolean }) {
   else if (second && path.endsWith("/file")) title = t("tab.invoiceFile")
   else if (second && record) title = record
   else if (second && first === "clients") title = t("tab.client")
+  else if (second && first === "contracts") title = t("tab.contract")
   else if (second && first === "solutions") title = t("tab.solution")
   else if (second && first === "accounts") title = t("tab.account")
   // Only a section's own page: /invoices/xyz and /settings/foo are not-found pages, and the nested routes are all named above.

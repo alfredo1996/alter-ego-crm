@@ -116,6 +116,8 @@ export interface Engagement {
   endDate: string | null
   isActive: boolean
   notes: string | null
+  /** When the summary's (notes') text last changed; absent or null = never, or before this was kept. */
+  summaryUpdatedAt?: Date | null
   /**
    * Dated changes to the signed terms. Absent = as signed: dailyRate and
    * contractedDays above stay the signed values. Read with `?? []`.
