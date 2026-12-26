@@ -109,6 +109,7 @@ const dynamic: DynamicKeys = {
   "solutions.kind.*": ["product", "advisory"].map((s) => `solutions.kind.${s}`),
   "solutionPage.state.*": ["done", "now", "next", "later"].map((s) => `solutionPage.state.${s}`),
   "solutionPage.journal.filter.*": ["all", "work", "calls", "decisions", "events", "steps"].map((s) => `solutionPage.journal.filter.${s}`),
+  "journalDialog.kinds.*": ["work", "decision", "event"].map((s) => `journalDialog.kinds.${s}`),
   "solutionPage.journal.empty.*": ["all", "work", "calls", "decisions", "events", "steps"].map((s) => `solutionPage.journal.empty.${s}`),
   "solutionPage.short.*": ["purpose", "sources"].map((s) => `solutionPage.short.${s}`),
   "solutionPage.notWritten.*": ["kpis", "results"].map((s) => `solutionPage.notWritten.${s}`),

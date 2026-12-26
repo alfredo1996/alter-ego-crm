@@ -80,6 +80,14 @@ export function entryName(entry: Pick<JournalEntry, "date" | "text">): string {
   return `${shortDay(new Date(`${entry.date}T00:00:00`))}: ${line.length > 40 ? `${line.slice(0, 40).trimEnd()}...` : line}`
 }
 
+/** A schema's refusals as a form says them: the field's label, then the message. */
+export function issueLines(issues: readonly { path: PropertyKey[]; message: string }[], labels: Record<string, string>): string[] {
+  return issues.map((i) => {
+    const label = labels[String(i.path[0])]
+    return label ? `${label}: ${i.message.charAt(0).toLowerCase()}${i.message.slice(1)}` : i.message
+  })
+}
+
 /** A textarea's lines as a list: one per line, blanks dropped. */
 export function linesOf(text: string): string[] {
   return text.split("\n").map((l) => l.trim()).filter(Boolean)
