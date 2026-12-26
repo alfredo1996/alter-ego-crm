@@ -1,6 +1,6 @@
 "use client"
 
-import { eur, eurCents } from "@alter-ego/kernel/currency"
+import { decimal, eur, eurCents } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { useTranslations } from "next-intl"
@@ -12,14 +12,18 @@ import type { ContractFigures } from "@/lib/contract-page"
 import type { Engagement } from "@/types"
 
 /** The four numbers beside the summary: which four depends on the cap and on whether it has started. */
+/** A month by name, with its year when it is not this one. */
+export const monthName = (yearMonth: string, currentMonth: string) =>
+  formatYearMonth(yearMonth, yearMonth.slice(0, 4) === currentMonth.slice(0, 4) ? "MMMM" : "MMMM yyyy")
+
 export function ContractNumbersStrip({ engagement, figures, invoicing }: {
   engagement: Engagement
   figures: ContractFigures
   invoicing: boolean
 }) {
   const t = useTranslations()
-  const { state, total, unit, currentMonth, usage, runsOut, due, bills } = figures
-  const month = (ym: string) => formatYearMonth(ym, "MMMM")
+  const { state, total, unit, currentMonth, usage, runOut, due, bills } = figures
+  const month = (ym: string) => monthName(ym, currentMonth)
   const unpaid = bills.filter((b) => !b.invoice.paidDate && b.part > 0).length
   const noCap = t("contractPage.figures.noCap")
 
@@ -39,8 +43,8 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
           detail={
             total === null ? undefined
             : usage && isOverBudget(usage) ? t("contractCard.bar.over", { amount: countIn(usage.used - usage.total, unit) })
-            : runsOut ? t("contractPage.figures.runsOut", { total: inContractUnit(total, unit), month: formatYearMonth(runsOut, "MMM yyyy") })
-            : t("contractPage.figures.of", { total: inContractUnit(total, unit) })
+            : runOut ? t(runOut.past ? "contractPage.figures.ranOut" : "contractPage.figures.runsOut", { total: decimal(inContractUnit(total, unit)), month: formatYearMonth(runOut.month, "MMM yyyy") })
+            : t("contractPage.figures.of", { total: decimal(inContractUnit(total, unit)) })
           }
         />
       )}
@@ -51,6 +55,8 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
             value={eurCents(figures.toInvoice)}
             detail={
               state === "future" ? t("contractPage.state.future", { month: month(engagement.startMonth!) })
+              // More than three names push the four cards out of shape.
+              : due.length > 3 ? t("contractPage.signals.due", { n: due.length })
               : due.length ? t("contractPage.figures.net", { months: due.map((d) => month(d.yearMonth)).join(", ") })
               : t("contractPage.figures.nothingDue")
             }

@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
+import { isoDate } from "@alter-ego/kernel/dates"
 import { OnThisPage } from "@alter-ego/ui/page/on-this-page"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { useRecordTitle } from "@alter-ego/ui/record-title"
@@ -12,7 +12,7 @@ import { useTranslations } from "next-intl"
 import { useEffect, useRef } from "react"
 
 import { ContractBillingSection } from "@/components/contract/contract-billing"
-import { ContractNumbersStrip } from "@/components/contract/contract-figures"
+import { ContractNumbersStrip, monthName } from "@/components/contract/contract-figures"
 import { ContractHeader, type Signal } from "@/components/contract/contract-header"
 import { ContractNumbers } from "@/components/contract/contract-numbers"
 import { ContractSolution, solutionOf } from "@/components/contract/contract-solution"
@@ -40,6 +40,7 @@ import { dayByDay, shownMonth } from "@/lib/day-by-day"
 import { engagementLabel } from "@/lib/engagements"
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract } from "@/lib/meetings"
+import { unfiledOn } from "@/lib/solutions"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { hoursWaiting } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
@@ -122,7 +123,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   const openMonth = shownMonth(params.get("month"), days, figures).month
   const signals: Signal[] = []
   if (figures.state === "future") {
-    signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: formatYearMonth(engagement.startMonth!, "MMMM") }) })
+    signals.push({ key: "start", href: "#terms", text: t("contractPage.state.future", { month: monthName(engagement.startMonth!, figures.currentMonth) }) })
   }
   if (engagement.isActive && client) {
     signals.push(
@@ -166,6 +167,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
           client={client}
           figures={figures}
           meetings={meetings}
+          unfiled={unfiledOn(journal, engagement.id, solutions, opportunities)}
           journal={journal}
           solutionId={solution?.clientId === engagement.clientId ? solution.id : null}
           timecards={timecards}

@@ -175,7 +175,7 @@ describe("get_engagement", () => {
     const f = await pageFigures(id())
     expect(payload.engagement).toMatchObject({ id: id(), name, state })
     const u = (d: number | null) => (d === null ? null : inContractUnit(d, f.unit))
-    expect(payload.days).toEqual({ unit: name === "Hourly" ? "hour" : "day", total: u(f.total), used: u(f.used), left: u(f.left), planned: f.sumHasPlan ? u(f.sum.planned) : null, runsOut: f.runsOut })
+    expect(payload.days).toEqual({ unit: name === "Hourly" ? "hour" : "day", total: u(f.total), used: u(f.used), left: u(f.left), planned: f.sumHasPlan ? u(f.sum.planned) : null, runsOut: f.runOut?.month ?? null, notPlanned: u(f.gap) })
     // No contract value once a contract has started, as on the page.
     expect(payload.money).toEqual({ revenue: f.revenue, cost: f.cost, margin: f.margin, invoiced: f.invoiced, toInvoice: f.toInvoice })
     expect(payload.months).toEqual(
