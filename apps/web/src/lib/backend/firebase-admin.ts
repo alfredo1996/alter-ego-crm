@@ -1414,7 +1414,9 @@ export async function updateJournalEntry(userId: string, entryId: string, input:
   const before = mapJournalEntry(withId(snap))
   const fields = journalFields(before, input)
   await assertJournalLinks({ id: entryId, ...fields }, before, journalReader(userId))
-  await ref.update({ ...fields, updatedAt: now() })
+  // Only the keys given: writing the rest back would undo a save made since the read above.
+  const given = Object.entries(input).filter(([, v]) => v !== undefined)
+  await ref.update({ ...Object.fromEntries(given.map(([k]) => [k, fields[k as keyof typeof fields]])), updatedAt: now() })
   return mapJournalEntry(withId(await ref.get()))
 }
 

@@ -5,7 +5,7 @@
  * Runs under the Firebase emulator (vitest.emulator.ts).
  */
 import { isoDate } from "@alter-ego/kernel/dates"
-import { subDays } from "date-fns"
+import { previousTuesday, subDays } from "date-fns"
 import { createUserWithEmailAndPassword } from "firebase/auth"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
@@ -135,7 +135,7 @@ describe("log_work", () => {
   it("files on a past day with its hour, and two entries of one day are two", async () => {
     const first = await filed({ solution: "Catalog", date: ago(20), time: "09:15", did: "Drafted the model." })
     const second = await filed({ solution: "Catalog", date: ago(20), did: "Reviewed the model." })
-    expect(await stored(first)).toMatchObject({ date: ago(20), time: "09:15", solutionId: catalog, engagementId: null, stepTitle: "Load" })
+    expect(await stored(first)).toMatchObject({ date: ago(20), time: "09:15", solutionId: catalog, engagementId: platform, stepTitle: "Load" })
     expect((await stored(second))?.date).toBe(ago(20))
   })
 
@@ -145,6 +145,7 @@ describe("log_work", () => {
     const { payload } = await callTool("log_work", { engagementId: "Audit", date: ago(19), did: "Kickoff." })
     expect(payload.summary).toContain("Already filed")
     expect(payload.summary).toContain(id)
+    expect(payload.summary).toContain("If it happened twice, give it a time")
     expect((await journal()).length).toBe(before)
   })
 
@@ -186,7 +187,12 @@ describe("log_work", () => {
     const old = await filed({ engagementId: "Audit", date: ago(9), kind: "decision", did: "Weekly reports." })
     const next = await filed({ engagementId: "Audit", date: ago(8), kind: "decision", did: "Monthly reports.", replaces: old })
     expect(await stored(next)).toMatchObject({ kind: "decision", replaces: old })
-    expect(await refusal("log_work", { engagementId: "Audit", kind: "decision", did: "Daily reports.", replaces: old })).toContain("No standing decision")
+    expect(await refusal("log_work", { engagementId: "Audit", kind: "decision", did: "Daily reports.", replaces: old })).toContain("is already replaced by")
+    // The same call again, after a timeout: already filed, not an error.
+    const again = await callTool("log_work", { engagementId: "Audit", date: ago(8), kind: "decision", did: "Monthly reports.", replaces: old })
+    expect(again.isError).toBe(false)
+    expect(again.payload.summary).toContain("Already filed")
+    expect(again.payload.entries[0].id).toBe(next)
   })
 })
 
@@ -217,6 +223,47 @@ describe("list_work", () => {
     ])
     const borea = await callTool("list_work", { client: "Borea", from: ago(2) , to: today})
     expect(borea.payload.hours.total).toBe(3)
+    expect(borea.payload.entries.map((e: Payload) => e.id)).toEqual([longId])
+  })
+
+  it("filters by solution and puts the longest waiting first among the open ones", async () => {
+    const own = (await journal()).filter((e) => e.solutionId === catalog).map((e) => e.id)
+    const { payload } = await callTool("list_work", { solution: "Catalog" })
+    expect(new Set(payload.entries.map((e: Payload) => e.id))).toEqual(new Set(own))
+    expect(own.length).toBeGreaterThan(0)
+    const younger = await filed({ engagementId: "Audit", date: ago(11), did: "Waits less.", next: "n" })
+    const older = await filed({ engagementId: "Audit", date: ago(12), did: "Waits more.", next: "n" })
+    const open = await callTool("list_work", { open: true, engagementId: "Audit" })
+    expect(open.payload.entries.map((e: Payload) => e.id)).toEqual([older, younger])
+    for (const id of [older, younger]) await admin.deleteJournalEntry(userId, id)
+  })
+
+  it("reads the thread state on the whole journal: picked up from another contract is not open", async () => {
+    const from = await filed({ engagementId: "Platform", date: ago(13), did: "Asked on the platform.", next: "n" })
+    const picked = await filed({ solution: "Catalog", engagementId: "Support", date: ago(12), did: "Answered from support.", follows: from })
+    const { payload } = await callTool("list_work", { open: true, engagementId: "Platform" })
+    expect(payload.entries.map((e: Payload) => e.id)).not.toContain(from)
+    for (const id of [picked, from]) await admin.deleteJournalEntry(userId, id)
+  })
+
+  it("leaves scheduled hours out, and counts the days shown when undated", async () => {
+    await admin.setTimecard(userId, { engagementId: support, date: ago(-3), hours: 5 })
+    await admin.setTimecard(userId, { engagementId: support, date: ago(40), hours: 6 })
+    const dated = await callTool("list_work", { engagementId: "Support", from: ago(5) })
+    expect(dated.payload.hours.total).toBe(0)
+    // No entry of Support is on the day of the 6 h.
+    const undated = await callTool("list_work", { engagementId: "Support" })
+    expect(undated.payload.hours.total).toBe(0)
+    const audits = await callTool("list_work", { engagementId: "Audit", order: "oldest" })
+    expect(audits.payload.hours.total).toBe(0)
+    const week = await callTool("list_work", { client: "Borea" })
+    expect(week.payload.hours.total).toBe(0)
+  })
+
+  it("folds a typographic apostrophe", async () => {
+    const id = await filed({ engagementId: "Audit", date: ago(14), did: "Sistemato l\u2019albero." })
+    const { payload } = await callTool("list_work", { search: "l'albero" })
+    expect(payload.entries.map((e: Payload) => e.id)).toEqual([id])
   })
 
   it("searches a word ignoring case and accents, and combines with the kind", async () => {
@@ -260,6 +307,18 @@ describe("update_work", () => {
     await callTool("update_work", { entry: "interviewed", engagementId: null }).then((r) => expect(r.payload.error).toContain("contract or a solution"))
   })
 
+  it("returns the replaced text, decisions and links whole, and refuses a shortened one back", async () => {
+    const text = `Long one. ${"w".repeat(600)}`
+    const decisions = [`Decided. ${"d".repeat(300)}`]
+    const id = await filed({ engagementId: "Audit", date: ago(31), did: text, decisions, links: ["PR #9"] })
+    const { payload } = await callTool("update_work", { entry: id, text: "Short.", decisions: [], links: [] })
+    expect(payload).toMatchObject({ textBefore: text, decisionsBefore: decisions, linksBefore: ["PR #9"] })
+    const listed = `${text.slice(0, 500)}... [shortened: 610 characters in all]`
+    expect(await refusal("update_work", { entry: id, text: listed })).toContain("list_work with entry")
+    expect(await refusal("update_work", { entry: id, decisions: [listed.slice(-60)] })).toContain("list_work with entry")
+    expect((await stored(id))?.text).toBe("Short.")
+  })
+
   it.each<[string, Record<string, unknown>, string]>([
     ["another kind", { kind: "event" }, "kind of an entry never changes"],
     ["a future date", { date: isoDate(subDays(new Date(), -2)) }, "has not come yet"],
@@ -274,7 +333,7 @@ describe("update_work", () => {
   it("refuses a loop in a thread", async () => {
     const first = (await journal()).find((e) => e.text === "Backup fails at night.")!
     const second = (await journal()).find((e) => e.text === "Fixed it.")!
-    expect(await refusal("update_work", { entry: first.id, follows: second.id })).toContain("No entry that can be continued")
+    expect(await refusal("update_work", { entry: first.id, follows: second.id })).toContain("already continues this one")
   })
 
   it("lists the entries a reference fits, and writes nothing", async () => {
@@ -329,5 +388,129 @@ describe("keys and audit", () => {
       expect(new Set(rows.map((r) => r.result))).toEqual(new Set(["ok", "error"]))
     }
     expect((await audit("delete_work", 3)).some((r) => r.preview === true)).toBe(true)
+  })
+
+  it("names the entry in the audit row of each write", async () => {
+    const id = await filed({ engagementId: "Audit", date: ago(40), did: "Audited one." })
+    await callTool("update_work", { entry: id, text: "Audited two." })
+    await callTool("delete_work", { entry: id })
+    await callTool("delete_work", { entry: id, confirm: true })
+    const named = async (tool: string, atLeast: number) =>
+      vi.waitFor(async () => {
+        const rows = (await audit(tool, 1)).filter((r) => r.documentIds?.includes(id) || r.params?.entry === id)
+        expect(rows.length).toBe(atLeast)
+        return rows.map((r) => [r.result, r.documentIds])
+      })
+    expect(await named("log_work", 1)).toEqual([["ok", [id]]])
+    expect(await named("update_work", 1)).toEqual([["ok", [id]]])
+    expect(await named("delete_work", 2)).toEqual([["ok", []], ["ok", [id]]])
+  })
+})
+
+describe("references, repeats and homes", () => {
+  const tuesday = isoDate(previousTuesday(subDays(new Date(), 30)))
+  const monday = isoDate(subDays(previousTuesday(subDays(new Date(), 30)), 8))
+  let ops = ""
+  let dev = ""
+  let kit = ""
+
+  beforeAll(async () => {
+    const cirrus = (await admin.createClient(userId, { name: "Cirrus" })).id
+    const terms = { clientId: cirrus, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5 }
+    ops = (await admin.createEngagement(userId, { ...terms, name: "Ops" })).id
+    dev = (await admin.createEngagement(userId, { ...terms, name: "Dev" })).id
+    const step = { goal: null, outcome: null, doneOn: null, toMonth: null, fromMonth: "2026-10" } as const
+    kit = (
+      await admin.createSolution(userId, {
+        clientId: cirrus, name: "Kit",
+        steps: [
+          { ...step, title: "Pilot", state: "now", paidBy: { type: "contract", id: ops } },
+          { ...step, title: "Scale", state: "later", paidBy: { type: "contract", id: dev } },
+        ],
+      })
+    ).id
+  })
+
+  it("reads a weekday as the day of the entry, not as a word", async () => {
+    const said = await filed({ engagementId: "Ops", date: monday, did: "Moved the steering call to Tuesday zorbit." })
+    const meant = await filed({ engagementId: "Ops", date: tuesday, did: "Reviewed pricing zorbit." })
+    const { payload } = await callTool("update_work", { entry: "Tuesday's zorbit", next: "Send it" })
+    expect(payload.summary).toContain(`Updated the entry of ${tuesday}`)
+    expect((await stored(meant))?.next).toBe("Send it")
+    expect((await stored(said))?.next).toBeNull()
+  })
+
+  it("matches the start of a word, never its middle", async () => {
+    await filed({ engagementId: "Ops", date: monday, did: "Built a rapid prototype zorbit." })
+    const before = await journal()
+    expect(await refusal("update_work", { entry: "the api zorbit", next: "Publish it" })).toContain("No journal entry matches")
+    expect(await journal()).toEqual(before)
+  })
+
+  it("finds a decision by its kind, and says why an id cannot be linked", async () => {
+    const old = await filed({ engagementId: "Ops", date: monday, kind: "decision", did: "Use our own zids." })
+    const next = await filed({ engagementId: "Ops", date: tuesday, kind: "decision", did: "Use vendor zids.", replaces: "the decision about zids" })
+    expect((await stored(next))?.replaces).toBe(old)
+    const call = { engagementId: "Ops", kind: "decision", did: "Use none." }
+    expect(await refusal("log_work", { ...call, replaces: old })).toContain("is already replaced by")
+    expect(await refusal("log_work", { ...call, engagementId: "Audit", replaces: next })).toContain("shares no contract or solution with this one")
+    expect(await refusal("update_work", { entry: old, replaces: next })).toContain("already replaces this one")
+  })
+
+  it("writes what differs, and only once what repeats", async () => {
+    const call = { engagementId: "Ops", date: monday, did: "Standup.", next: "n1" }
+    const first = await filed(call)
+    const second = await filed({ ...call, decisions: ["Use ids"], links: ["PR #9"], next: "Write ADR", follows: first })
+    expect(await stored(second)).toMatchObject({ decisions: ["Use ids"], links: ["PR #9"], next: "Write ADR", follows: first })
+    const third = await filed({ ...call, decisions: ["Use ids"], links: ["PR #9"], next: "Write ADR", follows: second })
+    expect(third).not.toBe(second)
+    const before = (await journal()).length
+    const again = await callTool("log_work", { ...call, decisions: ["Use ids"], links: ["PR #9"], next: "Write ADR", follows: second })
+    expect(again.payload.summary).toContain("Already filed")
+    await callTool("log_work", { engagementId: "Ops", date: monday, decisions: ["Same line", " Same line "] })
+    expect((await journal()).length).toBe(before + 1)
+  })
+
+  it("files a solution alone on the contract that pays the step, a contract alone on its step", async () => {
+    const byStep = await callTool("log_work", { solution: "Kit", step: 2, did: "Sized it." })
+    expect(byStep.payload.summary).toContain("It is on contract Cirrus · Dev too.")
+    expect(await stored(byStep.payload.entries[0].id)).toMatchObject({ solutionId: kit, engagementId: dev, stepTitle: "Scale" })
+    const onDev = await filed({ engagementId: "Dev", did: "Same words.", next: "Kept on a decision", kind: "decision" })
+    const onOps = await filed({ engagementId: "Ops", did: "Same words.", next: "Kept on a decision", kind: "decision" })
+    expect(onOps).not.toBe(onDev)
+    expect(await stored(onDev)).toMatchObject({ stepTitle: "Scale", next: "Kept on a decision" })
+    expect(await stored(onOps)).toMatchObject({ stepTitle: "Pilot" })
+  })
+
+  it("changes step and links, and says a moved entry stays on its solution", async () => {
+    const id = await filed({ engagementId: "Dev", did: "Wrong home." })
+    await callTool("update_work", { entry: id, step: "Pilot", links: ["PR #4"] })
+    expect(await stored(id)).toMatchObject({ stepTitle: "Pilot", links: ["PR #4"] })
+    const { payload } = await callTool("update_work", { entry: id, engagementId: "Ops" })
+    expect(payload.summary).toContain("It is still on the solution Kit, step Pilot.")
+  })
+
+  it("names what a delete reopens or puts back", async () => {
+    const open = await filed({ engagementId: "Ops", date: monday, did: "Backup fails zorbit.", next: "Fix it" })
+    const fix = await filed({ engagementId: "Ops", date: tuesday, did: "Backup fixed zorbit.", follows: open })
+    const preview = await callTool("delete_work", { entry: fix })
+    expect(preview.payload.summary).toContain("Backup fails zorbit.\" (id " + open + ") becomes open again")
+    const old = await filed({ engagementId: "Ops", date: monday, kind: "decision", did: "Old rule." })
+    const rule = await filed({ engagementId: "Ops", date: tuesday, kind: "decision", did: "New rule.", replaces: old })
+    const done = await callTool("delete_work", { entry: rule, confirm: true })
+    expect(done.payload.summary).toContain("Old rule.\" (id " + old + ") stands again")
+  })
+
+  it("says, by contract, what waits on its solution with no contract", async () => {
+    await admin.createJournalEntry(userId, { clientId: (await admin.getClients(userId)).find((c) => c.name === "Cirrus")!.id, solutionId: kit, date: monday, text: "Unfiled.", next: "Chase" })
+    const open = (await callTool("list_work", { engagementId: "Dev", open: true })).payload.summary
+    expect(open).toContain("1 more open on the solution Kit, filed with no contract")
+    const contract = await callTool("get_engagement", { engagementId: "Dev" })
+    expect(contract.payload.summary).toContain("1 more open on the solution Kit, filed with no contract")
+  })
+
+  it("names the contracts whose hours a solution counts", async () => {
+    const { payload } = await callTool("list_work", { solution: "Kit", from: monday })
+    expect(payload.summary).toContain("0 hours logged in the period on Dev, Ops.")
   })
 })

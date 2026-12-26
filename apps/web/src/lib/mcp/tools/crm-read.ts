@@ -46,6 +46,7 @@ import {
   ToolInputError,
   entryCard,
   findEntry,
+  unfiledNote,
   foldText,
   openThreadsOf,
   monthShift,
@@ -96,7 +97,7 @@ import {
   weightedPipelineMonthly,
 } from "@/lib/opportunities"
 import { margin as quarterMargin, quarterRows } from "@/lib/quarters"
-import { filterSolutions, sectionsFor, stepContract } from "@/lib/solutions"
+import { filterSolutions, sectionsFor, solutionContractIds } from "@/lib/solutions"
 import { isTaskOverdue, normalizeLabels, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
 import { hoursAction, hoursRoom, monthHours, monthPlanDays, planCells, refusalMessage } from "@/lib/timecards"
 import { z } from "@/lib/zod"
@@ -256,6 +257,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const solution = solutions.find((s) => s.id === pick?.id)
         const nowStep = solution && solutionCard(solution, clients, engagements, opportunities).nowStep
         const threads = openThreadsOf(journal, today, (j) => j.engagementId === e.id)
+        const unfiled = unfiledNote(openThreads(journal, today).map((t) => t.entry), e.id, solutions, opportunities, "more open")
         return ok({
           openThreads: threads.openThreads,
           summary:
@@ -263,7 +265,8 @@ export function registerCrmReadTools(server: McpServer): void {
             (status.health ? ` Health ${status.health} since ${status.healthAsOf}.` : "") +
             (accounting && f.toInvoice > 0 ? ` To invoice: ${money(f.toInvoice, "EUR")}.` : "") +
             (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : "") +
-            threads.said,
+            threads.said +
+            unfiled,
           engagement: {
             id: e.id,
             name: e.name,
@@ -2158,14 +2161,14 @@ export function registerCrmReadTools(server: McpServer): void {
 
         const words = input.search ? foldText(input.search).split(/\s+/) : []
         const pool = input.open ? openThreads(journal, today).map((t) => t.entry) : [...journal]
-        const found = pool.filter((e) => {
+        const matching = pool.filter((e) => {
           if (client && e.clientId !== client.id) return false
           if (solution && e.solutionId !== solution.id) return false
-          if (contract && e.engagementId !== contract.id) return false
           if (!inWindow(e.date) || (input.kind && e.kind !== input.kind)) return false
           const hay = foldText([e.text, ...e.decisions, ...e.links, e.next].join(" "))
           return words.every((w) => hay.includes(w))
         })
+        const found = contract ? matching.filter((e) => e.engagementId === contract.id) : matching
         const order = input.order ?? (input.open ? "oldest" : "newest")
         found.sort((a, b) => (order === "oldest" ? byMoment(a, b) : byMoment(b, a)))
 
@@ -2181,15 +2184,18 @@ export function registerCrmReadTools(server: McpServer): void {
         const nextOffset = offset + entries.length < found.length ? offset + entries.length : null
 
         const dated = !!(from || to)
+        const paying = solution && solutionContractIds(solution, opportunities)
         let hours = null
+        let counted = ""
         if (dated || !(input.kind || input.search || input.open)) {
           // A solution's hours are those of its contract and of the contracts that pay its steps.
-          const paying = solution && new Set([solution.engagementId, ...solution.steps.map((s) => stepContract(s, opportunities)).map((p) => (p?.type === "contract" ? p.id : null))])
           const scope = new Map(
             engagements
-              .filter((e) => (!client || e.clientId === client.id) && (!contract || e.id === contract.id) && (!paying || paying.has(e.id)))
+              .filter((e) => (!client || e.clientId === client.id) && (!contract || e.id === contract.id) && (!paying || paying.includes(e.id)))
               .map((e) => [e.id, e]),
           )
+          // A solution's hours are not those of its entries' contracts: name the ones counted.
+          if (solution) counted = ` on ${[...scope.values()].map(engagementLabel).sort().join(", ") || "no contract"}`
           const days = new Set(entries.map((e) => e.date))
           const cards = timecards
             .filter((t) => scope.has(t.engagementId) && t.date <= today && (dated ? inWindow(t.date) : days.has(t.date)))
@@ -2219,7 +2225,8 @@ export function registerCrmReadTools(server: McpServer): void {
           summary:
             `${count}, ${order} first.` +
             (nextOffset !== null ? ` More: call again with offset ${nextOffset}.` : "") +
-            (hours ? ` ${plural(hours.total, "hour", "hours")} logged ${dated ? "in the period" : "on these days"}.` : ""),
+            (hours ? ` ${plural(hours.total, "hour", "hours")} logged ${dated ? "in the period" : "on these days"}${counted}.` : "") +
+            (contract ? unfiledNote(matching, contract.id, solutions, opportunities, input.open ? "more open" : "more") : ""),
           total: found.length,
           shown: entries.length,
           offset,

@@ -43,7 +43,7 @@ import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
 import { healthByContract } from "@/lib/meetings"
 import { monthNotEnded } from "@/lib/month-end"
 import { buildProjection, costsFor, countedWhenPaid, nearestPaymentMonth, priceIn } from "@/lib/projection"
-import { contractState, missingSections, nowStep, stepContract } from "@/lib/solutions"
+import { contractState, missingSections, nowStep, solutionContractIds, stepContract } from "@/lib/solutions"
 import { monthHours, planCells } from "@/lib/timecards"
 
 import type { CashRow, ChaseItem, SupplierDocument } from "@/lib/cash-book"
@@ -1476,33 +1476,40 @@ export function entryCard(e: JournalEntry, book: JournalBook, today: string, who
   }
 }
 
-/** Accents and case do not count in a word search. */
-export const foldText = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+/** Accents, case and a typographic apostrophe do not count in a word search. */
+export const foldText = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[\u2018\u2019]/g, "'").toLowerCase()
 
-const FILLER = new Set(["a", "an", "the", "one", "entry", "journal", "of", "on", "from", "about"])
+const tokens = (text: string) => text.split(/[^\p{L}\p{N}-]+/u)
+/** In Date.getDay order. */
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+
+const FILLER = new Set(["a", "an", "the", "one", "entry", "session", "journal", "of", "on", "from", "about"])
 
 /**
- * The one entry of `pool` a reference names: its id, or words ("the category tree one") found in its text,
- * decisions, next step, client, contract or solution, with "today", "yesterday" or a day narrowing by date.
+ * The one entry of `pool` a reference names: its id, or words ("the category tree one") that start a word of its
+ * kind, text, decisions, next step, client, contract or solution, with "today", "yesterday", a day or a weekday
+ * narrowing by date.
  * Several that fit are listed, so nothing is written on a guess.
  */
 export function findEntry(pool: JournalEntry[], book: JournalBook, query: string, today: string, what = "journal entry"): JournalEntry {
   const byId = pool.find((e) => e.id === query.trim())
   if (byId) return byId
   let day: string | null = null
+  let weekday = -1
   const words: string[] = []
-  for (const word of foldText(query).replace(/['’]s\b/g, "").split(/[^\p{L}\p{N}-]+/u)) {
-    if (word === "today") day = today
+  for (const word of tokens(foldText(query).replace(/'s\b/g, ""))) {
+    if (WEEKDAYS.includes(word)) weekday = WEEKDAYS.indexOf(word)
+    else if (word === "today") day = today
     else if (word === "yesterday") day = format(addDays(parseISO(today), -1), "yyyy-MM-dd")
     else if (/^\d{4}-\d{2}-\d{2}$/.test(word)) day = word
     else if (word && !FILLER.has(word)) words.push(word)
   }
-  const fits = day || words.length
+  const fits = day || weekday >= 0 || words.length
     ? pool.filter((e) => {
-        if (day && e.date !== day) return false
+        if ((day && e.date !== day) || (weekday >= 0 && parseISO(e.date).getDay() !== weekday)) return false
         const names = entryNames(e, book)
-        const hay = foldText([e.text, ...e.decisions, e.next, names.client, names.contract, names.solution].join(" "))
-        return words.every((w) => hay.includes(w))
+        const hay = tokens(foldText([e.kind, e.text, ...e.decisions, e.next, names.client, names.contract, names.solution].join(" ")))
+        return words.every((w) => hay.some((t) => t.startsWith(w)))
       })
     : []
   if (fits.length === 1) return fits[0]
@@ -1510,6 +1517,26 @@ export function findEntry(pool: JournalEntry[], book: JournalBook, query: string
   if (fits.length === 0) throw new ToolInputError(`No ${what} matches ${asked}: find it with list_work.`)
   const listed = fits.sort((a, b) => byMoment(b, a)).slice(0, 10).map(entryLine).join("; ")
   throw new ToolInputError(`${fits.length} entries match ${asked}: ${listed}${fits.length > 10 ? "; and more" : ""}. Pass the id.`)
+}
+
+/**
+ * Said beside one contract's entries: what of `entries` sits on a solution of that contract with no contract at
+ * all, which a read by contract leaves out.
+ */
+export function unfiledNote(
+  entries: JournalEntry[],
+  contractId: string,
+  solutions: Solution[],
+  opportunities: Opportunity[],
+  what: "more" | "more open",
+): string {
+  return solutions
+    .filter((s) => solutionContractIds(s, opportunities).includes(contractId))
+    .map((s) => {
+      const n = entries.filter((e) => !e.engagementId && e.solutionId === s.id).length
+      return n ? ` ${n} ${what} on the solution ${s.name}, filed with no contract.` : ""
+    })
+    .join("")
 }
 
 /** The threads an overview shows: the longest waiting first, ten at most, and a few words for its summary. */

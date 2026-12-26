@@ -171,7 +171,8 @@ export async function assertJournalLinks(
     }
     // Only an entry already filed can be pointed back at. ponytail: one read a link; threads are short.
     const seen = new Set<string>()
-    for (let at: JournalEntry | null = target; before && at && !seen.has(at.id); ) {
+    // Only a new pointer can close one: an entry already in a loop can still move.
+    for (let at: JournalEntry | null = before && changed(key) ? target : null; at && !seen.has(at.id); ) {
       seen.add(at.id)
       const up: string | null = at[key]
       if (up === entry.id) throw new Error(key === "follows" ? "That entry already continues this one" : "That decision already replaces this one")

@@ -1,6 +1,6 @@
 ---
 name: file-work
-description: Files the work session that is ending, from any repository, as a journal entry on its solution plus the hours on its contract. Drafts Did, Decided, Links and Next from the session's commits, PRs and decisions, always asks how many hours, shows the room first, refuses an answer over it, confirms, then writes. Use at the end of a work session, when the user says /file-work, or when they say to file today's work or hours.
+description: Files the work session that is ending, from any repository, as a journal entry on its solution or contract plus the hours on its contract. Drafts Did, Decided, Links and Next from the session's commits, PRs and decisions, always asks how many hours, shows the room first, refuses an answer over it, confirms, then writes. Use at the end of a work session, when the user says /file-work, or when they say to file today's work or hours.
 ---
 
 # /file-work
@@ -23,7 +23,7 @@ Tools below are the connector's own, called by their plain names. Every check li
 
 1. **Find the solution.** Without the solution tools (`list_solutions`, `get_solution`, `log_work`), skip the journal entry: find the contract with `get_client`, file the hours alone (steps 4 to 6.2) and say so.
 
-   Read the `## File Work` block of `.claude/CLAUDE.md` (the repository root's `CLAUDE.md` too). Without one, ask once which solution this repository belongs to (`list_solutions` gives the names), or which contract when it has no solution, file under that answer, and offer the block to add; write it only after a yes. A repository with no solution names the contract instead:
+   Read the `## File Work` block of `.claude/CLAUDE.md` (the repository root's `CLAUDE.md` too). Without one, ask once which solution this repository belongs to (`list_solutions` gives the names). When it has no solution, ask the client (`list_clients` gives the names) and which of its active contracts (`get_client` lists them). File under that answer, and offer the block to add; write it only after a yes. A repository with no solution names the contract instead:
 
    ```markdown
    ## File Work
@@ -60,7 +60,7 @@ Tools below are the connector's own, called by their plain names. Every check li
    - 0 or "none": confirm filing the entry alone.
 
 6. **On yes, write**, in this order:
-   1. `log_work` with `solution`, `client`, `step` (the Now step's number; omit `step` when no step is Now), `did`, `decisions`, `links`, `next`, `follows` (the id of the thread this session picked up) and `source` (the repository's folder name). With no solution, pass `engagementId` instead of `solution` and `step`. If the reply says it was already filed, say so and do not file it again.
+   1. `log_work` with `solution`, `client`, `step` (the Now step's number; omit `step` when no step is Now), `did`, `decisions`, `links`, `next`, `follows` (the id of the thread this session picked up) and `source` (the repository's folder name). When step 2 found a contract, pass its `id` as `engagementId` too. With no solution, pass `engagementId` instead of `solution` and `step`. If the reply says it was already filed, say so and do not file it again.
    2. `log_time` with `client`, `engagementId`, and `hours` = `day.onThisContract` plus the answer, because `hours` is the day's total on the contract. Add `replace: true` when `day.onThisContract` is above 0.
 
    Report what each reply said: the step it landed on, the hours, the day and the contract. If `log_time` refuses, say why; the entry is already filed, and say so.

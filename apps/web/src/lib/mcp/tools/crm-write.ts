@@ -68,7 +68,7 @@ import {
   openCredits,
   outstanding,
 } from "@/lib/invoices"
-import { journalCascade, linkOptions, replaceOptions, sharesHome } from "@/lib/journal-threads"
+import { currentDecision, journalCascade, linkOptions, replacementOf, replaceOptions, sharesHome, threadState } from "@/lib/journal-threads"
 import { publicOrigin } from "@/lib/mcp/config"
 import { monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { eurShort, formatYearMonth } from "@/lib/mcp/tools/english"
@@ -4953,14 +4953,29 @@ export function registerCrmWriteTools(server: McpServer): void {
   }
 
   /** The entry a new or edited one points at: offered by the same rule the page's dialog uses. */
-  const linked = (book: JournalBook, home: JournalHome, self: string | null, key: "follows" | "replaces", query: string) =>
-    findEntry(
-      (key === "follows" ? linkOptions : replaceOptions)(book.journal, home, self),
+  const linked = (book: JournalBook, home: JournalHome, self: string | null, key: "follows" | "replaces", query: string) => {
+    const pool = (key === "follows" ? linkOptions : replaceOptions)(book.journal, home, self)
+    // An id that is real but not offered: say why, not that it matches nothing.
+    const named = book.journal.find((e) => e.id === query)
+    if (named && !pool.includes(named)) {
+      const why =
+        named.id === self ? "is this very entry"
+        : !sharesHome(named, home) ? "shares no contract or solution with this one"
+        : key === "follows" ? "already continues this one"
+        : named.kind !== "decision" ? "is not a decision"
+        : replacementOf(book.journal.filter((e) => e.id !== self), named.id)
+          ? `is already replaced by ${entryLine(currentDecision(book.journal, named.id)!)}`
+          : "already replaces this one"
+      throw new ToolInputError(`${entryLine(named)} ${why}.`)
+    }
+    return findEntry(
+      pool,
       book,
       query,
       isoDate(new Date()),
       key === "follows" ? "entry that can be continued from here" : "standing decision that can be replaced from here",
     )
+  }
 
   server.registerTool(
     "log_work",
@@ -4973,9 +4988,10 @@ export function registerCrmWriteTools(server: McpServer): void {
         "decision (did is its one line) or event; with decisions and no did, each decision is filed on its own. date is " +
         "today unless given, never later; time is HH:MM. follows is the entry this one continues and replaces the decision " +
         "a new decision takes over from: an id, or words that fit one entry. Pass solution (name or id), engagementId (the " +
-        "contract's id or name), or both; client narrows them. A contract alone also files on the solution its page shows. " +
-        "step is a solution step's number (1 is the first) or title; the default is the Now step. An identical entry of " +
-        "that day is not filed twice. The reply names where it landed and the open tasks there. update_work changes an " +
+        "contract's id or name), or both; client narrows them. A contract alone also files on the solution its page shows, " +
+        "a solution alone on the contract that pays the step, else on the solution's own. " +
+        "step is a solution step's number (1 is the first) or title; the default is the Now step. An entry identical in " +
+        "every field is not filed twice: if it happened twice, give it a time. The reply names where it landed and the open tasks there. update_work changes an " +
         "entry, delete_work removes it.",
       inputSchema: z.object({
         solution: z.string().trim().min(1).optional(),
@@ -4998,7 +5014,7 @@ export function registerCrmWriteTools(server: McpServer): void {
     async (input, ctx) =>
       audited(ctx, "log_work", input, async (userId) => {
         const did = input.did?.trim()
-        const decisions = (input.decisions ?? []).map((d) => d.trim()).filter(Boolean)
+        const decisions = [...new Set((input.decisions ?? []).map((d) => d.trim()).filter(Boolean))]
         if (!did && decisions.length === 0) throw new ToolInputError("Pass did (what was done), or decisions.")
         const kind = input.kind ?? (did ? "work" : "decision")
         if (!did && kind !== "decision") throw new ToolInputError(`A ${kind} entry needs did (its words).`)
@@ -5035,8 +5051,6 @@ export function registerCrmWriteTools(server: McpServer): void {
         // A contract alone: the solution its page shows, and no other.
         const shown = !named && contract ? solutionFor({ type: "contract", id: contract.id }, solutions, opportunities) : null
         const s = named ?? solutions.find((x) => x.id === shown?.id && x.clientId === contract!.clientId) ?? null
-        const home = { solutionId: s?.id ?? null, engagementId: contract?.id ?? null }
-
         let at = -1
         if (input.step !== undefined) {
           if (!s) throw new ToolInputError("A step belongs to a solution, and this contract has no solution: leave step out.")
@@ -5052,9 +5066,20 @@ export function registerCrmWriteTools(server: McpServer): void {
           if (shown?.step && (!now || stepContract(now, opportunities)?.id !== contract!.id)) at = shown.step.number - 1
         }
         const step = s && at >= 0 ? s.steps[at] : null
+        const payer = step ? stepContract(step, opportunities) : null
+        // A solution alone: the contract that pays the step, else the one it is written on, when it is this client's.
+        const paidOn = (id: string | null | undefined) => engagements.find((e) => e.id === id && e.clientId === s?.clientId)
+        const filedOn = contract ?? (s && (paidOn(payer?.type === "contract" ? payer.id : null) ?? paidOn(s.engagementId))) ?? null
+        const home = { solutionId: s?.id ?? null, engagementId: filedOn?.id ?? null }
 
         const follows = input.follows ? linked(book, home, null, "follows", input.follows) : null
-        const replaces = input.replaces ? linked(book, home, null, "replaces", input.replaces) : null
+        // Already replaced: this may be the same call again, which the identical entry below answers.
+        const taken = input.replaces ? replacementOf(book.journal, input.replaces) : null
+        const replaces = !input.replaces
+          ? null
+          : taken
+            ? (book.journal.find((e) => e.id === input.replaces) ?? null)
+            : linked(book, home, null, "replaces", input.replaces)
         // The registered name of the OAuth client; stdio and API keys have none.
         const oauthId = ctx.http?.authInfo?.clientId
         const client = oauthId && oauthId !== "api-key" ? await getOAuthClient(oauthId).catch(() => null) : null
@@ -5078,21 +5103,25 @@ export function registerCrmWriteTools(server: McpServer): void {
             next: input.next?.trim() || null,
           })
         )
+        // Identical in every field the caller gives (not the source): a repeated call, not a second piece of work.
+        const same = (e: JournalEntry, doc: (typeof docs)[number]) =>
+          [
+            ...(["kind", "date", "time", "text", "decisions", "links", "next", "follows", "replaces", "engagementId", "solutionId"] as const),
+            ...(input.step === undefined ? [] : (["stepTitle"] as const)),
+          ].every((key) => {
+              const empty = key === "decisions" || key === "links" ? [] : null
+              return JSON.stringify(e[key] ?? empty) === JSON.stringify(doc[key] ?? empty)
+            })
+        // Refused with the reason, unless what replaced it is this very entry.
+        if (taken && !same(taken, docs[0])) linked(book, home, null, "replaces", input.replaces!)
         const created: JournalEntry[] = []
         const already: JournalEntry[] = []
         for (const doc of docs) {
-          // The same words, kind, day and hour in the same place: a repeated call, not a second piece of work.
-          const same = book.journal.find(
-            (e) =>
-              e.kind === kind && e.date === date && e.time === (doc.time ?? null) && e.text === doc.text && sharesHome(e, home) &&
-              // Two contracts of one solution are two places.
-              (!e.engagementId || !home.engagementId || e.engagementId === home.engagementId)
-          )
-          if (same) already.push(same)
+          const found = book.journal.find((e) => same(e, doc))
+          if (found) already.push(found)
           else created.push(await db().createJournalEntry(userId, doc))
         }
 
-        const payer = step ? stepContract(step, opportunities) : null
         const taskContract = s ? (payer?.type === "contract" ? payer.id : null) : contract!.id
         const open = taskContract ? tasks.filter((t) => !t.isDone && t.engagementId === taskContract) : []
         const where = !s
@@ -5108,7 +5137,7 @@ export function registerCrmWriteTools(server: McpServer): void {
                 ? s ? " No open tasks on this step." : ""
                 : ` ${plural(open.length, "open task", "open tasks")} on this ${place}: ${open.map((t) => t.title).sort().join(", ")}.`
         const twice = already.length
-          ? ` Already filed: ${already.map(entryLine).join("; ")}, not written again. update_work changes it.`
+          ? ` Already filed: ${already.map(entryLine).join("; ")}, not written again. update_work changes it. If it happened twice, give it a time.`
           : ""
         const links =
           (follows ? ` It continues ${entryLine(follows)}.` : "") + (replaces ? ` It replaces ${entryLine(replaces)}.` : "")
@@ -5117,6 +5146,7 @@ export function registerCrmWriteTools(server: McpServer): void {
             summary: created.length
               ? `Filed ${date === today ? "" : `for ${date} `}on ${where}.` +
                 (shown && s ? ` The contract ${contractLabel(contract!, clients)} shows that solution, so the entry is on both.` : "") +
+                (!contract && s && filedOn ? ` It is on contract ${contractLabel(filedOn, clients)} too.` : "") +
                 links + tail + twice
               : `Nothing written.${twice}`,
             entries: [...created, ...already].map((e) => ({ id: e.id, kind: e.kind, date: e.date, step: e.stepTitle })),
@@ -5135,8 +5165,9 @@ export function registerCrmWriteTools(server: McpServer): void {
         "Changes a journal entry: date, time, text, decisions, links, next (the next step), step, engagementId (its " +
         "contract), follows (the entry it continues) and replaces (the decision it takes over from). Only what is given " +
         "changes; null clears time, next, step, follows, replaces or engagementId (an entry keeps a contract or a " +
-        "solution). The kind never changes. entry is an id from list_work, or words that fit one entry «quella " +
-        "sull'albero delle categorie», «quella di ieri» (translate to English date words: yesterday, today): several " +
+        "solution). text, decisions and links replace the whole value: read the entry whole first (list_work with " +
+        "entry), since lists shorten long ones; the reply returns what they were. The kind never changes. entry is an id from list_work, or words that fit one entry «quella " +
+        "sull'albero delle categorie», «quella di ieri» (translate to English date words: yesterday, today, monday...): several " +
         "matches are listed and nothing is written. Replies with what changed, before and after.",
       inputSchema: z.object({
         entry: z.string().trim().min(1),
@@ -5165,6 +5196,9 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (input.decisions?.length && entry.kind !== "work") throw new ToolInputError(`decisions go with a work session, not a ${entry.kind}.`)
         if (input.links?.length && entry.kind === "decision") throw new ToolInputError("A decision takes no links.")
         if (input.replaces && entry.kind !== "decision") throw new ToolInputError("Only a decision replaces one.")
+        if ([input.text, ...(input.decisions ?? [])].some((t) => t?.includes("[shortened:"))) {
+          throw new ToolInputError("That is a shortened copy: read the entry whole with list_work with entry, then pass the full text.")
+        }
 
         let engagementId = input.engagementId === undefined ? entry.engagementId : input.engagementId
         if (input.engagementId) {
@@ -5234,10 +5268,17 @@ export function registerCrmWriteTools(server: McpServer): void {
         const label: Record<string, string> = { engagementId: "contract", stepTitle: "step" }
         const changes = changed.map(([key, value]) => `${label[key] ?? key} ${show(key, entry[key as keyof JournalEntry])} → ${show(key, value)}`)
         const after = { ...book, journal: book.journal.map((e) => (e.id === entry.id ? updated : e)) }
+        // It may have been put on its solution by log_work: a new contract does not take it off.
+        const solution = update.engagementId !== undefined ? book.solutions.find((s) => s.id === updated.solutionId) : null
+        const still = solution ? ` It is still on the solution ${solution.name}${updated.stepTitle ? `, step ${updated.stepTitle}` : ""}.` : ""
         return {
           payload: {
-            summary: `Updated the entry of ${updated.date}: ${changes.join(", ")}.`,
+            summary: `Updated the entry of ${updated.date}: ${changes.join(", ")}.${still}`,
             changes,
+            // What was replaced whole, so that it can be put back.
+            ...("text" in update && { textBefore: entry.text }),
+            ...("decisions" in update && { decisionsBefore: entry.decisions }),
+            ...("links" in update && { linksBefore: entry.links }),
             entry: entryCard(updated, after, today),
           },
           documentIds: [entry.id],
@@ -5281,7 +5322,19 @@ export function registerCrmWriteTools(server: McpServer): void {
           const card = entryCard(entry, book, today, true)
           const names = entryNames(entry, book)
           const what = `the ${entry.kind} entry of ${entry.date} (${[names.client, names.contract ?? names.solution].filter(Boolean).join(", ")})`
-          const links = relinked.length ? ` Re-linked: ${relinked.join("; ")}.` : " Nothing pointed at it."
+          const after = book.journal
+            .filter((e) => e.id !== entry.id)
+            .map((e) => ({ ...e, ...updates.find((u) => u.id === e.id)?.fields }))
+          // What the delete changes besides pointers: a thread open again, a decision standing again.
+          const before = entry.follows ? after.find((e) => e.id === entry.follows) : undefined
+          const reopened = before && threadState(book.journal, before) === "pickedUp" && threadState(after, before) === "open"
+          const old = entry.replaces ? after.find((e) => e.id === entry.replaces) : undefined
+          const effects = [
+            ...(relinked.length ? [`Re-linked: ${relinked.join("; ")}.`] : []),
+            ...(reopened ? [`${entryLine(before)} becomes open again.`] : []),
+            ...(old && !replacementOf(after, old.id) ? [`${entryLine(old)} stands again.`] : []),
+          ]
+          const links = effects.length ? ` ${effects.join(" ")}` : " Nothing pointed at it."
           if (!input.confirm) {
             return {
               payload: {

@@ -149,4 +149,11 @@ describe("assertJournalLinks, on an entry already filed", () => {
     await expect(assertJournalLinks({ ...stored[0], [key]: "c" }, stored[0], read)).rejects.toThrow()
     await expect(assertJournalLinks({ ...stored[2], [key]: "a" }, stored[2], read)).resolves.toBeUndefined()
   })
+
+  it("moves an entry already in a loop to another contract", async () => {
+    const loop = [entry("x", { follows: "y" }), entry("y", { follows: "x" })]
+    const moved = { ...loop[0], engagementId: "e1" }
+    const reads = { ...read, entry: async (id: string) => loop.find((e) => e.id === id) ?? null, engagement: async () => ({ clientId: loop[0].clientId }) }
+    await expect(assertJournalLinks(moved, loop[0], reads)).resolves.toBeUndefined()
+  })
 })

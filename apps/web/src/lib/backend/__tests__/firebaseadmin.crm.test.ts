@@ -354,6 +354,17 @@ describe("meetings", () => {
 })
 
 // The Admin SDK skips the rules, so these writes are parsed: the MCP tools' only gate.
+describe("journal", () => {
+  it("updates only the fields it is given, so a save made in between stands", async () => {
+    const engagementId = await seedEngagement()
+    const { id } = await admin.createJournalEntry(userId, { clientId: "c1", engagementId, date: "2026-11-01", text: "Old." })
+    const update = vi.spyOn(Object.getPrototypeOf(userSub("journal").doc(id)) as { update: (data: object) => Promise<unknown> }, "update")
+    await admin.updateJournalEntry(userId, id, { date: "2026-11-02", text: undefined })
+    expect(update.mock.calls).toEqual([[{ date: "2026-11-02", updatedAt: expect.anything() }]])
+    update.mockRestore()
+  })
+})
+
 describe("solutions", () => {
   const graph = {
     entities: [
