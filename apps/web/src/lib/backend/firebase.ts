@@ -40,7 +40,7 @@ import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, COLLABORATOR_HAS_
 import { readCapacityDoc } from "@/lib/capacity"
 import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
 import { byActiveThenName } from "@/lib/collaborators"
-import { CONTRACT_HAS_HOURS } from "@/lib/engagements"
+import { CONTRACT_HAS_HOURS, summaryChanges } from "@/lib/engagements"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "@/lib/firebase-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, storedFiles } from "@/lib/invoice-files"
@@ -393,6 +393,7 @@ function mapEngagement(d: DocumentData & { id: string }): Engagement {
     endDate: (d.endDate as string | null) ?? null,
     isActive: Boolean(d.isActive),
     notes: (d.notes as string | null) ?? null,
+    summaryUpdatedAt: d.summaryUpdatedAt ? toDate(d.summaryUpdatedAt) : null,
     amendments: normalizeAmendments(d.amendments),
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
@@ -841,6 +842,18 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       })
     },
 
+    async changeSummary(userId, engagementId, change) {
+      const ref = docRef(userId, "engagements", engagementId)
+      return runTransaction(getFirebaseDb(), async (tx) => {
+        const snap = await tx.get(ref)
+        if (!snap.exists()) throw new Error("Engagement not found")
+        const before = (snap.data().notes as string | null) ?? null
+        const after = change(before)
+        if (summaryChanges(before, after)) tx.update(ref, { notes: after, summaryUpdatedAt: now(), updatedAt: now() })
+        return { before, after }
+      })
+    },
+
     // ── Company Loans (finanziamento soci) ─────────────────────────────────
 
     async getCompanyLoans(userId: string): Promise<CompanyLoan[]> {
@@ -1266,6 +1279,7 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
         endDate: input.endDate ?? null,
         isActive: true,
         notes: input.notes ?? null,
+        ...(input.notes && { summaryUpdatedAt: now() }),
         createdAt: now(),
         updatedAt: now(),
       })
@@ -1301,7 +1315,12 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       if (input.endMonth !== undefined) updates.endMonth = input.endMonth
       if (input.endDate !== undefined) updates.endDate = input.endDate
       if (input.isActive !== undefined) updates.isActive = input.isActive
-      if (input.notes !== undefined) updates.notes = input.notes
+      if (input.notes !== undefined) {
+        updates.notes = input.notes
+        // Read first: the Edit form sends the text back unchanged on every save.
+        const stored = (await readBack(ref)).data()?.notes as string | null | undefined
+        if (summaryChanges(stored ?? null, input.notes)) updates.summaryUpdatedAt = now()
+      }
       // ponytail: the whole list is read-modify-write, last write wins for a single owner;
       // arrayUnion or a transaction if two writers ever matter.
       if (input.amendments !== undefined) updates.amendments = input.amendments

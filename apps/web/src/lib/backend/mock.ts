@@ -4,7 +4,7 @@ import { createMockRent } from "@alter-ego/rent/adapter-mock"
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, COLLABORATOR_HAS_DAYS, timecardId } from "@/lib/assignments"
 import { ACCOUNT_HAS_ENTRIES, BILL_HAS_PAYMENTS, CLIENT_HAS_CASH, CLIENT_HAS_FIC, NON_CASH, leavesSupplierDocument } from "@/lib/cash-book"
 import { byActiveThenName } from "@/lib/collaborators"
-import { CONTRACT_HAS_HOURS, normalizeAmendments } from "@/lib/engagements"
+import { CONTRACT_HAS_HOURS, normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { checkInvoiceFile } from "@/lib/invoice-files"
 import { assertJournalLinks, journalCascade, journalMove } from "@/lib/journal-threads"
 import { normalizeLabels } from "@/lib/tasks"
@@ -443,6 +443,17 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
     return { before, after }
   },
 
+  async changeSummary(userId: string, engagementId: string, change: (current: string | null) => string) {
+    const e = engagements.get(engagementId)
+    if (!e || e.userId !== userId) throw new Error("Engagement not found")
+    const before = e.notes
+    const after = change(before)
+    if (summaryChanges(before, after)) {
+      engagements.set(engagementId, { ...e, notes: after, summaryUpdatedAt: new Date(), updatedAt: new Date() })
+    }
+    return { before, after }
+  },
+
   async deleteCompanyExpense(userId: string, expenseId: string): Promise<void> {
     const e = companyExpenses.get(expenseId)
     if (!e || e.userId !== userId) return
@@ -769,6 +780,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       endMonth: input.endMonth ?? null,
       endDate: input.endDate ?? null,
       isActive: true,
+      summaryUpdatedAt: input.notes ? now : null,
       notes: input.notes ?? null,
       createdAt: now,
       updatedAt: now,
@@ -811,6 +823,7 @@ const mockDb: DatabaseAdapter & AuditAdapter & CrmServerAdapter & UploadsAdapter
       ...(input.notes !== undefined && { notes: input.notes }),
       // A copy, as Firestore would store it: the caller's array must not alias the store.
       ...(input.amendments !== undefined && { amendments: normalizeAmendments(input.amendments) }),
+      ...(summaryChanges(e.notes, input.notes) && { summaryUpdatedAt: new Date() }),
       updatedAt: new Date(),
     }
     engagements.set(engagementId, updated)

@@ -709,14 +709,25 @@ export function amendmentView<A extends { dailyRate: number | null; addedDays: n
  * Appends a note line to an entity's single `notes` field. The 1000-char cap
  * mirrors the Firestore rules limit — erroring beats silent truncation.
  */
-export function appendNote(existing: string | null, line: string, max = 1000): string {
-  const combined = existing ? `${existing}\n${line}` : line
+export function appendNote(
+  existing: string | null,
+  line: string,
+  max = 1000,
+  separator = "\n",
+  wayOut = "Shorten the existing notes in the web app.",
+): string {
+  const combined = existing ? `${existing}${separator}${line}` : line
   if (combined.length > max) {
     throw new ToolInputError(
-      `The notes would exceed ${max} characters (${combined.length}). Shorten the existing notes in the web app.`
+      `The notes would exceed ${max} characters (${combined.length}). ${wayOut}`
     )
   }
   return combined
+}
+
+/** A long text in a list: its start, its length and how to get the whole. */
+export function shortened(text: string | null, howToGetIt: string, max = 500): string | null {
+  return text && text.length > max ? `${text.slice(0, max)}… [shortened: ${text.length} characters in all, ${howToGetIt}]` : text
 }
 
 // ─── Meetings ────────────────────────────────────────────────────────────────
@@ -1190,7 +1201,7 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
     } else if (i.kind === "hours_over") {
       out.set(i, [
         { tool: "list_time", args: { from: month, engagementId: e.id }, note: "Find the hours on the wrong day or contract." },
-        { tool: "log_time", args: { engagementId: e.id }, note: "Then correct each wrong day: date, hours and replace true (hours 0 removes it)." },
+        { tool: "log_time", args: { engagementId: e.id }, note: "Then correct each wrong day: date, hours and replace true (hours 0 removes it), with collaborator when list_time says the row is theirs." },
       ])
     }
   }

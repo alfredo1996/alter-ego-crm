@@ -18,7 +18,7 @@ import { FieldValue, Timestamp, type DocumentData } from "firebase-admin/firesto
 import { ASSIGNMENT_EXISTS, ASSIGNMENT_HAS_DAYS, assignmentId, timecardId } from "@/lib/assignments"
 import { readCapacityDoc } from "@/lib/capacity"
 import { BILL_HAS_PAYMENTS, leavesSupplierDocument } from "@/lib/cash-book"
-import { normalizeAmendments } from "@/lib/engagements"
+import { normalizeAmendments, summaryChanges } from "@/lib/engagements"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, INVOICE_FILE_EXTENSION, storedFiles } from "@/lib/invoice-files"
 import { assertJournalLinks } from "@/lib/journal-threads"
@@ -304,6 +304,7 @@ function mapEngagement(data: DocumentData): Engagement {
     endDate: (data.endDate as string | null) ?? null,
     isActive: (data.isActive as boolean) ?? true,
     notes: (data.notes as string | null) ?? null,
+    summaryUpdatedAt: data.summaryUpdatedAt ? toDate(data.summaryUpdatedAt) : null,
     amendments: normalizeAmendments(data.amendments),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -465,6 +466,7 @@ export async function createEngagement(
     endDate: input.endDate ?? null,
     isActive: true,
     notes: input.notes ?? null,
+    ...(input.notes && { summaryUpdatedAt: now() }),
     createdAt: now(),
     updatedAt: now(),
   })
@@ -495,6 +497,7 @@ export async function updateEngagement(
   if (input.endDate !== undefined) updates.endDate = input.endDate
   if (input.isActive !== undefined) updates.isActive = input.isActive
   if (input.notes !== undefined) updates.notes = input.notes
+  if (summaryChanges((snap.data()?.notes as string | null) ?? null, input.notes)) updates.summaryUpdatedAt = now()
   // ponytail: whole-list last write wins, as in firebase.ts.
   if (input.amendments !== undefined) updates.amendments = input.amendments
   await ref.update(updates)
@@ -939,6 +942,18 @@ export async function changeFiles(
   })
 }
 
+export async function changeSummary(userId: string, engagementId: string, change: (current: string | null) => string) {
+  const ref = userDoc(userId, "engagements", engagementId)
+  return getAdminFirestore().runTransaction(async (t) => {
+    const snap = await t.get(ref)
+    if (!snap.exists) throw new Error("Engagement not found")
+    const before = (snap.data()?.notes as string | null) ?? null
+    const after = change(before)
+    if (summaryChanges(before, after)) t.update(ref, { notes: after, summaryUpdatedAt: now(), updatedAt: now() })
+    return { before, after }
+  })
+}
+
 export async function deleteCompanyExpense(userId: string, id: string): Promise<void> {
   let gone: DocumentData | undefined
   await getAdminFirestore().runTransaction(async (t) => {
@@ -1303,6 +1318,10 @@ export async function updateMeeting(userId: string, id: string, input: UpdateMee
   if (input.text !== undefined) updates.text = input.text.trim()
   await ref.update(updates)
   return mapMeeting(withId(await ref.get()))
+}
+
+export async function deleteMeeting(userId: string, id: string): Promise<void> {
+  await userDoc(userId, "meetings", id).delete()
 }
 
 function mapSolution(d: DocumentData & { id: string }): Solution {
