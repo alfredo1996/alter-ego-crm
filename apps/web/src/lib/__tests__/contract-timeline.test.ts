@@ -158,7 +158,7 @@ describe("the solution a bar pays for", () => {
     expect(b.solution).toEqual({ id: "s1", name: "Guest 360", step: { number: 2, title: "MVP" } })
   })
   it.each([
-    ["the Now step over a done one", ["done", "now"], 2],
+    ["the Now step over the first not done", ["next", "now"], 2],
     ["else the first not done", ["done", "next", "later"], 2],
     ["else the last", ["done", "done"], 2],
   ])("a contract paying for several steps names %s", (_, states, number) => {
@@ -166,6 +166,15 @@ describe("the solution a bar pays for", () => {
     const steps = states.map((state, i) => ({ ...step(`Step ${i + 1}`, paid), state: state as Solution["steps"][number]["state"] }))
     const b = bar({ engagements: [contract({ id: "e1", startMonth: "2026-09", endMonth: "2026-12" })], solutions: [solution({ steps })] }, "e1")
     expect(b.solution?.step).toEqual({ number, title: `Step ${number}` })
+  })
+  it("names the Now step of a later solution over a finished one", () => {
+    const paid = { type: "contract", id: "e1" } as const
+    const solutions = [
+      solution({ id: "old", name: "Old", steps: [{ ...step("Done long ago", paid), state: "done" }] }),
+      solution({ id: "new", name: "Current", steps: [step("Under way", paid)] }),
+    ]
+    const b = bar({ engagements: [contract({ id: "e1", startMonth: "2026-09", endMonth: "2026-12" })], solutions }, "e1")
+    expect(b.solution).toEqual({ id: "new", name: "Current", step: { number: 1, title: "Under way" } })
   })
   it("names an open opportunity's step too", () => {
     const solutions = [solution({ steps: [step("Card", { type: "opportunity", id: "o1" })] })]
@@ -194,6 +203,15 @@ describe("the stat cards and the rows", () => {
     // 10 d a month over Oct–Dec, 20 contracted.
     const e = contract({ id: "e1", startMonth: "2026-10", endMonth: "2026-12", defaultDaysPerMonth: 10, contractedDays: 20 })
     expect(contractTimeline(input({ engagements: [e] })).stats.planned).toBe(20)
+  })
+  // No start month and no stored row: the budget starts with the quarter, wherever the grid reaches back to.
+  const unanchored = contract({ id: "u", contractedDays: 80, defaultDaysPerMonth: 10 })
+  const older = contract({ id: "o", startMonth: "2025-01", endMonth: "2025-12" })
+  it.each([
+    ["with an hour logged long before it", [unanchored], [hours("u", "2026-01-12", 8)]],
+    ["beside a contract that started long before", [unanchored, older], []],
+  ])("plans the quarter of a capped contract with no start %s", (_, engagements, timecards) => {
+    expect(contractTimeline(input({ engagements, timecards })).stats.planned).toBe(30)
   })
   it("keeps this quarter's figures when the window has moved on", () => {
     const { stats } = contractTimeline(input({ from: "2027-01", engagements: es, timecards, opportunities }))

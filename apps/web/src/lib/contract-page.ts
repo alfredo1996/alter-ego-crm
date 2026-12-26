@@ -8,13 +8,12 @@ import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, contractUsage, runOutMonth } from "@/lib/engagements"
 import { contractBilling } from "@/lib/invoices"
+import { WHOLE_PLAN_MONTHS } from "@/lib/timecards"
 
 import type { Allocation, Assignment, Collaborator, Engagement, Invoice, Timecard } from "@/types"
 
 /** As on the client page: long enough to see most contracts run out. */
 const HORIZON_MONTHS = 36
-/** The table goes on to the end month, or to where the budget runs out: 50 years is past both. */
-const TABLE_MONTHS = 600
 /** A contract with no cap and no end is shown this far ahead. */
 const OPEN_MONTHS_AHEAD = 6
 
@@ -74,7 +73,7 @@ export function contractFigures(input: {
 
   // The table's plan: the same walk, with an anchored contract's past months, run past the horizon so a
   // long contract shows every month. A contract with no start month and no stored row has no past plan.
-  const grid = walkGrid({ sources, allocations, fromMonth: currentMonth, months: TABLE_MONTHS })
+  const grid = walkGrid({ sources, allocations, fromMonth: currentMonth, months: WHOLE_PLAN_MONTHS })
   const planned = new Map(grid.map((c) => [`${c.sourceId}:${c.yearMonth}`, c]))
   const ahead = grid.filter((c) => c.sourceId === e.id && c.yearMonth >= currentMonth)
   const plannedIn = (ym: string) => planned.get(`${e.id}:${ym}`)?.billableDays ?? 0
@@ -198,7 +197,6 @@ export function contractFigures(input: {
     toInvoice: sum.toInvoice,
     invoiced: sum.invoiced,
     bills: billing.bills,
-    inProgress: billing.inProgress,
     /** The ended months still holding something of this contract's, oldest first. */
     due: months
       .filter((m) => m.toInvoice > 0)

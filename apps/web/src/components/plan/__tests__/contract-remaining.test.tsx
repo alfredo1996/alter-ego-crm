@@ -51,6 +51,11 @@ describe("ContractRemainingLines", () => {
     expect([...document.querySelectorAll("div[title]")].at(-1)!.querySelector("span")?.className ?? color).toContain(color)
   })
 
+  it("worked past its budget with days still planned says over budget alone", () => {
+    render(<ContractRemainingLines {...plan(5)} timecards={card(176)} />)
+    expect(lines()).toEqual(["2 d over budget of 20", "22 spent · 5 planned"])
+  })
+
   // 20 d budget, nothing worked: 20.004 d / 20.006 d planned are 0.004 d / 0.006 d over.
   it.each([
     [20.004, ["20 d left of 20", "0 spent · 20 planned"]],

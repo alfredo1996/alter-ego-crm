@@ -170,7 +170,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
         <ContractSummary userId={userId} engagement={engagement} timecards={timecards} today={today} />
         <ContractNumbersStrip engagement={engagement} figures={figures} invoicing={invoicing} />
       </div>
-      <HoursWaiting months={hoursWaiting({ engagement, allocations, timecards, today })} currentMonth={figures.currentMonth} />
+      <HoursWaiting {...hoursWaiting({ engagement, allocations, timecards, today })} currentMonth={figures.currentMonth} />
       {/* Summary beside figures, and the index beside the sections, from xl: below it the app sidebar leaves too little. */}
       <div className="flex flex-col gap-6 xl:flex-row xl:gap-12">
         <OnThisPage

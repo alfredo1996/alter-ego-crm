@@ -5,6 +5,7 @@ import { addDays, addMonths, getISOWeek, isValid, isWeekend, parseISO, startOfIS
 import { rateAt, resolveAllocationGrid, toRevenueSources, walkGrid, type AllocationCell } from "@/lib/engagement-burndown"
 import { contractDays, contractEndDate, contractUnit, formatContractQuantity, HOURS_PER_DAY, hoursToDays } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
+import { editPlanFrom } from "@/lib/projections"
 import { english, say, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, Collaborator, ContractUnit, Engagement, Timecard } from "@/types"
@@ -334,22 +335,27 @@ function round2(n: number): number {
 /** "8.5" and "1.06", never float dust. */
 export const num = (n: number) => Number(n.toFixed(2))
 
+/** Far enough for any contract to reach its end, or the month its budget runs out. */
+export const WHOLE_PLAN_MONTHS = 600
+
 /**
  * The plan's cells by `${engagementId}:${yearMonth}`, exactly as the engine burns
  * them: each anchored contract's lead months (from its startMonth, else its first
  * stored row) plus 12 months from `currentMonth`, minus the months before a start.
  * The window never moves back: an unanchored contract would get a fresh budget
  * there (#155). No cell = the plan does not count that contract-month.
+ * What a contract has to plan needs `months` = WHOLE_PLAN_MONTHS: it may run past a year.
  */
 export function planCells(
   engagements: Engagement[],
   allocations: Allocation[],
   currentMonth: string,
+  months = 12,
 ): Map<string, AllocationCell> {
   const startOf = new Map(engagements.map((e) => [e.id, e.startMonth ?? ""]))
   const sources = toRevenueSources({ engagements, opportunities: [], clients: [], scenario: "committed" })
   return new Map(
-    walkGrid({ sources, allocations, fromMonth: currentMonth, months: 12 })
+    walkGrid({ sources, allocations, fromMonth: currentMonth, months })
       .filter((c) => c.yearMonth >= (startOf.get(c.sourceId) ?? ""))
       .map((c) => [`${c.sourceId}:${c.yearMonth}`, c]),
   )
@@ -506,25 +512,30 @@ export function hoursLine(input: {
 /** Where Use is: Edit Plan on Projections, which reads `open=plan`. */
 export const PLAN_HREF = "/projections?open=plan"
 
-/** A contract's ended months whose logged hours still wait for Use, oldest first: what the plan does not hold yet. */
+/**
+ * A contract's ended months whose logged hours still wait for Use, oldest first: what the plan does not hold yet.
+ * Split by where Use is: `plan` in Edit Plan, `monthEnd` for the months older than its grid.
+ */
 export function hoursWaiting(input: {
   engagement: Engagement
   allocations: Allocation[]
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
   today: string
-}): string[] {
+}): { plan: string[]; monthEnd: string[] } {
   const { engagement: e, today } = input
   const currentMonth = today.slice(0, 7)
   const end = contractEndDate(e)
   const ended = end !== null && end < today
   const cells = planCells([e], input.allocations, currentMonth)
   const hours = monthHours(input.timecards.filter((t) => t.engagementId === e.id), today)
-  return [...hours.byCell.keys()]
+  const waiting = [...hours.byCell.keys()]
     .map((key) => key.slice(e.id.length + 1))
     .filter((yearMonth) => yearMonth < currentMonth || (ended && yearMonth === currentMonth))
     // An ended month never reads the time off.
     .filter((yearMonth) => hoursLine({ engagementId: e.id, end, yearMonth, today, cells, hours, daysOff: 0 })?.action === "use")
     .sort()
+  const from = editPlanFrom(currentMonth)
+  return { plan: waiting.filter((m) => m >= from), monthEnd: waiting.filter((m) => m < from) }
 }
 
 /** A person in the week's grid: the owner (id null), or a collaborator. */

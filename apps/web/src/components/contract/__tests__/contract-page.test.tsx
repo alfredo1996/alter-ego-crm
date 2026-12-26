@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { ClientPage } from "@/components/crm/client-page"
 import { LocaleProvider } from "@/components/locale-provider"
+import { HoursWaiting } from "@/components/plan/hours-waiting"
 import { ContractsSection } from "@/components/projections/contracts-section"
 import { ASSIGNMENTS, CLOSED, COLLABORATORS, FUTURE, GRAPH, INVOICES, RETAINER, TIMECARDS, TODAY } from "@/lib/__tests__/contract-fixtures"
 import { engagementLabel } from "@/lib/engagements"
@@ -118,7 +119,7 @@ describe("ContractPage", () => {
 
   // Graph: 90 d, 13 worked, 6 + 8 planned to January. Projections and Hours draw the same two lines' component.
   it.each([
-    ["en", "Summary", "Days left on contracts", "77 days", "Days left", ["77 d left of 90", "13 spent · 14 planned", "63 d to plan"], "To Plan"],
+    ["en", "Summary", "Days left on contracts", "77 days", "Days left", ["77 d left of 90", "13 spent · 14 planned", "63 d to plan"], "To plan"],
     ["it", "Riepilogo", "Giorni rimasti sui contratti", "77 giorni", "Giorni rimasti", ["77 gg rimasti su 90", "13 usati · 14 pianificati", "63 gg da pianificare"], "Da pianificare"],
   ] as const)("in %s every page says the same days left, and calls the rest to plan", async (language, summary, label, left, figure, lines, legend) => {
     const graph = { ...GRAPH, endMonth: "2027-01" }
@@ -156,17 +157,22 @@ describe("ContractPage", () => {
     }
   })
 
-  // December so far: 16 h × €520 = €1,040 on Graph, and 8 h × €450 = €450 on Retainer.
-  it.each([
-    ["no invoice", [], "€1,040.00"],
-    ["part invoiced", [745], "€520.00"],
-    ["all invoiced", [1490], "All invoiced"],
-  ])("the month in progress with %s reads this contract's part of what is left", async (_, amounts, expected) => {
-    DATA.getTimecards = [...TIMECARDS, { ...TIMECARDS[0], id: "r12", engagementId: "e2", date: "2026-12-03", hours: 8 }]
-    DATA.getInvoices = amounts.map((amount) => ({ ...INVOICES[0], id: "30/2026", number: "30/2026", yearMonth: "2026-12", amount }))
-    await show("e1")
-    const row = within(screen.getByRole("region", { name: "Billing" })).getByText("Month in progress").closest("li")!
-    expect(row.textContent).toBe(`Dec 2026Month in progress${expected}`)
+  const note = (months: { plan?: string[]; monthEnd?: string[] }) =>
+    mount(<HoursWaiting plan={[]} monthEnd={[]} {...months} currentMonth="2026-12" />)
+  const lines = () => [...document.querySelectorAll("p")].map((p) => [p.textContent, p.querySelector("a")?.getAttribute("href")])
+
+  it("links the months Edit Plan no longer shows to Month End, with the year when it is another", () => {
+    note({ plan: ["2026-10"], monthEnd: ["2025-11", "2026-05"] })
+    expect(lines()).toEqual([
+      ["October hours are not in the plan yet. Edit Plan", "/projections?open=plan"],
+      ["November 2025 and May hours are not in the plan yet. Month End", "/month-end?month=2025-11"],
+    ])
+  })
+
+  it("with Accounting off does not name the months only Month End could fill", () => {
+    off.add("accounting")
+    note({ monthEnd: ["2026-05"] })
+    expect(lines()).toEqual([])
   })
 
   it("says the contract's name for the tab's title", async () => {

@@ -56,6 +56,7 @@ import { say, sentenceCase, type Translator } from "@/lib/translate"
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
 import type { ContractUsage } from "@/lib/engagements"
 import type { BillingLine, PlannedMonth } from "@/lib/invoices"
+import type { hoursWaiting } from "@/lib/timecards"
 import type { Allocation, Client, ContractUnit, Engagement, Invoice, Meeting } from "@/types"
 
 export type ContractAction = "edit" | "amend" | "delete" | "close" | "reopen"
@@ -474,7 +475,7 @@ interface ContractCardProps {
   /** The current month's hours and the plan's next months, from the client page. */
   progress?: { line: BillingLine | undefined; planned: PlannedMonth[] }
   /** Ended months whose hours still wait for Use (hoursWaiting). */
-  waiting?: string[]
+  waiting?: ReturnType<typeof hoursWaiting>
   /** Only a contract with a collaborator on it: this quarter's margin and who used what. */
   margin?: ContractMargin
   actions: ContractActions
@@ -484,7 +485,7 @@ interface ContractCardProps {
  * A contract (Client.dc): its name with its light, the days line, the days bar, and this month
  * against the plan. Log Time and Amend Contract in sight; Edit and Delete behind More.
  */
-export function ContractCard({ engagement, burn, health, usage, progress, waiting = [], margin, actions }: ContractCardProps) {
+export function ContractCard({ engagement, burn, health, usage, progress, waiting = { plan: [], monthEnd: [] }, margin, actions }: ContractCardProps) {
   const t = useTranslations()
   const titleId = useId()
   const more = useRef<HTMLButtonElement>(null)
@@ -574,7 +575,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, waitin
 
       {usage && <DaysBar usage={usage} unit={unit} exhaustionMonth={runsOut} currentMonth={currentMonth} />}
 
-      <HoursWaiting months={waiting} currentMonth={currentMonth} />
+      <HoursWaiting {...waiting} currentMonth={currentMonth} />
 
       {margin && <ContractMarginTable margin={margin} />}
 

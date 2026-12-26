@@ -84,6 +84,13 @@ it("a client's header counts its contracts, and its deals apart", async () => {
   expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail2 contracts")
 })
 
+it("a client with only a deal counts no contracts", async () => {
+  DATA.getEngagements = []
+  DATA.getSolutions = []
+  const t = timeline(await show())
+  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail1 deal")
+})
+
 it("a contract opens its page from its name and its bar, a deal the pipeline", async () => {
   const t = timeline(await show())
   for (const name of ["Guest MVP", /^Guest MVP, Acme Retail/]) expect(t.getByRole("link", { name })).toHaveAttribute("href", "/contracts/e1")

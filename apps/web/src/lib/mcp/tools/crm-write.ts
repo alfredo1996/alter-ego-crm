@@ -1019,7 +1019,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "onto a total already recorded («ne ho fatti altri 2» → mode 'add'), and is refused on a month with " +
         "nothing recorded: adding to zero would replace the default. When unsure, ask for or work " +
         "out the month's total and use 'set'. Replies with the new " +
-        "month total, the contract budget not yet planned after that month (as get_plan shows it), and an " +
+        "month total, the contract budget the plan has not used up by the end of that month (later months' planned days are " +
+        "still in it, as get_plan shows it), and an " +
         "overbooking warning when the month exceeds capacity (the write still lands); " + OWN_DAYS_DESCRIPTION + " Convert " +
         "relative dates to YYYY-MM or YYYY-MM-DD yourself. " +
         "engagementId (the contract's id or name) picks one when the client has several, and " +
