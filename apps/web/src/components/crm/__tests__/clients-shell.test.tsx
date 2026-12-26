@@ -76,6 +76,7 @@ afterAll(() => vi.useRealTimers())
 afterEach(() => off.clear())
 beforeEach(() => {
   DATA.getTimecards = []
+  DATA.getJournal = []
   url.search = ""
   replace.mockClear()
   DATA.getClients = [
@@ -279,6 +280,11 @@ describe("the Clients page", () => {
   })
 
   it("keeps Edit Client and Delete Client behind a card's More, and focus comes back to it", async () => {
+    // On a contract only: counted here. On a solution: counted with its solution.
+    DATA.getJournal = [
+      { id: "j1", clientId: "nordwind", engagementId: "graph", solutionId: null },
+      { id: "j2", clientId: "nordwind", engagementId: null, solutionId: "s2" },
+    ]
     await show()
     const more = within(card("Nordwind Retail S.p.A.")).getByRole("button", { name: "More actions for Nordwind Retail S.p.A." })
     const open = async (item: string) => {
@@ -295,7 +301,7 @@ describe("the Clients page", () => {
     await open("Delete Client")
     const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
     expect(confirm).toHaveTextContent(
-      '"Nordwind Retail S.p.A." is deleted along with 1 contract, 1 opportunity, 2 tasks, 2 meetings, 1 invoice, and 1 solution, plus the contract allocations.',
+      '"Nordwind Retail S.p.A." is deleted along with 1 contract, 1 opportunity, 2 tasks, 2 meetings, 1 invoice, 1 solution, and 1 journal entry on no solution, plus the contract allocations.',
     )
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }))
     await waitFor(() => expect(more).toHaveFocus())
