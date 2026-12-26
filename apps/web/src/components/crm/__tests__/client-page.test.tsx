@@ -6,7 +6,7 @@
  * tasks, meetings, opportunities and solutions. The contract dialogs are contract-card.test.tsx's.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "../client-page"
@@ -245,6 +245,7 @@ async function renderPage(clientId: string, name: string) {
     </QueryClientProvider>,
   )
   await screen.findByRole("heading", { name, level: 1 })
+  return client
 }
 
 const card = (id: string) => document.getElementById(id) as HTMLElement
@@ -594,6 +595,41 @@ describe("ClientPage, deleting a client with money in the accounts", () => {
     arrive([invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100 })])
     expect(await within(confirm).findByRole("button", { name: "Delete" })).toBeEnabled()
     expect(confirm).toHaveTextContent(/1 invoice\b/)
+  })
+
+  const openDelete = async () => {
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    return screen.findByRole("alertdialog", { name: "Delete Client" })
+  }
+  const failReads = () => {
+    const failed = Promise.reject(new Error("offline"))
+    failed.catch(() => {})
+    DATA.getInvoices = failed
+  }
+
+  it("still offers Delete when a later read of the invoices fails", async () => {
+    const queries = await renderPage("c4", "Delta")
+    failReads()
+    await act(() => queries.refetchQueries())
+    expect(queries.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true)
+    expect(within(await openDelete()).getByRole("button", { name: "Delete" })).toBeEnabled()
+  })
+
+  it("says the invoices could not be read with Accounting off, and reads them again when reopened", async () => {
+    off.add("accounting")
+    failReads()
+    await renderPage("c4", "Delta")
+    const failed = await openDelete()
+    await waitFor(() => expect(failed).toHaveTextContent("Failed to load data"))
+    expect(failed).not.toHaveTextContent(/deleted along with/)
+    expect(within(failed).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    DATA.getInvoices = []
+    fireEvent.click(within(failed).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(failed).not.toBeInTheDocument())
+    expect(await within(await openDelete()).findByRole("button", { name: "Delete" })).toBeEnabled()
   })
 })
 

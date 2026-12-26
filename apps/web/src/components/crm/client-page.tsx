@@ -219,6 +219,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const owed = outstanding(clientInvoices)
   const deletable = storedInvoices.filter((i) => invoiceClientId(i, engagements) === client.id)
   const refused = clientDeletionBlock(deletable)
+  // As in pageState: a failed background refetch keeps what was read.
+  const invoicesUnread = invoicesQuery.data === undefined
   const overdue = clientInvoices.filter((i) => isInvoiceOverdue(i)).length
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
@@ -717,7 +719,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={t("clients.delete.title")}
-        description={refused ? <ClientDeletionRefusal block={refused} /> : describeClientDeletion(
+        description={refused ? <ClientDeletionRefusal block={refused} /> : invoicesUnread && invoicesQuery.isError ? t("kit.loadFailed") : describeClientDeletion(
           t,
           client.name,
           own.length,
@@ -733,7 +735,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
           moreButton.current?.focus()
         }}
         cancelLabel={refused ? t("amend.ok") : undefined}
-        onConfirm={refused || !invoicesQuery.isSuccess ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
+        onConfirm={refused || invoicesUnread ? undefined : () => deleteClient.mutate(client.id, { onSuccess: () => router.push("/clients") })}
       />
       <Dialog open={taskForm} onOpenChange={setTaskForm}>
         <DialogContent size="sm">
