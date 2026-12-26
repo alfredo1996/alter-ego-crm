@@ -101,6 +101,8 @@ it.each([
 it("leaves a modified click on a view's link to the browser", async () => {
   open(BillingShell, "/invoices")
   const [link] = await screen.findAllByRole("link", { name: "1 overdue" })
+  const search = screen.getByRole("searchbox", { name: "Search invoices" })
+  fireEvent.change(search, { target: { value: "nord" } })
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView")
   // After React's handlers: what they left to the browser, which jsdom would otherwise follow.
   let prevented: boolean | undefined
@@ -109,4 +111,5 @@ it("leaves a modified click on a view's link to the browser", async () => {
   expect(prevented).toBe(false)
   expect(window.location.pathname + window.location.search).toBe("/invoices")
   expect(scroll).not.toHaveBeenCalled()
+  expect(search).toHaveValue("nord")
 })
