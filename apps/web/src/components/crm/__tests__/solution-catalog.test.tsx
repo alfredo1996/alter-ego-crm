@@ -222,6 +222,11 @@ describe("the Solutions catalog", () => {
     expect(box).toHaveValue("store ")
   })
 
+  it("remembers its filters, for the way back from a solution", async () => {
+    await show("?status=delivered")
+    expect(lastAddress("/solutions")).toBe("/solutions?status=delivered")
+  })
+
   it("sends an old ?solution= link, from when a solution opened in a sheet, to its page", async () => {
     goTo("/solutions?status=delivered&solution=s1")
     render(
