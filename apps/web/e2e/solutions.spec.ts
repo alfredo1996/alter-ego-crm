@@ -331,6 +331,47 @@ test.describe("Solutions", () => {
     await expect(journal.getByText("Loading rewritten as idempotent Cypher.")).toBeHidden()
   })
 
+  test("Journal: a follow-up picks up the next step of the entry it continues", async ({ page, isMobile }) => {
+    const clientId = await seedClient(page)
+    const id = await page.evaluate(
+      async ({ clientId, name }) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const u = (await backend.auth.getCurrentUser())!.id
+        const contract = (await backend.db.getEngagements(u))[0]
+        return (await backend.db.createSolution(u, { clientId, engagementId: contract.id, name })).id
+      },
+      { clientId, name: NAME },
+    )
+    await navigateTo(page, "Solutions", "/solutions")
+    type NextWindow = Window & { next: { router: { push: (href: string) => void } } }
+    await page.evaluate((id) => (window as unknown as NextWindow).next.router.push(`/solutions/${id}`), id)
+    const main = page.getByRole("main")
+    const journal = main.getByRole("region", { name: "Journal" })
+    const dialog = page.getByRole("dialog", { name: "Log Work" })
+
+    await main.getByRole("button", { name: "Log Work" }).click()
+    await expect(dialog.getByRole("combobox", { name: "Contract" })).toHaveText("Product graph")
+    await dialog.getByRole("textbox", { name: "Did" }).fill("Store picked.")
+    await dialog.getByRole("textbox", { name: "Next" }).fill("Load the data.")
+    await dialog.getByRole("button", { name: "Log Work" }).click()
+    await expect(dialog).toBeHidden()
+    const first = journal.getByRole("listitem").filter({ hasText: "Next: Load the data." })
+    await expect(first).toContainText("Next: Load the data. Open")
+
+    await main.getByRole("button", { name: "Log Work" }).click()
+    await dialog.getByLabel("Time").fill("15:30")
+    await dialog.getByRole("textbox", { name: "Did" }).fill("Data loaded.")
+    await dialog.getByRole("combobox", { name: "Continues" }).click()
+    await page.getByRole("option", { name: /Store picked\.$/ }).click()
+    if (isMobile) await noSideScroll(page)
+    await dialog.getByRole("button", { name: "Log Work" }).click()
+    await expect(dialog).toBeHidden()
+
+    await expect(journal.getByRole("listitem").filter({ hasText: "Data loaded." })).toContainText(/15:30.*Continues .*: Store picked\./)
+    await expect(first).toContainText("Next: Load the data. Picked up")
+    if (isMobile) await noSideScroll(page)
+  })
+
   test("presents the list: no sidebar, no edit controls, kept by the URL, and Stop restores the page", async ({ page, isMobile }) => {
     const clientId = await seedClient(page)
     await page.evaluate(async (clientId) => {

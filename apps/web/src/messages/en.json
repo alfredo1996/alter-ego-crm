@@ -3121,7 +3121,7 @@
     "titleEdit": "Edit Work Session",
     "titleDecision": "Edit Decision",
     "descEdit": "Entry of {date} on {name}.",
-    "descNew": "A work session on {name}. It is dated today unless you change the date.",
+    "descNew": "A journal entry on {name}. It is dated today unless you change the date.",
     "date": "Date",
     "did": "Did",
     "decision": "Decision",
@@ -3710,7 +3710,7 @@
     },
     "journal": {
       "title": "Journal",
-      "description": "Work sessions, calls, decisions and steps, newest first.",
+      "description": "Work sessions, calls, decisions, events and steps, newest first.",
       "show": "Show",
       "older": "Show Older",
       "today": "Today",

@@ -46,7 +46,7 @@ const CASES = [
   {
     language: "it" as const,
     title: "Registra lavoro",
-    description: "Una sessione di lavoro su Guest 360. È datata oggi se non cambi la data.",
+    description: "Una voce del diario di Guest 360. È datata oggi se non cambi la data.",
     labels: ["Data", "Fatto", "Deciso", "Link", "Dopo", "Passo", "Tipo", "Ora", "Contratto", "Continua"],
     hints: ["Una decisione per riga. Ognuna compare come riga Decisione nel Diario.", "Una per riga: un indirizzo web, o un nome come PR #7."],
     step: "2. Load it (Adesso)",
@@ -61,7 +61,7 @@ const CASES = [
   {
     language: "en" as const,
     title: "Log Work",
-    description: "A work session on Guest 360. It is dated today unless you change the date.",
+    description: "A journal entry on Guest 360. It is dated today unless you change the date.",
     labels: ["Date", "Did", "Decided", "Links", "Next", "Step", "Type", "Time", "Contract", "Continues"],
     hints: ["One decision per line. Each shows as its own Decision line in the Journal.", "One per line: a web address, or a name such as PR #7."],
     step: "2. Load it (Now)",

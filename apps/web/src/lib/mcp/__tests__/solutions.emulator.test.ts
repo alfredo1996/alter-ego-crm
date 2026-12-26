@@ -559,7 +559,7 @@ describe("log_work", () => {
     expect(await refusal("log_work", { solution: solutionId, step: "Only here", did: "x" })).toContain('No single step is "Only here"')
     expect(await refusal("log_work", { solution: solutionId, step: 9, did: "x" })).toContain('No single step is "9"')
     expect(await refusal("log_work", { solution: solutionId })).toContain("did")
-    expect(await refusal("log_work", { solution: solutionId, did: "x".repeat(5001) })).toContain("5000")
+    expect(await refusal("log_work", { solution: solutionId, did: "x".repeat(20_001) })).toContain("20000")
     expect((await entries(solutionId)).length).toBe(before)
   })
 

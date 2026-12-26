@@ -97,7 +97,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
     entry.next && (
       <p className="text-[15px] [overflow-wrap:anywhere]">
         <span className="font-medium">{t("solutionPage.journal.next")}</span> {entry.next}{" "}
-        <span className="rounded-md border border-hairline px-1.5 py-0.5 text-xs text-muted-foreground">
+        <span className="inline-block rounded-md border border-hairline px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
           {t(threadState(entries, entry) === "pickedUp" ? "solutionPage.journal.pickedUp" : "solutionPage.journal.open")}
         </span>
       </p>

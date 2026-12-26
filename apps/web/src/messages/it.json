@@ -3121,7 +3121,7 @@
     "titleEdit": "Modifica sessione di lavoro",
     "titleDecision": "Modifica decisione",
     "descEdit": "Voce del {date} su {name}.",
-    "descNew": "Una sessione di lavoro su {name}. È datata oggi se non cambi la data.",
+    "descNew": "Una voce del diario di {name}. È datata oggi se non cambi la data.",
     "date": "Data",
     "did": "Fatto",
     "decision": "Decisione",
@@ -3710,7 +3710,7 @@
     },
     "journal": {
       "title": "Diario",
-      "description": "Sessioni di lavoro, chiamate, decisioni e passi, dai più recenti.",
+      "description": "Sessioni di lavoro, chiamate, decisioni, eventi e passi, dai più recenti.",
       "show": "Mostra",
       "older": "Mostra le precedenti",
       "today": "Oggi",
