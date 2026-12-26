@@ -16,7 +16,7 @@ import { engagementLabel } from "@/lib/engagements"
 import { pointerOptions } from "@/lib/journal-threads"
 import { entryName, issueLines, linesOf, stepNumberOf } from "@/lib/solution-journal"
 import { nowStep } from "@/lib/solutions"
-import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, journalEntrySchemas } from "@/types/schemas"
+import { JOURNAL_LINE_MAX, journalEntrySchemas } from "@/types/schemas"
 
 import type { Engagement, JournalEntry, JournalKind, Solution } from "@/types"
 
@@ -218,7 +218,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
         )}
         <div className="space-y-2">
           <Label htmlFor="log-did">{textLabel}</Label>
-          <Textarea id="log-did" rows={3} autoFocus maxLength={JOURNAL_TEXT_MAX} value={did} onChange={(e) => setDid(e.target.value)} />
+          <Textarea id="log-did" rows={3} autoFocus value={did} onChange={(e) => setDid(e.target.value)} />
         </div>
         {kind === "work" && (
           <div className="space-y-2">

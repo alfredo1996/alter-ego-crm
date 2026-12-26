@@ -34,6 +34,7 @@ export function DayEntry({ item, journal, contractId, today, open, full, onToggl
   const fold = foldText(body)
   const long = fold !== null
   const previous = entry && previousEntry(journal, entry)
+  const replaced = entry && journal.find((x) => x.id === entry.replaces && x.id !== entry.id)
   const standing = entry && replacementOf(journal, entry.id) ? currentDecision(journal, entry.id) : null
   const waiting = entry && threadState(journal, entry) === "open" ? daysWaiting(entry.date, today) : null
 
@@ -93,8 +94,17 @@ export function DayEntry({ item, journal, contractId, today, open, full, onToggl
       {entry?.next && (
         <p className="max-w-[72ch] text-[15px]">
           <span className="font-semibold">{t("solutionPage.journal.next")}</span> {entry.next}
+          {threadState(journal, entry) === "pickedUp" && (
+            <>
+              {" "}
+              <span className="inline-block rounded-md border border-hairline px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
+                {t("solutionPage.journal.pickedUp")}
+              </span>
+            </>
+          )}
         </p>
       )}
+      {replaced && <p className="text-meta text-muted-foreground">{t("solutionPage.journal.replaces", { name: entryName(replaced) })}</p>}
       {standing && (
         <p className="text-meta text-muted-foreground">
           {standing.engagementId === contractId ? (

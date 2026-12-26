@@ -628,3 +628,12 @@ export function contractRemaining(input: {
     notPlanned: left - plannedAhead,
   }
 }
+
+/**
+ * The days a capped contract has with no month (> 0) or planned past what is left (< 0), and 0 within
+ * rounding. Over budget, an over-plan is not said. One rule for Hours, Projections and the contract page.
+ */
+export function planGap(r: Extract<ContractRemaining, { cap: true }>): number {
+  if (r.notPlanned > 0.005) return r.notPlanned
+  return r.notPlanned < -0.005 && !isOverBudget({ total: r.total, used: r.worked }) ? r.notPlanned : 0
+}
