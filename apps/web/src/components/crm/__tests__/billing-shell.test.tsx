@@ -184,9 +184,27 @@ describe("BillingShell for the company", () => {
     expect(numbers()).toEqual(["NC 1/2026", "16/2026", "17/2026", "15/2026"])
 
     // A deep link to a customer: only its invoices, the select saying whose.
-    goTo("/invoices?customer=c3")
-    expect(await screen.findByRole("combobox", { name: "Customer" })).toHaveTextContent("Customer: Gamma")
+    act(() => goTo("/invoices?customer=c3"))
+    expect(screen.getByRole("combobox", { name: "Customer" })).toHaveTextContent("Customer: Gamma")
     expect(numbers()).toEqual(["15/2026"])
+  })
+
+  it("scrolls to the overdue invoices once they are drawn, from a search that hid them", async () => {
+    goTo("/invoices?status=overdue")
+    renderShell()
+    await screen.findByRole("tab", { name: "Overdue 1", selected: true })
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search invoices" }), { target: { value: "beta" } })
+    expect(card("invoices")).toHaveTextContent("No invoices match these filters.")
+    // What the page held each time it scrolled: a table still empty is too short to scroll to.
+    const held: (string | null)[][] = []
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => void held.push(numbers()))
+    try {
+      fireEvent.click(screen.getAllByRole("link", { name: "1 overdue" })[0])
+      expect(address()).toBe("/invoices?status=overdue")
+      expect(held.at(-1)).toEqual(["15/2026"])
+    } finally {
+      scroll.mockRestore()
+    }
   })
 
   it("offers the month being worked once the ended months are all invoiced", async () => {
