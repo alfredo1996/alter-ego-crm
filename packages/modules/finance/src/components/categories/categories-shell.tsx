@@ -196,6 +196,8 @@ export function CategoriesShell() {
         category={editingCategory}
         onSubmit={handleFormSubmit}
         isPending={createCategory.isPending || updateCategory.isPending}
+        // Both names of a built-in one: as stored and as shown in the app's language.
+        takenNames={(categories ?? []).filter((c) => c.id !== editingCategory?.id).flatMap((c) => [c.name, nameOf(c)])}
       />
 
       <AlertDialog

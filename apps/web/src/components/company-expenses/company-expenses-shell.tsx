@@ -52,7 +52,7 @@ import type { CompanyExpense, CompanyExpenseCategory, CompanyLoan, CompanyLoanDi
 const sum = (values: number[]) => round2(values.reduce((s, v) => s + v, 0))
 const OWNER = "owner"
 const OWED = "owed"
-const LINK = "inline-flex items-center gap-1 text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const LINK = "inline-flex items-center gap-1 pointer-coarse:min-h-11 text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 
 export function CompanyExpensesShell() {
   const t = useTranslations()
@@ -276,7 +276,7 @@ export function CompanyExpensesShell() {
           value={
             <>
               {eurCents(owed.owed)}
-              <Link href="/cash-book?tab=owed" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.openOwed")}>
+              <Link href="/cash-book?tab=owed" className={`${LINK} pointer-coarse:min-w-11 pointer-coarse:justify-center sm:hidden`} aria-label={t("costs.shell.openOwed")}>
                 <ArrowRight aria-hidden className="size-4" />
               </Link>
             </>
@@ -296,7 +296,7 @@ export function CompanyExpensesShell() {
           value={
             <>
               {eurCents(Math.max(0, owner.total))}
-              <a href="#shareholder-loan" className={`${LINK} sm:hidden`} aria-label={t("costs.shell.goToLoan")}>
+              <a href="#shareholder-loan" className={`${LINK} pointer-coarse:min-w-11 pointer-coarse:justify-center sm:hidden`} aria-label={t("costs.shell.goToLoan")}>
                 <ArrowRight aria-hidden className="size-4" />
               </a>
             </>

@@ -635,7 +635,7 @@ function Row({ item, today, onOpen, onToggle, markPaid, paidOn }: RowProps) {
             onClick={onOpen}
             className={cn(
               title,
-              "self-start rounded-sm text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "self-start rounded-sm text-left pointer-coarse:min-h-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             )}
           >
             {item.label}

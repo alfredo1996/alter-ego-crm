@@ -22,8 +22,9 @@ const PAGES = [
   { name: "Report", path: "/reports" },
 ]
 
-// A chart axis tick ("$1.5K"): the kernel writes it in English digits on purpose, so an axis never reads "4 Tsd. €".
-const AXIS_TICK = /^[$€]?\d+(\.\d)?K$/
+// A chart axis tick ("$1.5K", "€500"): the kernel writes it in English digits on purpose, so an axis never reads "4 Tsd. €".
+// Excused inside a chart's <svg> only: "€500" anywhere else is an amount written the English way.
+const AXIS_TICK = /^[$€]?\d+(\.\d)?K?$/
 
 /** An account with an income and an expense this month, a budget, a goal and a recurring charge. */
 async function seed(page: Page, o: { account: string; goal: string; budget: string; rule: string; expense: string; split: string }) {
@@ -64,7 +65,7 @@ test.describe("Italiano: Finanze personali", () => {
     for (const p of PAGES) {
       await navigateTo(page, p.name, p.path)
       await expect(page.getByRole("heading", { level: 1, name: p.name })).toBeVisible()
-      expect((await englishLeft(page, own)).filter((r) => !AXIS_TICK.test(r)), p.name).toEqual([])
+      expect(await englishLeft(page, own, AXIS_TICK), p.name).toEqual([])
     }
   })
 
