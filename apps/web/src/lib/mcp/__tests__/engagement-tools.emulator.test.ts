@@ -175,12 +175,11 @@ describe("get_engagement", () => {
     const f = await pageFigures(id())
     expect(payload.engagement).toMatchObject({ id: id(), name, state })
     const u = (d: number | null) => (d === null ? null : inContractUnit(d, f.unit))
-    expect(payload.days).toEqual({ unit: name === "Hourly" ? "hour" : "day", total: u(f.total), used: u(f.used), left: u(f.left), planned: u(f.sum.planned), runsOut: f.runsOut })
+    expect(payload.days).toEqual({ unit: name === "Hourly" ? "hour" : "day", total: u(f.total), used: u(f.used), left: u(f.left), planned: f.sumHasPlan ? u(f.sum.planned) : null, runsOut: f.runsOut })
     // No contract value once a contract has started, as on the page.
     expect(payload.money).toEqual({ revenue: f.revenue, cost: f.cost, margin: f.margin, invoiced: f.invoiced, toInvoice: f.toInvoice })
-    // A future month has planned days and no figures, as the page's dash.
     expect(payload.months).toEqual(
-      f.months.map((m) => ({ ...m, planned: u(m.planned), logged: u(m.logged), ...(m.yearMonth > f.currentMonth && { value: null, cost: null, margin: null }) }))
+      f.months.map((m) => ({ ...m, planned: u(m.planned), logged: u(m.logged) }))
     )
     expect(payload.monthsToInvoice).toEqual(f.due.map((m) => ({ ...m, days: u(m.days), logged: u(m.logged) })))
     expect(payload.invoices.map((i: Payload) => [i.number, i.part])).toEqual(f.bills.map((b) => [b.invoice.number, b.part]))

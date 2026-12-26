@@ -10,25 +10,36 @@ type Run = (input: unknown, ctx: unknown) => Promise<{ content: { text: string }
 
 afterEach(() => vi.unstubAllEnvs())
 
-describe("get_engagement with Accounting off", () => {
-  it("says nothing about invoicing, month by month included", async () => {
-    vi.stubEnv("NEXT_PUBLIC_PLUGINS", "consulting")
-    vi.resetModules()
-    const { getServerDb } = await import("@/lib/backend/server-db")
-    const { registerCrmReadTools } = await import("@/lib/mcp/tools/crm-read")
-    const tools = new Map<string, { schema: z.ZodType; run: Run }>()
-    registerCrmReadTools({
-      registerTool: (name: string, config: { inputSchema: z.ZodType }, run: Run) => void tools.set(name, { schema: config.inputSchema, run }),
-    } as unknown as McpServer)
-    const db = getServerDb()
-    const client = await db.createClient("user-1", { name: "Nordwind" })
-    const { id } = await db.createEngagement("user-1", { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5, startMonth: "2020-01" })
-    await db.setTimecard("user-1", { engagementId: id, date: "2020-01-07", hours: 8 })
+/** The tool on a fresh mock backend with these plugins, and one contract with a day logged in January 2020. */
+async function read(plugins: string, startMonth: string | null) {
+  vi.stubEnv("NEXT_PUBLIC_PLUGINS", plugins)
+  vi.resetModules()
+  const { getServerDb } = await import("@/lib/backend/server-db")
+  const { registerCrmReadTools } = await import("@/lib/mcp/tools/crm-read")
+  const tools = new Map<string, { schema: z.ZodType; run: Run }>()
+  registerCrmReadTools({
+    registerTool: (name: string, config: { inputSchema: z.ZodType }, run: Run) => void tools.set(name, { schema: config.inputSchema, run }),
+  } as unknown as McpServer)
+  const db = getServerDb()
+  const client = await db.createClient("user-1", { name: "Nordwind" })
+  const { id } = await db.createEngagement("user-1", { clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5, startMonth, contractedDays: 10 })
+  await db.setTimecard("user-1", { engagementId: id, date: "2020-01-07", hours: 8 })
 
-    const tool = tools.get("get_engagement")!
-    const reply = await tool.run(tool.schema.parse({ engagementId: id }), { http: { authInfo: { clientId: "test", extra: { userId: "user-1" } } } })
-    const payload = JSON.parse(reply.content[0].text) as { money: object; months: object[] }
+  const tool = tools.get("get_engagement")!
+  const reply = await tool.run(tool.schema.parse({ engagementId: id }), { http: { authInfo: { clientId: "test", extra: { userId: "user-1" } } } })
+  return JSON.parse(reply.content[0].text) as { days: { planned: number | null }; money: object; months: { value: number }[] }
+}
+
+describe("get_engagement on the mock backend", () => {
+  it("with Accounting off says nothing about invoicing, month by month included", async () => {
+    const payload = await read("consulting", "2020-01")
     expect(Object.keys(payload.money)).toEqual(["revenue", "cost", "margin"])
     expect(Object.keys(payload.months[0])).toEqual(["yearMonth", "planned", "logged", "value", "cost", "margin"])
+  })
+
+  it("with no start month and hours logged, says no planned total, as the page's dash; the months ahead have their value", async () => {
+    const payload = await read("consulting,accounting", null)
+    expect(payload.days.planned).toBeNull()
+    expect(payload.months.at(-1)!.value).toBeGreaterThan(0)
   })
 })
