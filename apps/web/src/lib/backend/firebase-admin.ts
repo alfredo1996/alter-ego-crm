@@ -943,6 +943,18 @@ export async function changeFiles(
   })
 }
 
+export async function changeSummary(userId: string, engagementId: string, change: (current: string | null) => string) {
+  const ref = userDoc(userId, "engagements", engagementId)
+  return getAdminFirestore().runTransaction(async (t) => {
+    const snap = await t.get(ref)
+    if (!snap.exists) throw new Error("Engagement not found")
+    const before = (snap.data()?.notes as string | null) ?? null
+    const after = change(before)
+    if (summaryChanges(before, after)) t.update(ref, { notes: after, summaryUpdatedAt: now(), updatedAt: now() })
+    return { before, after }
+  })
+}
+
 export async function deleteCompanyExpense(userId: string, id: string): Promise<void> {
   let gone: DocumentData | undefined
   await getAdminFirestore().runTransaction(async (t) => {
@@ -1307,6 +1319,10 @@ export async function updateMeeting(userId: string, id: string, input: UpdateMee
   if (input.text !== undefined) updates.text = input.text.trim()
   await ref.update(updates)
   return mapMeeting(withId(await ref.get()))
+}
+
+export async function deleteMeeting(userId: string, id: string): Promise<void> {
+  await userDoc(userId, "meetings", id).delete()
 }
 
 function mapSolution(d: DocumentData & { id: string }): Solution {

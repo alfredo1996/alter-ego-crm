@@ -139,6 +139,17 @@ export interface CrmAdapter {
     change: (files: InvoiceFile[]) => InvoiceFile[],
   ): Promise<{ before: InvoiceFile[]; after: InvoiceFile[] }>
 
+  /**
+   * One atomic change to a contract's summary (`notes`): `change` gets the stored text and returns the new one, so
+   * two paragraphs added at once both land. Throws what `change` throws, writing nothing; a contract that is not
+   * there is an error. `change` must be pure: a transaction may run it twice.
+   */
+  changeSummary(
+    userId: string,
+    engagementId: string,
+    change: (current: string | null) => string,
+  ): Promise<{ before: string | null; after: string }>
+
   // Company loans (finanziamento soci — not taxed, not deductible, cash flow only)
   getCompanyLoans(userId: string): Promise<CompanyLoan[]>
   createCompanyLoan(userId: string, input: CreateCompanyLoanInput): Promise<CompanyLoan>

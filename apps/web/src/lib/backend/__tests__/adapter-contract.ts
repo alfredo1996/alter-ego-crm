@@ -67,6 +67,8 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
       await cleanupFn?.()
     })
 
+    describeSummaryContract(name, () => db, () => userId)
+
     // ── Company Expenses ─────────────────────────────────────────────────
 
     describe("company expenses", () => {
@@ -2731,6 +2733,32 @@ export function describeUploadsContract(name: string, uploads: () => UploadsAdap
       await uploads().deleteUpload(r.id)
       await expect(uploads().deleteUpload(r.id)).resolves.toBeUndefined()
       expect(await uploads().getUpload(r.id)).toBeNull()
+    })
+  })
+}
+
+/** The summary's one atomic change: every adapter, the Admin SDK (what the connector writes through) included. */
+export function describeSummaryContract(
+  name: string,
+  server: () => Pick<DatabaseAdapter, "createEngagement" | "getEngagements" | "changeSummary">,
+  userId: () => string,
+) {
+  describe(`${name} — the contract summary`, () => {
+    it("changes it atomically: appends at the same moment all land, a refused one writes nothing", async () => {
+      const db = server()
+      const terms = { clientId: "c1", dailyRate: 60, vatApplicable: true, defaultDaysPerMonth: 10 }
+      const { id } = await db.createEngagement(userId(), terms)
+      const read = async () => (await db.getEngagements(userId())).find((e) => e.id === id)!
+      const add = (line: string) => db.changeSummary(userId(), id, (s) => (s ? `${s}\n${line}` : line))
+      expect(await add("a")).toEqual({ before: null, after: "a" })
+      await Promise.all(["b", "c", "d"].map(add))
+      const stored = await read()
+      expect(stored.notes!.split("\n").sort()).toEqual(["a", "b", "c", "d"])
+      expect(stored.summaryUpdatedAt).toBeInstanceOf(Date)
+
+      await expect(db.changeSummary(userId(), id, () => { throw new Error("no") })).rejects.toThrow("no")
+      expect((await read()).notes).toBe(stored.notes)
+      await expect(db.changeSummary(userId(), "no-such-contract", (s) => s ?? "")).rejects.toThrow()
     })
   })
 }
