@@ -415,8 +415,8 @@ test.describe("Hours", () => {
     await expect.poll(() => storedHours(page)).toEqual([[monday, 2], [monday, 6]])
 
     // A header per client: its contracts, its day and its week.
-    await expect(toggle(zulu)).toContainText("2 contracts")
-    await expect(toggle(alpha)).toContainText("1 contract")
+    await expect(toggle(zulu)).toHaveAccessibleName(`${zulu} 2 contracts`)
+    await expect(toggle(alpha)).toHaveAccessibleName(`${alpha} 1 contract`)
     await expect(header(zulu).getByRole("cell").first()).toHaveText("8 h")
     await expect(header(zulu).getByRole("cell").last()).toContainText("8 h")
     await expect(header(alpha).getByRole("cell").last()).toHaveText("—")

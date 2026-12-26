@@ -420,3 +420,18 @@ describe("BillingShell: what SDI said", () => {
     expect(fetched).not.toHaveBeenCalled()
   })
 })
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+it("names the Ready cards' client and contracts, and the table's customer, as links that open no sheet", async () => {
+  renderShell()
+  await screen.findByRole("heading", { name: "Invoices", level: 1 })
+  const ready = card("ready")
+  expect(hrefs(ready, "Acme")).toEqual(["/clients/c1"])
+  expect(hrefs(ready, "Platform")).toEqual(["/contracts/e1"])
+  const gamma = within(card("invoices")).getAllByRole("link", { name: "Gamma" })
+  expect(gamma.map((l) => l.getAttribute("href"))).toEqual(["/clients/c3", "/clients/c3"])
+  fireEvent.click(gamma[0])
+  fireEvent.click(within(ready).getByRole("link", { name: "Platform" }))
+  expect(screen.queryByRole("dialog")).toBeNull()
+})

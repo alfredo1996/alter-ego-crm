@@ -34,10 +34,11 @@ import { differenceInCalendarDays } from "date-fns"
 import { AlignLeft, CalendarDays, CircleCheck, MoreHorizontal, Plus } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useId, useRef, useState } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
 import { LabelChip, TaskDetailDialog } from "@/components/crm/task-detail-dialog"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useAuth } from "@/hooks/use-auth"
 import { useClients } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
@@ -157,7 +158,17 @@ export function TaskBoard() {
   const subtitleOf = (task: Task) => {
     const engagement = task.engagementId ? engagementById.get(task.engagementId) : undefined
     const client = clientName.get(taskClientId(task, engagements) ?? "") ?? "—"
-    return engagement ? `${client} · ${engagementLabel(engagement)}` : client
+    return (
+      <>
+        <ClientLink id={taskClientId(task, engagements)} className="pointer-coarse:my-0 pointer-coarse:py-1">{client}</ClientLink>
+        {engagement && (
+          <>
+            {" · "}
+            <ContractLink id={engagement.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{engagementLabel(engagement)}</ContractLink>
+          </>
+        )}
+      </>
+    )
   }
 
   // The clients that own something to filter by: a contract, or a task of their own.
@@ -492,7 +503,7 @@ function TaskCard({
   onDrag,
 }: {
   task: Task
-  subtitle: string
+  subtitle: ReactNode
   onMove: (target: TaskStatus) => void
   onOpen: () => void
   onDrag: (dragging: boolean) => void

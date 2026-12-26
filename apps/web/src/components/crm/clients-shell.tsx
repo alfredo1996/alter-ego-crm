@@ -12,6 +12,7 @@ import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
@@ -120,6 +121,7 @@ export function ClientsShell() {
   const t = useTranslations()
   const { user } = useAuth()
   const [params, go] = useViewParams()
+  const router = useRouter()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
   const opportunitiesQuery = useOpportunities(user?.id)
@@ -181,7 +183,7 @@ export function ClientsShell() {
     return new Map(burnDowns.map((b) => [b.sourceId, b]))
   }, [engagements, allocations, clients])
   // New Contract, from the header. After the memo: the compiler cannot tell a hook leaves its arguments alone.
-  const contracts = useContractActions({ userId: user?.id, clients, engagements, allocations, invoices })
+  const contracts = useContractActions({ userId: user?.id, clients, engagements, allocations, invoices, onCreated: (id) => router.push(`/contracts/${id}`) })
 
   const gate = pageState([
     clientsQuery,
@@ -388,7 +390,12 @@ export function ClientsShell() {
               { onSuccess: () => setClientFormOpen(false) },
             )
           } else {
-            createClient.mutate(values, { onSuccess: () => setClientFormOpen(false) })
+            createClient.mutate(values, {
+              onSuccess: (created) => {
+                setClientFormOpen(false)
+                router.push(`/clients/${created.id}`)
+              },
+            })
           }
         }}
       />

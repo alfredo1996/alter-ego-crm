@@ -447,3 +447,12 @@ describe("MarkPaid with cash book accounts", () => {
     expect(await screen.findByText("Credit note NC 2/2026 settled on 1 Oct as an offset, no money moved.")).toBeInTheDocument()
   })
 })
+
+it("names each row's customer as a link that does not open the invoice", () => {
+  const { onOpen } = show()
+  const link = screen.getAllByRole("link", { name: "Nordic Retail SRL" })[0]
+  expect(link).toHaveAttribute("href", "/clients/c2")
+  fireEvent.click(link)
+  fireEvent.keyDown(link, { key: "Enter" })
+  expect(onOpen).not.toHaveBeenCalled()
+})

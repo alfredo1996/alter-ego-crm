@@ -90,7 +90,7 @@ interface CostTableProps {
   /** How the cost was paid: the account, or a pill, and a line under it. */
   paidFrom: (cost: CompanyExpense) => { node: ReactNode; sub?: string }
   /** A collaborator's invoice: who, for which contract and month. */
-  linkOf?: (cost: CompanyExpense) => string | null
+  linkOf?: (cost: CompanyExpense) => ReactNode
   onEdit: (cost: CompanyExpense, opener: HTMLElement | null) => void
   onDelete: (cost: CompanyExpense) => void
   empty: ReactNode

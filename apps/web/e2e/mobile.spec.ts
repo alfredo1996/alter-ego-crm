@@ -202,10 +202,10 @@ test.describe("Mobile", () => {
     for (const title of await titles.all()) expect((await size(title)).height).toBeGreaterThanOrEqual(44)
     await openDemoPage(page, { path: "/rent", nav: "Rent" })
     expect((await size(page.getByRole("main").getByRole("link", { name: "Cost Centres" }).first())).height).toBeGreaterThanOrEqual(44)
-    // Left alone: a ready card's chevron is small, its hit area is the whole row.
+    // Left alone: a ready card's chevron is small, its hit area is the whole row, but for the names, which are links.
     await openDemoPage(page, { path: "/invoices", nav: "Invoices" })
     const chevron = await size(page.getByRole("button", { name: /^Create Invoice for / }).first())
-    await page.mouse.click(chevron.x - 150, chevron.y + chevron.height / 2)
+    await page.mouse.click(chevron.x - 30, chevron.y + chevron.height / 2) // the amount
     await expect(page.getByRole("dialog")).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)

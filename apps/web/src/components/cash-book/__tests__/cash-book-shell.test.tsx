@@ -673,7 +673,7 @@ describe("CashBookShell, costs and loans", () => {
     await show()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Owed & Held" }))
     const panel = within(await screen.findByRole("tabpanel", { name: "Owed & Held" }))
-    expect(within(panel.getByRole("region", { name: "Clients Owe You" })).getByText("Gamma Spa").nextSibling).toHaveTextContent("€2,440.00")
+    expect(within(panel.getByRole("region", { name: "Clients Owe You" })).getByRole("link", { name: "Gamma Spa" }).parentElement!.nextSibling).toHaveTextContent("€2,440.00")
     expect(within(panel.getByRole("region", { name: "Deposits to Give Back" })).getByText("Room 2").nextSibling).toHaveTextContent("€700.00")
     const owner = within(panel.getByRole("region", { name: "SRL Owes You" }))
     expect(owner.getByText("Lent to the SRL").nextSibling).toHaveTextContent("€5,000.00")

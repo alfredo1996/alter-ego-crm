@@ -7,6 +7,7 @@ import { Badge } from "@alter-ego/ui/ui/badge"
 import { cn } from "@alter-ego/ui/utils"
 import { useTranslations } from "next-intl"
 
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { ContractRemainingLines } from "@/components/plan/contract-remaining"
 import { contractRemaining } from "@/lib/engagements"
 import { needAttention } from "@/lib/projections"
@@ -19,6 +20,7 @@ type LinesInput = ComponentProps<typeof ContractRemainingLines>
 export interface ContractRow {
   id: string
   name: string
+  clientId: string | undefined
   client: string
   /** The last month with days planned, "YYYY-MM", or null. */
   lastPlanned: string | null
@@ -71,8 +73,8 @@ export function ContractsSection({ rows, today }: { rows: ContractRow[]; today: 
               return (
                 <li key={row.id} className={cn(GRID, "flex flex-col gap-2 border-b border-hairline px-5 py-4 last:border-0 sm:py-3")}>
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{row.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{row.client}</p>
+                    <ContractLink id={row.id} className="block truncate font-medium pointer-coarse:my-0">{row.name}</ContractLink>
+                    <ClientLink id={row.clientId} className="block truncate text-xs text-muted-foreground pointer-coarse:my-0">{row.client}</ClientLink>
                   </div>
                   {r.cap ? <BudgetBar spent={r.worked} planned={r.plannedAhead} budget={r.total} /> : <span aria-hidden className="max-sm:hidden" />}
                   <ContractRemainingLines unit={row.unit} {...row.input} today={today} />

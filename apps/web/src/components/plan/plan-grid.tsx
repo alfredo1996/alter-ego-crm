@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { Fragment, useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
 
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { ContractRemainingLines } from "@/components/plan/contract-remaining";
 import { assignedDays, countedDays, ownerDays } from "@/lib/assignment-plan";
 import { loadWord } from "@/lib/capacity";
@@ -86,7 +87,8 @@ export interface UseWrite {
 
 interface Props {
   /** Each contract with its "Client · contract" label and last day (contractEndDate), in the order shown. */
-  rows: { source: RevenueSource; label: string; end: string | null }[]
+  /** `name` and `clientId` draw the label as two links; without them it is text. */
+  rows: { source: RevenueSource; label: string; name?: string; clientId?: string; end: string | null }[]
   /** planCells: a missing cell is a month the plan does not count. */
   cells: Map<string, AllocationCell>
   allocations: Allocation[]
@@ -436,6 +438,12 @@ export function PlanGrid({
       .filter(Boolean)
       .join(" · ");
   };
+  const names = (source: RevenueSource, label: string, name?: string, clientId?: string) =>
+    name === undefined ? label : (
+      <>
+        <ClientLink id={clientId} className="pointer-coarse:my-0 pointer-coarse:py-1">{source.clientName}</ClientLink> · <ContractLink id={source.id} className="pointer-coarse:my-0 pointer-coarse:py-1">{name}</ContractLink>
+      </>
+    );
   const herOn = (source: RevenueSource) => assignments.filter((x) => x.assignment.engagementId === source.id)
   const herLabel = (x: { assignment: Assignment; name: string }, source: RevenueSource) =>
     t("plan.grid.ofWhich", { name: x.name, rate: rateIn(x.assignment.dailyRate, unitOf(source)) })
@@ -536,7 +544,7 @@ export function PlanGrid({
               )}
             </div>
           </div>
-          {rows.flatMap(({ source, label, end }) => {
+          {rows.flatMap(({ source, label, name, clientId, end }) => {
             const cell = cells.get(`${source.id}:${open}`);
             if (!cell) return [];
             const explicit = allocationByKey.get(`${source.id}:${open}`);
@@ -548,7 +556,7 @@ export function PlanGrid({
             return [
               <div key={source.id} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="font-medium">{label}</div>
+                  <div className="font-medium">{names(source, label, name, clientId)}</div>
                   <div className="text-xs text-muted-foreground">
                     {terms(source)}
                   </div>
@@ -717,7 +725,7 @@ export function PlanGrid({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ source, label, end }) => {
+              {rows.map(({ source, label, name, clientId, end }) => {
                 // Today's terms: the rate in force now, the next one an amendment sets, and the whole budget.
                 // Each cell already bills at its month's rate; the next rate says why a month's total moves.
                 const ahead = months.flatMap((ym) => {
@@ -730,7 +738,7 @@ export function PlanGrid({
                   <Fragment key={source.id}>
                   <tr className={cn("border-hairline last:border-0", her.length === 0 && "border-b")}>
                     <th scope="row" className={cn(STICKY_EDGE, "min-w-32 bg-card px-2 py-2 text-left font-normal sm:min-w-44 sm:px-3")}>
-                      <div className="font-medium">{label}</div>
+                      <div className="font-medium">{names(source, label, name, clientId)}</div>
                       <div className="whitespace-nowrap text-xs text-muted-foreground">
                         {terms(source)}
                       </div>

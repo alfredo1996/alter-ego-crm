@@ -71,6 +71,9 @@ test.describe("Italiano: sign-in, the shared kit and the app frame", () => {
     await form.getByLabel("Nome", { exact: true }).fill(name)
     await form.getByRole("button", { name: "Crea cliente" }).click()
     await expect(form).toBeHidden()
+    // A new client opens on its page: the delete is on the list's card.
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
+    await navigateTo(page, "Clienti", "/clients")
 
     const rowActions = page.getByRole("button", { name: /^Altre azioni per / })
     await expect(rowActions.first()).toBeVisible()

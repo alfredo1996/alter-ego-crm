@@ -3,7 +3,7 @@
  * (columns, cards, the phone's one-column tabs, Done's last ten, the search).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addDays, format, subDays } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -297,5 +297,51 @@ describe("the board's view is in the address", () => {
     expect(chosen("Client")).toHaveTextContent(own ? "Nordwind Retail S.p.A." : "Client: All")
     expect(chosen("Contract")).toHaveTextContent("Contract: All")
     expect(screen.getByRole("tab", { name: /To Do/ })).toHaveAttribute("aria-selected", "true")
+  })
+})
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+describe("the names on a task", () => {
+  it("are links on the card, and a click on one does not open the task", async () => {
+    await show()
+    const c = card("Load store hierarchy")
+    expect([hrefs(c, "Nordwind Retail S.p.A."), hrefs(c, "Product Graph")]).toEqual([["/clients/c1"], ["/contracts/e1"]])
+    fireEvent.click(within(c).getByRole("link", { name: "Product Graph" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("close the dialog when followed: at once when clean, after Discard Changes when dirty", async () => {
+    await show()
+    const openTask = async () => {
+      fireEvent.click(within(card("Load store hierarchy")).getByRole("button", { name: "Load store hierarchy" }))
+      return screen.findByRole("dialog", { name: "Load store hierarchy" })
+    }
+    const nameIn = (dialog: HTMLElement) => within(dialog).getByRole("link", { name: "Nordwind Retail S.p.A." })
+    let dialog = await openTask()
+    expect(hrefs(dialog, "Open Contract")).toEqual(["/contracts/e1"])
+    // A new tab leaves the dialog where it is.
+    fireEvent.click(nameIn(dialog), { metaKey: true })
+    // The guard closes on the next macrotask: let it pass before looking.
+    await act(() => new Promise((r) => setTimeout(r)))
+    expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
+    fireEvent.click(nameIn(dialog))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+
+    dialog = await openTask()
+    const link = nameIn(dialog)
+    // Heard only by a click the guard lets through.
+    const followed = vi.fn()
+    link.addEventListener("click", followed)
+    fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Load the hierarchy" } })
+    expect(fireEvent.click(link)).toBe(false)
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Discard Changes" })).getByRole("button", { name: "Keep Editing" }))
+    expect(screen.getByRole("dialog", { name: "Load store hierarchy" })).toBeInTheDocument()
+    expect(followed).not.toHaveBeenCalled()
+    fireEvent.click(link)
+    fireEvent.click(within(await screen.findByRole("alertdialog", { name: "Discard Changes" })).getByRole("button", { name: "Discard Changes" }))
+    expect(followed).toHaveBeenCalledOnce()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

@@ -79,16 +79,16 @@ it("draws the contract and the deal under their client; Hide Pipeline takes the 
 
 it("a client's header counts its contracts, and its deals apart", async () => {
   const t = timeline(await show())
-  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail2 contracts · 1 deal")
+  expect(t.getByRole("link", { name: "Acme Retail" }).parentElement!.textContent).toBe("Acme Retail2 contracts · 1 deal")
   fireEvent.click(screen.getByRole("button", { name: "Hide Pipeline" }))
-  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail2 contracts")
+  expect(t.getByRole("link", { name: "Acme Retail" }).parentElement!.textContent).toBe("Acme Retail2 contracts")
 })
 
 it("a client with only a deal counts no contracts", async () => {
   DATA.getEngagements = []
   DATA.getSolutions = []
   const t = timeline(await show())
-  expect(t.getByText("Acme Retail", { selector: "span" }).parentElement!.textContent).toBe("Acme Retail1 deal")
+  expect(t.getByRole("link", { name: "Acme Retail" }).parentElement!.textContent).toBe("Acme Retail1 deal")
 })
 
 it("a contract opens its page from its name and its bar, a deal the pipeline", async () => {
@@ -162,4 +162,12 @@ it.each([
   expect(screen.getByText(windowLabel(windowFrom(format(today, "yyyy-MM-dd"), shift)))).toBeInTheDocument()
   expect(screen.getByRole("button", { name: "Group by Client" })).toHaveAttribute("aria-pressed", grouped)
   expect(screen.getByRole("button", { name: pipeline })).toBeInTheDocument()
+})
+
+it("names the group's client, and each row's client by start, as links", async () => {
+  const t = timeline(await show())
+  expect(t.getByRole("link", { name: "Acme Retail" })).toHaveAttribute("href", "/clients/c1")
+  fireEvent.click(screen.getByRole("button", { name: /Group by/ }))
+  const links = t.getAllByRole("link", { name: "Acme Retail" })
+  expect(links.map((l) => l.getAttribute("href"))).toEqual(["/clients/c1", "/clients/c1", "/clients/c1"])
 })

@@ -87,6 +87,8 @@ const EXACT = new Set(MESSAGES.concat(OTHERS))
 const literal = (m: string) => m.replace(/\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "")
 const anchored = (m: string) => /\p{L}{2,}/u.test(m.slice(0, m.indexOf("{"))) || /\p{L}{2,}/u.test(m.slice(m.lastIndexOf("}") + 1))
 const PATTERNS = MESSAGES.filter((m) => m.includes("{") && ((literal(m).match(/[A-Za-zÀ-ÿ]/g) ?? []).length >= 6 || anchored(m))).map(pattern)
+// A contract's state, lower-cased in code and on its own after the contract's linked name.
+const STATES = new Set(values((it as Catalog & { solutions: { contractState: Catalog } }).solutions.contractState).map((v) => v.toLowerCase()))
 // A quarter as Italian writes it ("T3 2026"): a letter and numbers, the way "Q3 2026" is not.
 // A quarter alone ("T1"), the Quarters stat's label ("T4 · in corso": the status lower-cased in code) and a chart axis's
 // thousands ("2k") are figures, not copy.
@@ -118,7 +120,7 @@ const joined = (run: string) => run.includes(": ") && run.split(": ").every((par
 /** Whether a run of the page reads as Italian, a number, a date, a quantity or the brand. */
 export function isClean(run: string, own: string[] = []): boolean {
   const known = (run: string) =>
-    EXACT.has(run) || NO_WORDS.test(run) || joined(run) || onlyWords(run, DATE_WORDS) || onlyWords(run, UNIT_WORDS) || PATTERNS.some((p) => p.test(run))
+    EXACT.has(run) || STATES.has(run) || NO_WORDS.test(run) || joined(run) || onlyWords(run, DATE_WORDS) || onlyWords(run, UNIT_WORDS) || PATTERNS.some((p) => p.test(run))
   // A line the page joins from parts in code ("<deal> · <when>", "<amount>/mese <message>", ", <message>", "· <message>"): each part is read on its own.
   const parts = (run: string) => run.replace(/^[\d.,\s]+€(\/mese)?\s+/, "").replace(/^[,·]\s*/, "").split(" · ").every((part) => part === "" || known(part))
   // A sentence the page strings from catalog pieces ("<name>, <client>: <line>. <state>, <dates>"): it passes when it

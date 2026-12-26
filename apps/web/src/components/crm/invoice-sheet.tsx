@@ -40,7 +40,9 @@ import { uploadErrorText } from "@/components/company-files/upload-error"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { FicBlock } from "@/components/crm/fic-block"
 import { StatusBadge } from "@/components/crm/invoice-table"
+import { ClientLink, ContractLink } from "@/components/entity-link"
 import { MoneyInput } from "@/components/money-input"
+import { useLeaveGuard } from "@/components/use-leave-guard"
 import { useClients } from "@/hooks/use-clients"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { draftChanges, FileUploadError, handOver, NO_FILE_CHANGE, newFill, useChangeFiles, writeWithInvoiceFiles, type FileDraft, type FileFill } from "@/hooks/use-company-files"
@@ -893,6 +895,8 @@ function InvoiceForm({
     })
   }
 
+  const leave = useLeaveGuard(dirty, close)
+
   // Unsaved edits go only through Cancel or the close button, never a stray click beside the panel.
   const keepEdits = (e: Event) => {
     if (dirty) e.preventDefault()
@@ -982,7 +986,9 @@ function InvoiceForm({
       onInteractOutside={keepEdits}
       onEscapeKeyDown={keepEdits}
       onCloseAutoFocus={restoreFocus}
+      onClickCapture={leave.onClickCapture}
     >
+      {leave.ask}
       <SheetHeader className={HEADER}>
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{title}</SheetTitle>
@@ -1034,7 +1040,9 @@ function InvoiceForm({
                       <div className={ROW}>
                         <p className="text-sm font-medium">{t("invoices.table.customer")}</p>
                         <div className="min-w-0 space-y-1.5">
-                          <p className="text-sm">{name}</p>
+                          <p className="text-sm">
+                            <ClientLink id={clientId}>{name}</ClientLink>
+                          </p>
                           <p className="text-[0.8rem] text-muted-foreground">{t("invoices.sheet.customerFixed")}</p>
                         </div>
                       </div>
@@ -1109,7 +1117,7 @@ function InvoiceForm({
                                     return (
                                       <span key={l.engagementId} className="flex gap-1 text-muted-foreground">
                                         <span className="truncate" title={label}>
-                                          {label}
+                                          <ContractLink id={e?.id}>{label}</ContractLink>
                                         </span>{" "}
                                         {l.hours} h · {eurCents(l.logged)}
                                       </span>

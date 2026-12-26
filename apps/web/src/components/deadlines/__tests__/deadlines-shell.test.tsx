@@ -323,3 +323,21 @@ describe("the Deadlines view is in the address", () => {
     expect(rowNames("Overdue")).toHaveLength(2)
   })
 })
+
+const hrefs = (scope: HTMLElement, name: string | RegExp) => within(scope).getAllByRole("link", { name }).map((l) => l.getAttribute("href"))
+
+it("names the client of an invoice and of a task as a link", async () => {
+  await show()
+  expect(hrefs(row("Invoice 25/2026"), "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
+  expect(hrefs(row("Draft Graph RAG proposal"), "Vela Analytics Srl")).toEqual(["/clients/c3"])
+})
+
+it("names a follow-up's client and a contract budget's client as links", async () => {
+  DATA.getEngagements = [{ ...contract("e1", "c1", "Product Graph"), contractedDays: 10, startMonth: "2026-10" }]
+  DATA.getTimecards = [{ id: "h1", userId: "u1", engagementId: "e1", date: "2026-10-01", hours: 8, notes: null, createdAt: at, updatedAt: at }]
+  await show()
+  expect(hrefs(row("Send revised proposal"), "Vela Analytics Srl")).toEqual(["/clients/c3"])
+  const budget = await screen.findByRole("listitem", { name: "Product Graph budget used up" })
+  expect(hrefs(budget, "Nordwind Retail S.p.A.")).toEqual(["/clients/c1"])
+  expect(budget).toHaveTextContent("Nordwind Retail S.p.A. · from the plan")
+})
