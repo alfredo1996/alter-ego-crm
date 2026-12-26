@@ -15,7 +15,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useCallback, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useRef, useSyncExternalStore } from "react"
 
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAuth } from "@/hooks/use-auth"
@@ -26,6 +26,7 @@ import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useViewParams } from "@/hooks/use-view-params"
 import {
   WINDOW_MONTHS,
   contractTimeline,
@@ -333,10 +334,14 @@ export function ContractTimeline() {
   const meetingsQuery = useMeetings(user?.id)
   const invoicesQuery = useInvoices(hasInvoices ? user?.id : undefined)
   const solutionsQuery = useSolutions(user?.id)
-  const [shift, setShift] = useState(0)
-  const [grouped, setGrouped] = useState(true)
-  const [pipeline, setPipeline] = useState(true)
-  const [picked, setPicked] = useState<string | null>(null)
+  // The period, the view and the pick are the address, so Back returns to them.
+  const [params, go] = useViewParams()
+  const period = params.get("period") ?? ""
+  const shift = /^-?[1-9]\d{0,2}$/.test(period) ? Number(period) : 0
+  const grouped = params.get("group") !== "0"
+  const pipeline = params.get("pipeline") !== "0"
+  const setShift = (next: number) => go({ period: next === 0 ? null : String(next) })
+  const setPicked = (pick: string | null) => go({ pick })
   const opener = useRef<HTMLElement | null>(null)
   const phone = usePhone()
   const scrollToToday = useScrollToToday()
@@ -366,6 +371,8 @@ export function ContractTimeline() {
   const bars = pipeline ? all : all.filter((b) => b.kind === "contract")
   const health = healthByContract(meetingsQuery.data ?? [])
   const rows = bars
+  // A bar that is not on screen is no pick: the phone's sheet must not open on another contract.
+  const picked = rows.find((b) => b.id === params.get("pick"))?.id ?? null
   // No contract and no open deal anywhere: paging the window cannot help.
   const hasAnything = all.length > 0 || (engagementsQuery.data ?? []).length > 0 || stats.openDeals > 0
   // The detail follows the pick; with none, the first live contract, so the panel is never empty.
@@ -402,10 +409,10 @@ export function ContractTimeline() {
                 <ChevronRight aria-hidden />
               </Button>
             </div>
-            <Toggle pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Toggle pressed={grouped} onClick={() => go({ group: grouped ? "0" : null })}>
               {t("contracts.groupBy")}
             </Toggle>
-            <Toggle onClick={() => setPipeline(!pipeline)}>
+            <Toggle onClick={() => go({ pipeline: pipeline ? "0" : null })}>
               {pipeline ? t("contracts.hidePipeline") : t("contracts.showPipeline")}
             </Toggle>
           </>

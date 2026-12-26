@@ -5,8 +5,9 @@
  * contract, checks the rest of Client.dc: the summary line, the figures, the index, the days bar,
  * tasks, meetings, opportunities and solutions. The contract dialogs are contract-card.test.tsx's.
  */
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "../client-page"
@@ -254,6 +255,14 @@ const monthRow = (label: string) =>
     .find((r) => within(r).queryAllByText(label).length > 0) as HTMLElement
 /** A figure's value: its label's next sibling (StatCard). */
 const figure = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).nextElementSibling
+
+it("says the client's name for the tab's title, and nothing for one it does not have", async () => {
+  const title = renderHook(() => useCurrentRecordTitle())
+  await renderPage("c1", "Acme")
+  expect(title.result.current).toBe("Acme")
+  cleanup()
+  expect(renderHook(() => useCurrentRecordTitle()).result.current).toBeNull()
+})
 
 describe("ClientPage billing", () => {
   it("shows what the logged hours leave to invoice, in the figures, the Ready card and the month", async () => {

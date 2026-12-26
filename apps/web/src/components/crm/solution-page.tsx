@@ -13,6 +13,7 @@ import { ProgressBar, SegmentedProgress } from "@alter-ego/ui/page/progress"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { StatusPill, TagList } from "@alter-ego/ui/page/status-pill"
 import { Timeline } from "@alter-ego/ui/page/timeline"
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { badgeVariants } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@alter-ego/ui/ui/dropdown-menu"
@@ -47,6 +48,7 @@ import { usePresent } from "@/hooks/use-present"
 import { useDeleteSolution, useSolutions, useUpdateSolution } from "@/hooks/use-solutions"
 import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
+import { lastAddress } from "@/hooks/use-view-params"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { contractUnit, countIn, engagementLabel, inContractUnit, isOverBudget } from "@/lib/engagements"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
@@ -226,6 +228,7 @@ export function SolutionPage({ id }: { id: string }) {
   const timecardsQuery = useTimecards(user?.id)
   const tasksQuery = useTasks(user?.id)
   const journalQuery = useJournal(user?.id)
+  useRecordTitle(solutionsQuery.data?.find((s) => s.id === id)?.name)
   const gate = pageState([solutionsQuery, clientsQuery, engagementsQuery, meetingsQuery, opportunitiesQuery, timecardsQuery, tasksQuery, journalQuery])
   if (gate) return gate
 
@@ -882,7 +885,8 @@ function SolutionBody({
       <PageHeader
         size="detail"
         back={{
-          href: href("/solutions"),
+          // Back to the list as it was left: its filters.
+          href: present ? href("/solutions") : lastAddress("/solutions"),
           label: t("solutions.title"),
           current: client?.name ?? t("solutions.unknownClient"),
           onNavigate: (e) => {

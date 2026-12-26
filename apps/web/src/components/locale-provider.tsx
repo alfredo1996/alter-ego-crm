@@ -2,6 +2,7 @@
 
 import { resolveLanguage, setAppLanguage, type AppLanguage } from "@alter-ego/kernel/locale"
 import { defaultLabels, KitLabelsProvider, type KitLabels } from "@alter-ego/ui/labels"
+import { useCurrentRecordTitle } from "@alter-ego/ui/record-title"
 import { usePathname } from "next/navigation"
 import { NextIntlClientProvider, useTranslations } from "next-intl"
 import { Fragment, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react"
@@ -33,12 +34,15 @@ function KitLabelsBridge({ children }: { children: ReactNode }) {
 function TabTitle({ skip }: { skip: boolean }) {
   const t = useTranslations()
   const path = usePathname() ?? ""
+  // A detail page's record, once it has loaded (useRecordTitle); the generic word until then.
+  const record = useCurrentRecordTitle()
   const [, first = "", second] = path.split("/")
   const slug = first as keyof (typeof catalogs)["en"]["nav"]["item"]
   let title = "Alter Ego"
   if (path === "/oauth/authorize") title = t("consent.title")
   else if (first === "upload") title = t("upload.title")
   else if (second && path.endsWith("/file")) title = t("tab.invoiceFile")
+  else if (second && record) title = record
   else if (second && first === "clients") title = t("tab.client")
   else if (second && first === "solutions") title = t("tab.solution")
   else if (second && first === "accounts") title = t("tab.account")

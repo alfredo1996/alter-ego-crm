@@ -15,7 +15,7 @@ import { cn } from "@alter-ego/ui/utils"
 import { format } from "date-fns"
 import { Flag, Plus } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
@@ -31,6 +31,7 @@ import { useOpportunities } from "@/hooks/use-opportunities"
 import { usePresent } from "@/hooks/use-present"
 import { useSolutions } from "@/hooks/use-solutions"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useViewParams } from "@/hooks/use-view-params"
 import { engagementLabel } from "@/lib/engagements"
 import {
   SOLUTION_STATUS,
@@ -278,7 +279,8 @@ export function SolutionCatalog() {
   const { data: opportunities = [] } = opportunitiesQuery
   const { data: timecards = [] } = timecardsQuery
   const router = useRouter()
-  const params = useSearchParams()
+  // Read through the hook so the address is remembered for the way back from a solution.
+  const [params] = useViewParams()
   // New Solution; a solution is edited on its own page.
   const [form, setForm] = useState(false)
   // The box holds what is typed; the URL follows it, so a keystroke never waits on the router.

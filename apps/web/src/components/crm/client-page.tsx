@@ -14,6 +14,7 @@ import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
 import { StatusPill, TagChip } from "@alter-ego/ui/page/status-pill"
 import { Timeline } from "@alter-ego/ui/page/timeline"
+import { useRecordTitle } from "@alter-ego/ui/record-title"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Checkbox } from "@alter-ego/ui/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -177,6 +178,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
     const burnDowns = computeBurnDown({ sources, allocations, fromMonth: currentMonth, months: HORIZON_MONTHS })
     return new Map(burnDowns.map((b) => [b.sourceId, b]))
   }, [own, clients, allocations, currentMonth])
+
+  useRecordTitle(clients.find((c) => c.id === clientId)?.name)
 
   const gate = pageState([
     clientsQuery,

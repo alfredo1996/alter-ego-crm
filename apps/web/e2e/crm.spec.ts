@@ -464,6 +464,44 @@ test.describe("CRM", () => {
       await expect(row).toContainText(contract)
     })
 
+    // #157: the filter is in the address, so leaving for the client and coming Back keeps it.
+    test("the board is still filtered by client after opening the client and going Back", async ({ page }) => {
+      const client = uniqueName("Filtered")
+      const title = uniqueName("Call back")
+      await navigateTo(page, "Clients", "/clients")
+      await page.getByRole("button", { name: "New Contract", exact: true }).click()
+      const form = page.getByRole("dialog", { name: "New Contract" })
+      await pickOrCreateClient(page, client)
+      await form.getByLabel("Name").fill(uniqueName("Sito"))
+      await form.getByRole("button", { name: /^create contract$/i }).click()
+      await expect(form).toBeHidden()
+
+      await navigateTo(page, "Tasks", "/tasks")
+      await page.getByRole("button", { name: "New Task" }).click()
+      const add = page.getByRole("dialog", { name: "New Task" })
+      await add.getByLabel("Client").click()
+      await page.getByRole("option", { name: client }).click()
+      await add.getByLabel("Title").fill(title)
+      await add.getByRole("button", { name: "Add Task" }).click()
+      await expect(add).toBeHidden()
+
+      const filter = page.getByRole("combobox", { name: "Client" })
+      await filter.click()
+      await page.getByRole("option", { name: client }).click()
+      await expect(page).toHaveURL(/\/tasks\?client=/)
+      const filtered = page.url()
+
+      await page.getByRole("button", { name: title, exact: true }).click()
+      await page.getByRole("dialog").getByRole("link", { name: client }).click()
+      await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible()
+      await expect(page).toHaveTitle(client)
+      await page.goBack()
+
+      await expect(page).toHaveURL(filtered)
+      await expect(filter).toContainText(client)
+      await expect(page.getByRole("article")).toHaveCount(1)
+    })
+
     // #164: a prospect with no contract could have no tasks at all.
     test("a client with no contract gets a client-level task, on the board, its card and its page", async ({ page }) => {
       const client = uniqueName("Prospect")

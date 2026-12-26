@@ -30,6 +30,7 @@ import { useCompanyExpenses } from "@/hooks/use-company-expenses"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTimecards } from "@/hooks/use-timecards"
+import { useViewParams } from "@/hooks/use-view-params"
 import { countedIn, liveAssignments, onContract, planOver } from "@/lib/assignment-plan"
 import { assignmentUsage } from "@/lib/assignments"
 import { earlierGapBlock, lastQuarterBlock } from "@/lib/collaborator-invoices"
@@ -78,7 +79,8 @@ export function CollaboratorsShell() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Collaborator | null>(null)
   const [deleting, setDeleting] = useState<Collaborator | null>(null)
-  const [filter, setFilter] = useState<Filter>("all")
+  const [params, go] = useViewParams()
+  const filter: Filter = (["active", "inactive"] as const).find((s) => s === params.get("status")) ?? "all"
   // No DialogTrigger: focus goes back by hand to the button that opened a dialog (a card's More).
   const opener = useRef<HTMLElement | null>(null)
   const restoreFocus = (event: Event) => {
@@ -189,7 +191,7 @@ export function CollaboratorsShell() {
           <StatusTabs
             aria-label={t("collaborators.tabs.aria")}
             value={filter}
-            onValueChange={(v) => setFilter(v as Filter)}
+            onValueChange={(v) => go({ status: v === "all" ? null : v })}
             items={[
               { value: "all", label: t("collaborators.tabs.all"), count: collaborators.length },
               { value: "active", label: t("collaborators.tabs.active"), count: active.length },

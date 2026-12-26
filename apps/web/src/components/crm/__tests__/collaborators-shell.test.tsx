@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { goTo } from "@/test-utils/next-address"
+
 import { CollaboratorsShell } from "../collaborators-shell"
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
@@ -341,5 +343,31 @@ describe("the New and Edit Collaborator dialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit Collaborator" })
     fireEvent.click(within(dialog).getByRole("switch", { name: "Active" }))
     expect(within(dialog).getByLabelText("Fixed cost preview")).toHaveTextContent("Q4 2026 €0 · 2026 €0 · Plan net, next 12 months -€9,000")
+  })
+})
+
+describe("the status tab is in the address", () => {
+  const tab = (name: RegExp) => screen.getByRole("tab", { name })
+
+  it("writes it, All leaving the address clean", async () => {
+    await show()
+    fireEvent.mouseDown(tab(/^Inactive/))
+    expect(window.location.search).toBe("?status=inactive")
+    fireEvent.mouseDown(tab(/^All/))
+    expect(window.location.search).toBe("")
+  })
+
+  it.each([
+    ["inactive", /^Inactive/, 1],
+    ["gone", /^All/, 4],
+  ])("opens ?status=%s", async (status, name, cards) => {
+    goTo(`/collaborators?status=${status}`)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CollaboratorsShell />
+      </QueryClientProvider>,
+    )
+    await waitFor(() => expect(names()).toHaveLength(cards))
+    expect(tab(name)).toHaveAttribute("aria-selected", "true")
   })
 })
