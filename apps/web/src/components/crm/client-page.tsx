@@ -12,10 +12,9 @@ import { pageState } from "@alter-ego/ui/page/page-state"
 import { SegmentedProgress } from "@alter-ego/ui/page/progress"
 import { SectionHeader } from "@alter-ego/ui/page/section-header"
 import { StatCard } from "@alter-ego/ui/page/stat-card"
-import { StatusPill, TagChip } from "@alter-ego/ui/page/status-pill"
+import { StatusPill } from "@alter-ego/ui/page/status-pill"
 import { Timeline } from "@alter-ego/ui/page/timeline"
 import { Button } from "@alter-ego/ui/ui/button"
-import { Checkbox } from "@alter-ego/ui/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import {
   DropdownMenu,
@@ -26,7 +25,7 @@ import {
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@alter-ego/ui/ui/table"
 import { cn } from "@alter-ego/ui/utils"
 import { format, lastDayOfMonth, subMonths } from "date-fns"
-import { Check, ChevronDown, ChevronRight, Mail, MoreHorizontal, Pencil, Phone, Plus, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronRight, Mail, MoreHorizontal, Pencil, Phone, Plus, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -46,6 +45,7 @@ import { SolutionCard } from "@/components/crm/solution-catalog"
 import { SolutionFormDialog } from "@/components/crm/solution-form-dialog"
 import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
+import { TaskRow } from "@/components/crm/task-row"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAuth } from "@/hooks/use-auth"
@@ -76,14 +76,14 @@ import {
 import { MEETING_HEALTH, firstLine, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
 import { STAGE_TONE, closestToSigning, isActionOverdue, isOpen, monthlyValue, opportunityValue, weightedMonthlyValue } from "@/lib/opportunities"
 import { filterSolutions, shortDay } from "@/lib/solutions"
-import { isTaskOverdue, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
+import { sortTasks, taskClientId } from "@/lib/tasks"
 import { sentenceCase } from "@/lib/translate"
 import { isModuleOn } from "@/modules"
 
 import type { ContractMargin } from "@/components/crm/contract-margin"
 import type { ContractUsage } from "@/lib/engagements"
 import type { BillingMonth, ClientBilling, InvoiceSuggestion } from "@/lib/invoices"
-import type { ContractUnit, Engagement, Invoice, Meeting, Opportunity, Task } from "@/types"
+import type { ContractUnit, Engagement, Invoice, Meeting, Opportunity } from "@/types"
 import type { ReactNode } from "react"
 
 /** Each summary section lists this many; a link or a toggle opens the rest. */
@@ -92,12 +92,6 @@ const SUMMARY_ROWS = 6
 /** Long enough to see most contracts run out; short enough to stay meaningful. */
 const HORIZON_MONTHS = 36
 const MONEY = "text-right tabular-nums whitespace-nowrap"
-/** A task's pill: sentence case like every pill here ("In progress" billing), where the board's headings are Title Case. */
-const TASK_PILL = {
-  todo: { tone: "neutral" },
-  doing: { tone: "warning" },
-  done: { tone: "success" },
-} as const
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0)
 const round = (n: number) => Math.round(n * 100) / 100
@@ -1115,67 +1109,6 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
         </button>
       )}
     </>
-  )
-}
-
-/** A task as a checklist row: done box, title (it opens the task), labels and contract, due date and column. */
-function TaskRow({
-  task,
-  contract,
-  onToggle,
-  onOpen,
-}: {
-  task: Task
-  contract: Engagement | undefined
-  onToggle: (done: boolean) => void
-  onOpen: () => void
-}) {
-  const t = useTranslations()
-  const status = statusOf(task)
-  const overdue = isTaskOverdue(task)
-  return (
-    <li className="flex items-start gap-3 px-[18px] py-3.5 sm:px-[22px]">
-      <Checkbox
-        className="mt-0.5"
-        checked={task.isDone}
-        aria-label={t(task.isDone ? "clientPage.task.reopen" : "clientPage.task.complete", { title: task.title })}
-        onCheckedChange={(checked) => onToggle(checked === true)}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={onOpen}
-            className={cn(
-              "rounded-sm text-left text-[15px] font-medium [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              task.isDone && "text-muted-foreground",
-            )}
-          >
-            {task.title}
-          </button>
-          {(task.labels.length > 0 || contract) && (
-            <div className="flex flex-wrap items-center gap-1.5 text-meta text-subtle-foreground">
-              {task.labels.map((label) => (
-                <TagChip key={label}>{label}</TagChip>
-              ))}
-              {contract && <span className="[overflow-wrap:anywhere]">{engagementLabel(contract)}</span>}
-            </div>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-3 max-sm:flex-row-reverse max-sm:justify-end">
-          {task.dueDate && (
-            <span className={cn("font-mono text-meta whitespace-nowrap", overdue ? "font-medium text-destructive" : "text-subtle-foreground")}>
-              {t(overdue ? "clientPage.task.overdue" : "clientPage.task.due", { date: shortDay(task.dueDate) })}
-            </span>
-          )}
-          <StatusPill tone={TASK_PILL[status].tone}>
-            {status === "done" && <Check aria-hidden className="mr-1 size-3" />}
-            {t(`clientPage.task.pill.${status}`)}
-          </StatusPill>
-        </div>
-      </div>
-    </li>
   )
 }
 

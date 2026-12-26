@@ -1,0 +1,177 @@
+/**
+ * The contract's page over the shared fixtures (lib/__tests__/contract-fixtures), on their day. The
+ * figures' maths is lib/__tests__/contract-page.test.ts; this is what the page shows and writes.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { ClientPage } from "@/components/crm/client-page"
+import { LocaleProvider } from "@/components/locale-provider"
+import { ASSIGNMENTS, CLOSED, COLLABORATORS, FUTURE, GRAPH, INVOICES, RETAINER, TIMECARDS, TODAY } from "@/lib/__tests__/contract-fixtures"
+import { useSettingsStore } from "@/stores/settings-store"
+
+import { ContractPage } from "../contract-page"
+
+const at = new Date(2026, 0, 1)
+const DATA: Record<string, unknown> = {}
+const writes = vi.hoisted(() => [] as unknown[][])
+const off = vi.hoisted(() => new Set<string>())
+
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/contracts/e1", useSearchParams: () => new URLSearchParams() }))
+vi.mock("@/lib/backend", () => ({
+  getBackend: () => ({
+    db: new Proxy({}, {
+      get: (_db, method) => (...args: unknown[]) => {
+        if (String(method).startsWith("update")) writes.push([method, ...args])
+        return Promise.resolve(DATA[String(method)] ?? [])
+      },
+    }),
+  }),
+}))
+vi.mock("@/modules", async (actual) => ({ ...(await actual<Record<string, unknown>>()), isModuleOn: (id: string) => !off.has(id) }))
+
+const PARAGRAPHS = "Rebuild the graph.\n\nTwo releases.\n\nThe third paragraph is folded."
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date(`${TODAY}T12:00:00`))
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
+beforeEach(() => {
+  Object.assign(DATA, {
+    getClients: [{ id: "c1", userId: "u1", name: "Acme", isActive: true, createdAt: at, updatedAt: at }],
+    getEngagements: [{ ...GRAPH, notes: PARAGRAPHS, summaryUpdatedAt: new Date(2026, 10, 30) }, RETAINER, FUTURE, CLOSED],
+    getTimecards: TIMECARDS,
+    getInvoices: INVOICES,
+    getAssignments: ASSIGNMENTS,
+    getCollaborators: COLLABORATORS,
+  })
+})
+afterEach(() => {
+  cleanup()
+  useSettingsStore.setState({ language: "en" })
+  off.clear()
+  writes.length = 0
+  for (const k of Object.keys(DATA)) delete DATA[k]
+})
+
+function mount(ui: React.ReactNode, language: "en" | "it" = "en") {
+  useSettingsStore.setState({ language })
+  render(
+    <LocaleProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>
+    </LocaleProvider>,
+  )
+}
+async function show(id: string, locale?: "en" | "it") {
+  mount(<ContractPage contractId={id} />, locale)
+  return within(await screen.findByRole("region", { name: locale === "it" ? "Numeri del contratto" : "Contract figures" }))
+}
+/** A StatCard's text, label first. */
+const card = (region: Awaited<ReturnType<typeof show>>, label: string) => region.getByText(label).parentElement!.textContent
+
+describe("ContractPage", () => {
+  it.each([
+    ["capped", "e1", ["Days left77 daysof 90 · runs out", "To invoice€1,820.00November · net", "Invoiced€3,900.002 invoices · 1 unpaid", "Margin so far91%€6,120.00 on €6,760.00 worked"]],
+    ["with no cap", "e2", ["Worked in December0 daysof 10 days planned", "To invoice€675.00November · net", "Invoiced€675.001 invoice · 1 unpaid", "Margin so far100%€1,350.00 on €1,350.00 worked"]],
+    ["not started", "e3", ["Days left60 daysof 60", "To invoice€0.00Starts in February", "Invoiced€0.00No invoices yet", "Contract value€32,40060 days × €540/day"]],
+    ["closed", "e4", ["Days left4 daysof 5", "To invoice€500.00September · net", "Invoiced€0.00No invoices yet", "Margin so far100%€500.00 on €500.00 worked"]],
+  ])("a contract %s shows its four numbers", async (_, id, expected) => {
+    const figures = await show(id)
+    const text = document.querySelector("[aria-label='Contract figures']")!.textContent
+    expect(figures).toBeDefined()
+    for (const part of expected) expect(text).toContain(part)
+  })
+
+  it("days left, to invoice and the quarter's margin are the client page's", async () => {
+    DATA.getEngagements = [GRAPH]
+    DATA.getInvoices = INVOICES.slice(0, 1)
+    mount(<ClientPage clientId="c1" />)
+    const summary = await screen.findByRole("region", { name: "Summary" })
+    const theirs = {
+      left: within(summary).getByText(/days left/i).parentElement!.querySelector("[data-slot=stat-value]")!.textContent,
+      toInvoice: within(summary).getByText("Next invoice").parentElement!.querySelector("[data-slot=stat-value]")!.textContent,
+      margin: document.body.textContent!.match(/(€[\d,.]+) on (€[\d,.]+) billed/)!.slice(1),
+    }
+    cleanup()
+
+    const figures = await show("e1")
+    expect(card(figures, "Days left")).toContain(theirs.left)
+    expect(card(figures, "To invoice")).toContain(theirs.toInvoice)
+    const quarter = screen.getByRole("button", { name: "Q4 2026" }).closest("tr")!
+    const cells = within(quarter).getAllByRole("cell").map((c) => c.textContent)
+    // The table rounds to euros; the client page's line does not.
+    const [margin, revenue] = theirs.margin.map((s) => `€${Math.round(Number(s.slice(1).replace(/,/g, ""))).toLocaleString("en-US")}`)
+    expect(cells).toContain(revenue)
+    expect(cells.some((c) => c!.startsWith(margin))).toBe(true)
+  })
+
+  it("folds a long summary until Read All", async () => {
+    await show("e1")
+    expect(screen.queryByText(/third paragraph/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Read All" }))
+    expect(screen.getByText(/third paragraph/)).toBeInTheDocument()
+    // Written on 30 November: the two days of 2 December came after.
+    expect(screen.getByText("Updated 30 Nov 2026 · 2 days worked since")).toBeInTheDocument()
+  })
+
+  it.each([
+    [20_000, 1],
+    [20_001, 0],
+  ])("a summary of %i characters writes %i times", async (length, times) => {
+    await show("e2")
+    fireEvent.click(screen.getByRole("button", { name: "Write Summary" }))
+    const dialog = within(screen.getByRole("dialog", { name: "Write Summary" }))
+    fireEvent.change(dialog.getByRole("textbox", { name: "Summary" }), { target: { value: "a".repeat(length) } })
+    fireEvent.submit(dialog.getByRole("textbox", { name: "Summary" }).closest("form")!)
+    if (times) await waitFor(() => expect(writes).toHaveLength(1))
+    else expect(await dialog.findByRole("alert")).toHaveTextContent("The summary is too long: 20001 of 20000 characters")
+    expect(writes).toHaveLength(times)
+  })
+
+  const menu = async (name: string, item: string) => {
+    fireEvent.pointerDown(screen.getByRole("button", { name: `More actions for ${name}` }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }))
+  }
+
+  it("Close asks to close even a contract with no hours, and does not offer to delete it", async () => {
+    await show("e3")
+    await menu("Phase 2", "Close Contract")
+    const dialog = within(await screen.findByRole("alertdialog", { name: "Close Contract" }))
+    expect(dialog.getByText("“Phase 2” takes no new hours after its last day.")).toBeInTheDocument()
+    expect(dialog.getByRole("button", { name: "Close Contract" })).toBeInTheDocument()
+  })
+
+  it("Reopen opens the contract with Active already on, writing nothing yet", async () => {
+    await show("e4")
+    await menu("Pilot", "Reopen Contract")
+    const dialog = within(await screen.findByRole("dialog"))
+    expect(dialog.getByRole("switch", { name: "Active" })).toBeChecked()
+    expect(writes).toHaveLength(0)
+  })
+
+  it("an unknown id is not found, with the way back", async () => {
+    mount(<ContractPage contractId="gone" />)
+    expect(await screen.findByText("Contract not found")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Back to Contracts" })).toHaveAttribute("href", "/contracts")
+  })
+
+  it("reads in Italian", async () => {
+    await show("e1", "it")
+    for (const name of ["Riepilogo", "Numeri", "Fatturazione", "Attività", "Condizioni"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument()
+    }
+    expect(screen.getByRole("button", { name: "Leggi tutto" })).toBeInTheDocument()
+  })
+
+  it("with Accounting off says nothing of invoices", async () => {
+    off.add("accounting")
+    await show("e1")
+    expect(screen.queryByRole("heading", { name: "Billing" })).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/invoice/i)
+  })
+})

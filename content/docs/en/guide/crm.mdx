@@ -47,7 +47,9 @@ Tools: `convert_to_engagement`, `create_contract`, `update_engagement`, `amend_c
 
 ## Contracts Timeline
 
-**Contracts** (`/contracts`) draws every contract of every client on one timeline. Click a bar for the contract's days and money by quarter. It shows each contract's health (green, yellow or red, from the latest call that states one), the days logged and left, and flags a contract that is **Nearly full**. **Show Pipeline** adds the open deals, not signed yet. **Earlier** and **Later** move the window. From a bar you can open the contract's client, its opportunity or its solution.
+**Contracts** (`/contracts`) draws every contract of every client on one timeline. Click a contract's name or bar to open its page; a deal's bar opens the pipeline. It shows each contract's health (green, yellow or red, from the latest call that states one), the days logged and left, and flags a contract that is **Nearly full**. **Show Pipeline** adds the open deals, not signed yet. **Earlier** and **Later** move the window.
+
+Each contract has a page of its own (`/contracts/<id>`): its summary (up to 20,000 characters), days left, what to invoice and what is invoiced, the margin, the figures by quarter and month, its invoices, solution, tasks and terms. **Create Invoice** opens on the month you picked. An invoice covering several contracts counts only this contract's part.
 
 Tools: `get_client` and `list_meetings` read the same health and calls.
 

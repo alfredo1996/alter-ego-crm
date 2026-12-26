@@ -56,7 +56,7 @@ import type { ContractUsage } from "@/lib/engagements"
 import type { BillingLine, PlannedMonth } from "@/lib/invoices"
 import type { Allocation, Client, ContractUnit, Engagement, Invoice, Meeting } from "@/types"
 
-export type ContractAction = "edit" | "amend" | "delete"
+export type ContractAction = "edit" | "amend" | "delete" | "close" | "reopen"
 
 /** What a card needs of the shared dialogs: open one, and whether its own is on its way or failed. */
 export interface ContractActions {
@@ -78,6 +78,7 @@ export function useContractActions({
   allocations,
   invoices,
   fallbackFocus,
+  onDeleted,
 }: {
   userId: string | undefined
   clients: Client[]
@@ -86,6 +87,8 @@ export function useContractActions({
   invoices: Invoice[]
   /** Where focus goes when the opener is gone (a closed contract folds away with its buttons). */
   fallbackFocus?: RefObject<HTMLElement | null>
+  /** The contract's own page leaves once it is gone. */
+  onDeleted?: () => void
 }) {
   const createClient = useCreateClient(userId)
   const createEngagement = useCreateEngagement(userId)
@@ -115,7 +118,8 @@ export function useContractActions({
     else fallbackFocus?.current?.focus()
   }
   const shown = (action: ContractAction) => (asked?.status === "open" && asked.action === action ? asked.engagement : null)
-  const deletingEngagement = shown("delete")
+  // Close Contract opens the same dialog as Delete, in its Close mode.
+  const deletingEngagement = shown("delete") ?? shown("close")
   // By id: after a Remove the dialog stays open on the contract as it now reads.
   const amending = engagements.find((e) => e.id === shown("amend")?.id) ?? null
   // Only the dialogs read the hours (past a new end, the rate lock, a delete, a reprice); a page that
@@ -125,7 +129,7 @@ export function useContractActions({
   function ask(action: ContractAction, engagement: Engagement, from: HTMLElement | null) {
     if (!userId) return
     opener.current = from
-    if (action === "edit") setEditingEngagement(engagement)
+    if (action === "edit" || action === "reopen") setEditingEngagement(engagement)
     const ask = ++asks.current
     const settle = (status: "open" | "failed") => setAsked((cur) => (cur?.ask === ask ? { ...cur, status } : cur))
     setAsked({ action, engagement, ask, status: "loading" })
@@ -158,14 +162,14 @@ export function useContractActions({
         timecards.filter((c) => c.engagementId === deletingEngagement.id).reduce((h, c) => h + c.hours, 0) * 100,
       ) / 100
     : 0
-  const closing = deletingHours > 0 && !!deletingEngagement?.isActive
+  const closing = !!deletingEngagement?.isActive && (deletingHours > 0 || asked?.action === "close")
   const hoursSentence = deletingEngagement
     ? t("contractCard.delete.hours", { name: engagementLabel(deletingEngagement), hours: deletingHours })
     : ""
   // What a closed contract keeps still counts, as the form and update_engagement warn: hours past
   // its last day bill once their day passes (no last day: all of them), plan rows past its month stay revenue.
   const lastDay =
-    !deletingEngagement || deletingHours === 0
+    !deletingEngagement || (deletingHours === 0 && !closing)
       ? null
       : closing
         ? closingEndDate(deletingEngagement, isoDate(new Date()))
@@ -200,7 +204,8 @@ export function useContractActions({
       </p>
 
       <EngagementFormDialog
-        open={engagementFormOpen || !!shown("edit")}
+        open={engagementFormOpen || !!shown("edit") || !!shown("reopen")}
+        reopen={asked?.action === "reopen"}
         onOpenChange={(open) => {
           if (open) return
           setEngagementFormOpen(false)
@@ -243,10 +248,12 @@ export function useContractActions({
         onCloseAutoFocus={restoreFocus}
         title={closing ? t("contractCard.close") : t("contractCard.deleteContract")}
         description={
-          deletingHours === 0
+          deletingHours === 0 && !closing
             ? t("contractCard.delete.leaves")
             : closeError
-              ? `${hoursSentence} ${closeError}`
+              ? deletingHours === 0 ? closeError : `${hoursSentence} ${closeError}`
+            : closing && deletingHours === 0
+              ? t("contractPage.closeHint", { name: engagementLabel(deletingEngagement!), leftover: leftoverSentence })
             : closing
               ? t("contractCard.delete.closeIt", { sentence: hoursSentence, leftover: leftoverSentence })
               : t("contractCard.delete.closedAlready", { sentence: hoursSentence, leftover: leftoverSentence })
@@ -256,9 +263,12 @@ export function useContractActions({
         pendingLabel={closing ? t("contractCard.closing") : undefined}
         onConfirm={
           !deletingEngagement ? undefined
-          : deletingHours === 0 ? () =>
+          : deletingHours === 0 && !closing ? () =>
               deleteEngagement.mutate(deletingEngagement.id, {
-                onSuccess: () => setAsked(null),
+                onSuccess: () => {
+                  setAsked(null)
+                  onDeleted?.()
+                },
                 // Hours logged since the click: the adapter refused. The action has closed the
                 // dialog, so fetch them again and reopen it, as Close.
                 onError: () => ask("delete", deletingEngagement, opener.current),

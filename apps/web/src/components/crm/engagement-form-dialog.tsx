@@ -88,6 +88,8 @@ interface Props {
   timecards?: Timecard[]
   /** Prefill for a contract being created from a won opportunity. */
   prefill?: Partial<FormValues> | null
+  /** Opens with Active already on, as the switch would leave it: nothing is written until Save. */
+  reopen?: boolean
   clients: Client[]
   onCreateClient: (name: string) => Promise<string>
   onSubmit: (values: FormValues) => void
@@ -103,6 +105,7 @@ export function EngagementFormDialog({
   allocations = [],
   timecards = [],
   prefill,
+  reopen = false,
   clients,
   onCreateClient,
   onSubmit,
@@ -235,11 +238,12 @@ export function EngagementFormDialog({
               endDate: engagement.endDate,
               isActive: engagement.isActive,
               notes: engagement.notes,
+              ...(reopen && { isActive: true, ...endFields(null) }),
             }
           : { ...EMPTY, ...prefill, unit: prefill?.unit ?? "day" },
       ),
     )
-  }, [open, engagement, prefill, form])
+  }, [open, engagement, prefill, reopen, form])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -539,10 +543,11 @@ export function EngagementFormDialog({
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("consulting.common.notes")}</FormLabel>
+                  <FormLabel>{t("contractForm.summary")}</FormLabel>
                   <FormControl>
                     <Textarea
                       rows={2}
+                      className="max-h-48"
                       value={field.value ?? ""}
                       onChange={(e) => field.onChange(e.target.value || null)}
                     />

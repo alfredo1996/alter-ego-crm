@@ -4,7 +4,7 @@ import { marginTable } from "@/lib/assignments"
 import { contractFigures } from "@/lib/contract-page"
 import { toRevenueSources, computeBurnDown, resolveAllocationGrid } from "@/lib/engagement-burndown"
 import { contractRemaining, contractUsage } from "@/lib/engagements"
-import { clientBilling } from "@/lib/invoices"
+import { clientBilling, contractBilling } from "@/lib/invoices"
 
 import { ASSIGNMENTS, CLOSED, COLLABORATORS, ENGAGEMENTS, FUTURE, GRAPH, INVOICES, RETAINER, TIMECARDS, TODAY } from "./contract-fixtures"
 
@@ -74,5 +74,27 @@ describe("contractFigures", () => {
     const months = figures(GRAPH).months
     expect(months.find((m) => m.yearMonth === "2026-12")).toMatchObject({ toInvoice: 0, logged: 2, value: 4160 })
     expect(months.find((m) => m.yearMonth === "2027-01")).toMatchObject({ planned: 8, logged: 0, value: 0, cost: 0 })
+  })
+})
+
+describe("contractBilling: a month's invoice between a client's contracts", () => {
+  const at = new Date(2026, 0, 1)
+  const contract = (id: string, defaultDaysPerMonth = 4) => ({ ...RETAINER, id, defaultDaysPerMonth, startMonth: "2026-10" })
+  const worked = (id: string, hours: number) => ({ ...TIMECARDS[0], id, engagementId: id, date: "2026-10-05", hours })
+  const bill = (yearMonth: string, amount: number, fromMonth: string | null = null) => ({ ...INVOICES[0], id: yearMonth, yearMonth, fromMonth, amount, createdAt: at })
+  const split = (engagements: (typeof ENGAGEMENTS)[number][], timecards: (typeof TIMECARDS)[number][], invoices: (typeof INVOICES)[number][]) =>
+    engagements.map((engagement) => {
+      const planned = (id: string) => engagements.find((e) => e.id === id)!.defaultDaysPerMonth
+      const { bills } = contractBilling({ engagement, engagements, timecards, invoices, planned, today: TODAY })
+      return Math.round(bills.reduce((s, b) => s + b.part, 0) * 100) / 100
+    })
+
+  it.each([
+    ["by what each logged", [contract("a"), contract("b")], [worked("a", 24), worked("b", 8)], [bill("2026-10", 4000)], [3000, 1000]],
+    ["a period invoice over months without hours, to the only contract", [contract("a")], [worked("a", 16)], [bill("2026-12", 6000, "2026-10")], [6000]],
+    ["a month nobody logged, by planned days, the last taking the remainder", [contract("a"), contract("b", 8)], [], [bill("2026-11", 1000)], [333.33, 666.67]],
+    ["equal contracts without losing a cent", [contract("a"), contract("b"), contract("c")], [worked("a", 8), worked("b", 8), worked("c", 8)], [bill("2026-10", 1000)], [333.33, 333.33, 333.34]],
+  ])("splits %s", (_, engagements, timecards, invoices, expected) => {
+    expect(split(engagements, timecards, invoices)).toEqual(expected)
   })
 })
