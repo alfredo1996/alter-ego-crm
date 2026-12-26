@@ -286,11 +286,16 @@ describe("the board's view is in the address", () => {
     expect(titles(column("To Do"))).toEqual(["Draft Graph RAG proposal"])
   })
 
-  it.each(["client=nope", "contract=nope", "label=nope", "column=nope"])("reads %s as All", async (query) => {
+  it.each(["client=nope", "contract=nope", "label=nope", "column=nope", "client=c1&contract=e2"])("reads %s as All", async (query) => {
+    // Another client's contract is as unknown as a made-up one.
+    DATA.getEngagements = [contract("e1", "c1", "Product Graph"), contract("e2", "c2", "Forecasting")]
     goTo(`/tasks?${query}`)
     await show()
-    expect(titles(column("To Do"))).toEqual(["Book forecasting intro call", "Draft Graph RAG proposal"])
-    expect(chosen("Client")).toHaveTextContent("Client: All")
+    const own = query.startsWith("client=c1")
+    if (own) expect(column("In Progress")).toHaveTextContent("Load store hierarchy")
+    else expect(titles(column("To Do"))).toEqual(["Book forecasting intro call", "Draft Graph RAG proposal"])
+    expect(chosen("Client")).toHaveTextContent(own ? "Nordwind Retail S.p.A." : "Client: All")
+    expect(chosen("Contract")).toHaveTextContent("Contract: All")
     expect(screen.getByRole("tab", { name: /To Do/ })).toHaveAttribute("aria-selected", "true")
   })
 })

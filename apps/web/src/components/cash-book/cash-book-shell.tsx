@@ -91,7 +91,7 @@ type Dialog =
 const sum = (values: number[]) => round2(values.reduce((s, v) => s + v, 0))
 
 const TABS = ["movements", "summary", "centres", "owed", "chase"]
-const YEAR_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
+const YEAR_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/
 
 /**
  * The company's cash book: each account's balance and whether it matches the

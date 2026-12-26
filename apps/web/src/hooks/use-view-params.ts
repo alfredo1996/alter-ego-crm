@@ -21,7 +21,11 @@ export function useViewParams() {
   const pathname = usePathname()
   const search = params.toString()
   useEffect(() => {
-    lastSearch.set(pathname, search)
+    // The view only: Present is the current page's, and an old link's ?solution= would redirect away again.
+    const view = new URLSearchParams(search)
+    view.delete("present")
+    view.delete("solution")
+    lastSearch.set(pathname, view.toString())
   }, [pathname, search])
   // The native history, which Next keeps in step with useSearchParams: nothing is asked of the server (router.replace
   // could turn a query-only change into a full page load), and a second write in a row reads the first.

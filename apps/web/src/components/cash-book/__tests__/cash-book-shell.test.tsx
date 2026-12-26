@@ -777,7 +777,7 @@ describe("CashBookShell, costs and loans", () => {
     cleanup()
 
     // An unknown tab, or a month that is not one: the page's own start.
-    for (const search of ["?tab=ledger&month=2026-13", "?month=2026-00", "?month=sept&account=nope"]) {
+    for (const search of ["?tab=ledger&month=2026-13", "?month=2026-00", "?month=9999-12", "?month=0000-01", "?month=sept&account=nope"]) {
       goTo(`/cash-book${search}`)
       await show()
       expect(screen.getByRole("tab", { name: "Movements" })).toHaveAttribute("aria-selected", "true")

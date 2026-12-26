@@ -261,6 +261,12 @@ it("says the client's name for the tab's title, and nothing for one it does not 
   await renderPage("c1", "Acme")
   expect(title.result.current).toBe("Acme")
   cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ClientPage clientId="nope" />
+    </QueryClientProvider>,
+  )
+  await screen.findByText("Client not found.")
   expect(renderHook(() => useCurrentRecordTitle()).result.current).toBeNull()
 })
 

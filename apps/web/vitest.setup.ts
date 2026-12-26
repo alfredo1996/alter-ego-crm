@@ -14,7 +14,8 @@ afterAll(cancelWindowTimers)
 // The address a page keeps its view in: live in every test, and back to "/" after each.
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  ...(await import("./src/test-utils/next-address")),
+  // It reads `window` as it loads: a node-environment test gets the real module.
+  ...(typeof window === "undefined" ? {} : await import("./src/test-utils/next-address")),
 }))
 afterEach(() => {
   if (typeof window !== "undefined") window.history.replaceState(null, "", "/")

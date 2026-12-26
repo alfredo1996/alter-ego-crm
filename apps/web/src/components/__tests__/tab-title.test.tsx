@@ -85,6 +85,17 @@ describe("tab title", () => {
     expect(document.title).toBe(word)
   })
 
+  // The title's getter collapses spaces: a name written as stored would never equal it, and the observer would loop.
+  it("writes a record's name with its spaces collapsed", () => {
+    function Page() {
+      useRecordTitle(" Nordwind \n Retail ")
+      return null
+    }
+    pathname = "/clients/c1"
+    render(<LocaleProvider><Page /></LocaleProvider>)
+    expect(document.title).toBe("Nordwind Retail")
+  })
+
   it("leaves the docs to their own title", () => {
     document.title = "Docs page"
     show("/en/docs/start", "it")

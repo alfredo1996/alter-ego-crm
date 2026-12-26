@@ -1087,3 +1087,22 @@ it("goes back to the list as it was filtered", async () => {
   await show()
   expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", "/solutions?status=building")
 })
+
+it.each([
+  // Left presenting, then stopped on the solution's page.
+  ["status=building&present=1", "", "/solutions?status=building"],
+  // Presenting on the solution's page, the list left filtered.
+  ["status=building", "?present=1", "/solutions?status=building&present=1"],
+])("goes back from a list left at %s, the page at '%s', to %s, Discard Changes too", async (list, page, back) => {
+  Object.assign(nav, { path: "/solutions", search: list })
+  renderHook(() => useViewParams()).unmount()
+  Object.assign(nav, { path: "/solutions/s4", search: page })
+  await show()
+  expect(screen.getByRole("link", { name: "Back to Solutions" })).toHaveAttribute("href", back)
+  if (page) return
+  fireEvent.click(button("Add Entity"))
+  fireEvent.click(screen.getByRole("link", { name: "Back to Solutions" }))
+  const ask = await screen.findByRole("alertdialog", { name: "Discard Changes" })
+  fireEvent.click(within(ask).getByRole("button", { name: "Discard Changes" }))
+  expect(push).toHaveBeenCalledWith(back)
+})

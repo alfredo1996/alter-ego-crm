@@ -185,3 +185,11 @@ it.each([
   expect(screen.getByRole("button", { name: pipeline })).toBeInTheDocument()
   expect(within(screen.getByRole("region", { name: "Contract detail" })).getByRole("heading", { name: picked })).toBeInTheDocument()
 })
+
+it("on a phone, a pick that is not on screen opens no sheet", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+  goTo("/contracts?pick=nope")
+  await show()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  vi.unstubAllGlobals()
+})

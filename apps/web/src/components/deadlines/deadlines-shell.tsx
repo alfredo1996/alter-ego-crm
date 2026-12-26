@@ -17,7 +17,7 @@ import { isValid, parseISO } from "date-fns"
 import { ArrowRight, Check, ChevronDown, CircleCheck, Plus, Undo2 } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
 import { InvoiceSheet, type InvoiceSheetState } from "@/components/crm/invoice-sheet"
@@ -116,13 +116,13 @@ export function DeadlinesShell() {
   const [search, setSearch] = useState("")
   const [allDone, setAllDone] = useState(false)
   const toOverdue = useRef(false)
-  useEffect(() => {
-    if (!toOverdue.current || view !== "list") return
-    const section = document.getElementById("overdue")
-    if (!section) return
+  // The overdue section's ref, and called for one already there: Radix mounts the list after the view has changed.
+  const showOverdue = (section: HTMLElement | null) => {
+    if (!section || !toOverdue.current) return
     toOverdue.current = false
+    section.focus({ preventScroll: true })
     section.scrollIntoView()
-  })
+  }
   const id = useId()
 
   const today = formatDate(new Date(), "yyyy-MM-dd", "en")
@@ -339,13 +339,12 @@ export function DeadlinesShell() {
             next={next}
             overdue={overdueItems(items, today)}
             // The strip shows on both views and counts past the filters: the link first brings
-            // back the list and every row, so #overdue is on the page when the browser scrolls.
+            // back the list and every row.
             onOverdue={() => {
               flushSync(() => setSearch(""))
-              // The address moves after the browser has looked for #overdue: the effect above scrolls then.
-              if (view === "list" && !source) return
               toOverdue.current = true
-              go({ view: null, source: null })
+              showOverdue(document.getElementById("overdue"))
+              if (view !== "list" || source) go({ view: null, source: null })
             }}
           />
         )}
@@ -368,6 +367,8 @@ export function DeadlinesShell() {
                   <section
                     key={group.key}
                     id={group.key === "overdue" ? "overdue" : undefined}
+                    ref={group.key === "overdue" ? showOverdue : undefined}
+                    tabIndex={group.key === "overdue" ? -1 : undefined}
                     aria-labelledby={headingId}
                     className="scroll-mt-20"
                   >
@@ -523,7 +524,11 @@ function NextDaysStrip({
         {next.overdue > 0 ? (
           <a
             href="#overdue"
-            onClick={onOverdue}
+            // No native jump: its history entry has no state of Next's, so Back to it would not change the page.
+            onClick={(e) => {
+              e.preventDefault()
+              onOverdue()
+            }}
             className="flex min-w-0 flex-col gap-0.5 rounded-md hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {overdueFigure}

@@ -868,5 +868,39 @@ test.describe("CRM", () => {
       await page.getByRole("alertdialog", { name: "Delete Deadline" }).getByRole("button", { name: "Delete", exact: true }).click()
       await expect(renamed).toHaveCount(0)
     })
+
+    // #157: the Overdue link scrolls in code. The browser's own jump left an entry that Back could not leave.
+    test("the Overdue link brings the overdue rows up from the calendar, and Back still changes the page", async ({ page }) => {
+      await navigateTo(page, "Deadlines", "/deadlines")
+      await page.evaluate(
+        async (title) => {
+          const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+          const u = (await backend.auth.getCurrentUser())!.id
+          const add = (days: number) =>
+            backend.db.createCompanyDeadline(u, { title: `${title} ${days}`, date: new Date(Date.now() + days * 864e5), kind: "admin", amount: null, notes: null })
+          // One late, and enough after it that the page can scroll the group to its top.
+          for (const days of [-3, 40, 41, 42, 43, 44, 45, 46, 47]) await add(days)
+        },
+        uniqueName("Late"),
+      )
+      // A client-side round trip reads them.
+      await navigateTo(page, "Tasks", "/tasks")
+      await navigateTo(page, "Deadlines", "/deadlines")
+      await page.setViewportSize({ width: 1280, height: 420 })
+
+      await page.getByRole("tab", { name: "Calendar" }).click()
+      await page.getByRole("region", { name: "Next 30 days" }).getByRole("link", { name: /^Overdue/ }).click()
+      const overdue = page.getByRole("region", { name: "Overdue" })
+      await expect(overdue).toBeFocused()
+      // scroll-mt-20: 80px under the window's top; unscrolled it sits far lower.
+      await expect.poll(() => overdue.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(120)
+      await expect(page).toHaveURL("/deadlines")
+
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await navigateTo(page, "Tasks", "/tasks")
+      await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible()
+      await page.goBack()
+      await expect(page.getByRole("heading", { level: 1, name: "Deadlines" })).toBeVisible()
+    })
   })
 })

@@ -879,14 +879,16 @@ function SolutionBody({
     </ContentCard>
   )
 
+  // Back to the list as it was left: its filters, presenting if this page is.
+  const back = href(lastAddress("/solutions"))
+
   return (
     <div className="flex flex-col gap-6 sm:gap-7">
       {present && <PresentBanner />}
       <PageHeader
         size="detail"
         back={{
-          // Back to the list as it was left: its filters.
-          href: present ? href("/solutions") : lastAddress("/solutions"),
+          href: back,
           label: t("solutions.title"),
           current: client?.name ?? t("solutions.unknownClient"),
           onNavigate: (e) => {
@@ -1228,7 +1230,7 @@ function SolutionBody({
         confirmLabel={t("solutionPage.discard.title")}
         cancelLabel={t("solutionPage.discard.keep")}
         isPending={false}
-        onConfirm={() => router.push("/solutions")}
+        onConfirm={() => router.push(back)}
       />
     </div>
   )

@@ -5,7 +5,7 @@
  */
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { client, contract } from "@/components/crm/__tests__/solution-fixtures"
@@ -194,7 +194,12 @@ describe("the Deadlines list", () => {
 
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Calendar" }))
     expect(screen.queryByRole("region", { name: "Overdue" })).toBeNull()
-    fireEvent.click(overdueLink())
+    // The browser's own jump would leave a history entry Next cannot go Back to, so the page scrolls itself.
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView")
+    expect(fireEvent.click(overdueLink())).toBe(false)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0]).toBe(region("Overdue"))
+    expect(region("Overdue")).toHaveFocus()
     expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true")
     expect(rowNames("Overdue")).toHaveLength(2)
 
@@ -203,6 +208,16 @@ describe("the Deadlines list", () => {
     fireEvent.click(overdueLink())
     expect(search()).toHaveValue("")
     expect(rowNames("Overdue")).toHaveLength(2)
+
+    // Already on the list, the section is there: it scrolls at once, a source filter or not.
+    for (const source of ["", "?source=task"]) {
+      act(() => goTo(`/deadlines${source}`))
+      scroll.mockClear()
+      fireEvent.click(overdueLink())
+      expect(scroll).toHaveBeenCalledTimes(1)
+      expect(window.location.search).toBe("")
+    }
+    scroll.mockRestore()
   })
 
   it("narrows to a search over titles and clients, and says when nothing matches", async () => {

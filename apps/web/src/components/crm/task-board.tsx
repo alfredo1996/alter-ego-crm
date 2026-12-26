@@ -169,9 +169,9 @@ export function TaskBoard() {
   // An id or a label the page does not know is All.
   const known = (key: string, values: string[]) => values.find((v) => v === params.get(key)) ?? ALL
   const clientId = known("client", clientOptions.map((c) => c.id))
-  const engagementId = known("contract", [NO_CONTRACT, ...engagements.map((e) => e.id)])
   const engagementOptions =
     clientId === ALL ? engagements : engagements.filter((e) => e.clientId === clientId)
+  const engagementId = known("contract", [NO_CONTRACT, ...engagementOptions.map((e) => e.id)])
   const labels = usedLabels(tasks)
   const label = known("label", labels)
   const visible = filterBoardTasks(tasks, engagements, clientId, engagementId, label, search)

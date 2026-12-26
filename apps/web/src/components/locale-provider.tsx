@@ -48,6 +48,9 @@ function TabTitle({ skip }: { skip: boolean }) {
   else if (second && first === "accounts") title = t("tab.account")
   // Only a section's own page: /invoices/xyz and /settings/foo are not-found pages, and the nested routes are all named above.
   else if (!second && t.has(`nav.item.${slug}`)) title = t(`nav.item.${slug}`)
+  // As the getter reads it back (spaces trimmed and collapsed): a record's name as stored would never compare
+  // equal, and each write would call the observer again, for ever.
+  title = title.replace(/[\t\n\f\r ]+/g, " ").trim()
   useEffect(() => {
     if (skip) return
     const write = () => {
