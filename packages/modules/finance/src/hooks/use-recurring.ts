@@ -62,13 +62,10 @@ export function useGenerateDue(userId: string | undefined) {
         })
       return posting
     },
-    onSuccess: (generated) => {
-      // The next dates moved, even when another device had posted the transactions already.
-      queryClient.invalidateQueries({ queryKey: RECURRING_KEY })
-      if (generated.length > 0) {
-        for (const key of ["transactions", "accounts", "dashboard", "reports"]) {
-          queryClient.invalidateQueries({ queryKey: [key] })
-        }
+    onSuccess: () => {
+      // All of them, even when nothing came back: another tab or device may have posted it all.
+      for (const key of ["recurring", "transactions", "accounts", "dashboard", "reports"]) {
+        queryClient.invalidateQueries({ queryKey: [key] })
       }
     },
   })

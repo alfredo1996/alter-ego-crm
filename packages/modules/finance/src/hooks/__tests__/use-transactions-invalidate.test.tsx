@@ -7,9 +7,11 @@ import { useCreateTransaction, useDeleteTransaction, useUpdateTransaction } from
 
 import type { ReactNode } from "react"
 
+const generateDue = vi.hoisted(() => vi.fn())
+
 vi.mock("../../host", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getBackend: () => ({ db: { createTransaction: vi.fn(), updateTransaction: vi.fn(), deleteTransaction: vi.fn(), generateDue: vi.fn(async () => [{ id: "t" }]) } }),
+  getBackend: () => ({ db: { createTransaction: vi.fn(), updateTransaction: vi.fn(), deleteTransaction: vi.fn(), generateDue } }),
 }))
 
 describe("one transaction written", () => {
@@ -29,7 +31,11 @@ describe("one transaction written", () => {
 })
 
 describe("due bills posted", () => {
-  it("leaves the cached rules, transactions, accounts, Dashboard and Reports stale", async () => {
+  it.each([
+    ["by this tab", [{ id: "t" }]],
+    ["by another tab or device first", []],
+  ])("%s: leaves the cached rules, transactions, accounts, Dashboard and Reports stale", async (_, posted) => {
+    generateDue.mockResolvedValue(posted)
     localStorage.clear()
     const client = new QueryClient()
     const keys = ["recurring", "transactions", "accounts", "dashboard", "reports"]

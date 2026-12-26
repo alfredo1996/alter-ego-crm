@@ -42,13 +42,15 @@ describe("DashboardShell, daily writes", () => {
     const getCategories = vi.spyOn(db, "getCategories")
     // The once-a-day net worth snapshot reads the accounts itself; this test counts the page's reads.
     vi.spyOn(db, "takeSnapshot").mockResolvedValue({ id: "s", userId: "u1", date: new Date(), totalAssets: 0, totalLiabilities: 0, netWorth: 0 })
+    // The due bills run refreshes what it may have changed, so it is left out of the count: already done today.
+    localStorage.setItem(`alter-ego-generate-due-${isoDate(new Date())}`, "1")
     renderShell()
     await screen.findByRole("heading", { name: "Dashboard" })
     // The dashboard read both; its own hooks and the dialogs reuse them.
     expect(getAccounts).toHaveBeenCalledTimes(1)
     expect(getCategories).toHaveBeenCalledTimes(1)
     expect(db).not.toHaveProperty("takeAccountBalanceSnapshots")
-    // The page remembers two things: today's net worth snapshot is taken, and today's due bills are posted.
+    // The page remembers today's net worth snapshot, next to the due bills mark.
     await waitFor(() => expect(Object.keys(localStorage).sort()).toEqual([`alter-ego-generate-due-${isoDate(new Date())}`, `alter-ego-snapshot-${isoDate(new Date())}`]))
   })
 })

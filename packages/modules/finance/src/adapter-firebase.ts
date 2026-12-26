@@ -1152,12 +1152,13 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
         const ruleRef = docRef(userId, "recurring", found.id)
 
         for (;;) {
+          let seen: Date | undefined
           const posted = await runTransaction(getDb(), async (t) => {
             const snap = await t.get(ruleRef)
             if (!snap.exists()) return null
             const rule = mapRecurringTransaction(docData(snap))
             if (!isDue(rule)) return null
-            const nextDue = rule.nextDueDate
+            const nextDue = (seen = rule.nextDueDate)
             const key = `${rule.id}:${format(nextDue, "yyyy-MM-dd")}`
 
             // Entries posted before this date moved with them (or by an older app) are found by their key.
@@ -1221,7 +1222,16 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
               updatedAt: now(),
             })
             return { ref }
-          }).catch(plainOffline)
+          }).catch(async (err) => {
+            // Losing to another session is not a failure: with many dates due it wins all five
+            // attempts. Go round again if the rule has moved on; each time it has, so this ends.
+            if (err?.code === "failed-precondition" || err?.code === "aborted") {
+              const latest = await getDoc(ruleRef)
+              const moved = !latest.exists() || mapRecurringTransaction(docData(latest)).nextDueDate > seen!
+              if (moved) return { ref: null }
+            }
+            return plainOffline(err)
+          })
 
           if (!posted) break
           if (posted.ref) generated.push(mapTransaction(docData(await readBack(posted.ref))))

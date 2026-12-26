@@ -511,6 +511,20 @@ export function describeFinanceContract(get: () => FinanceContractDeps) {
         expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 10))
       })
 
+      // What an interrupted run of an older version leaves: the entries, and a date that never moved on.
+      it("generateDue does not post again what is already there when the rule's date is behind", async () => {
+        const { account, rule } = await threeDue("Posted before")
+        await db.generateDue(userId, new Date(2026, 2, 20))
+        await db.updateRecurringTransaction(userId, rule.id, { nextDueDate: new Date(2026, 0, 10) })
+
+        const posted = await db.generateDue(userId, new Date(2026, 2, 20))
+
+        expect(posted.filter((t) => t.description === "Posted before")).toEqual([])
+        expect(await db.getRecurringHistory(userId, rule.id)).toHaveLength(3)
+        expect((await db.getAccount(userId, account.id))?.balance).toBe(700)
+        expect((await db.getRecurringTransaction(userId, rule.id))?.nextDueDate).toEqual(new Date(2026, 3, 10))
+      })
+
       it("generateDue posts the rule of an account that is gone and does not stop there", async () => {
         const gone = await threeDue("Account gone")
         await db.deleteAccount(userId, gone.account.id)
