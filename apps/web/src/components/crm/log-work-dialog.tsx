@@ -13,7 +13,7 @@ import { useMemo, useRef, useState } from "react"
 import { useCreateJournalEntry, useUpdateJournalEntry } from "@/hooks/use-journal"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
-import { byMoment, linkOptions, replacementOf } from "@/lib/journal-threads"
+import { byMoment, linkOptions, replaceOptions } from "@/lib/journal-threads"
 import { entryName, linesOf, stepNumberOf } from "@/lib/solution-journal"
 import { nowStep } from "@/lib/solutions"
 import { JOURNAL_LINE_MAX, JOURNAL_TEXT_MAX, journalEntrySchemas } from "@/types/schemas"
@@ -77,17 +77,18 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const solutionId = editing ? editing.solutionId : solution.id
   // What it already points at stays offered, wherever that entry is now, until the contract changes:
   // the adapters then check the pointer again.
-  const options = (key: "follows" | "replaces", offered: (e: JournalEntry) => boolean) => {
+  const options = (key: "follows" | "replaces") => {
     const kept = engagementId === editing?.engagementId ? editing[key] : null
-    const near = new Set(linkOptions(entries, { engagementId, solutionId }, editing?.id ?? null, key).filter(offered).map((e) => e.id))
+    const offer = key === "follows" ? linkOptions : replaceOptions
+    const near = new Set(offer(entries, { engagementId, solutionId }, editing?.id ?? null).map((e) => e.id))
     return entries.filter((e) => e.id !== editing?.id && (near.has(e.id) || e.id === kept)).sort((a, b) => byMoment(b, a))
   }
-  const followOptions = options("follows", () => true)
-  const replaceOptions = options("replaces", (e) => e.kind === "decision" && !replacementOf(entries.filter((x) => x.id !== editing?.id), e.id))
+  const followOptions = options("follows")
+  const replacedOptions = options("replaces")
   // A pick the contract no longer allows reads as none.
   const picked = (value: string, list: JournalEntry[]) => (list.some((e) => e.id === value) ? value : NONE)
   const followsId = picked(follows, followOptions)
-  const replacesId = picked(replaces, replaceOptions)
+  const replacesId = picked(replaces, replacedOptions)
 
   const editTitle = { work: t("titleEdit"), decision: t("titleDecision"), event: t("titleEvent") }
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
@@ -219,7 +220,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>{t("nothing")}</SelectItem>
-                {replaceOptions.map((e) => (
+                {replacedOptions.map((e) => (
                   <SelectItem key={e.id} value={e.id}>
                     {entryName(e)}
                   </SelectItem>
