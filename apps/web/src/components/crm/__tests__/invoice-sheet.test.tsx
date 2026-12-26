@@ -488,7 +488,7 @@ describe("InvoiceSheet: Credit Note", () => {
 
 describe("amountParts", () => {
   const month = (yearMonth: string, logged: number, invoiced: number) =>
-    ({ yearMonth, logged, invoiced, partlyLogged: false }) as BillingMonth
+    ({ yearMonth, logged, invoiced, provisional: 0, covering: [], partlyLogged: false }) as unknown as BillingMonth
 
   it("says nothing more when the hours are the whole suggestion", () => {
     expect(amountParts([month("2026-09", 14000, 0)], 14000, "2026-10")).toBeNull()
@@ -504,6 +504,13 @@ describe("amountParts", () => {
     expect(amountParts([month("2026-10", 500, 0), month("2026-09", 1000, 0)], 400, "2026-10")).toBe(
       "Hours €1,000.00 − €600.00 covered by invoices on other months = €400.00",
     )
+  })
+})
+
+describe("amountParts with a provisional part", () => {
+  it("calls it provisional, not covered by invoices on other months", () => {
+    const month = { yearMonth: "2026-10", logged: 5000, invoiced: 3000, provisional: 2000, covering: [{ number: "5/2026" }], partlyLogged: false } as BillingMonth
+    expect(amountParts([month], 0, "2026-12")).toBe("Hours €5,000.00 − other invoices €3,000.00 − €2,000.00 provisional, to come from 5/2026 = €0.00")
   })
 })
 

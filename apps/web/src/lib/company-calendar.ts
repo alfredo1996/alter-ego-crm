@@ -13,7 +13,7 @@ import { addDays, endOfMonth, endOfWeek, lastDayOfMonth } from "date-fns"
 
 import { english, say } from "@/lib/translate"
 
-import { invoiceClientId, invoiceTotal } from "./invoices"
+import { invoiceClientId, invoiceTotal, openCredits } from "./invoices"
 import { taskClientId } from "./tasks"
 
 import type { EngagementBurnDown } from "./engagement-burndown"
@@ -302,8 +302,14 @@ export function nextDays(
     byClient.set(client, (byClient.get(client) ?? 0) + amount)
   }
   for (const item of collect) add(item.invoiceId, item.amount ?? 0)
+  // The unpaid invoices each note is tied to, as Mark Paid offers it.
+  const unpaid = book.invoices.filter((i) => i.amount > 0 && !i.paidDate).map((i) => [i.id, openCredits(i, book.invoices, book.engagements)] as const)
+  const dueIds = new Set(collect.map((i) => i.invoiceId))
   for (const n of book.invoices) {
-    if (n.amount < 0 && !n.paidDate && !n.dueDate && byClient.has(invoiceClientId(n, book.engagements))) add(n.id, invoiceTotal(n))
+    if (n.amount >= 0 || n.paidDate || n.dueDate || !byClient.has(invoiceClientId(n, book.engagements))) continue
+    // Tied only to invoices outside the window: it comes off those, not off what is due here.
+    const tied = unpaid.filter(([, credits]) => credits.includes(n))
+    if (tied.length === 0 || tied.some(([id]) => dueIds.has(id))) add(n.id, invoiceTotal(n))
   }
   const total = [...byClient.values()].reduce((s, v) => s + Math.max(0, v), 0)
   return {

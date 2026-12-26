@@ -328,8 +328,12 @@ export const termsMonth = (e: Pick<Engagement, "startMonth">, currentMonth: stri
   e.startMonth && e.startMonth > currentMonth ? e.startMonth : currentMonth
 
 /** The rate label at the rate in force, for a contract that already has a name to be told by. */
-export const currentRateLabel = (e: Rated & Pick<Engagement, "startMonth" | "amendments">, currentMonth: string): string =>
-  engagementRateLabel({ ...e, dailyRate: rateAt(e, termsMonth(e, currentMonth)) })
+export const currentRateLabel = (e: Rated & Pick<Engagement, "startMonth" | "amendments">, currentMonth: string): string => {
+  const dailyRate = rateAt(e, termsMonth(e, currentMonth))
+  const label = engagementRateLabel({ ...e, dailyRate })
+  // A day rate with cents keeps them: €550.50 is not €551. The hourly label already does.
+  return contractUnit(e) === "day" ? label.replace(eur(dailyRate), eurShort(dailyRate)) : label
+}
 
 /** The contract's name when it has one, otherwise its rate label. */
 export function engagementLabel(e: Rated & Pick<Engagement, "name">): string {

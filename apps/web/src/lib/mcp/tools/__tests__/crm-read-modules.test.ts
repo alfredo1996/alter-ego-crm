@@ -3,7 +3,7 @@
  * module's parts are absent from what a tool says, not only from what it lists.
  */
 import { setAppLanguage } from "@alter-ego/kernel/locale"
-import { subMonths, format } from "date-fns"
+import { addMonths, subMonths, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
@@ -94,5 +94,30 @@ describe("list_clients and a contract past its last day", () => {
     ]
     rows.getOpportunities = []
     expect((await call("list_clients")).clients[0].activeMonthly).toBe(2000)
+  })
+})
+
+describe("a contract past its last day or not started yet", () => {
+  beforeEach(() => {
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    rows.getOpportunities = []
+    rows.getMeetings = []
+    rows.getAllocations = []
+    rows.getTimecards = []
+  })
+  const k = { id: "k1", clientId: "c1", name: "Retainer", dailyRate: 500, defaultDaysPerMonth: 6, startMonth: null, endDate: null, endMonth: null, isActive: true }
+
+  it.each([
+    ["get_client", { client: "Nordwind" }, "Nordwind: 0 active contracts, 0 open opportunities."],
+    ["list_meetings", {}, "0 active contracts. No meetings."],
+  ])("%s does not count it as active", async (tool, input, summary) => {
+    rows.getEngagements = [{ ...k, endMonth: last }]
+    expect((await call(tool, input)).summary).toBe(summary)
+  })
+
+  it("list_clients prices one that starts later at its start month's rate", async () => {
+    const start = format(addMonths(new Date(), 2), "yyyy-MM")
+    rows.getEngagements = [{ ...k, startMonth: start, amendments: [{ from: start, dailyRate: 550, addedDays: null }] }]
+    expect((await call("list_clients")).clients[0].activeMonthly).toBe(3300)
   })
 })

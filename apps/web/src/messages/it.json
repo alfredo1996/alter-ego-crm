@@ -529,6 +529,7 @@
     "create": "Crea fattura",
     "readyTitle": "Pronte da fatturare",
     "readyEnded": "Mesi conclusi, al netto · dalle ore registrate",
+    "readyMonthOnly": "{month} finora, al netto",
     "readyMonth": "{month} finora, al netto · i mesi conclusi sono tutti fatturati",
     "readyEmpty": "Niente da fatturare: ogni mese concluso con ore è già fatturato.",
     "readyCardLabel": "Crea fattura per {name}, {period}",
@@ -579,6 +580,7 @@
     },
     "sheet": {
       "parts": {
+        "provisional": "− {amount} provvisori, da {numbers}",
         "hours": "Ore {amount}",
         "otherInvoices": "− altre fatture {amount}",
         "creditNotes": "+ note di credito {amount} non ancora rifatturate",
@@ -2974,6 +2976,7 @@
     }
   },
   "clientPage": {
+    "endedCount": "{n, plural, one {# concluso} other {# conclusi}}",
     "notFound": "Cliente non trovato.",
     "backToClients": "Torna ai clienti",
     "since": "Cliente da {month}",
@@ -3033,6 +3036,7 @@
       "net": "{amount} netti"
     },
     "month": {
+      "provisional": "{amount} provvisori",
       "worked": "{hours} h · {amount} lavorate · ",
       "invoiced": "{amount} fatturati",
       "notYet": "Non ancora",

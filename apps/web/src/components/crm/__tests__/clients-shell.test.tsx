@@ -161,6 +161,15 @@ describe("the Clients page", () => {
     expect(card("Lumen Srl")).toHaveTextContent("Retainer · 10 days/month × €550 · no end date")
   })
 
+  it("says an unnamed contract's rate again once it has moved, priced from its start month", async () => {
+    DATA.getEngagements = [
+      contract("retainer", "lumen", "", { dailyRate: 500, defaultDaysPerMonth: 6, startMonth: "2026-11", amendments: [{ from: "2026-11", dailyRate: 550, addedDays: null }] }),
+    ]
+    await show()
+    expect(card("Lumen Srl")).toHaveTextContent("6 days/month × €500 · 6 days/month × €550 · no end date")
+    expect(card("Lumen Srl")).toHaveTextContent("€3,300.00")
+  })
+
   it("draws a client as a card: contact, status, the name as its link, the last meeting, the main contract", async () => {
     await show()
     expect(cards()).toEqual(["Lumen Srl", "Nordwind Retail S.p.A.", "Orto Foods Srl", "Vela Analytics Srl", "Ostwind Foods"])

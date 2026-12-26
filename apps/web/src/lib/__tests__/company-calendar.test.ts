@@ -482,9 +482,29 @@ describe("nextDays", () => {
         invoice({ id: "n2", clientId: "nord", amount: -100, vat: 0, dueDate: null, paidDate: NOW }),
         invoice({ id: "n3", clientId: "vela", amount: -3000, vat: 0, dueDate: null }),
         invoice({ id: "n4", clientId: "other", amount: -900, vat: 0, dueDate: null }),
+        invoice({ id: "n5", clientId: "nord", amount: -700, vat: 0 }),
       ],
     }
     expect(nextDays(items, THU, 30, book).collect).toEqual({ total: 4465.2, count: 2 })
+  })
+
+  it.each([
+    // [case, the note's month, to collect]
+    ["on an invoice due later: not taken off this one", "2027-01", 1000],
+    ["on the one due now", "2026-10", 400],
+    ["on no invoice's month: still the client's money", "2026-06", 400],
+  ])("takes a credit note %s", (_case, yearMonth, total) => {
+    const own = { clientId: "nord", vat: 0, engagementId: null }
+    const book = {
+      engagements: [],
+      invoices: [
+        invoice({ ...own, id: "now", yearMonth: "2026-10", amount: 1000 }),
+        invoice({ ...own, id: "later", yearMonth: "2027-01", amount: 5000 }),
+        invoice({ ...own, id: "nc", yearMonth, amount: -600, dueDate: null }),
+      ],
+    }
+    const due = [item("2026-10-20", { source: "invoice", amount: 1000, invoiceId: "now" })]
+    expect(nextDays(due, THU, 30, book).collect).toEqual({ total, count: 1 })
   })
 
   it("is zero with nothing due", () => {

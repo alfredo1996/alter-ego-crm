@@ -27,7 +27,7 @@ import {
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, isRunning, runOutMonth, toContractUnit } from "@/lib/engagements"
+import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, isRunning, runOutMonth, termsMonth, toContractUnit } from "@/lib/engagements"
 import {
   clientBilling,
   coveredUntil,
@@ -109,7 +109,7 @@ import { companyDeadlineKindSchema, setTimecardSchema, SOLUTION_SECTIONS, soluti
 
 import type { CashRow } from "@/lib/cash-book"
 import type { StepKey } from "@/lib/month-end"
-import type { MeetingHealth, Opportunity } from "@/types"
+import type { Invoice, MeetingHealth, Opportunity } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
@@ -118,6 +118,12 @@ const JOURNAL_LATEST = 10
 /** What one list_work reply holds at most: past this it stops and says how to get the rest. */
 const WORK_REPLY_CHARS = 30_000
 const WORK_HOUR_ROWS = 60
+
+/** What running invoices can still cover, as get_unbilled and get_engagement say it. */
+function toCome(amount: number, covering: Invoice[]): string {
+  const by = covering.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
+  return `${eurCents(amount)} to come from ${by}, final once ${formatYearMonth(coveredUntil(covering))} ends`
+}
 
 /** How many worked days get_engagement returns; list_time has them all. */
 const ENGAGEMENT_LAST_DAYS = 10
@@ -181,7 +187,7 @@ export function registerCrmReadTools(server: McpServer): void {
           // clients-shell.tsx formula, deliberately unrounded: the rate in force this month
           activeMonthly: engagements
             .filter((e) => e.clientId === c.id && isRunning(e, isoDate(new Date())))
-            .reduce((s, e) => s + e.defaultDaysPerMonth * rateAt(e, thisMonth), 0),
+            .reduce((s, e) => s + e.defaultDaysPerMonth * rateAt(e, termsMonth(e, thisMonth)), 0),
           openOpportunities: opportunities.filter((o) => o.clientId === c.id).length,
         }))
         return ok({ summary: `${plural(rows.length, "client", "clients")}.`, clients: rows })
@@ -270,6 +276,7 @@ export function registerCrmReadTools(server: McpServer): void {
             `${engagementLabel(e)} (${client}): ${f.state}, ${used}.` +
             (status.health ? ` Health ${status.health} since ${status.healthAsOf}.` : "") +
             (accounting && f.toInvoice > 0 ? ` To invoice: ${money(f.toInvoice, "EUR")}.` : "") +
+            (accounting && f.provisional.amount > 0 ? ` Provisional, not to invoice yet: ${toCome(f.provisional.amount, f.provisional.covering)}.` : "") +
             (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : "") +
             threads.said +
             unfiled,
@@ -300,6 +307,7 @@ export function registerCrmReadTools(server: McpServer): void {
             cost: f.cost,
             margin: f.margin,
             ...(accounting && { invoiced: f.invoiced, toInvoice: f.toInvoice }),
+            ...(accounting && f.provisional.amount > 0 && { provisional: f.provisional.amount, provisionalFrom: f.provisional.covering.map((i) => i.number) }),
           },
           months: f.months.map(({ invoiced, toInvoice, ...m }) => ({
             ...m,
@@ -402,7 +410,7 @@ export function registerCrmReadTools(server: McpServer): void {
         )
 
         return ok({
-          summary: `${client.name}: ${plural(own.filter((e) => e.isActive).length, "active contract", "active contracts")}${
+          summary: `${client.name}: ${plural(own.filter((e) => isRunning(e, today)).length, "active contract", "active contracts")}${
             alarms.length ? ` (${alarms.join(", ")})` : ""
           }, ${plural(
             opportunities.filter((o) => o.clientId === client.id && isOpen(o)).length,
@@ -766,8 +774,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const provisional = billed.flatMap(({ client, b }) => {
           const { amount, covering } = provisionalOf(b.months)
           if (amount === 0) return []
-          const by = covering.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
-          return [`${client.name}: ${eurCents(amount)} to come from ${by}, final once ${formatYearMonth(coveredUntil(covering))} ends`]
+          return [`${client.name}: ${toCome(amount, covering)}`]
         })
         const result = listed.map(({ client, b }) => ({
           client: client.name,
@@ -1591,12 +1598,16 @@ export function registerCrmReadTools(server: McpServer): void {
           )
           summary = [head, ...lines].join(" ")
         } else {
+          // Counted as the pages count: not the ones past their last day, listed below until closed.
+          const today = isoDate(new Date())
+          const running = new Set(scope.filter((e) => isRunning(e, today)).map((e) => e.id))
+          const counted = contracts.filter((r) => running.has(r.engagementId))
           const counts = (["red", "yellow", "green", null] as const)
-            .map((h) => [h, contracts.filter((r) => r.health === h).length] as const)
+            .map((h) => [h, counted.filter((r) => r.health === h).length] as const)
             .filter(([, n]) => n > 0)
             .map(([h, n]) => (h ? `${n} ${h}` : `${n} with no status`))
           summary =
-            `${plural(contracts.length, "active contract", "active contracts")}${counts.length ? `: ${counts.join(", ")}` : ""}. ` +
+            `${plural(counted.length, "active contract", "active contracts")}${counts.length ? `: ${counts.join(", ")}` : ""}. ` +
             (matches.length ? `${plural(matches.length, "meeting", "meetings")}${shown}.` : "No meetings.")
         }
 

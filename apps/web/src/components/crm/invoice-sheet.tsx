@@ -66,6 +66,7 @@ import {
   monthInProgress,
   outstanding,
   periodMonths,
+  provisionalOf,
   rangeSuggestion,
   suggestedDueDate,
   suggestedInvoiceNumber,
@@ -115,15 +116,17 @@ export function amountParts(months: BillingMonth[], amount: number, currentMonth
   const counted = months.filter((m) => m.logged !== null && m.yearMonth < currentMonth && !m.partlyLogged)
   const hours = cents(counted.reduce((s, m) => s + (m.logged ?? 0), 0))
   const invoiced = cents(counted.reduce((s, m) => s + m.invoiced, 0))
+  const { amount: provisional, covering } = provisionalOf(counted)
   // Invoices of other months covering these (−), or these months' covering others (+).
-  const carried = cents(amount - hours + invoiced)
-  if (invoiced === 0 && carried === 0) return null
+  const carried = cents(amount - hours + invoiced + provisional)
+  if (invoiced === 0 && carried === 0 && provisional === 0) return null
   return [
     t("invoices.sheet.parts.hours", { amount: eurCents(hours) }),
     invoiced > 0 && t("invoices.sheet.parts.otherInvoices", { amount: eurCents(invoiced) }),
     invoiced < 0 && t("invoices.sheet.parts.creditNotes", { amount: eurCents(-invoiced) }),
     carried < 0 && t("invoices.sheet.parts.covered", { amount: eurCents(-carried) }),
     carried > 0 && t("invoices.sheet.parts.beyond", { amount: eurCents(carried) }),
+    provisional > 0 && t("invoices.sheet.parts.provisional", { amount: eurCents(provisional), numbers: covering.map((i) => i.number).join(", ") }),
     `= ${eurCents(amount)}`,
   ]
     .filter(Boolean)

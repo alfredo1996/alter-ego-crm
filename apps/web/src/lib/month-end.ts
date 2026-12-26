@@ -31,7 +31,6 @@ import {
   clientBilling,
   coveredUntil,
   coveringLabel,
-  runningCover,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -351,15 +350,12 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
     const open = billing.months.filter((m) => m.yearMonth <= month && (m.unbilled > 0 || m.provisional > 0)).reverse()
     for (const m of open) {
       const when = formatYearMonth(m.yearMonth)
-      if (m.provisional > 0) {
+      if (m.unbilled === 0) {
         const text = t("monthEnd.item.provisional", { name, when, amount: eurCents(m.provisional), covering: coveringLabel(m.covering) })
         const detail = t("monthEnd.item.provisionalDetail", { runsTo: formatYearMonth(coveredUntil(m.covering)) })
         items.push(item("invoice_provisional", "check", text, detail, clientId))
         continue
       }
-      // Beside what is certainly unbilled: what a running invoice can still cover at most.
-      const { covering: running, movable } = runningCover(m.invoices, ctx.currentMonth)
-      const runsTo = running.length > 0 ? formatYearMonth(coveredUntil(running)) : ""
       // ponytail: a credit note over several months is split evenly; exact for single-month ones, the norm.
       const credits = m.invoices.filter((i) => i.amount < 0)
       const credited = credits.reduce((sum, c) => sum + Math.abs(c.amount) / periodMonths(c).length, 0)
@@ -388,7 +384,10 @@ function invoicesStep(ctx: Context, month: string): MonthEndStep {
       const run = draft && draft.months.length > 1 ? draft : undefined
       const detail = [
         m.invoices.some((i) => i.amount > 0) ? t("monthEnd.item.partly", { covering: coveringLabel(m.invoices.filter((i) => i.amount > 0)) }) : "",
-        running.length > 0 ? t("monthEnd.item.atMost", { amount: eurCents(movable), numbers: running.map((i) => i.number).join(", "), runsTo }) : "",
+        // Beside what is certainly unbilled: what a running invoice can still cover.
+        m.provisional > 0
+          ? t("monthEnd.item.atMost", { amount: eurCents(m.provisional), numbers: m.covering.map((i) => i.number).join(", "), runsTo: formatYearMonth(coveredUntil(m.covering)) })
+          : "",
         credits.length > 0 ? t("monthEnd.item.creditedOf", { amount: eurCents(credited), numbers }) : "",
         run ? t("monthEnd.item.suggests", { period: invoicePeriodLabel(run), amount: eurCents(run.amount) }) : "",
       ]

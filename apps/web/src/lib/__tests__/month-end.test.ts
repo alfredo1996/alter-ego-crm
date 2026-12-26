@@ -299,7 +299,7 @@ describe("Invoices", () => {
       [
         "invoice_open",
         "todo",
-        "Lumen Srl, September 2026: €4,400.00 not invoiced",
+        "Lumen Srl, September 2026: €4,300.00 not invoiced",
         "Partly covered by 16/2026 (Sep–Oct 2026). At most €100.00 more can come from 16/2026 once October 2026 ends.",
       ],
     ])
@@ -308,7 +308,7 @@ describe("Invoices", () => {
     const wide = base({ invoices: [paidInvoices()[0], invoice({ number: "16/2026", fromMonth: "2026-08", yearMonth: "2026-10", amount: 300 })] })
     expect(sept(wide).steps.invoices.items.map((i) => [i.kind, i.text])).toEqual([
       ["invoice_open", "Lumen Srl, August 2026: €4,400.00 not invoiced"],
-      ["invoice_open", "Lumen Srl, September 2026: €4,400.00 not invoiced"],
+      ["invoice_open", "Lumen Srl, September 2026: €4,300.00 not invoiced"],
     ])
     expect(openMonths(wide, TODAY)).toEqual(["2026-09", "2026-08"])
   })

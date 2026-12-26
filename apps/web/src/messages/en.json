@@ -529,6 +529,7 @@
     "create": "Create Invoice",
     "readyTitle": "Ready to Invoice",
     "readyEnded": "Ended months, net · from your logged hours",
+    "readyMonthOnly": "{month} so far, net",
     "readyMonth": "{month} so far, net · ended months are all invoiced",
     "readyEmpty": "Nothing to invoice: every ended month with hours is invoiced.",
     "readyCardLabel": "Create Invoice for {name}, {period}",
@@ -579,6 +580,7 @@
     },
     "sheet": {
       "parts": {
+        "provisional": "− {amount} provisional, to come from {numbers}",
         "hours": "Hours {amount}",
         "otherInvoices": "− other invoices {amount}",
         "creditNotes": "+ credit notes {amount} not yet re-invoiced",
@@ -2974,6 +2976,7 @@
     }
   },
   "clientPage": {
+    "endedCount": "{n} ended",
     "notFound": "Client not found.",
     "backToClients": "Back to Clients",
     "since": "Client since {month}",
@@ -3033,6 +3036,7 @@
       "net": "{amount} net"
     },
     "month": {
+      "provisional": "{amount} provisional",
       "worked": "{hours} h · {amount} worked · ",
       "invoiced": "{amount} invoiced",
       "notYet": "Not yet",

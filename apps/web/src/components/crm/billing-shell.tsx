@@ -139,6 +139,8 @@ export function BillingShell() {
   )
   const ready = useMemo(() => readyItems({ rows, engagements, currentMonth, open: setSheet }), [rows, engagements, currentMonth])
 
+  const anyProvisional = rows.some((r) => provisionalOf(r.billing.months).amount > 0)
+
   const gate = pageState([clientsQuery, engagementsQuery, invoicesQuery, timecardsQuery])
   const loaded = gate === null
   useEffect(() => {
@@ -205,12 +207,14 @@ export function BillingShell() {
             ready.from === "ended"
               ? t("invoices.readyEnded")
               : ready.from === "month"
-                ? t("invoices.readyMonth", { month: formatYearMonth(currentMonth, "MMMM") })
+                // Not "ended months are all invoiced" beside a provisional amount.
+                ? t(anyProvisional ? "invoices.readyMonthOnly" : "invoices.readyMonth", { month: formatYearMonth(currentMonth, "MMMM") })
                 : undefined
           }
         />
         {ready.items.length === 0 ? (
-          <EmptyPrompt variant="inline" title={t("invoices.readyEmpty")} />
+          // The provisional lines below say what is left: "all invoiced" would deny them.
+          !anyProvisional && <EmptyPrompt variant="inline" title={t("invoices.readyEmpty")} />
         ) : (
           <ReadyCards items={ready.items} />
         )}
@@ -372,7 +376,7 @@ function Summary({
             t("invoices.stat.noHours")
           ) : !tracked.some((b) => (b.loggedSince ?? currentMonth) < currentMonth) ? (
             t("invoices.stat.noEndedMonth")
-          ) : toInvoice > 0 ? (
+          ) : toInvoice > 0 || tracked.some((b) => provisionalOf(b.months).amount > 0) ? (
             <>{t("invoices.stat.netFromHours")}{readyFrom === "ended" && seeBelow}</>
           ) : (
             t("invoices.stat.netAllInvoiced")

@@ -44,6 +44,7 @@ import {
   hoursToDays,
   inContractUnit,
   isOverBudget,
+  isRunning,
   rateIn,
   rateSteps,
   termsMonth,
@@ -549,6 +550,7 @@ export function ContractCard({ engagement, burn, health, usage, progress, waitin
                 {lastDay ? t("contractCard.closedEnded", { date: formatDate(parseISO(lastDay), "d MMM yyyy") }) : t("contractCard.closed")}
               </StatusPill>
             )}
+            {engagement.isActive && !isRunning(engagement, isoDate(new Date())) && <StatusPill>{t("contracts.state.ended")}</StatusPill>}
             {margin && <MarginPill margin={margin.total} quarter={margin.quarter} />}
             {light?.health && (
               <span title={t("contractCard.healthTitle", { date: formatMeetingDate(light.date) })}>

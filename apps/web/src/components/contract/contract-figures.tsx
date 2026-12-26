@@ -28,6 +28,7 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
   const unpaid = bills.filter((b) => !b.invoice.paidDate && b.part > 0).length
   const noCap = t("contractPage.figures.noCap")
 
+  const provisionalLine = provisional.amount > 0 && t("invoices.provisional", { amount: eurCents(provisional.amount), covering: coveringLabel(provisional.covering) })
   return (
     // A 2×2 grid at every width; the values step down a size on a phone, and beside the summary.
     <section aria-label={t("contractPage.figures.label")} className="grid grid-cols-2 gap-3 max-sm:**:data-[slot=stat-value]:text-[20px] sm:gap-3.5 xl:**:data-[slot=stat-value]:text-[22px]">
@@ -57,10 +58,12 @@ export function ContractNumbersStrip({ engagement, figures, invoicing }: {
             detail={
               state === "future" ? t("contractPage.state.future", { month: month(engagement.startMonth!) })
               // More than three names push the four cards out of shape.
-              : due.length > 3 ? t("contractPage.signals.due", { n: due.length })
-              : due.length ? t("contractPage.figures.net", { months: due.map((d) => month(d.yearMonth)).join(", ") })
-              : provisional.amount > 0 ? t("invoices.provisional", { amount: eurCents(provisional.amount), covering: coveringLabel(provisional.covering) })
-              : t("contractPage.figures.nothingDue")
+              : due.length
+                ? [
+                    due.length > 3 ? t("contractPage.signals.due", { n: due.length }) : t("contractPage.figures.net", { months: due.map((d) => month(d.yearMonth)).join(", ") }),
+                    provisionalLine,
+                  ].filter(Boolean).join(" · ")
+              : provisionalLine || t("contractPage.figures.nothingDue")
             }
           />
           <StatCard

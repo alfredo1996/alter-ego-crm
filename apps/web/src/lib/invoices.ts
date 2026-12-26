@@ -186,7 +186,8 @@ export type BillingMonth = {
   unbilled: number
   /**
    * Net: what an invoice still running into the current month can move back onto this ended month
-   * once its shares are final. Not to invoice: it is not in unbilled or toInvoice. 0 when none.
+   * once its shares are final. Not to invoice: it is not in unbilled or toInvoice. 0 when none. A month
+   * can hold both: what the invoice can never cover is in unbilled.
    */
   provisional: number
   /** The running invoices `provisional` is to come from; [] when it is 0. */
@@ -372,13 +373,36 @@ export function clientBilling(input: {
     }
   }
 
-  // ponytail: each month on its own, as Month End reads it: two months can each fit in what can
-  // still move and together pass it. The excess is told once the period ends; a shared pool if it must be sooner.
-  for (const m of open) {
-    const { covering, movable } = runningCover(m.invoices, currentMonth)
-    if (m.unbilled > 0 && covering.length > 0 && m.unbilled <= movable + 0.01) {
-      Object.assign(m, { provisional: m.unbilled, covering, unbilled: 0 })
+  // What each running invoice can still move back is one amount for all its months: what passes it is worked and
+  // covered by nothing, so it is told now. Newest first, so that is told on the oldest, the month to invoice first.
+  const movable = new Map(invoices.filter((i) => i.yearMonth >= currentMonth).map((i) => [i, movableOf(i, currentMonth)]))
+  // And no more than the months not ended hold net: a credit note on them gives less back, and what this month has
+  // logged already keeps its part. Nor more than all of them can move together, credit notes off: one that shares
+  // only some of the ended months still counts against the rest.
+  const runsTo = [...movable.keys()].filter((i) => i.amount > 0 && periodMonths(i)[0] < currentMonth).map((i) => i.yearMonth).sort().at(-1) ?? ""
+  const held = months.filter((m) => m.yearMonth >= currentMonth && m.yearMonth <= runsTo)
+  const together = [...movable].reduce((sum, [i, x]) => (periodMonths(i)[0] < currentMonth ? sum + x : sum), 0)
+  let limit = Math.max(0, Math.min(together, held.reduce((sum, m) => sum + m.invoiced, 0) - (held.find((m) => m.yearMonth === currentMonth)?.logged ?? 0)))
+  for (const m of [...open].reverse()) {
+    const running = m.invoices.filter((i) => movable.has(i))
+    // A running credit note takes its own share off.
+    const room = Math.max(0, Math.min(limit, running.reduce((sum, i) => sum + movable.get(i)!, 0)))
+    const told = round2(m.unbilled - room)
+    // A cent is the shares' rounding, not work left over.
+    const provisional = told <= 0.01 ? m.unbilled : round2(room)
+    if (provisional <= 0) continue
+    const covering: Invoice[] = []
+    let rest = provisional
+    for (const i of running) {
+      const part = Math.min(rest, movable.get(i)!)
+      if (part < 0.005) continue
+      covering.push(i)
+      movable.set(i, movable.get(i)! - part)
+      rest -= part
     }
+    limit -= provisional
+    if (covering.length === 0) continue
+    Object.assign(m, { provisional, covering, unbilled: round2(m.unbilled - provisional) })
   }
 
   const current = months.find((m) => m.yearMonth === currentMonth)
@@ -392,18 +416,10 @@ export function clientBilling(input: {
   }
 }
 
-/**
- * The invoices of a month still running into the current one, and the most they can move back:
- * the months not ended yet each hold an even share, and if they log nothing it all comes back.
- * A running credit note takes its own share off.
- */
-export function runningCover(invoices: Invoice[], currentMonth: string): { covering: Invoice[]; movable: number } {
-  const running = invoices.filter((i) => i.yearMonth >= currentMonth)
-  const movable = running.reduce((sum, i) => {
-    const period = periodMonths(i)
-    return sum + (i.amount * period.filter((ym) => ym >= currentMonth).length) / period.length
-  }, 0)
-  return { covering: movable > 0 ? running.filter((i) => i.amount > 0) : [], movable }
+/** The most a running invoice can move back: the months not ended yet each hold an even share, and if they log nothing it all comes back. */
+function movableOf(invoice: Invoice, currentMonth: string): number {
+  const period = periodMonths(invoice)
+  return (invoice.amount * period.filter((ym) => ym >= currentMonth).length) / period.length
 }
 
 /** What is provisional over these months, and the invoices it is to come from, once each. */

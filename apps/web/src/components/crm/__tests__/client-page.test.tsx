@@ -279,6 +279,22 @@ describe("ClientPage billing, under an invoice still running", () => {
     expect(card("ready")).not.toHaveTextContent("Ready to invoice€500.00")
     expect(monthRow("Aug 2026")).toHaveTextContent(line)
     expect(monthRow("Aug 2026")).not.toHaveTextContent("Invoiced5/2026")
+    // Nothing on the page calls August invoiced, and the total row agrees with the card.
+    expect(card("ready")).not.toHaveTextContent("Ended months are all invoiced")
+    expect(monthRow("Since August")).toHaveTextContent("€500.00 provisional")
+    expect(monthRow("Since August")).not.toHaveTextContent("All invoiced")
+  })
+
+  it("says both parts of a month a running invoice covers only in part", async () => {
+    // €600 over Aug-Sep: €300 can still move back onto August's €700 short.
+    DATA.getInvoices = [invoice({ id: "q", clientId: "c1", number: "5/2026", fromMonth: "2026-08", yearMonth: "2026-09", amount: 600, vat: 0 })]
+    await renderPage("c1", "Acme")
+    const line = "Provisional: €300.00 to come from 5/2026 (Aug–Sep 2026)"
+    expect(card("ready")).toHaveTextContent("€400.00")
+    expect(card("ready")).toHaveTextContent(line)
+    expect(monthRow("Aug 2026")).toHaveTextContent("€400.00 to invoice")
+    expect(monthRow("Aug 2026")).toHaveTextContent(line)
+    expect(monthRow("Since August")).toHaveTextContent("€400.00 still to invoice · €300.00 provisional")
   })
 })
 
@@ -978,7 +994,23 @@ describe("ClientPage contract terms and what still runs", () => {
     await renderPage("c1", "Acme")
     const line = screen.getByText("a month at plan", { exact: false }).closest("div")!
     expect(line).toHaveTextContent("1 active contract · €5,000.00 a month at plan")
-    // Not closed by hand: its card stays in the list.
-    expect(within(card("contracts")).getAllByRole("article")).toHaveLength(2)
+    // Not closed by hand: its card stays in the list, and says it ended.
+    const [platform, audit] = within(card("contracts")).getAllByRole("article")
+    expect(within(audit).getByText("Ended")).toBeInTheDocument()
+    expect(within(platform).queryByText("Ended")).toBeNull()
+    expect(card("contracts")).toHaveTextContent("1 active · 1 ended")
+  })
+
+  it("prices a contract that starts later at its start month's rate", async () => {
+    DATA.getEngagements = [contract("e1", "c1", "Platform", { defaultDaysPerMonth: 6, startMonth: "2026-11", amendments: [step("2026-11", 550)] })]
+    await renderPage("c1", "Acme")
+    const line = screen.getByText("a month at plan", { exact: false }).closest("div")!
+    expect(line).toHaveTextContent("€3,300.00 a month at plan")
+  })
+
+  it("keeps the cents of an amended rate", async () => {
+    DATA.getEngagements = [contract("e5", "c4", "Graph", { dailyRate: 500, startMonth: "2026-07", amendments: [step("2026-08", 550.5)] })]
+    await renderPage("c4", "Delta")
+    expect(within(card("contracts")).getByRole("article")).toHaveTextContent("10 days/month × €550.50 ·")
   })
 })
