@@ -1022,7 +1022,12 @@ function SolutionBody({
           )}
           {!nowContract && (
             <p className="text-sm">
-              {t(nowPayer?.type === "contract" ? "solutionPage.road.contractGone" : nowPayer ? "solutionPage.now.noContract" : "solutionPage.now.nobody")}
+              {t(
+                nowPayer?.type === "contract" ? "solutionPage.road.contractGone"
+                : !nowPayer ? "solutionPage.now.nobody"
+                : opportunities.some((o) => o.id === nowPayer.id) ? "solutionPage.now.noContract"
+                : "solutionPage.road.opportunityGone",
+              )}
             </p>
           )}
           {cardContract && (

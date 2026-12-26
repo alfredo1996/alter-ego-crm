@@ -1163,11 +1163,14 @@ describe("what is late and what comes next", () => {
     })
   })
 
-  it("says the step's contract is not found when it was deleted, never that there is none yet", async () => {
+  it.each([
+    ["contract", "Contract · not found"],
+    ["opportunity", "Opportunity · not found"],
+  ] as const)("says the step's %s is not found when it was deleted, never that there is no contract yet", async (type, said) => {
     on(11, 1)
-    const gone = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type: "contract" as const, id: "gone" } } : x)) })
+    const gone = solution({ ...ROAD, steps: ROAD.steps.map((x, i) => (i === 1 ? { ...x, paidBy: { type, id: "gone" } } : x)) })
     await withSolution(gone, async () => {
-      expect(within(nowCard()).getByText("Contract · not found")).toBeInTheDocument()
+      expect(within(nowCard()).getByText(said)).toBeInTheDocument()
       expect(nowCard()).not.toHaveTextContent("No contract yet")
       expect(within(nowCard()).getByText("6.5 of 11 days used")).toBeInTheDocument()
     })
