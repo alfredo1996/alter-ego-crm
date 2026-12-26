@@ -620,7 +620,7 @@ export const mockFinance: FinanceAdapter = {
       interval: input.interval ?? 1,
       startDate: input.startDate,
       endDate: input.endDate ?? null,
-      nextDueDate: input.startDate,
+      nextDueDate: input.nextDueDate ?? input.startDate,
       isActive: true,
       loanMeta: input.loanMeta ?? null,
       createdAt: new Date(),
@@ -705,7 +705,7 @@ export const mockFinance: FinanceAdapter = {
         }
 
         // Advance to next occurrence
-        nextDue = advanceDate(nextDue, rule.frequency, rule.interval)
+        nextDue = advanceDate(nextDue, rule.frequency, rule.interval, rule.startDate.getDate())
       }
 
       // Persist new nextDueDate on the rule
