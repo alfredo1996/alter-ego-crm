@@ -268,6 +268,8 @@ export type CrmMessages = {
   atMostDecisions: (n: number) => string
   atMostLinks: (n: number) => string
   decisionOneLine: string
+  entryNeedsHome: string
+  onlyDecisionsReplace: string
 }
 
 export const crmEnglish: CrmMessages = {
@@ -315,6 +317,8 @@ export const crmEnglish: CrmMessages = {
   atMostDecisions: (n) => `At most ${n} decisions`,
   atMostLinks: (n) => `At most ${n} links`,
   decisionOneLine: "A decision is one line",
+  entryNeedsHome: "Pick a contract or a solution",
+  onlyDecisionsReplace: "Only a decision replaces another",
 }
 
 const yearMonthWith = (m: CrmMessages) => z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, m.yearMonth)
@@ -504,7 +508,7 @@ export const setTimecardSchema = z.object({
 // A verbale's date and time are the strings as typed, checked for real days and
 // real minutes (2026-02-30 and 24:00 fail). Future dates are refused by the dialog
 // and the tools, not here: the browser's "today" and the server's can differ.
-export const MEETING_TEXT_MAX = 5000
+export const MEETING_TEXT_MAX = 20_000
 
 const meetingFields = (m: CrmMessages) => ({
   engagementId: z.string().min(1).nullable(),
@@ -792,7 +796,7 @@ export function normalizeSolutionGraph(
 //
 // Kept in step with journal in firestore/crm.rules, which repeats the caps; the rules tests pin the two.
 
-export const JOURNAL_TEXT_MAX = 5000
+export const JOURNAL_TEXT_MAX = 20_000
 export const JOURNAL_LINE_MAX = 500
 export const MAX_JOURNAL_DECISIONS = 10
 export const MAX_JOURNAL_LINKS = 10
@@ -805,7 +809,12 @@ export const journalLines = (max: number, size: number, what: string) =>
 export const journalEntrySchemas = (m: CrmMessages = crmEnglish) => {
   const lines = (max: number, size: number, tooMany: string) => z.array(z.string().trim().min(1).max(size, m.atMostChars(size))).max(max, tooMany)
   const shape = {
+    solutionId: z.string().min(1).nullish(),
+    engagementId: z.string().min(1).nullish(),
     date: z.iso.date(m.invalidDate),
+    time: z.iso.time({ precision: -1, error: m.invalidTime }).nullish(),
+    follows: z.string().min(1).nullish(),
+    replaces: z.string().min(1).nullish(),
     stepTitle: z.string().trim().min(1).max(200).nullish(),
     text: z.string().trim().min(1, m.writeWhat).max(JOURNAL_TEXT_MAX, m.atMostChars(JOURNAL_TEXT_MAX)),
     decisions: lines(MAX_JOURNAL_DECISIONS, JOURNAL_LINE_MAX, m.atMostDecisions(MAX_JOURNAL_DECISIONS)).optional(),
@@ -816,12 +825,13 @@ export const journalEntrySchemas = (m: CrmMessages = crmEnglish) => {
   return {
     create: z
       .object({
-        solutionId: z.string().min(1),
         clientId: z.string().min(1),
-        kind: z.enum(["work", "decision"]).optional(),
+        kind: z.enum(["work", "decision", "event"]).optional(),
         ...shape,
       })
-      .refine((v) => v.kind !== "decision" || !v.decisions?.length, { path: ["decisions"], message: m.decisionOneLine }),
+      .refine((v) => !!(v.solutionId || v.engagementId), { path: ["engagementId"], message: m.entryNeedsHome })
+      .refine((v) => (v.kind ?? "work") === "work" || !v.decisions?.length, { path: ["decisions"], message: m.decisionOneLine })
+      .refine((v) => v.kind === "decision" || !v.replaces, { path: ["replaces"], message: m.onlyDecisionsReplace }),
     update: z.object(shape).partial(),
   }
 }
@@ -829,7 +839,7 @@ export const { create: createJournalEntrySchema, update: updateJournalEntrySchem
 
 /**
  * What a journal entry stores, parsed (a create input, or a stored entry with an update on top; the
- * ids and the kind never change). Throws a ZodError. The mock and the Admin SDK write through it;
+ * client and the kind never change). Throws a ZodError. The mock and the Admin SDK write through it;
  * the client SDK has the rules.
  */
 export function journalFields(
@@ -839,10 +849,14 @@ export function journalFields(
   const defined = Object.fromEntries(Object.entries(update).filter(([, v]) => v !== undefined))
   const v = createJournalEntrySchema.parse({ ...base, ...defined })
   return {
-    solutionId: v.solutionId,
+    solutionId: v.solutionId ?? null,
+    engagementId: v.engagementId ?? null,
     clientId: v.clientId,
     kind: v.kind ?? "work",
     date: v.date,
+    time: v.time ?? null,
+    follows: v.follows ?? null,
+    replaces: v.replaces ?? null,
     stepTitle: v.stepTitle ?? null,
     text: v.text,
     decisions: v.decisions ?? [],
@@ -858,10 +872,14 @@ export function normalizeJournalEntry(d: Record<string, unknown>): Omit<JournalE
     (Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === "string" && x.trim() !== "").slice(0, max)
   const text = (raw: unknown) => (typeof raw === "string" && raw.trim() ? raw.trim() : null)
   return {
-    solutionId: d.solutionId as string,
+    solutionId: text(d.solutionId),
+    engagementId: text(d.engagementId),
     clientId: d.clientId as string,
-    kind: d.kind === "decision" ? "decision" : "work",
+    kind: d.kind === "decision" || d.kind === "event" ? d.kind : "work",
     date: d.date as string,
+    time: text(d.time),
+    follows: text(d.follows),
+    replaces: text(d.replaces),
     stepTitle: text(d.stepTitle),
     text: (d.text as string | undefined) ?? "",
     decisions: lines(d.decisions, MAX_JOURNAL_DECISIONS),

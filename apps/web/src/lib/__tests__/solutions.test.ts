@@ -316,6 +316,7 @@ describe("usageSummary", () => {
     ["hours on an hourly contract, followed from the Now step", solution({ id: "d", engagementId: "e1", steps: [paid("A", "now", { type: "contract", id: "e2" })] }), "8 of 40 hours"],
     ["the pipeline alone with no contract", solution({ id: "e", steps: [paid("B", "next", { type: "opportunity", id: "o1" })] }), "1 step in the pipeline"],
     ["the pipeline alone on a contract with no cap", solution({ id: "f", engagementId: "e3", steps: [paid("B", "next", { type: "opportunity", id: "o1" })] }), "1 step in the pipeline"],
+    ["the solution's own contract when the Now step's is gone", solution({ id: "i", engagementId: "e1", steps: [paid("A", "now", { type: "contract", id: "gone" })] }), "6.5 of 11 days"],
     ["nothing with neither", solution({ id: "g" }), null],
   ])("reads %s", (_name, s, expected) => {
     expect(summary(s)).toBe(expected)

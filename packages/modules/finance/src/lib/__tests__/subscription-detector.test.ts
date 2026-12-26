@@ -342,14 +342,21 @@ describe("detectSuspectedSubscriptions", () => {
     }
   })
 
-  it("returns suggestedStartDate as lastSeen + medianGap", () => {
-    const txs = buildMonthlyHistory(6, new Date("2026-06-01T12:00:00Z"))
-    const result = detect(txs)
-    expect(result).toHaveLength(1)
-    const sub = result[0]!
-    const expectedStart = new Date(sub.lastSeen)
-    expectedStart.setDate(expectedStart.getDate() + Math.round(sub.medianGap))
-    expect(sub.suggestedStartDate.toDateString()).toBe(expectedStart.toDateString())
+  it.each([
+    ["the 1st", ["2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01"], "2026-12-01", 1],
+    ["the 6th", ["2026-07-06", "2026-08-06", "2026-09-06", "2026-10-06", "2026-11-06"], "2026-12-06", 6],
+    ["the 31st, into a shorter month", ["2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31", "2027-01-31"], "2027-02-28", 31],
+    ["the 31st, out of a shorter month", ["2025-11-30", "2025-12-31", "2026-01-31", "2026-02-28"], "2026-03-31", 31],
+    // A weekend moves a charge to the Monday: one late day is not the day it is charged on.
+    ["the 28th, moved past weekends", ["2024-09-30", "2024-10-28", "2024-11-28", "2024-12-30", "2025-01-28", "2025-02-28"], "2025-03-28", 28],
+    ["the 30th, out of February", ["2025-11-30", "2025-12-30", "2026-01-30", "2026-02-28"], "2026-03-30", 30],
+    ["the 30th, moved once to the 31st", ["2026-06-30", "2026-07-30", "2026-08-31", "2026-09-30"], "2026-10-30", 30],
+    ["the 30th, last moved to the 31st", ["2026-05-30", "2026-06-30", "2026-07-30", "2026-08-31"], "2026-09-30", 30],
+  ])("proposes the next charge on the same day of the month: %s", (_, days, next, chargeDay) => {
+    const txs = days.map((day, i) => makeTx({ id: `t${i}`, date: new Date(`${day}T12:00:00`) }))
+    const [sub] = detect(txs, { now: new Date(`${days.at(-1)}T18:00:00`) })
+    expect(sub!.suggestedStartDate).toEqual(new Date(`${next}T12:00:00`))
+    expect(sub!.anchorDate.getDate()).toBe(chargeDay)
   })
 
   it("suggestedCategoryId is the modal category across observations", () => {

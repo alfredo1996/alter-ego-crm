@@ -6,7 +6,7 @@
  * tasks, meetings, opportunities and solutions. The contract dialogs are contract-card.test.tsx's.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ClientPage } from "../client-page"
@@ -151,6 +151,11 @@ const DATA: Record<string, unknown> = {
       engagementId: "e5", createdAt: at, updatedAt: at,
     },
   ],
+  // On a contract only: counted when the client goes. On a solution: counted with its solution.
+  getJournal: [
+    { id: "j1", clientId: "c4", engagementId: "e5", solutionId: null },
+    { id: "j2", clientId: "c4", engagementId: null, solutionId: "s1" },
+  ],
   getSolutions: [
     solution({ id: "s1", clientId: "c4", engagementId: "e5", name: "Product knowledge graph", status: "delivered", domain: "retail" }),
   ],
@@ -245,6 +250,7 @@ async function renderPage(clientId: string, name: string) {
     </QueryClientProvider>,
   )
   await screen.findByRole("heading", { name, level: 1 })
+  return client
 }
 
 const card = (id: string) => document.getElementById(id) as HTMLElement
@@ -254,6 +260,77 @@ const monthRow = (label: string) =>
     .find((r) => within(r).queryAllByText(label).length > 0) as HTMLElement
 /** A figure's value: its label's next sibling (StatCard). */
 const figure = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).nextElementSibling
+
+describe("ClientPage billing, the month in progress", () => {
+  const saved = { timecards: DATA.getTimecards, invoices: DATA.getInvoices }
+  afterEach(() => {
+    DATA.getTimecards = saved.timecards
+    DATA.getInvoices = saved.invoices
+  })
+  /** Acme with August invoiced and 8 h (€500) logged in September, plus these September invoices. */
+  const september = (...invoices: Record<string, unknown>[]) => {
+    DATA.getTimecards = [...(saved.timecards as unknown[]), hours("e1", "2026-09-10", 8)]
+    DATA.getInvoices = [
+      ...(saved.invoices as unknown[]),
+      invoice({ id: "a8", clientId: "c1", number: "18/2026", yearMonth: "2026-08", amount: 1500, vat: 330 }),
+      ...invoices,
+    ]
+  }
+  const sep = (amount: number, paidDate: Date | null = null) =>
+    invoice({ id: "a9", clientId: "c1", number: "19/2026", yearMonth: "2026-09", amount, vat: amount * 0.22, paidDate })
+
+  it.each([
+    ["unpaid", null],
+    ["paid", new Date(2026, 8, 12)],
+  ])("offers nothing once the month is invoiced, %s", async (_, paidDate) => {
+    september(sep(500, paidDate))
+    await renderPage("c1", "Acme")
+    expect(figure("Next invoice")).toHaveTextContent(/^—$/)
+    expect(figure("Next invoice")?.nextElementSibling).toHaveTextContent(/^September is all invoiced$/)
+    expect(card("ready")).toHaveTextContent("Ready to invoice this monthSeptember is all invoicedSeptember 2026 · 8 h")
+    expect(card("ready")).not.toHaveTextContent("€500.00")
+    expect(within(card("ready")).queryByRole("button", { name: "Create Invoice" })).toBeNull()
+  })
+
+  it("offers only what a part invoice leaves", async () => {
+    september(sep(200))
+    await renderPage("c1", "Acme")
+    expect(figure("Next invoice")).toHaveTextContent(/^€300\.00$/)
+    expect(card("ready")).toHaveTextContent("Ready to invoice this month€300.00September 2026 · 8 h")
+    expect(within(card("ready")).getByRole("button", { name: "Create Invoice" })).toBeInTheDocument()
+  })
+
+  const openSheet = async () => {
+    fireEvent.click(within(card("ready")).getByRole("button", { name: "Create Invoice" }))
+    return screen.findByRole("dialog", { name: "Record Invoice" })
+  }
+
+  // Foxtrot: 3 h in September and no invoice at all, so nothing else points the sheet at September.
+  it("opens Create Invoice on the month in progress with its hours, the amount left to type", async () => {
+    await renderPage("c6", "Foxtrot")
+    const sheet = await openSheet()
+    expect(within(sheet).getByRole("combobox", { name: "From" })).toHaveTextContent("Sep 2026")
+    expect(within(sheet).getByRole("combobox", { name: "To" })).toHaveTextContent("Sep 2026")
+    const net = within(sheet).getByLabelText("Net amount")
+    expect(net).toHaveValue(null)
+    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 3 h logged so far.")
+    expect(sheet).not.toHaveTextContent("Not yet invoiced")
+    fireEvent.change(net, { target: { value: "225" } })
+    expect(sheet).not.toHaveTextContent("than the hours")
+  })
+
+  it("warns when the amount typed passes what is left of a part invoiced month", async () => {
+    september(sep(200))
+    await renderPage("c1", "Acme")
+    const sheet = await openSheet()
+    expect(sheet).toHaveTextContent("Before VAT. September is still in progress: 8 h logged so far, €300.00 left to invoice.")
+    const net = within(sheet).getByLabelText("Net amount")
+    fireEvent.change(net, { target: { value: "300" } })
+    expect(sheet).not.toHaveTextContent("than the hours")
+    fireEvent.change(net, { target: { value: "500" } })
+    expect(sheet).toHaveTextContent("€200.00 more than the hours: counts as invoiced beyond the hours.")
+  })
+})
 
 describe("ClientPage billing", () => {
   it("shows what the logged hours leave to invoice, in the figures, the Ready card and the month", async () => {
@@ -510,8 +587,8 @@ describe("ClientPage", () => {
     await renderPage("c4", "Delta")
     const items = within(card("meetings")).getAllByRole("listitem")
     expect(items.map((i) => i.textContent)).toEqual([
-      "2026-09-09 10:00Weekly status: graph load on trackGreenStore hierarchy imported.Graph",
-      "2026-08-25Duplicate SKUsAt RiskAbout the client",
+      "9 Sep 2026, 10:00Weekly status: graph load on trackGreenStore hierarchy imported.Graph",
+      "25 Aug 2026Duplicate SKUsAt RiskAbout the client",
     ])
     fireEvent.click(within(items[1]).getByRole("button", { name: "Edit meeting of 25 Aug" }))
     expect(await screen.findByRole("dialog")).toBeInTheDocument()
@@ -544,8 +621,105 @@ describe("ClientPage", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
     const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
     expect(confirm).toHaveTextContent(
-      '"Delta" is deleted along with 1 contract, 2 opportunities, 2 tasks, 2 meetings, 1 invoice, and 1 solution, plus the contract allocations.',
+      '"Delta" is deleted along with 1 contract, 2 opportunities, 2 tasks, 2 meetings, 1 invoice, 1 solution, and 1 journal entry on no solution, plus the contract allocations.',
     )
+  })
+})
+
+describe("ClientPage, deleting a client with money in the accounts", () => {
+  const before = DATA.getInvoices
+  afterEach(() => void (DATA.getInvoices = before))
+
+  it("says up front that it cannot, links the paid invoice and offers no Delete", async () => {
+    DATA.getInvoices = [invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: at, paidAccountId: "main" })]
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(confirm).toHaveTextContent(/invoices paid into a company account/)
+    expect(within(confirm).getByRole("link", { name: "Invoice 7/2026" })).toHaveAttribute("href", "/invoices?open=i1")
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+  })
+
+  it("says so with Accounting off too, naming the invoice without a link into it", async () => {
+    off.add("accounting")
+    DATA.getInvoices = [invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100, vat: 22, paidDate: at, paidAccountId: "main" })]
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    await waitFor(() => expect(confirm).toHaveTextContent(/Invoice 7\/2026/))
+    expect(within(confirm).queryByRole("link")).not.toBeInTheDocument()
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+  })
+
+  it("offers no Delete until the invoices are read, then counts them with Accounting off", async () => {
+    off.add("accounting")
+    let arrive = (_: unknown[]) => {}
+    DATA.getInvoices = new Promise<unknown[]>((resolve) => (arrive = resolve))
+    await renderPage("c4", "Delta")
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    const confirm = await screen.findByRole("alertdialog", { name: "Delete Client" })
+    expect(within(confirm).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    arrive([invoice({ id: "i1", clientId: "c4", number: "7/2026", yearMonth: "2026-07", amount: 100 })])
+    expect(await within(confirm).findByRole("button", { name: "Delete" })).toBeEnabled()
+    expect(confirm).toHaveTextContent(/1 invoice\b/)
+  })
+
+  const openDelete = async () => {
+    const more = screen.getByRole("button", { name: "More actions" })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete Client" }))
+    return screen.findByRole("alertdialog", { name: "Delete Client" })
+  }
+  const failReads = () => {
+    const failed = Promise.reject(new Error("offline"))
+    failed.catch(() => {})
+    DATA.getInvoices = failed
+  }
+
+  it("still offers Delete when a later read of the invoices fails", async () => {
+    const queries = await renderPage("c4", "Delta")
+    failReads()
+    await act(() => queries.refetchQueries())
+    expect(queries.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true)
+    expect(within(await openDelete()).getByRole("button", { name: "Delete" })).toBeEnabled()
+  })
+
+  it("says the invoices could not be read with Accounting off, and reads them again when reopened", async () => {
+    off.add("accounting")
+    failReads()
+    await renderPage("c4", "Delta")
+    const failed = await openDelete()
+    await waitFor(() => expect(failed).toHaveTextContent("Failed to load data"))
+    expect(failed).not.toHaveTextContent(/deleted along with/)
+    expect(within(failed).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    DATA.getInvoices = []
+    fireEvent.click(within(failed).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(failed).not.toBeInTheDocument())
+    expect(await within(await openDelete()).findByRole("button", { name: "Delete" })).toBeEnabled()
+  })
+})
+
+describe("ClientPage, the contract's More menu", () => {
+  it.each([
+    ["hours logged", "c4", "Delta", "Graph", "Close Contract", "Delete Contract"],
+    ["no hours", "c1", "Acme", "Audit", "Delete Contract", "Close Contract"],
+  ])("names the last item for a contract with %s", async (_, id, client, contractName, shown, hidden) => {
+    await renderPage(id, client)
+    const more = screen.getByRole("button", { name: `More actions for ${contractName}` })
+    more.focus()
+    fireEvent.keyDown(more, { key: "Enter" })
+    expect(await screen.findByRole("menuitem", { name: shown })).toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: hidden })).not.toBeInTheDocument()
   })
 })
 
@@ -640,7 +814,7 @@ describe("ClientPage with a collaborator on a contract", () => {
   it("rolls the margin up on the client's line", async () => {
     await renderPage("c4", "Delta")
     expect(screen.getByText("Q3 margin 86%", { selector: "span.font-medium" }).parentElement).toHaveTextContent(
-      "Q3 margin 86% · €7,640.00 on €8,840.00 billed",
+      "Q3 margin 86% · €7,640.00 on €8,840.00 revenue",
     )
   })
 
@@ -683,7 +857,7 @@ describe("ClientPage margin with the collaborators out of the simple case", () =
     await renderPage("c2", "Beta")
     // Quarterly (the one with Giulia) makes €16,000 and €14,800 margin; Retainer, with nobody on it, adds €7,000 of both.
     expect(screen.getByText("Q3 margin 95%", { selector: "span.font-medium" }).parentElement).toHaveTextContent(
-      "Q3 margin 95% · €21,800.00 on €23,000.00 billed",
+      "Q3 margin 95% · €21,800.00 on €23,000.00 revenue",
     )
     expect(within(card("contracts")).getAllByRole("table", { name: "Margin, Q3 2026" })).toHaveLength(1)
   })

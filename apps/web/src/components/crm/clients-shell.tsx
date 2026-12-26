@@ -29,6 +29,7 @@ import {
 } from "@/hooks/use-clients"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useInvoices } from "@/hooks/use-invoices"
+import { useJournal } from "@/hooks/use-journal"
 import { useMeetings } from "@/hooks/use-meetings"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useSolutions } from "@/hooks/use-solutions"
@@ -36,7 +37,7 @@ import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
-import { eurCents, invoiceClientId, isInvoiceOverdue, outstanding } from "@/lib/invoices"
+import { clientDeletionBlock, eurCents, invoiceClientId, isInvoiceOverdue, outstanding } from "@/lib/invoices"
 import { sortMeetings } from "@/lib/meetings"
 import { closestToSigning, isOpen } from "@/lib/opportunities"
 import { taskClientId } from "@/lib/tasks"
@@ -51,6 +52,28 @@ const HORIZON_MONTHS = 36
 const ALL = "all"
 const STATUSES = ["active", "prospect", "inactive"] as const
 
+
+/** Said before the delete is asked for: why it will be refused, and the invoices that refuse it. */
+export function ClientDeletionRefusal({ block }: { block: NonNullable<ReturnType<typeof clientDeletionBlock>> }) {
+  const t = useTranslations("clients.delete")
+  return (
+    <>
+      {block.reason === "cash" ? t("hasCash") : t("hasFic")}
+      {block.invoices.map((i) =>
+        // /invoices is Accounting's: without it the number is named, with nowhere to go.
+        isModuleOn("accounting") ? (
+          <Link key={i.id} href={`/invoices?open=${i.id}`} className="mr-3 inline-flex items-center text-foreground underline underline-offset-4 pointer-coarse:min-h-11">
+            {t("invoice", { number: i.number })}
+          </Link>
+        ) : (
+          <span key={i.id} className="mr-3 inline-block text-foreground">
+            {t("invoice", { number: i.number })}
+          </span>
+        ),
+      )}
+    </>
+  )
+}
 
 /**
  * Deleting a client takes its contracts, opportunities, allocations, tasks,
@@ -67,8 +90,10 @@ export function describeClientDeletion(
   meetings: number,
   invoices = 0,
   solutions = 0,
+  /** The journal entries on no solution: the others are counted with their solution. */
+  entries = 0,
 ) {
-  if (!contracts && !opportunities && !tasks && !meetings && !invoices && !solutions) {
+  if (!contracts && !opportunities && !tasks && !meetings && !invoices && !solutions && !entries) {
     return t("clients.delete.nothing", { name })
   }
   const parts: string[] = []
@@ -78,6 +103,7 @@ export function describeClientDeletion(
   if (meetings) parts.push(t("clients.delete.meetings", { n: meetings }))
   if (invoices) parts.push(t("clients.delete.invoices", { n: invoices }))
   if (solutions) parts.push(t("clients.delete.solutions", { n: solutions }))
+  if (entries) parts.push(t("clients.delete.journal", { n: entries }))
   const allocations = contracts ? t("clients.delete.allocations") : ""
   // Tasks, verbali and solutions carry no revenue, so only contracts or opportunities cost the plan.
   const plan = contracts || opportunities ? t("clients.delete.plan") : ""
@@ -107,6 +133,8 @@ export function ClientsShell() {
   const meetingsQuery = useMeetings(user?.id)
   // Waited for too: each card's Solutions link and the delete dialog's count read it.
   const solutionsQuery = useSolutions(user?.id)
+  // Waited for too: the delete dialog's count reads it.
+  const journalQuery = useJournal(user?.id)
   // The client page reads the same collection, once, and it shares this cache entry.
   const timecardsQuery = useTimecards(user?.id)
   const { data: clients = [] } = clientsQuery
@@ -117,6 +145,7 @@ export function ClientsShell() {
   const { data: invoices = [] } = invoicesQuery
   const { data: meetings = [] } = meetingsQuery
   const { data: solutions = [] } = solutionsQuery
+  const { data: journal = [] } = journalQuery
   const { data: timecards = [] } = timecardsQuery
 
   const createClient = useCreateClient(user?.id)
@@ -164,6 +193,7 @@ export function ClientsShell() {
     invoicesQuery,
     meetingsQuery,
     solutionsQuery,
+    journalQuery,
     timecardsQuery,
   ])
   if (gate) return gate
@@ -182,6 +212,7 @@ export function ClientsShell() {
 
   const invoicesOf = (id: string) => invoices.filter((i) => invoiceClientId(i, engagements) === id)
   const openTasks = tasks.filter((task) => !task.isDone)
+  const refused = deletingClient ? clientDeletionBlock(invoicesOf(deletingClient.id)) : null
   // The line on top counts the whole book; the search and the tabs narrow the cards only.
   const active = engagements.filter((e) => e.isActive)
   // Summed per client, as each card's Unpaid: a credit note nets within its own client.
@@ -377,7 +408,9 @@ export function ClientsShell() {
         onCloseAutoFocus={restoreFocus}
         title={t("clients.delete.title")}
         description={
-          deletingClient
+          refused ? (
+            <ClientDeletionRefusal block={refused} />
+          ) : deletingClient
             ? describeClientDeletion(
                 t,
                 deletingClient.name,
@@ -387,15 +420,19 @@ export function ClientsShell() {
                 meetings.filter((m) => m.clientId === deletingClient.id).length,
                 invoicesOf(deletingClient.id).length,
                 solutions.filter((x) => x.clientId === deletingClient.id).length,
+                journal.filter((j) => j.clientId === deletingClient.id && !j.solutionId).length,
               )
             : ""
         }
         isPending={deleteClient.isPending}
-        onConfirm={() => {
-          if (deletingClient) {
-            deleteClient.mutate(deletingClient.id, { onSuccess: () => setDeletingClient(null) })
-          }
-        }}
+        cancelLabel={refused ? t("amend.ok") : undefined}
+        onConfirm={
+          refused
+            ? undefined
+            : () => {
+                if (deletingClient) deleteClient.mutate(deletingClient.id, { onSuccess: () => setDeletingClient(null) })
+              }
+        }
       />
     </div>
   )

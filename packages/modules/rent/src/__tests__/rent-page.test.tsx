@@ -16,6 +16,13 @@ let savedMovements: RentMovementInput[]
 let savedCosts: RentCostInput[]
 let changed: number
 let returned: DepositReturn[]
+let openedPayments: string[]
+let openers: HTMLElement[]
+
+const toasts = vi.hoisted(() => [] as unknown[])
+vi.mock("@alter-ego/ui/use-toast", () => ({ toast: (x: unknown) => void toasts.push(x) }))
+// Marked, so a test can tell the in-app link from a plain <a> that reloads the app.
+vi.mock("next/link", () => ({ default: (p: React.ComponentProps<"a">) => <a data-in-app {...p} /> }))
 
 const tenantInput = (firstName: string, surname: string) => ({
   firstName, surname, taxId: "TX1", street: "Gedimino pr. 12", postcode: "01103", city: "Vilnius", country: "Lithuania",
@@ -42,7 +49,11 @@ const show = (o: { movements?: RentMovement[]; costs?: RentCost[]; failMovement?
         costs={o.costs ?? []}
         accounts={[{ id: "a1", name: "Bank One" }]}
         figures={(_year, property) => (property === "Via Aurora 7" ? { income: 8400, costs: 104800, result: -96400 } : null)}
-        costCentresHref="/cash-book"
+        costCentresHref={(year) => `/cash-book?year=${year}`}
+        onOpenPayment={(id, opener) => {
+          openedPayments.push(id)
+          openers.push(opener)
+        }}
         onReturnDeposit={(b) => void returned.push(b)}
         onCashBookChanged={() => void changed++}
         today={o.today ?? "2026-10-15"}
@@ -59,6 +70,9 @@ beforeEach(() => {
   savedCosts = []
   changed = 0
   returned = []
+  openedPayments = []
+  openers = []
+  toasts.length = 0
 })
 afterEach(() => {
   cleanup()
@@ -66,6 +80,75 @@ afterEach(() => {
 })
 
 describe("the Rent page", () => {
+  const newTenant = async (dialog: HTMLElement) => {
+    fireEvent.change(within(dialog).getByLabelText("First Name"), { target: { value: "Zoe" } })
+    fireEvent.change(within(dialog).getByLabelText("Surname"), { target: { value: "Testina" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+  }
+
+  it("opens New Lease with the tenant chosen after New Tenant from the header", async () => {
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "New Tenant" }))
+    await newTenant(await screen.findByRole("dialog", { name: "New Tenant" }))
+    const lease = await screen.findByRole("dialog", { name: "New Lease" })
+    await waitFor(() => expect(within(lease).getByRole("combobox", { name: "Tenant" })).toHaveTextContent("Zoe Testina"))
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
+    // Closed and opened again from the header, New Lease starts empty.
+    fireEvent.click(within(lease).getByRole("button", { name: "Cancel" }))
+    fireEvent.click(screen.getByRole("button", { name: "New Lease" }))
+    expect(within(await screen.findByRole("dialog", { name: "New Lease" })).getByRole("combobox", { name: "Tenant" })).toHaveTextContent("Pick a tenant")
+  })
+
+  it("links each house to its cost centre inside the app, for the year shown", async () => {
+    const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
+    await db.createLease(U, leaseInput(elena.id))
+    show()
+    const link = await screen.findByRole("link", { name: "Cost Centres" })
+    expect(link).toHaveAttribute("data-in-app")
+    expect(link).toHaveAttribute("href", "/cash-book?year=2026")
+    fireEvent.click(screen.getByRole("button", { name: "Previous year" }))
+    expect(screen.getByRole("link", { name: "Cost Centres" })).toHaveAttribute("href", "/cash-book?year=2025")
+  })
+
+  it.each([
+    ["the same room in months that overlap", {}, "Room 1", "2026-08-31", "2027-08-31", "Elena Ivanova"],
+    ["the same room and house written in another case", { property: "via aurora 7" }, " room 1 ", "2026-01-01", "2026-03-31", "Elena Ivanova"],
+    ["the day after the other lease ends", {}, "Room 1", "2026-09-01", "2027-08-31", null],
+    ["another room", {}, "Room 2", "2026-01-01", "2026-12-31", null],
+    ["another house", { property: "Via Roma 12" }, "Room 1", "2026-01-01", "2026-12-31", null],
+    ["no room named", {}, "", "2026-01-01", "2026-12-31", null],
+  ])("warns about a taken room, and still saves: %s", async (_case, o: { property?: string }, room, start, end, who) => {
+    const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
+    await db.createTenant(U, tenantInput("Zoe", "Testina"))
+    await db.createLease(U, leaseInput(elena.id)) // Via Aurora 7, Room 1, 2025-09-01 .. 2026-08-31
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "New Lease" }))
+    const dialog = await screen.findByRole("dialog", { name: "New Lease" })
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Tenant" }))
+    fireEvent.click(await screen.findByRole("option", { name: "Zoe Testina" }))
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Property" }), { target: { value: o.property ?? "Via Aurora 7" } })
+    fireEvent.change(within(dialog).getByLabelText("Room (optional)"), { target: { value: room } })
+    fireEvent.change(within(dialog).getByLabelText("Rent a Month"), { target: { value: "500" } })
+    fireEvent.change(within(dialog).getByLabelText("Start"), { target: { value: start } })
+    fireEvent.change(within(dialog).getByLabelText("End"), { target: { value: end } })
+    // The region is rendered while empty too, or a screen reader meets it together with its words and says nothing.
+    const status = within(dialog).getByRole("status")
+    expect(status).not.toHaveClass("empty:hidden")
+    expect(status.textContent || null).toBe(who && `Already let to ${who} in these dates. You can still save.`)
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    expect(await db.getLeases(U)).toHaveLength(2)
+  })
+
+  it("does not warn about the lease being edited", async () => {
+    const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
+    await db.createLease(U, leaseInput(elena.id))
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Edit lease of Elena Ivanova, Room 1" }))
+    const dialog = await screen.findByRole("dialog", { name: "Edit Lease" })
+    expect(within(dialog).queryByText(/Already let/)).not.toBeInTheDocument()
+  })
+
   it("shows a lease in every year it was active and in no other", async () => {
     const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
     await db.createLease(U, leaseInput(elena.id)) // 2025-09-01 .. 2026-08-31
@@ -282,6 +365,7 @@ describe("the Rent page", () => {
     const back = await screen.findByRole("dialog", { name: "New Lease" })
     await waitFor(() => expect(within(back).getByRole("combobox", { name: "Tenant" })).toHaveTextContent("Greta Petrauskas"))
     expect(within(back).getByLabelText("Room (optional)")).toHaveValue("Room 7")
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
   })
 
   describe("the property list", () => {
@@ -305,8 +389,9 @@ describe("the Rent page", () => {
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
       expect(screen.getByRole("dialog", { name: "New Lease" })).toBeInTheDocument()
       expect(property).toHaveValue("via")
-      fireEvent.keyDown(property, { key: "Escape" }) // no list now: the dialog goes
-      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+      fireEvent.keyDown(property, { key: "Escape" }) // no list now, but the typed text keeps the dialog
+      expect(screen.getByRole("dialog", { name: "New Lease" })).toBeInTheDocument()
+      expect(property).toHaveValue("via")
     })
 
     it("walks the options with the arrow keys and picks with Enter, without submitting", async () => {
@@ -430,6 +515,20 @@ describe("the Rent page", () => {
       ])
       expect(savedCosts).toEqual([])
       expect(changed).toBe(1)
+      expect(toasts).toEqual([{ title: "€1,100 recorded for Marco Gallo, September 2026." }])
+    })
+
+    it("opens a payment's movement from its row in the month, and closes the month", async () => {
+      const l = await marco()
+      show({ movements: [paid(l.id, "2026-09", "rent", 950), paid(l.id, "2026-09", "contribution", 150, null)] })
+      const opener = await cell("September")
+      fireEvent.click(opener)
+      const month = await screen.findByRole("dialog", { name: "September 2026" })
+      fireEvent.click(within(month).getByRole("button", { name: /Contribution.*No invoice number.*€150/ }))
+      expect(openedPayments).toEqual(["m-2026-09-contribution"])
+      // The month cell, so the app can put focus back there once the payment is closed.
+      expect(openers).toEqual([opener])
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     })
 
     it("saves a rent offset as a cost of the house linked to the lease and month, beside the full payment", async () => {

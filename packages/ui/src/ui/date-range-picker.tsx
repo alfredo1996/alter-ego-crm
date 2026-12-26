@@ -194,6 +194,9 @@ function DateRangePicker({
           size="sm"
           className="w-[calc(100%-1rem)] gap-0 p-0"
           aria-describedby={undefined}
+          // Every pick has applied already: leaving loses nothing, so the dialog's guard does not hold it.
+          onInteractOutside={() => setOpen(false)}
+          onEscapeKeyDown={() => setOpen(false)}
           onCloseAutoFocus={(ev) => {
             // No DialogTrigger: focus goes back to the button by hand.
             ev.preventDefault()

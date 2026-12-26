@@ -24,6 +24,10 @@ Nine sections hold the text: purpose, requirements, KPIs, sources, model, archit
 
 The **data model graph** is a list of entities (each with its source, the client's system it comes from, and notes) and relations between two entities. A relation naming a missing entity is refused, and saving the model replaces the whole of it.
 
-**Log Work** files a session on the journal: what was done, the decisions (each its own line), links, the next step, against the step that is now. Entries are edited and deleted on the page. Leaving the page with unsaved edits asks first.
+**Log Work** adds an entry to the journal: a work session, a decision or an event, with its date, an optional time and the contract it is about. A work session takes what was done, the decisions (each its own line), links and the next step, against the step that is now.
+
+**Continues** links an entry to an earlier one of the same solution or contract. A next step reads **Open** until something continues it, then **Picked up**; an entry with no next step closes the thread. A decision can **replace** an earlier one, which then reads as **Replaced**.
+
+Entries are edited and deleted on the page. Deleting one keeps the thread: what continued it now continues the one before. Deleting a contract or a solution deletes the entries that are only on it, and keeps those that also have the other; the confirmation says how many go. A contract moved to another client takes its entries with it. Leaving the page with unsaved edits asks first.
 
 Tools: `list_solutions`, `get_solution`, `create_solution`, `update_solution`, `log_work`.

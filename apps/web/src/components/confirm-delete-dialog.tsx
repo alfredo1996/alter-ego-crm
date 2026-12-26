@@ -16,7 +16,7 @@ interface ConfirmDeleteDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  description: string
+  description: React.ReactNode
   /** Omitted = nothing to confirm: the dialog only explains, with Cancel alone. */
   onConfirm?: () => void
   isPending: boolean

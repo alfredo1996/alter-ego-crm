@@ -33,6 +33,19 @@ test.describe("Cash Book costs and loans", () => {
     await signIn(page)
   })
 
+  test("Escape keeps a typed cost, Cancel closes it and focus goes back", async ({ page }) => {
+    await navigateTo(page, "Costs", "/costs")
+    const add = page.getByRole("button", { name: "Add Cost" })
+    await add.click()
+    const dialog = page.getByRole("dialog", { name: "New Cost" })
+    await dialog.getByLabel("Amount").first().fill("42")
+    await page.keyboard.press("Escape")
+    await expect(dialog.getByLabel("Amount").first()).toHaveValue("42")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(dialog).toBeHidden()
+    await expect(add).toBeFocused()
+  })
+
   test("a cost paid from an account is in the sheet, the balance and on Costs", async ({ page }) => {
     await seedCashBook(page)
     await navigateTo(page, "Cash Book", "/cash-book")
@@ -108,7 +121,7 @@ test.describe("Cash Book costs and loans", () => {
     await dialog.getByLabel("Description").fill("Plumbing works")
     await pick(page, dialog, "Paid From", "Not Paid Yet")
     await dialog.getByLabel("Amount Before VAT").fill("1000")
-    await dialog.getByLabel("Document (optional)").fill("PL 7")
+    await dialog.getByRole("textbox", { name: "Document", exact: true }).fill("PL 7")
     await dialog.getByLabel("Cost Centre (optional)").fill("Flat Rental")
     await expect(dialog.getByText(/^A supplier invoice to pay later: it shows in You Owe Suppliers/)).toBeVisible()
     await dialog.getByRole("button", { name: "Add Cost" }).click()

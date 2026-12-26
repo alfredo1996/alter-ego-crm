@@ -27,6 +27,7 @@ interface Props {
   /** Replaces the lease's agreed months. */
   onSaveAgreed: (agreedMonths: Record<string, AgreedMonth>) => Promise<unknown>
   onRecordPayment: () => void
+  onOpenPayment: (movementId: string) => void
 }
 
 export function CellDialog({ open, onOpenChange, ...rest }: Props) {
@@ -37,7 +38,7 @@ export function CellDialog({ open, onOpenChange, ...rest }: Props) {
   )
 }
 
-function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
+function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, onOpenPayment, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
   const t = useTranslations("rent")
   const [amount, setAmount] = useState(cell.agreed ? String(cell.agreed.amount) : "")
@@ -89,12 +90,18 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
         ) : (
           <ul className="divide-y rounded-lg border text-sm">
             {cell.payments.map((p) => (
-              <li key={p.id} className="flex items-start justify-between gap-3 px-3 py-2">
-                <span>
-                  {dayLabel(format(p.date, "yyyy-MM-dd"))} · {p.rentPart === "contribution" ? t("cell.contribution") : t("cell.rent")}
-                  <span className="block text-meta text-muted-foreground">{p.documentRef?.trim() ? t("cell.invoice", { number: p.documentRef.trim() }) : t("cell.noInvoice")}</span>
-                </span>
-                <b className="tabular-nums">{eurShort(p.amount)}</b>
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpenPayment(p.id)}
+                  className="flex min-h-11 w-full items-start justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
+                >
+                  <span>
+                    {dayLabel(format(p.date, "yyyy-MM-dd"))} · {p.rentPart === "contribution" ? t("cell.contribution") : t("cell.rent")}
+                    <span className="block text-meta text-muted-foreground">{p.documentRef?.trim() ? t("cell.invoice", { number: p.documentRef.trim() }) : t("cell.noInvoice")}</span>
+                  </span>
+                  <b className="tabular-nums">{eurShort(p.amount)}</b>
+                </button>
               </li>
             ))}
           </ul>

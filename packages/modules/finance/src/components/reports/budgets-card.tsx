@@ -8,6 +8,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 
 import { byUrgency } from "../../lib/budgets"
+import { budgetTransactionsHref } from "../../lib/transactions-href"
 import { budgetState, overLabel } from "../budgets/budget-card"
 
 import type { BudgetWithSpending, Currency } from "../../types"
@@ -51,7 +52,9 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
             <li key={b.id} className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium">{b.name}</span>
+                  <Link href={budgetTransactionsHref(b)} className="rounded-sm font-medium underline-offset-4 hover:underline pointer-coarse:-my-3 pointer-coarse:py-3">
+                    {b.name}
+                  </Link>
                   {state === "over" ? (
                     <StatusPill tone="danger">{overLabel(b, format, t)}</StatusPill>
                   ) : state === "near" ? (
@@ -77,9 +80,11 @@ export function BudgetsCard({ budgets, currency, format }: BudgetsCardProps) {
           {near > 0 && t("reports.budgets.near", { count: near })}
           {over > 0 && t("reports.budgets.over", { count: over })}
         </span>
-        <span>
-          {t("reports.budgets.total", { spent: format(spent, currency), limit: format(limit, currency) })}
-        </span>
+        {same.length > 0 && (
+          <span>
+            {t("reports.budgets.total", { spent: format(spent, currency), limit: format(limit, currency) })}
+          </span>
+        )}
       </div>
     </ContentCard>
   )

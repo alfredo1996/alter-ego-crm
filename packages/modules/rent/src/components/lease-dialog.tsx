@@ -10,7 +10,7 @@ import { useLocale, useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart, tenantNotSet } from "../details"
-import { canonicalProperty } from "../lease"
+import { canonicalProperty, sharingRoom } from "../lease"
 import { withoutMonth } from "../rent"
 import { leaseSchema } from "../schemas"
 import { monthLabel, wordsOf } from "../words"
@@ -28,7 +28,11 @@ interface Props {
   onOpenChange: (open: boolean) => void
   /** Editing this lease; null = a new one. */
   lease: Lease | null
+  /** New only: the tenant already picked. */
+  tenantId?: string
   tenants: Tenant[]
+  /** Every lease, to say who already has a room. */
+  leases: Lease[]
   properties: PropertyChoice[]
   onSubmit: (input: CreateLeaseInput) => Promise<unknown>
   /** Opens New Tenant; `picked` selects the tenant that gets created. */
@@ -55,13 +59,13 @@ export function LeaseDialog({ open, onOpenChange, ...rest }: Props) {
 }
 
 // Mounted only while the dialog is open, so every opening starts from the lease's stored values.
-function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTenant, onRenew, onEndTenancy, standing, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
+function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onNewTenant, onEditTenant, onRenew, onEndTenancy, standing, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
   const t = useTranslations("rent")
   const language = useLocale() as AppLanguage
   const { notSetWords } = wordsOf(t)
   const [v, setV] = useState({
-    tenantId: lease?.tenantId ?? "",
+    tenantId: lease?.tenantId ?? tenantId ?? "",
     property: lease?.property ?? "",
     room: lease?.room ?? "",
     rent: lease ? String(lease.rent) : "",
@@ -76,6 +80,9 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }))
   const tenant = tenants.find((x) => x.id === v.tenantId)
   const tenantWords = tenant ? notSetWords(tenantNotSet(tenant)) : null
+  // Said, never refused: two people can share a room.
+  const sharing = sharingRoom(leases, v, lease?.id)
+  const sharingNames = [...new Set(sharing.map((l) => tenants.find((x) => x.id === l.tenantId)).map((x) => (x ? tenantName(x) : t("common.unknownTenant"))))]
   const described = (key: string) => (errors[key] ? `${id}-${key}-error` : undefined)
 
   const text = (key: "room" | "paidBy" | "startDate" | "endDate", label: string, extra?: { hint?: string; placeholder?: string; type?: string }) => (
@@ -182,6 +189,10 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
           {text("startDate", t("lease.start"), { type: "date" })}
           {text("endDate", t("lease.end"), { type: "date" })}
         </div>
+        {/* Always rendered, so a screen reader hears the words arrive. Empty, its margin collapses into the one above. */}
+        <div role="status">
+          {sharingNames.length > 0 && <p className="text-sm text-info-soft-foreground">{t("lease.roomTaken", { names: sharingNames.join(", ") })}</p>}
+        </div>
         {text("paidBy", t("lease.paidBy"), { hint: t("lease.paidByHint"), placeholder: t("lease.paidByPlaceholder") })}
 
         {lease && (
@@ -204,6 +215,7 @@ function LeaseForm({ lease, tenants, properties, onSubmit, onNewTenant, onEditTe
                         variant="outline"
                         size="sm"
                         aria-label={t("lease.removeAgreed", { month: monthLabel(`${m}-01`) })}
+                        data-edit
                         onClick={() => setAgreed((old) => withoutMonth(old, m))}
                       >
                         {t("lease.remove")}

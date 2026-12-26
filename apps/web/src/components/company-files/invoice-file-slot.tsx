@@ -208,7 +208,7 @@ export function InvoiceFileSlot({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => choose(file.path)}>{t("files.replace")}</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => onDraftChange({ ...draft, removed: [...draft.removed, file.path] })}>
+                <DropdownMenuItem data-edit variant="destructive" onSelect={() => onDraftChange({ ...draft, removed: [...draft.removed, file.path] })}>
                   {t("files.removeFile")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -229,6 +229,7 @@ export function InvoiceFileSlot({
             size="sm"
             disabled={disabled}
             aria-label={t("files.removeLabel", { name: file.name })}
+            data-edit
             onClick={() => onDraftChange({ ...draft, picked: draft.picked.filter((_, n) => n !== i) })}
           >
             {t("files.remove")}

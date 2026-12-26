@@ -2984,7 +2984,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional(),
         time: z.string().regex(/^\d{2}:\d{2}$/, "Use HH:MM").optional(),
         health: z.enum(["green", "yellow", "red"]).optional(),
-        // Over the cap is an error, never a silent cut: the rule enforces the same 5000.
+        // Over the cap is an error, never a silent cut: the rule enforces the same number.
         text: z.string().min(1).max(MEETING_TEXT_MAX),
       }),
     },
