@@ -126,3 +126,54 @@ for (const [where, size] of [["desktop", { width: 1280, height: 800 }], ["a phon
     await noSidewaysScroll(page)
   })
 }
+
+// A real browser reports "" with badInput for "7-3": the cell must keep its days, not go back to the default.
+test("Edit Plan refuses a value that is not a number of days, keeps the stored one and says why", async ({ page }) => {
+  await signIn(page)
+  const client = uniqueName("Refused Client")
+  const person = uniqueName("Giulia")
+  await page.evaluate(
+    async ({ client, person, startMonth }) => {
+      const backend = (window as MockWindow).__mockBackend
+      const user = await backend?.auth.getCurrentUser()
+      if (!backend || !user) throw new Error("no mock backend or user")
+      const { id: clientId } = await backend.db.createClient(user.id, { name: client })
+      const { id: engagementId } = await backend.db.createEngagement(user.id, { clientId, name: "Retainer", dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 10, startMonth, contractedDays: null })
+      const { id: collaboratorId } = await backend.db.createCollaborator(user.id, { name: person, type: "freelancer" })
+      await backend.db.createAssignment(user.id, { collaboratorId, engagementId, dailyRate: 300, from: startMonth, until: null, defaultDays: 5, monthDays: {} })
+    },
+    { client, person, startMonth: format(new Date(), "yyyy-MM") },
+  )
+  await navigateTo(page, "Projections", "/projections")
+  const sheet = await openEditPlan(page)
+  const month = format(new Date(), "MMMM yyyy")
+  const said = page.getByRole("status").filter({ hasText: "Type a number, like 2 or 2.5." })
+  const input = sheet.getByRole("spinbutton")
+  const typeAfter = async (text: string) => {
+    await input.press("End")
+    await input.pressSequentially(text)
+    await input.press("Enter")
+    // Announced while the sheet is open (it hides the rest of the page from the accessibility tree).
+    await expect(said).toBeAttached()
+    await expect(input).toHaveCount(0)
+  }
+
+  const contract = sheet.getByRole("button", { name: new RegExp(`^${client} · Retainer, ${month}:`) })
+  await contract.click()
+  await input.fill("7")
+  await input.press("Enter")
+  await expect(contract).toHaveText("7")
+  await contract.click()
+  await typeAfter("-3")
+  await expect(contract).toHaveText("7")
+
+  const theirs = sheet.getByRole("button", { name: new RegExp(`^of which ${person} .*, ${month}:`) })
+  await theirs.click()
+  await input.fill("4")
+  await input.press("Enter")
+  await expect(theirs).toHaveText("4")
+  await expect(said).toHaveCount(0)
+  await theirs.click()
+  await typeAfter("e")
+  await expect(theirs).toHaveText("4")
+})
