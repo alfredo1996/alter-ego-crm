@@ -1380,6 +1380,20 @@ describe("CompanyExpensesShell: Import Invoices", () => {
     expect(within(list).getByRole("button", { name: "Add 1 Cost" })).toBeInTheDocument()
   })
 
+  it("keeps the choices through Edit and back: Escape and an outside press leave the list open", async () => {
+    await open()
+    fireEvent.click(choice("Add or skip Acme Cloud Ltd INV-8812").getByRole("button", { name: "Skip" }))
+    fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "Edit Studio Esempio S.r.l. 112/2026" }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "New Cost" })).getByRole("button", { name: "Cancel" }))
+    const list = await screen.findByRole("dialog", { name: "Import Invoices" })
+    await new Promise((done) => setTimeout(done, 0))
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    fireEvent.pointerDown(document.querySelector("[data-state=open].fixed.inset-0")!)
+    await new Promise((done) => setTimeout(done, 0))
+    expect(list).toBeInTheDocument()
+    expect(choice("Add or skip Acme Cloud Ltd INV-8812").getByRole("button", { name: "Skip" })).toHaveAttribute("aria-pressed", "true")
+  })
+
   it("lists a file that is no invoice file apart, and opens the list with nothing to add", async () => {
     await show()
     fireEvent.change(screen.getByLabelText("Choose invoices to import"), { target: { files: [new File(["x"], "notes.txt")] } })

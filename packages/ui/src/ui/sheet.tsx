@@ -5,6 +5,7 @@ import * as React from "react"
 
 import { KitLabel } from "../labels"
 import { cn } from "../utils"
+import { useReturnFocus } from "./use-return-focus"
 
 const Sheet = SheetPrimitive.Root
 
@@ -55,16 +56,18 @@ interface SheetContentProps
   closeLabel?: string
 }
 
-const SheetContent = React.forwardRef<
+// Its own component under the Portal, so it remembers the opener of each opening.
+const SheetPanel = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, closeLabel, ...props }, ref) => (
-  <SheetPortal>
-    <SheetOverlay />
+>(({ side = "right", className, children, closeLabel, ...props }, ref) => {
+  const onCloseAutoFocus = useReturnFocus(props.onCloseAutoFocus)
+  return (
     <SheetPrimitive.Content
       ref={ref}
       className={cn(sheetVariants({ side }), className)}
       {...props}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       {/* 44 px at every width, centred on a 56 px header row (the phone's nav sheet). */}
       <SheetPrimitive.Close className="absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors motion-reduce:transition-none hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none">
@@ -73,6 +76,17 @@ const SheetContent = React.forwardRef<
       </SheetPrimitive.Close>
       {children}
     </SheetPrimitive.Content>
+  )
+})
+SheetPanel.displayName = "SheetPanel"
+
+const SheetContent = React.forwardRef<
+  React.ElementRef<typeof SheetPrimitive.Content>,
+  SheetContentProps
+>((props, ref) => (
+  <SheetPortal>
+    <SheetOverlay />
+    <SheetPanel ref={ref} {...props} />
   </SheetPortal>
 ))
 SheetContent.displayName = SheetPrimitive.Content.displayName

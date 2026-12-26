@@ -272,8 +272,8 @@ test.describe("Italiano: Affitti", () => {
     await expect(link.getByRole("combobox", { name: "Per il mese" })).toBeVisible()
     await expect(link.getByText("Parte")).toBeVisible()
     expect(await englishLeft(page, own)).toEqual([])
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("Escape")
+    // A filled dialog stays open on Escape: it closes by its X.
+    await movement.getByRole("button", { name: "Chiudi" }).click()
 
     await navigateTo(page, "Costi", "/costs")
     await page.getByRole("button", { name: "Aggiungi costo", exact: true }).click()

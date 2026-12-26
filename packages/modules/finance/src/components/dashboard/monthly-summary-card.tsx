@@ -1,10 +1,13 @@
-import { formatDate, formatMonthYear } from "@alter-ego/kernel/dates"
+import { formatDate, formatMonthYear, getCurrentMonthRange } from "@alter-ego/kernel/dates"
 import { SignedAmount } from "@alter-ego/ui/page/signed-amount"
 import { StatCard, StatStrip } from "@alter-ego/ui/page/stat-card"
 import { subMonths } from "date-fns"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
+import { useId } from "react"
 
 import { capitalize, percentOneDecimal } from "../../lib/language"
+import { transactionsHref } from "../../lib/transactions-href"
 
 import type { Currency, MonthlySummary } from "../../types"
 
@@ -40,6 +43,8 @@ export function MonthlySummaryCard({
 }: MonthlySummaryCardProps) {
   const t = useTranslations("finance")
   const now = new Date()
+  const outLabel = useId()
+  const outValue = useId()
   const last = subMonths(now, 1)
   const before = monthlySummary.find((m) => m.month === formatDate(last, "yyyy-MM"))
   const lastName = formatDate(last, "MMMM")
@@ -75,8 +80,18 @@ export function MonthlySummaryCard({
         detail={before && t("dashboard.summary.inAllOf", { amount: format(before.income), month: lastName })}
       />
       <StatCard
-        label={t("dashboard.summary.out")}
-        value={<SignedAmount amount={monthlyExpenses} kind="out" format={(n) => format(n)} className="font-semibold" />}
+        label={<span id={outLabel}>{t("dashboard.summary.out")}</span>}
+        value={
+          // Named by its label too: a bare amount says nothing as a link.
+          <Link
+            id={outValue}
+            aria-labelledby={`${outLabel} ${outValue}`}
+            href={transactionsHref({ type: "expense", range: getCurrentMonthRange(now) })}
+            className="rounded-sm underline-offset-4 hover:underline pointer-coarse:inline-block pointer-coarse:-my-2 pointer-coarse:py-2"
+          >
+            <SignedAmount amount={monthlyExpenses} kind="out" format={(n) => format(n)} className="font-semibold" />
+          </Link>
+        }
         detail={before && t("dashboard.summary.inAllOf", { amount: format(before.expenses), month: lastName })}
       />
       <StatCard

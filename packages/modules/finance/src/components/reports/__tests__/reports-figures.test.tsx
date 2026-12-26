@@ -1,4 +1,5 @@
-import { cleanup, screen } from "@testing-library/react"
+import { getCurrentMonthRange, isoDate } from "@alter-ego/kernel/dates"
+import { cleanup, screen, within } from "@testing-library/react"
 import { subMonths } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -47,6 +48,18 @@ describe("Reports figures", () => {
     const worth = await screen.findByRole("region", { name: "Net Worth" })
     expect(plain(worth.textContent)).toContain("€0.00")
     expect(plain(worth.textContent)).not.toContain("€1,500.00")
+  })
+
+  it("opens the lists on the account the report is filtered to", async () => {
+    const account = await mockFinance.createAccount("u1", { name: "Travel Card", type: "checking", currency: "EUR", balance: 100 })
+    await mockFinance.createTransaction("u1", { accountId: account.id, type: "expense", amount: 40, currency: "EUR", description: "Train", date: new Date() })
+    search = `accts=${account.id}`
+    showIn("en", <ReportsShell />)
+    const range = getCurrentMonthRange()
+    const rest = `accountId=${account.id}&type=expense&dateFrom=${isoDate(range.from)}&dateTo=${isoDate(range.to)}`
+    expect(await screen.findByRole("link", { name: "Open in Transactions" })).toHaveAttribute("href", `/transactions?${rest}`)
+    const where = screen.getByRole("region", { name: "Where It Went" })
+    expect(within(where).getByRole("link", { name: /Uncategorized/ })).toHaveAttribute("href", `/transactions?uncategorized=true&${rest}`)
   })
 
   it.each([

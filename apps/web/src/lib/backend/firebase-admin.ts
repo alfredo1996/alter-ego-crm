@@ -21,6 +21,7 @@ import { BILL_HAS_PAYMENTS, leavesSupplierDocument } from "@/lib/cash-book"
 import { normalizeAmendments } from "@/lib/engagements"
 import { getAdminBucket, getAdminFirestore } from "@/lib/firebase-admin-client"
 import { checkInvoiceFile, INVOICE_FILE_CONTENT_TYPE, INVOICE_FILE_EXTENSION, storedFiles } from "@/lib/invoice-files"
+import { isOpen } from "@/lib/opportunities"
 import { normalizeLabels } from "@/lib/tasks"
 import {
   createCompanyAccountSchema,
@@ -397,7 +398,7 @@ export async function createOpportunity(
     nextActionNote: input.nextActionNote ?? null,
     notes: input.notes ?? null,
     lostReason: null,
-    closedAt: null,
+    closedAt: isOpen(input) ? null : now(),
     engagementId: null,
     createdAt: now(),
     updatedAt: now(),

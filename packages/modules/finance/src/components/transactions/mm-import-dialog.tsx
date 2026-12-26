@@ -372,7 +372,12 @@ export function MMImportDialog({ open, onOpenChange }: MMImportDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col">
+      <DialogContent
+        className="flex max-h-[90vh] max-w-2xl flex-col"
+        // Imported already: nothing is left to lose, so the dialog's guard does not hold it.
+        onInteractOutside={() => isDone && handleClose(false)}
+        onEscapeKeyDown={() => isDone && handleClose(false)}
+      >
         <DialogHeader>
           <DialogTitle>{t("transactions.mm.title")}</DialogTitle>
           <DialogDescription>
