@@ -64,6 +64,8 @@ export type ServerDb = AuditAdapter &
     | "updateSolution"
     | "getJournal"
     | "createJournalEntry"
+    | "updateJournalEntry"
+    | "deleteJournalEntry"
     | "getInvoices"
     | "createInvoice"
     | "updateInvoice"
