@@ -780,6 +780,11 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
         expect(engagement.opportunityId).toBe(opportunity.id)
       })
 
+      it.each(["won", "lost"] as const)("stamps the close date on a deal created as %s", async (stage) => {
+        const created = await db.createOpportunity(userId, baseInput({ title: "Born closed", stage }))
+        expect(created.closedAt).toBeInstanceOf(Date)
+      })
+
       it("records why a deal was lost", async () => {
         const created = await db.createOpportunity(userId, baseInput({ title: "Loser" }))
         const lost = await db.updateOpportunity(userId, created.id, {

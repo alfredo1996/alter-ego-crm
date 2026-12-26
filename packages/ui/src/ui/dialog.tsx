@@ -5,6 +5,7 @@ import * as React from "react"
 
 import { KitLabel } from "../labels"
 import { cn } from "../utils"
+import { useReturnFocus } from "./use-return-focus"
 
 // max-h + overflow are load-bearing: without them a form taller than the window
 // pushes its own footer off-screen and the dialog becomes impossible to submit.
@@ -52,17 +53,60 @@ const DialogOverlay = React.forwardRef<
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
-const DialogContent = React.forwardRef<
+// A choice that fires no input or change event: an option, a switch, a pressed chip, a calendar day,
+// and any plain button that changes the form marks itself `data-edit` (a removal).
+const PICKS =
+  '[role="option"],[role="radio"],[role="checkbox"],[role="switch"],[role="gridcell"],[role="menuitemradio"],[role="menuitemcheckbox"],[aria-pressed],[data-edit]'
+
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> &
+  VariantProps<typeof dialogContentVariants>
+
+// Its own component under the Portal, so it mounts on each opening and starts untouched.
+// Once something is typed or chosen, a stray press outside or Esc no longer closes the
+// dialog; Cancel, the X and the caller's own close still do.
+const GuardedContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> &
-    VariantProps<typeof dialogContentVariants>
->(({ className, children, size, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
+  DialogContentProps
+>(({ className, children, size, ...props }, ref) => {
+  const edited = React.useRef(false)
+  const onCloseAutoFocus = useReturnFocus(props.onCloseAutoFocus)
+
+  // React events cross portals, so a Select or Popover opened in here reports too. Radix's
+  // hidden native controls are aria-hidden: they also fire for a value the form sets itself.
+  const onEdit = (event: React.SyntheticEvent) => {
+    if ((event.target as Element).getAttribute("aria-hidden") !== "true") edited.current = true
+  }
+  const onPick = (event: React.SyntheticEvent) => {
+    if ((event.target as Element).closest(PICKS)) edited.current = true
+  }
+  const keep = (event: Event) => {
+    if (edited.current) event.preventDefault()
+  }
+
+  return (
     <DialogPrimitive.Content
       ref={ref}
       className={cn(dialogContentVariants({ size }), className)}
       {...props}
+      onInputCapture={(e) => { onEdit(e); props.onInputCapture?.(e) }}
+      onChangeCapture={(e) => { onEdit(e); props.onChangeCapture?.(e) }}
+      onClickCapture={(e) => { onPick(e); props.onClickCapture?.(e) }}
+      // A Select picks on pointer up or on a key, not on a click.
+      onPointerUpCapture={(e) => { onPick(e); props.onPointerUpCapture?.(e) }}
+      // A dropped file fills or attaches without an input or change event.
+      onDropCapture={(e) => {
+        if (e.dataTransfer.files.length > 0) edited.current = true
+        props.onDropCapture?.(e)
+      }}
+      onKeyDownCapture={(e) => {
+        // In a combobox's search field (cmdk), Enter chooses the highlighted row.
+        if (e.key === "Enter" && (e.target as Element).matches("[cmdk-input]")) edited.current = true
+        else if (e.key === "Enter" || e.key === " ") onPick(e)
+        props.onKeyDownCapture?.(e)
+      }}
+      onInteractOutside={(e) => { props.onInteractOutside?.(e); keep(e) }}
+      onEscapeKeyDown={(e) => { props.onEscapeKeyDown?.(e); keep(e) }}
+      onCloseAutoFocus={onCloseAutoFocus}
     >
       {children}
       {/* 44 px at every width, a ghost button in the corner. */}
@@ -71,6 +115,17 @@ const DialogContent = React.forwardRef<
         <span className="sr-only"><KitLabel name="close" /></span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
+  )
+})
+GuardedContent.displayName = "GuardedContent"
+
+const DialogContent = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  DialogContentProps
+>((props, ref) => (
+  <DialogPortal>
+    <DialogOverlay />
+    <GuardedContent ref={ref} {...props} />
   </DialogPortal>
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName
