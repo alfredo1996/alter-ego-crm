@@ -28,7 +28,7 @@ import { FilePlus2, MoreHorizontal, Pencil, Plus, Trash2, Trophy } from "lucide-
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
@@ -121,6 +121,26 @@ export function PipelineShell() {
     opener.current.focus()
   }
 
+  // One object per deal: the contract form resets whenever this changes, losing what was typed.
+  const prefill = useMemo(
+    () =>
+      converting
+        ? {
+            clientId: converting.clientId,
+            name: engagementNameFromTitle(converting.title),
+            opportunityId: converting.id,
+            unit: contractUnit(converting),
+            dailyRate: converting.dailyRate,
+            vatApplicable: converting.vatApplicable,
+            defaultDaysPerMonth: converting.estimatedDaysPerMonth,
+            // A deal with no days has no budget to prefill: empty, never 0.
+            contractedDays: converting.estimatedDaysPerMonth * converting.estimatedDurationMonths || null,
+            ...conversionTerm(converting, format(new Date(), "yyyy-MM")),
+          }
+        : null,
+    [converting],
+  )
+
   // All three, or every card reads "—" until the clients land, and a won deal's contract.
   const gate = pageState([clientsQuery, opportunitiesQuery, engagementsQuery])
   if (gate) return gate
@@ -149,11 +169,18 @@ export function PipelineShell() {
 
   const clientName = new Map(clients.map((c) => [c.id, c.name]))
   const nameOf = (o: Opportunity) => clientName.get(o.clientId) ?? "—"
-  const contractOf = (o: Opportunity) => engagements.find((e) => e.id === o.engagementId)
+  // By either side of the link: the contract is written first, so the deal's own half can be missing.
+  const contractOf = (o: Opportunity) => engagements.find((e) => e.id === o.engagementId || e.opportunityId === o.id)
   /** A deal saved as Won with no contract: the same prefilled dialog the card's Won button opens. */
   const offerContract = (o: Opportunity) => {
     if (o.stage === "won" && !contractOf(o)) setConverting(o)
   }
+
+  const markWon = (o: Opportunity, engagementId: string) =>
+    updateOpportunity.mutate({
+      id: o.id,
+      input: { stage: "won", probability: 100, closedAt: o.closedAt ?? new Date(), engagementId },
+    })
 
   // The figures are the whole pipeline's; the search, the client and the tabs narrow the deals below.
   const openDeals = opportunities.filter(isOpen)
@@ -386,6 +413,9 @@ export function PipelineShell() {
                           overdue={isActionOverdue(o, today)}
                           onEdit={(from) => edit(o, from)}
                           onWin={(from) => {
+                            // A deal reopened after its contract takes no second one.
+                            const contract = contractOf(o)
+                            if (contract) return markWon(o, contract.id)
                             opener.current = from
                             setConverting(o)
                           }}
@@ -466,23 +496,7 @@ export function PipelineShell() {
       <EngagementFormDialog
         open={!!converting}
         onOpenChange={(open) => !open && setConverting(null)}
-        prefill={
-          converting
-            ? {
-                clientId: converting.clientId,
-                name: engagementNameFromTitle(converting.title),
-                opportunityId: converting.id,
-                unit: contractUnit(converting),
-                dailyRate: converting.dailyRate,
-                vatApplicable: converting.vatApplicable,
-                defaultDaysPerMonth: converting.estimatedDaysPerMonth,
-                // A deal with no days has no budget to prefill: empty, never 0.
-                contractedDays:
-                  converting.estimatedDaysPerMonth * converting.estimatedDurationMonths || null,
-                ...conversionTerm(converting, format(new Date(), "yyyy-MM")),
-              }
-            : null
-        }
+        prefill={prefill}
         clients={clients}
         onCreateClient={handleCreateClient}
         isPending={createEngagement.isPending || updateOpportunity.isPending}
@@ -492,15 +506,7 @@ export function PipelineShell() {
           if (!opportunity) return
           createEngagement.mutate(values, {
             onSuccess: (engagement) => {
-              updateOpportunity.mutate({
-                id: opportunity.id,
-                input: {
-                  stage: "won",
-                  probability: 100,
-                  closedAt: opportunity.closedAt ?? new Date(),
-                  engagementId: engagement.id,
-                },
-              })
+              markWon(opportunity, engagement.id)
               setConverting(null)
             },
           })

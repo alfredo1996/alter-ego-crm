@@ -4,7 +4,7 @@
  * The arithmetic is lib/__tests__/opportunities.test.ts.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { addDays, startOfDay, subDays } from "date-fns"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -305,6 +305,62 @@ describe("winning a deal", () => {
     dialog.querySelector("form")!.noValidate = true
     fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
     await waitFor(() => expect(writes).toEqual([{ stage: "won", probability: 100, closedAt, engagementId: "e9" }]))
+  })
+
+  // Each path has one refetch still out when the dialog opens: the deals after a create; the
+  // contracts after an edit, which waits for the deals before it opens.
+  it.each([
+    ["an edited deal", "getEngagements", "Save", async () => fireEvent.click(screen.getByRole("button", { name: "Store Analytics Phase 2" }))],
+    [
+      "a new deal",
+      "getOpportunities",
+      "Create Opportunity",
+      async () => {
+        fireEvent.click(screen.getByRole("button", { name: "New Opportunity" }))
+        const form = await screen.findByRole("dialog", { name: "New Opportunity" })
+        fireEvent.click(within(form).getByRole("combobox", { name: "Client" }))
+        fireEvent.click(await screen.findByRole("option", { name: "Lumen Srl" }))
+        fireEvent.change(within(form).getByLabelText("Title"), { target: { value: "Signed on the spot" } })
+      },
+    ],
+  ])("keeps what was typed when a refetch lands behind the dialog of %s", async (_path, read, button, openForm) => {
+    const first = DATA[read] as object[]
+    let land: (() => void) | undefined
+    let loaded = false
+    DATA[read] = () => {
+      if (!loaded) return (loaded = true), first
+      return new Promise((resolve) => {
+        // One row more, so that the page renders again when it lands.
+        land = () => resolve([...first, { ...first[0], id: "late" }])
+      })
+    }
+    await show()
+    await openForm()
+    await saveAsWon(button)
+    const rate = within(await contractDialog()).getByLabelText("Day rate")
+    fireEvent.change(rate, { target: { value: "612" } })
+    await waitFor(() => expect(land).toBeDefined())
+    await act(async () => {
+      land!()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(rate).toHaveValue(612)
+  })
+
+  it("counts a contract naming the deal as its contract, the link from the deal never written", async () => {
+    DATA.getOpportunities = [...DEALS, deal({ id: "o7", clientId: "c2", title: "Half Linked", stage: "won", probability: 100, closedAt: at })]
+    DATA.getEngagements = [{ ...contract("e7", "c2", "Half Linked contract"), opportunityId: "o7" }]
+    await show()
+    await menu("Half Linked")
+    expect(screen.queryByRole("menuitem", { name: "Create Contract" })).toBeNull()
+  })
+
+  it("marks a reopened deal with a contract Won again without offering a second one", async () => {
+    DATA.getOpportunities = [deal({ id: "o5", clientId: "c1", title: "Product Graph", stage: "negotiation", probability: 70, engagementId: "e1" })]
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "Won" }))
+    await waitFor(() => expect(writes).toEqual([{ stage: "won", probability: 100, closedAt: expect.any(Date), engagementId: "e1" }]))
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("prefills no contracted days for a deal with none a month, not 0", async () => {
