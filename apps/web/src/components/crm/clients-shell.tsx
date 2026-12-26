@@ -8,10 +8,10 @@ import { PageHeader } from "@alter-ego/ui/page/page-header"
 import { pageState } from "@alter-ego/ui/page/page-state"
 import { StatusTabs } from "@alter-ego/ui/page/status-tabs"
 import { Button } from "@alter-ego/ui/ui/button"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { format } from "date-fns"
 import { Plus } from "lucide-react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useMemo, useRef, useState } from "react"
 
@@ -97,8 +97,7 @@ export function describeClientDeletion(
 export function ClientsShell() {
   const t = useTranslations()
   const { user } = useAuth()
-  const router = useRouter()
-  const params = useSearchParams()
+  const [params, go] = useViewParams()
   const clientsQuery = useClients(user?.id)
   const engagementsQuery = useEngagements(user?.id)
   const opportunitiesQuery = useOpportunities(user?.id)
@@ -180,13 +179,7 @@ export function ClientsShell() {
   const today = format(new Date(), "yyyy-MM-dd")
   const statusParam = params.get("status")
   const tab = STATUSES.find((s) => s === statusParam) ?? ALL
-  const setTab = (value: string) => {
-    const next = new URLSearchParams(params.toString())
-    if (value === ALL) next.delete("status")
-    else next.set("status", value)
-    const query = next.toString()
-    router.replace(query ? `/clients?${query}` : "/clients", { scroll: false })
-  }
+  const setTab = (value: string) => go({ status: value === ALL ? null : value })
 
   const invoicesOf = (id: string) => invoices.filter((i) => invoiceClientId(i, engagements) === id)
   const openTasks = tasks.filter((task) => !task.isDone)

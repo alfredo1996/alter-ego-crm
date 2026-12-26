@@ -13,11 +13,11 @@ import {
   DropdownMenuTrigger,
 } from "@alter-ego/ui/ui/dropdown-menu"
 import { Skeleton } from "@alter-ego/ui/ui/skeleton"
+import { useViewParams } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { Plus, AlertCircle, Upload, Download, MoreHorizontal, X } from "lucide-react"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useState, useCallback, useEffect } from "react"
+import { useState, useEffect } from "react"
 
 import { ConfirmDeleteDialog } from "../confirm-delete-dialog"
 import { PullToRefresh } from "../pull-to-refresh"
@@ -94,8 +94,7 @@ export function TransactionsShell() {
   const t = useTranslations("finance")
   const { user } = useAuth()
   const { format, defaultCurrency } = useCurrency()
-  const router = useRouter()
-  const searchParams = useSearchParams()
+  const [searchParams, go] = useViewParams()
 
   const PAGE_SIZE = 25
   const [page, setPage] = useState(0)
@@ -103,25 +102,22 @@ export function TransactionsShell() {
   const baseFilters = filtersFromParams(searchParams)
   const filters: TransactionFilters = { ...baseFilters, limit: PAGE_SIZE, offset: page * PAGE_SIZE }
 
-  const setFilters = useCallback(
-    (next: TransactionFilters) => {
-      const params = new URLSearchParams()
-      if (next.categoryId) params.set("categoryId", next.categoryId)
-      if (next.accountId) params.set("accountId", next.accountId)
-      if (next.type) params.set("type", next.type)
-      if (next.search) params.set("search", next.search)
-      if (next.uncategorized) params.set("uncategorized", "true")
-      if (next.dateFrom) params.set("dateFrom", isoDate(next.dateFrom))
-      if (next.dateTo) params.set("dateTo", isoDate(next.dateTo))
-      if (next.minAmount !== undefined) params.set("minAmount", String(next.minAmount))
-      if (next.maxAmount !== undefined) params.set("maxAmount", String(next.maxAmount))
-      if (next.hasNote) params.set("hasNote", "true")
-      if (next.tagIds?.length) params.set("tagIds", next.tagIds.join(","))
-      if (next.status) params.set("status", next.status)
-      router.replace(`?${params.toString()}`, { scroll: false })
-    },
-    [router]
-  )
+  // Every filter's parameter, null when it is off; anything else in the address stays.
+  const setFilters = (next: TransactionFilters) =>
+    go({
+      categoryId: next.categoryId ?? null,
+      accountId: next.accountId ?? null,
+      type: next.type ?? null,
+      search: next.search ?? null,
+      uncategorized: next.uncategorized ? "true" : null,
+      dateFrom: next.dateFrom ? isoDate(next.dateFrom) : null,
+      dateTo: next.dateTo ? isoDate(next.dateTo) : null,
+      minAmount: next.minAmount !== undefined ? String(next.minAmount) : null,
+      maxAmount: next.maxAmount !== undefined ? String(next.maxAmount) : null,
+      hasNote: next.hasNote ? "true" : null,
+      tagIds: next.tagIds?.join(",") || null,
+      status: next.status ?? null,
+    })
 
   const { data: paginatedResult, isPending, isError, error, refetch } = useTransactions(user?.id, filters)
   const transactions = paginatedResult?.data

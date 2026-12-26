@@ -10,34 +10,18 @@ import { createTranslator } from "next-intl"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { catalogs } from "@/messages"
+import { goTo } from "@/test-utils/next-address"
 
 import { ClientsShell, describeClientDeletion } from "../clients-shell"
 import { solution } from "./solution-fixtures"
 
-const url = vi.hoisted(() => {
-  const subs = new Set<() => void>()
-  return {
-    search: "",
-    set(search: string) {
-      this.search = search
-      subs.forEach((f) => f())
-    },
-    subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)),
-  }
-})
-const replace = vi.fn((href: string) => url.set(new URL(href, "http://localhost").search))
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react")
-  return {
-    useRouter: () => ({ replace, push: vi.fn() }),
-    useSearchParams: () => new URLSearchParams(useSyncExternalStore(url.subscribe, () => url.search)),
-  }
-})
 const off = vi.hoisted(() => new Set<string>())
 vi.mock("@/modules", async (actual) => ({
   ...(await actual<Record<string, unknown>>()),
   isModuleOn: (id: string) => !off.has(id),
 }))
+/** The address the page wrote. */
+const address = () => window.location.pathname + window.location.search
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 const DATA: Record<string, unknown> = {}
 vi.mock("@/lib/backend", () => ({
@@ -77,8 +61,7 @@ afterEach(() => off.clear())
 beforeEach(() => {
   DATA.getTimecards = []
   DATA.getJournal = []
-  url.search = ""
-  replace.mockClear()
+  goTo("/clients")
   DATA.getClients = [
     client("lumen", "Lumen Srl", { contactName: "Paolo Neri", email: "admin@lumen.example", vatNumber: "IT09317460961" }),
     client("nordwind", "Nordwind Retail S.p.A.", { contactName: "Marta Keller, procurement", vatNumber: "IT04821930157" }),
@@ -130,7 +113,7 @@ beforeEach(() => {
 
 async function show(search = "") {
   cleanup()
-  url.search = search
+  goTo(`/clients${search}`)
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ClientsShell />
@@ -250,7 +233,7 @@ describe("the Clients page", () => {
     await show()
     expect(screen.getByRole("tab", { name: "All 5", selected: true })).toBeInTheDocument()
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Prospects 1" }), { button: 0 })
-    expect(replace).toHaveBeenLastCalledWith("/clients?status=prospect", { scroll: false })
+    expect(address()).toBe("/clients?status=prospect")
     expect(await screen.findByRole("tab", { name: "Prospects 1", selected: true })).toBeInTheDocument()
     expect(cards()).toEqual(["Orto Foods Srl"])
 

@@ -13,6 +13,7 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@alter-ego/ui/ui/popover"
 import { Textarea } from "@alter-ego/ui/ui/textarea"
+import { pushInPlace } from "@alter-ego/ui/use-view-params"
 import { cn } from "@alter-ego/ui/utils"
 import { addDays, isWeekend, parseISO } from "date-fns"
 import { ChevronDown, ChevronRight, MessageSquarePlus } from "lucide-react"
@@ -245,7 +246,7 @@ export function TimecardWeek() {
               <>
                 {monday !== thisMonday && (
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/hours">{t("timecardWeek.thisWeek")}</Link>
+                    <Link href="/hours" onClick={pushInPlace}>{t("timecardWeek.thisWeek")}</Link>
                   </Button>
                 )}
                 <MonthStepper
@@ -256,6 +257,7 @@ export function TimecardWeek() {
                   // Up to the week holding the last day that takes hours.
                   nextHref={monday < lastMonday ? `/hours?week=${shiftDays(monday, 7)}` : undefined}
                   nextLabel={t("timecardWeek.next")}
+                  onLinkClick={pushInPlace}
                 />
               </>
             }
