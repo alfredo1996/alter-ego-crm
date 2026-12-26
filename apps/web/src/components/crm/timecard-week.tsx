@@ -992,6 +992,8 @@ function CellNote({
                 "flex h-11 w-8 shrink-0 items-center justify-center rounded-sm pointer-coarse:w-11 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground/40",
                 "lg:absolute lg:-right-1.5 lg:-top-1.5 lg:h-4 lg:w-4",
                 !note && !open && "lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100",
+                // No hover title on touch: nothing dead to tap until there are hours. Invisible, so the inputs stay in line.
+                blocked !== null && !refused && "max-lg:invisible",
               )}
             >
               {note ? (

@@ -151,6 +151,17 @@ describe("a cell's note", () => {
     expect(wednesday).toHaveAttribute("title", "Log hours first")
   })
 
+  // jsdom lays nothing out: the class is the rule, e2e/mobile.spec.ts checks what it does on a phone.
+  it.each([
+    ["a day with no hours and no note", "Platform", "Wednesday 16 Sep", true],
+    ["a day with hours", "Platform", "Tuesday 15 Sep", false],
+    ["a day with a note", "Platform", "Monday 14 Sep", false],
+    ["an empty day with a refused reason", "Ended", "Thursday 17 Sep", false],
+  ])("below lg, the note button of %s is gone: %s, %s → %s", async (_case, contractName, day, gone) => {
+    renderGrid()
+    expect((await note(contractName, day)).classList.contains("max-lg:invisible")).toBe(gone)
+  })
+
   it("opens on the stored note and saves the edit on the same hours", async () => {
     renderGrid()
     fireEvent.click(await note("Platform", "Monday 14 Sep"))
