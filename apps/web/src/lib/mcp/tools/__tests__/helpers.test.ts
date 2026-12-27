@@ -26,6 +26,7 @@ import {
   monthEndNext,
   monthToClose,
   refuseDuplicate,
+  refuseHiddenArchived,
   resolveClient,
   resolveCompanyAccount,
   invoicedLine,
@@ -133,7 +134,7 @@ describe("resolveClient", () => {
 
   it("stops on several archived matches", () => {
     const list = [client("x", "Alfa Uno", false), client("y", "Alfa Due", false)]
-    expect(() => resolveClient(list, "alfa", true)).toThrow('Several clients match "alfa": Alfa Uno, Alfa Due.')
+    expect(() => resolveClient(list, "alfa", true)).toThrow('Several clients match "alfa": Alfa Uno (id x, archived); Alfa Due (id y, archived). Pass the id.')
   })
 
   it.each([false, true])("matches nothing on a blank query (includeArchived %s)", (all) => {
@@ -142,11 +143,32 @@ describe("resolveClient", () => {
 
   it("lists candidates on ambiguity", () => {
     const both = [client("c1", "Acme Nord"), client("c2", "Acme Sud")]
-    expect(() => resolveClient(both, "Acme")).toThrow(/Acme Nord, Acme Sud/)
+    expect(() => resolveClient(both, "Acme")).toThrow('Several clients match "Acme": Acme Nord (id c1); Acme Sud (id c2). Pass the id.')
   })
 
   it("lists active clients on a miss", () => {
     expect(() => resolveClient(clients, "Gamma")).toThrow(/Acme Spa, Beta Srl/)
+  })
+})
+
+describe("refuseHiddenArchived", () => {
+  const loose = [client("a", "Studio Alfa"), client("x", "Alfa Vecchia Srl", false)]
+  const twins = [client("a", "Gemella"), client("x", " GEMELLA ", false)]
+
+  it.each([
+    ["the client's id", loose, 0, "a"],
+    ["an archived client found", loose, 1, "alfa"],
+    ["no archived name with the words", loose, 0, "studio"],
+    ["only active names with the words", [client("a", "Beta Uno"), client("b", "Beta Due")], 0, "beta"],
+  ])("is quiet on %s", (_case, list, found, query) => {
+    expect(() => refuseHiddenArchived(list, list[found], query)).not.toThrow()
+  })
+
+  it.each([
+    ["part of a name", loose, " ALFA ", 'Several clients match " ALFA ": Studio Alfa (id a); Alfa Vecchia Srl (id x, archived). Pass the id.'],
+    ["the same name", twins, "gemella", 'Several clients match "gemella": Gemella (id a);  GEMELLA  (id x, archived). Pass the id.'],
+  ])("refuses when an archived client fits too: %s", (_case, list, query, message) => {
+    expect(() => refuseHiddenArchived(list, list[0], query)).toThrow(new ToolInputError(message))
   })
 })
 

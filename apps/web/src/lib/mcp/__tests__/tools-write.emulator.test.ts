@@ -530,6 +530,51 @@ describe("update_client", () => {
     expect((await stored(other.id)).isActive).toBe(true)
   })
 
+  /** Two clients the words fit, the second one archived. */
+  const pair = async (activeName: string, archivedName: string) => {
+    const a = await admin.createClient(userId, { name: activeName })
+    const x = await admin.createClient(userId, { name: archivedName })
+    await admin.updateClient(userId, x.id, { isActive: false })
+    return [a.id, x.id]
+  }
+
+  it.each([
+    ["part of a name", "Studio Faro", "Faro Vecchio Srl", "faro", {}],
+    ["part of a name, with an email", "Studio Molo", "Molo Vecchio Srl", "molo", { email: "m@example.com" }],
+    ["the same name", "Omonima", "Omonima", "omonima", {}],
+    ["the same name, with an email", "Sosia", "Sosia", "sosia", { email: "s@example.com" }],
+  ])("does not guess whom to make active on %s", async (_case, activeName, archivedName, asked, more) => {
+    const [a, x] = await pair(activeName, archivedName)
+    const was = [await stored(a), await stored(x)]
+    const { isError, payload } = await callTool("update_client", { client: asked, active: true, ...more })
+    expect(isError).toBe(true)
+    expect(payload.error).toBe(
+      `Several clients match "${asked}": ${activeName} (id ${a}); ${archivedName} (id ${x}, archived). Pass the id.`,
+    )
+    expect([await stored(a), await stored(x)]).toEqual(was)
+
+    const picked = await callTool("update_client", { client: x, active: true })
+    expect(picked.payload.summary).toBe(`${archivedName}: made active again.`)
+    expect((await stored(x)).isActive).toBe(true)
+  })
+
+  it.each([["exact", "Relitto Srl", "relitto srl"], ["loose", "Carcassa Srl", "carcas"]])(
+    "makes active again the only client with the words, archived, by an %s name",
+    async (_case, name, asked) => {
+      const old = await admin.createClient(userId, { name })
+      await admin.updateClient(userId, old.id, { isActive: false })
+      const { payload } = await callTool("update_client", { client: asked, active: true })
+      expect(payload.summary).toBe(`${name}: made active again.`)
+      expect((await stored(old.id)).isActive).toBe(true)
+    },
+  )
+
+  it("writes with active true on an active client no archived one resembles", async () => {
+    const { payload } = await callTool("update_client", { client: "nordwind", active: true, email: "n@example.com" })
+    expect(payload.summary).toBe("Nordwind Srl: email a@example.com → n@example.com.")
+    expect((await stored()).email).toBe("n@example.com")
+  })
+
   it("does not find another user's client, by name or by id", async () => {
     const foreign = await admin.createClient("someone-else", { name: "Straniero Srl" })
     for (const client of ["Straniero Srl", foreign.id]) {
@@ -949,6 +994,34 @@ describe("closing and reopening a contract", () => {
     expect(String(res.payload.summary)).toContain("reopened, end removed")
     const stored = (await admin.getEngagements(userId)).find((e) => e.id === manutenzione)!
     expect(stored).toMatchObject({ isActive: true, endMonth: null, endDate: null })
+  })
+
+  it("does not guess whose contract to reopen when an archived client fits the words too", async () => {
+    const closedContract = async (clientName: string, isActive: boolean) => {
+      const client = await admin.createClient(userId, { name: clientName })
+      await admin.updateClient(userId, client.id, { isActive })
+      const { id } = await admin.createEngagement(userId, {
+        clientId: client.id, name: `Audit ${clientName}`, dailyRate: 700, vatApplicable: true, defaultDaysPerMonth: 2,
+      })
+      await admin.updateEngagement(userId, id, { isActive: false })
+      return { clientId: client.id, id }
+    }
+    const current = await closedContract("Studio Pino", true)
+    const old = await closedContract("Pino Vecchio Srl", false)
+    const open = async () =>
+      (await admin.getEngagements(userId)).filter((e) => [current.id, old.id].includes(e.id) && e.isActive).map((e) => e.id)
+
+    for (const contract of [{}, { engagementId: "Audit" }]) {
+      const res = await callTool("update_engagement", { client: "pino", active: true, ...contract })
+      expect(res.payload.error).toBe(
+        `Several clients match "pino": Studio Pino (id ${current.clientId}); Pino Vecchio Srl (id ${old.clientId}, archived). Pass the id.`,
+      )
+    }
+    expect(await open()).toEqual([])
+
+    const res = await callTool("update_engagement", { client: "pino", engagementId: current.id, active: true })
+    expect(res.isError).toBe(false)
+    expect(await open()).toEqual([current.id])
   })
 
   it("closes on an explicit end date, never one before the start", async () => {

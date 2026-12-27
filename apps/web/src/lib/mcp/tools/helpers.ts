@@ -221,15 +221,28 @@ export function resolveClient(clients: Client[], query: string, includeArchived 
   // Every name starts with "": without this, a blank query would pick the only client.
   for (const match of q ? steps : []) {
     if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several clients match "${query}": ${match.map((c) => c.name).join(", ")}. Be more specific.`
-      )
-    }
+    if (match.length > 1) throw severalClients(query, match)
   }
   throw new ToolInputError(
     `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${pools.flat().map((c) => c.name).join(", ") || "none"}.`
   )
+}
+
+/** The candidates with their ids, as resolveTask lists tasks: two can share a name. */
+function severalClients(query: string, match: Client[]): ToolInputError {
+  const listed = match.map((c) => `${c.name} (id ${c.id}${c.isActive ? "" : ", archived"})`)
+  return new ToolInputError(`Several clients match "${query}": ${listed.join("; ")}. Pass the id.`)
+}
+
+/**
+ * For a write that makes something active again: the active client resolveClient
+ * found must not hide an archived one the words fit too, so the caller picks.
+ */
+export function refuseHiddenArchived(clients: Client[], found: Client, query: string): void {
+  if (query === found.id || !found.isActive) return
+  const q = query.trim().toLowerCase()
+  const hidden = clients.filter((c) => !c.isActive && c.name.toLowerCase().includes(q))
+  if (hidden.length > 0) throw severalClients(query, [found, ...hidden])
 }
 
 /** One client per name, in any case, archived included. `self` is the client being renamed. */

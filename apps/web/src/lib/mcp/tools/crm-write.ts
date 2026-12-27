@@ -108,6 +108,7 @@ import {
   qtyText,
   rateText,
   refuseDuplicate,
+  refuseHiddenArchived,
   refuseTakenClientName,
   resolveClient,
   resolveCollaborator,
@@ -1353,7 +1354,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       title: "Edit Client",
       description:
         "Changes a client's details (name or id, archived ones too): only the fields passed. An empty text or null clears one, " +
-        "except name. notes REPLACES the whole text: read it from get_client first, or use add_note to add a line. active false " +
+        "except name. notes REPLACES the whole text: read it from get_client first, or add_note adds a line (to an archived client by its id). active false " +
         "archives the client, true makes it active again. Fatture in Cloud finds the client by vatNumber alone. Applies at once; " +
         "the reply carries the old values. «la nuova email di Nordwind è …», «aggiungi la partita IVA», «archivia il cliente».",
       inputSchema: z.strictObject({
@@ -1378,6 +1379,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         const clients = await db().getClients(userId)
         const { client: query, active, name, ...texts } = input
         const client = resolveClient(clients, query, true)
+        if (active) refuseHiddenArchived(clients, client, query)
         const passed = {
           ...(name !== undefined && { name: name.trim() }),
           ...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, v?.trim() || null])),
@@ -1754,6 +1756,10 @@ export function registerCrmWriteTools(server: McpServer): void {
           db().getClients(userId),
           db().getEngagements(userId),
         ])
+        // A contract's own id says which client is meant; a client's words may not, when reopening.
+        if (input.active && input.client && !engagements.some((e) => e.id === input.engagementId)) {
+          refuseHiddenArchived(clients, resolveClient(clients, input.client, true), input.client)
+        }
         const engagement = resolveContract(clients, engagements, input)
         const unit = contractUnit(engagement)
         if (input.unit && input.unit !== unit) {
