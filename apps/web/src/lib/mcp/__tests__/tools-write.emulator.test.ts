@@ -2534,6 +2534,17 @@ describe("update_deadline / delete_deadline", () => {
     expect(await raw(d.id)).toEqual(before)
   })
 
+  it("rounds an amount to the cent before comparing and storing it", async () => {
+    const d = await make({ amount: 0.1 })
+    const before = await raw(d.id)
+    const same = await update(d.id, { amount: 0.101 })
+    expect(same.payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(await raw(d.id)).toEqual(before)
+
+    await update(d.id, { amount: 12.345 })
+    expect((await stored(d.id))?.amount).toBe(12.35)
+  })
+
   it("writes nothing when it already reads so", async () => {
     const d = await make()
     const before = await raw(d.id)
@@ -2576,15 +2587,28 @@ describe("update_deadline / delete_deadline", () => {
     expect(await raw(a.id)).not.toEqual(before[0])
   })
 
-  it("deletes only that one, and the reply is enough to add it again", async () => {
-    const d = await make({ amount: 2350 })
+  it("deletes neither of two titles that differ by a stored space", async () => {
+    const spaced = await make({ title: "VAT payment " })
+    const bare = await make({ title: "VAT payment", date: new Date("2026-06-16T00:00:00") })
+    const { isError, payload } = await remove("VAT payment")
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(/^Several deadlines match "VAT payment": .*Pass the id\.$/)
+    expect(await stored(spaced.id)).toEqual(spaced)
+    expect(await stored(bare.id)).toEqual(bare)
+  })
+
+  it.each([
+    ["an amount and notes", { amount: 2350 }, ", €2,350.00"],
+    ["no amount and no notes", { amount: null, notes: null }, ""],
+  ])("deletes only that one, and the reply with %s is enough to add it again", async (_, over, said) => {
+    const d = await make(over)
     const other = await make()
     const { isError, payload } = await remove(d.title)
     expect(isError).toBe(false)
     expect(await stored(d.id)).toBeUndefined()
     expect(await stored(other.id)).toEqual(other)
-    expect(payload.summary).toBe(`Deadline "${d.title}" (2026-03-16, €2,350.00) deleted.`)
-    const card = { id: d.id, title: d.title, date: "2026-03-16", kind: "tax", amount: 2350, notes: "first line", isDone: false }
+    expect(payload.summary).toBe(`Deadline "${d.title}" (2026-03-16${said}) deleted.`)
+    const card = { id: d.id, title: d.title, date: "2026-03-16", kind: "tax", amount: d.amount, notes: d.notes, isDone: false }
     expect(payload.deadline).toEqual(card)
 
     const { title, date, kind, amount, notes } = payload.deadline as typeof card

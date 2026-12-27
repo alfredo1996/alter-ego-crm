@@ -424,6 +424,15 @@ describe("resolveDeadline", () => {
     )
   })
 
+  it("counts a stored space as no difference between two names", () => {
+    const twins = [deadline("d5", "VAT payment "), deadline("d6", "VAT payment")]
+    expect(() => resolveDeadline(twins, "VAT payment")).toThrow(
+      new ToolInputError(
+        'Several deadlines match "VAT payment": VAT payment  (id d5, 2026-07-10); VAT payment (id d6, 2026-07-10). Pass the id.'
+      )
+    )
+  })
+
   it("lists every deadline the same way on a miss", () => {
     expect(() => resolveDeadline(deadlines, "affitto")).toThrow(
       new ToolInputError(

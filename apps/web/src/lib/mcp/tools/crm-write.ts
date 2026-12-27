@@ -2944,8 +2944,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         title: z.string().min(1).max(200),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
         kind: companyDeadlineKindSchema,
-        amount: z.number().min(0).finite().optional(),
-        notes: z.string().max(1000).optional(),
+        amount: z.number().min(0).finite().nullish(),
+        notes: z.string().max(1000).nullish(),
       }),
     },
     async (input, ctx) =>
@@ -3049,6 +3049,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         }
         // The page's own rule, on everything passed.
         valid(updateCompanyDeadlineSchema, { ...passed, date: date === undefined ? undefined : dateOf(date) }, {})
+        // To the cent, or a change the reply shows as none is stored.
+        if (typeof passed.amount === "number") passed.amount = round2(passed.amount)
         const deadline = resolveDeadline(await db().getCompanyDeadlines(userId), query)
         const changes = deadlineChanges(deadline, passed)
         const named = (d: { title: string }) => `"${d.title}"${deadline.isDone ? " (done)" : ""}`

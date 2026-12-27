@@ -368,7 +368,8 @@ export function matchesByName<T>(pool: T[], query: string, nameOf: (record: T) =
   const q = query.trim().toLowerCase()
   // A blank query is part of every name: it must match nothing, not the only record there is.
   if (q === "") return []
-  const exact = pool.filter((r) => nameOf(r).toLowerCase() === q)
+  // Pages do not trim what they save: a stored space must not hide a namesake.
+  const exact = pool.filter((r) => nameOf(r).trim().toLowerCase() === q)
   return exact.length > 0 ? exact : pool.filter((r) => nameOf(r).toLowerCase().includes(q))
 }
 
@@ -558,7 +559,7 @@ export function resolveDeadline(deadlines: CompanyDeadline[], query: string): Co
   throw new ToolInputError(`No deadline matches "${query}". Deadlines: ${listed(deadlines) || "none"}.`)
 }
 
-/** A deadline as every reply shows it, list_deadlines included. */
+/** A deadline as list_deadlines, update_deadline and delete_deadline show it. */
 export function deadlineCard(d: CompanyDeadline) {
   return { id: d.id, title: d.title, date: isoDate(d.date), kind: d.kind, amount: d.amount, notes: d.notes, isDone: d.isDone }
 }
