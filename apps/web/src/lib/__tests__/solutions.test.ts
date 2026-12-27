@@ -25,7 +25,7 @@ import {
   solutionNameTaken,
   usedStack,
 } from "@/lib/solutions"
-import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, normalizeSolutionSections } from "@/types/schemas"
+import { SOLUTION_KIND_SECTIONS, SOLUTION_SECTIONS, normalizeSolutionSections, normalizeSolutionSteps } from "@/types/schemas"
 
 import type { JournalEntry, Meeting, Solution, SolutionKind, SolutionStep } from "@/types"
 
@@ -399,9 +399,17 @@ describe("saveStep", () => {
 
   it.each([
     ["", "Say on which day it was done"],
-    ["2026-05-21", "The day it was done can't be in the future."],
+    ["2026-05-21", "The day it was done can't be in the future"],
+    ["0202-10-09", "Invalid date: use YYYY-MM-DD"],
+    ["1999-12-31", "Invalid date: use YYYY-MM-DD"],
   ])("refuses a Done step on the day %j", (doneOn, message) => {
     expect(saveStep(road, 1, draft({ state: "done", outcome: "Live", doneOn }), "2026-05-20")).toEqual({ errors: [message] })
+  })
+
+  it("takes 2000-01-01, and still reads a stored step dated before it", () => {
+    expect(steps(saveStep(road, 1, draft({ state: "done", outcome: "Live", doneOn: "2000-01-01" }), "2026-05-20"))[1].doneOn).toBe("2000-01-01")
+    const odd = [stp("A", "done", { outcome: "ok", doneOn: "0202-10-09" })]
+    expect(normalizeSolutionSteps(odd)).toEqual(odd)
   })
 
   it("takes a corrected day for a step already Done, and for one added as Done", () => {

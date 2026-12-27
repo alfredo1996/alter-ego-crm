@@ -748,6 +748,18 @@ describe("the road", () => {
     })
   })
 
+  it("invents no day for a Done step stored without one, and asks for it", async () => {
+    const undated = { ...ROAD, steps: ROAD.steps.map((s, i) => (i === 0 ? { ...s, doneOn: null } : s)) }
+    await withSolution(undated, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Proof of concept/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Step" })
+      expect(within(dialog).getByLabelText("Done on")).toHaveValue("")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Step" }))
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(/^Say on which day it was done$/)
+      expect(writes.updateSolution).not.toHaveBeenCalled()
+    })
+  })
+
   it("adds a step at the end", async () => {
     await withSolution(ROAD, async () => {
       fireEvent.click(button("Add Step"))

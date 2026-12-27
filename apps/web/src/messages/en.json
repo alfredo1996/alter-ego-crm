@@ -3765,7 +3765,7 @@
       "descEdit": "Step {position} of {total} on {name}. Drag steps on the roadmap to reorder them.",
       "title": "Title",
       "state": "State",
-      "stateHint": "One step is Now at a time. Marking it Done asks for its outcome and moves Now to the next step.",
+      "stateHint": "One step is Now at a time. Marking it Done asks for its outcome and its day, and moves Now to the next step.",
       "from": "From",
       "to": "To (optional)",
       "noEnd": "No end",
@@ -3782,7 +3782,7 @@
       "needOutcome": "Say what came of it to mark the step Done",
       "doneOn": "Done on",
       "needDoneOn": "Say on which day it was done",
-      "futureDoneOn": "The day it was done can't be in the future.",
+      "futureDoneOn": "The day it was done can't be in the future",
       "otherNow": "Step {number} is Now: mark it Done or set it to Next first"
     }
   },
