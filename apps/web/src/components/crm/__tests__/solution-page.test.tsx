@@ -1226,6 +1226,7 @@ describe("what is late and what comes next", () => {
     cleanup()
     await withSolution(paidByOpportunity, async () => {
       expect(nowCard()).not.toHaveTextContent("The solution's contract")
+      expect(nowCard()).not.toHaveTextContent("No contract yet")
       expect(within(nowCard()).queryByRole("listitem")).not.toBeInTheDocument()
     })
   })
@@ -1340,6 +1341,40 @@ describe("Present", () => {
       DATA.getJournal = stored.journal
       DATA.getMeetings = stored.meetings
     }
+  })
+
+  it.each(["contract", "opportunity"] as const)("says nothing of a paying %s that is gone, on the road or the Now card", async (type) => {
+    const gone = { ...ROAD, steps: ROAD.steps.map((s) => (s.state === "now" ? { ...s, paidBy: { type, id: "deleted" } } : s)) }
+    await withSolution(gone, async () => expect(screen.getAllByText(/^(Contract|Opportunity) · not found$/)).toHaveLength(2))
+    cleanup()
+    nav.search = "?present=1"
+    await withSolution(gone, async () => {
+      expect(document.body.textContent).not.toContain("not found")
+      // A payer that is there still reads on its step.
+      expect(screen.getByText("Contract · closed")).toBeInTheDocument()
+    })
+  })
+
+  it("reached with an editor open (Back), shows the saved text and gives the draft back after", async () => {
+    const client = new QueryClient()
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <SolutionPage id="s1" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page())
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Requirements" }))
+    const field = () => screen.getByRole("textbox", { name: "Requirements" })
+    type(field(), "Our floor price")
+    nav.search = "?present=1"
+    rerender(page())
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^(Save|Cancel)/ })).not.toBeInTheDocument()
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument()
+    expect(screen.getByText("Nightly load from the ERP")).toBeInTheDocument()
+    nav.search = ""
+    rerender(page())
+    expect(field()).toHaveValue("Our floor price")
   })
 
   it("cannot be turned on over an open editor or unsaved model edits", async () => {

@@ -549,7 +549,7 @@ function SolutionBody({
     />
   )
 
-  const unsaved = (key: SolutionSectionKey) => changed(key) && <StatusPill tone="warning">{t("solutionPage.page.unsaved")}</StatusPill>
+  const unsaved = (key: SolutionSectionKey) => !present && changed(key) && <StatusPill tone="warning">{t("solutionPage.page.unsaved")}</StatusPill>
 
   /** A written section's pencil. History's way in is Add an Entry: the editor opens with a line for today under the rest. */
   const editButton = (key: SolutionSectionKey, label: string, className?: string) =>
@@ -587,7 +587,8 @@ function SolutionBody({
     const label = labelOf(key)
     const headingId = `solution-section-${key}`
     const text = solution.sections[key] ?? ""
-    const open = drafts[key] !== undefined
+    // Reached by Back with an editor open: the saved text shows, and the draft waits for Stop.
+    const open = !present && drafts[key] !== undefined
     const card = CARDS.includes(key)
     if (!rendered(key)) return null
     if (!open && !text.trim()) {
