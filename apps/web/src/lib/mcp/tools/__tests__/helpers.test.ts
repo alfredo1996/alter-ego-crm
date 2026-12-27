@@ -871,6 +871,15 @@ describe("resolveCompanyAccount", () => {
     )
   })
 
+  // Only an input left out means "the only one": a blank one names nothing (#221).
+  it("refuses a blank name for the only account, and still takes its name with spaces around", () => {
+    for (const blank of [" ", ""]) {
+      expect(() => resolveCompanyAccount([accounts[0]], blank)).toThrow(`No company account matches "${blank}". Company accounts: Main Bank.`)
+    }
+    expect(resolveCompanyAccount([accounts[0]], undefined).id).toBe("a1")
+    expect(resolveCompanyAccount(accounts, "  main bank ").id).toBe("a1")
+  })
+
   // A cash box never takes a payment silently: with two or more, say which.
   it("takes the only account when none is named, and asks when there are several", () => {
     expect(resolveCompanyAccount([accounts[0]], undefined).id).toBe("a1")

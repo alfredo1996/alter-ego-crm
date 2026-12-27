@@ -112,8 +112,8 @@ function rpcRequest(bearer: string, name: string, args: Record<string, unknown>)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Payload = Record<string, any>
 
-async function callTool(name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean; payload: Payload }> {
-  const res = await mcp(rpcRequest(writeBearer, name, args))
+async function callTool(name: string, args: Record<string, unknown> = {}, bearer = writeBearer): Promise<{ isError: boolean; payload: Payload }> {
+  const res = await mcp(rpcRequest(bearer, name, args))
   expect(res.status).toBe(200)
   const dataLine = (await res.text()).split("\n").find((l) => l.startsWith("data: "))!
   const rpc = JSON.parse(dataLine.slice(6)) as { result: { isError?: boolean; content: [{ text: string }] } }
@@ -145,6 +145,16 @@ async function seedAccount(name: string, openingBalance: number, over: Record<st
     createdAt: new Date(), updatedAt: new Date(), ...over,
   })
   return ref.id
+}
+
+/** A user of its own with one company account: the case where a blank name could only mean it (#221). */
+async function loneAccountUser(tag: string): Promise<{ uid: string; bearer: string }> {
+  const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-lone-${tag}-${Date.now()}@example.com`, "Test1234!")
+  await getAdminFirestore().collection("users").doc(user.uid).collection("company_accounts").add({
+    userId: user.uid, name: "Only Bank", openingBalance: 1000, openingDate: day(opened), statementBalance: null, statementDate: null,
+    importRef: null, createdAt: new Date(), updatedAt: new Date(),
+  })
+  return { uid: user.uid, bearer: await mintToken(await user.getIdToken(), "data:read data:write") }
 }
 
 /** Everything the page reads, through the same Admin functions the tools use. */
@@ -634,6 +644,18 @@ describe("mark_invoice_paid into a company account", () => {
     expect(await refusal("mark_invoice_paid", { invoice: "CB-10/2026" })).toBe(
       'Which company account? Pass account: Main Bank, Second Bank. Or account "none" for an offset against a credit note, no money moved.',
     )
+  })
+
+  it("refuses a blank account even with only one, and the invoice stays unpaid", async () => {
+    const { uid, bearer } = await loneAccountUser("paid")
+    await admin.createInvoice(uid, { clientId: "c1", number: "BL-1", yearMonth: ym, amount: 100, vat: 22 })
+    const before = await admin.getInvoices(uid)
+    const { isError, payload } = await callTool("mark_invoice_paid", { invoice: "BL-1", account: " " }, bearer)
+    expect({ isError, error: payload.error }).toEqual({
+      isError: true,
+      error: 'No company account matches " ". Company accounts: Only Bank. Or account "none" for an offset against a credit note, no money moved.',
+    })
+    expect(await admin.getInvoices(uid)).toEqual(before)
   })
 
   it("books a short payment as a bank fee in the same write", async () => {
@@ -1161,6 +1183,20 @@ describe("update_expense and delete_expense", () => {
     estimateId = (await admin.createCompanyExpense(userId, {
       description: "Bookkeeping", category: "accountant", amount: 200, vat: 0, date: day(opened), isRecurring: true, recurrenceMonths: 1,
     })).id
+  })
+
+  it("refuses a blank paidFrom even with one account: a cost on the owner's card stays there", async () => {
+    const { uid, bearer } = await loneAccountUser("expense")
+    const card = await admin.createCompanyExpense(uid, {
+      description: "Card cost", category: "other", amount: 50, vat: 0, date: day(firstOfMonth), paidByOwner: true,
+    })
+    const before = await admin.getCompanyExpenses(uid)
+    const { isError, payload } = await callTool("update_expense", { id: card.id, paidFrom: " ", confirm: true }, bearer)
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(/^No company account matches " "\. Company accounts: Only Bank\./)
+    const stored = await admin.getCompanyExpenses(uid)
+    expect(stored).toEqual(before)
+    expect(stored[0]).toMatchObject({ paidByOwner: true, accountId: null })
   })
 
   it("keeps a rent offset on its month when its date is edited", async () => {

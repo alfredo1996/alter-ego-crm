@@ -579,21 +579,16 @@ export function resolveCompanyAccount(
     throw new ToolInputError(`No company account yet: add the company's bank accounts in the Cash Book first.${or}`)
   }
   const names = accounts.map((a) => a.name).join(", ")
-  const q = query?.trim().toLowerCase() ?? ""
-  if (q === "") {
+  if (query === undefined) {
     if (accounts.length === 1) return accounts[0]
     throw new ToolInputError(`Which company account? Pass ${param}: ${names}.${or}`)
   }
   const byId = accounts.find((a) => a.id === query)
   if (byId) return byId
-  for (const match of [
-    accounts.filter((a) => a.name.toLowerCase() === q),
-    accounts.filter((a) => a.name.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(`Several company accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`)
-    }
+  const match = matchesByName(accounts, query, (a) => a.name)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(`Several company accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`)
   }
   throw new ToolInputError(`No company account matches "${query}". Company accounts: ${names}.${or}`)
 }
