@@ -605,6 +605,20 @@ describe("company accounts", () => {
   })
 })
 
+describe("company settings", () => {
+  const settings = (uid: string) => getAdminFirestore().collection("users").doc(uid).collection("company_settings").doc("main")
+
+  it("reads the stored floor, null with none or a non-number, never another user's", async () => {
+    await settings("another-user").set({ userId: "another-user", cashFloor: 999 })
+    expect(await admin.getCompanySettings(userId)).toEqual({ cashFloor: null })
+    await settings(userId).set({ userId, cashFloor: 0 })
+    expect(await admin.getCompanySettings(userId)).toEqual({ cashFloor: 0 })
+    await settings(userId).set({ userId, cashFloor: "5000" })
+    expect(await admin.getCompanySettings(userId)).toEqual({ cashFloor: null })
+    await Promise.all([settings(userId).delete(), settings("another-user").delete()])
+  })
+})
+
 describe("company movements", () => {
   it("creates a transfer and reads it back, newest first", async () => {
     const day = new Date("2026-10-02T00:00:00")

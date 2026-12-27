@@ -357,6 +357,12 @@ export function balancesAt(accounts: CompanyAccount[], counted: CashRow[], asOf:
   return out
 }
 
+/** Money today is what the Cash Book shows: every company account open today, VAT included. */
+export function cashToday(book: Parameters<typeof bookRows>[0], today: string): { start: number; accountCount: number } {
+  const balances = balancesAt(book.accounts, bookRows(book).counted, today)
+  return { start: round2([...balances.values()].reduce((s, v) => s + v, 0)), accountCount: balances.size }
+}
+
 export type StatementCheck =
   | { status: "not_checked" }
   | {

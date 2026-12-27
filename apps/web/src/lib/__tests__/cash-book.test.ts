@@ -8,6 +8,7 @@ import {
   NON_CASH,
   accountInUse,
   balancesAt,
+  cashToday,
   bookRows,
   cashRows,
   chaseDay,
@@ -208,6 +209,16 @@ describe("balances", () => {
     expect(balancesAt([MAIN], counted, "2026-05-01").get("main")).toBe(1050)
     // Before its opening day the account has no balance in the book at all.
     expect(balancesAt([MAIN], counted, "2026-04-30").has("main")).toBe(false)
+  })
+
+  it("sums money today over the accounts open by then, an invoice paid in with its VAT", () => {
+    const later = account({ id: "later", name: "Later", openingBalance: 999, openingDate: d("2026-10-11") })
+    const book = {
+      accounts: [MAIN, account({ id: "second", name: "Second Bank", openingBalance: 500 }), later],
+      invoices: [invoice({ id: "i1", number: "1", amount: 1000, vat: 220, paidDate: d("2026-10-03"), paidAccountId: "second" })],
+      expenses: [], loans: [], movements: [], clients: [], engagements: [],
+    }
+    expect(cashToday(book, "2026-10-10")).toEqual({ start: 2720, accountCount: 2 })
   })
 
   // §3 example 2: a foreign client pays €25 short; the fee is a cost on the same account.

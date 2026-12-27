@@ -45,7 +45,7 @@ const lease = {
 const payment = (part: "rent" | "contribution", amount: number) => ({
   id: `p-${part}`, kind: "income", direction: "in", amount, leaseId: "l1", rentMonth: last, rentPart: part,
   // Dated this month, covering last month: the rent counts where it was due.
-  date: now,
+  date: now, createdAt: now,
 })
 
 beforeEach(() => {
