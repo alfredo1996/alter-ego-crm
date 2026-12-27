@@ -9,6 +9,7 @@ import {
   UNTAGGED,
   balancesAt,
   bookRows,
+  cashToday,
   clientsOwe,
   costCentreTotals,
   deposits,
@@ -101,6 +102,7 @@ import {
   weightedPipelineMonthly,
 } from "@/lib/opportunities"
 import { margin as quarterMargin, quarterRows } from "@/lib/quarters"
+import { buildRunway } from "@/lib/runway"
 import { filterSolutions, sectionsFor, solutionContractIds } from "@/lib/solutions"
 import { isTaskOverdue, normalizeLabels, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
 import { hoursAction, hoursRoom, monthHours, monthPlanDays, planCells, refusalMessage } from "@/lib/timecards"
@@ -939,7 +941,9 @@ export function registerCrmReadTools(server: McpServer): void {
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
         "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +
         "contracts only, no taxes. With the Rent plugin each month also has rent: what the leases running in it ask for, its own line, never part of revenue (rent is counted the same whatever the contracts). Capacity counts the owner's own days: the collaborators' days on a contract are not his. " +
-        "Use for 'how do the next months look?' or before committing new work.",
+        "With the Accounting plugin and a company account open today, also the bank ahead, as that page's Balance with Committed selected: bank (today's balance, its floor, firstUnderFloor and firstUnderZero: first time under: \"today\", a month or null; may recover later, so read each balance) " +
+        "and each later month's end balance (null this month). Pay, loan repayments, VAT and taxes are not subtracted, so a balance overstates what is free. " +
+        "Use for 'how do the next months look?', 'how much will be in the bank in March?' or before committing new work.",
       inputSchema: z.object({ months: z.number().int().min(1).max(24).optional() }),
     },
     async ({ months = 12 }, ctx) => {
@@ -964,6 +968,27 @@ export function registerCrmReadTools(server: McpServer): void {
         // The Projection the Projections page reads: its collaborators / other costs / costs, one engine.
         const rent = await planRent(userId, Array.from({ length: months }, (_, i) => monthShift(from, i)))
         const projection = planProjection({ engagements, clients, allocations, expenses, collaborators, assignments, rent: rent?.expected }, from, months)
+        // The bank ahead is the Projections page's own rule (#208): null without Accounting or an account open today.
+        const accounting = isModuleOn("accounting")
+        let runway: ReturnType<typeof buildRunway> | null = null
+        if (accounting) {
+          const [accounts, invoices, loans, movements, { cashFloor }] = await Promise.all([
+            db().getCompanyAccounts(userId),
+            db().getInvoices(userId),
+            db().getCompanyLoans(userId),
+            db().getCompanyMovements(userId),
+            db().getCompanySettings(userId),
+          ])
+          const cash = cashToday({ accounts, invoices, expenses, loans, movements, clients, engagements }, isoDate(new Date()))
+          if (cash.accountCount > 0) runway = buildRunway({ start: cash.start, floor: cashFloor, timeline: projection, rentReceived: rent?.received })
+        }
+        const balanceOf = new Map(runway?.rows.map((r) => [r.yearMonth, r.balance]))
+        const bank = runway && {
+          today: runway.start,
+          floor: runway.floor,
+          firstUnderFloor: runway.floorState === "now" ? "today" : runway.belowFloor,
+          firstUnderZero: runway.start < 0 ? "today" : runway.runsOut,
+        }
         const costsOf = new Map(projection.map((p) => [p.yearMonth, p]))
 
         const unitOf = new Map(engagements.map((e) => [e.id, contractUnit(e)]))
@@ -1000,17 +1025,30 @@ export function registerCrmReadTools(server: McpServer): void {
             // Rent is its own line, there only with the Rent plugin: revenue stays the contracts' billing.
             ...(rent ? { rent: costsOf.get(cap.yearMonth)?.rent ?? 0 } : {}),
             net: round2((costsOf.get(cap.yearMonth)?.revenue ?? 0) + (costsOf.get(cap.yearMonth)?.rent ?? 0) - (costsOf.get(cap.yearMonth)?.costs ?? 0)),
+            ...(bank ? { balance: balanceOf.get(cap.yearMonth) ?? null } : {}),
             capacity: cap,
           }
         })
+        const under = (first: string | null, what: string) => first && (first === "today" ? `already ${what}` : `first ${what} at the end of ${formatYearMonth(first)}`)
+        const end = runway?.rows.at(-1)
+        const bankLine = bank
+          ? [
+              `${eurCents(bank.today)} in the bank today` + (end ? `, ${eurCents(end.balance)} at the end of ${formatYearMonth(end.yearMonth)}` : ""),
+              under(bank.firstUnderZero, "under zero"),
+              under(bank.firstUnderFloor, `under the ${eurCents(bank.floor ?? 0)} floor`),
+            ].filter(Boolean).join("; ") + "."
+          : accounting
+            ? "No company account open yet: add one in the Cash Book."
+            : "The bank balance needs the Accounting plugin."
         const { revenue, rent: rentTotal, collaborators: collaboratorsCost, otherCosts, costs, net } = planTotals(projection)
         const overbooked = capacity.filter((c) => c.overbooked).map((c) => c.yearMonth)
         return ok({
           summary:
-            overbooked.length > 0
+            (overbooked.length > 0
               ? `Plan for ${plural(months, "month", "months")}; WARNING: overbooked in ${overbooked.join(", ")}.`
-              : `Plan for ${plural(months, "month", "months")}, nothing overbooked.`,
+              : `Plan for ${plural(months, "month", "months")}, nothing overbooked.`) + ` ${bankLine}`,
           from,
+          ...(bank ? { bank } : {}),
           months: monthsOut,
           totals: { revenue, ...(rent ? { rent: rentTotal } : {}), collaborators: collaboratorsCost, other: otherCosts, costs, net },
         })

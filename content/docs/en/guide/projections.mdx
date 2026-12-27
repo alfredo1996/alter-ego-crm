@@ -26,3 +26,5 @@ The horizon is **3, 6 or 12 months** (6 by default), and every figure on the pag
 - Time off is blocked per month before it is sold: the available days are the month's weekdays minus the days off. A month whose planned days exceed that is flagged as overbooked, and the write still lands.
 
 Tools: `get_plan`, `get_capacity`, `get_quarters`, `get_revenue`, `log_allocation`, `block_capacity`.
+
+With the Accounting plugin on and a company account open, `get_plan` also gives the balance ahead, the floor and the first month under it or under zero; the balance may be back above later.

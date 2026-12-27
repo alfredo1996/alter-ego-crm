@@ -26,3 +26,5 @@ L'orizzonte è di **3, 6 o 12 mesi** (6 di base) e ogni cifra della pagina lo se
 - Le ferie si bloccano per mese prima di venderle: i giorni disponibili sono i giorni feriali del mese meno i giorni di ferie. Un mese con più giornate pianificate è segnalato come sovraccarico, e la scrittura va comunque a buon fine.
 
 Strumenti: `get_plan`, `get_capacity`, `get_quarters`, `get_revenue`, `log_allocation`, `block_capacity`.
+
+Con il plugin Contabilità attivo e un conto della società aperto, `get_plan` riporta anche il saldo dei mesi a venire, la soglia e il primo mese in cui il saldo scende sotto la soglia o sotto zero; più avanti può risalire.

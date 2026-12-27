@@ -40,7 +40,7 @@ import { useOpportunities } from "@/hooks/use-opportunities"
 import { useRentByMonth } from "@/hooks/use-rent-by-month"
 import { useTimecards } from "@/hooks/use-timecards"
 import { capacityForMonths } from "@/lib/capacity"
-import { balancesAt, bookRows, round2 } from "@/lib/cash-book"
+import { cashToday } from "@/lib/cash-book"
 import { feeChangeEvents } from "@/lib/collaborators"
 import { monthsFrom, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, engagementLabel } from "@/lib/engagements"
@@ -186,15 +186,10 @@ export function ProjectionsShell() {
       }
     })
 
-  // Money today is what the Cash Book shows: every company account open today, VAT included.
-  const cash = useMemo(() => {
-    const { counted } = bookRows({ accounts, invoices, expenses: companyExpenses, loans, movements, clients, engagements })
-    const balances = balancesAt(accounts, counted, today)
-    return {
-      start: round2([...balances.values()].reduce((s, v) => s + v, 0)),
-      accountCount: balances.size,
-    }
-  }, [accounts, invoices, companyExpenses, loans, movements, clients, engagements, today])
+  const cash = useMemo(
+    () => cashToday({ accounts, invoices, expenses: companyExpenses, loans, movements, clients, engagements }, today),
+    [accounts, invoices, companyExpenses, loans, movements, clients, engagements, today],
+  )
   const cashFloor = settingsQuery.data?.cashFloor ?? null
   const runway = useMemo(() => buildRunway({ start: cash.start, floor: cashFloor, timeline: shown, rentReceived: rent.received }), [cash.start, cashFloor, shown, rent.received])
   const cashQueries = [accountsQuery, movementsQuery, loansQuery, invoicesQuery, settingsQuery, ...rent.queries]

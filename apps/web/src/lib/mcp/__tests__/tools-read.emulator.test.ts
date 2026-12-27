@@ -543,6 +543,9 @@ describe("get_plan / get_capacity", () => {
         expect(line.billableDays).toBe(cell!.billableDays)
       }
     }
+    // The fixtures' user has no company account.
+    expect(payload).not.toHaveProperty("bank")
+    expect(payload.summary).toMatch(/No company account open yet: add one in the Cash Book\.$/)
   })
 
   it("capacity defaults to weekday count and reflects allocations", async () => {
@@ -555,6 +558,32 @@ describe("get_plan / get_capacity", () => {
     expect(month.yearMonth).toBe(currentMonth)
     expect(month.availableDays).toBeGreaterThanOrEqual(20) // any month has ≥20 weekdays
     expect(month.allocatedDays).toBe(12) // 12 explicit + 0 stored-zero
+  })
+})
+
+describe("get_plan's bank balance", () => {
+  // A user of its own: the fixtures above have no company account.
+  it("adds each later month's net to today's balance, names the month under the floor, and counts no one else's account", async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-bank-${Date.now()}@example.com`, "Test1234!")
+    const own = await mintAccessToken(await user.getIdToken())
+    const col = (uid: string, name: string) => getAdminFirestore().collection("users").doc(uid).collection(name)
+    const account = (uid: string, openingBalance: number) =>
+      col(uid, "company_accounts").add({
+        userId: uid, name: "Main Bank", openingBalance, openingDate: subMonths(new Date(), 1),
+        statementBalance: null, statementDate: null, importRef: null, createdAt: new Date(), updatedAt: new Date(),
+      })
+    await account(user.uid, 10000)
+    await account("another-user", 999999)
+    await col(user.uid, "company_settings").doc("main").set({ userId: user.uid, cashFloor: 5000 })
+    await admin.createCompanyExpense(user.uid, {
+      description: "Office", category: "rent", amount: 3000, date: subMonths(new Date(), 1), vat: 0, isRecurring: true, recurrenceMonths: 1,
+    })
+
+    const { payload } = await callTool("get_plan", { months: 3 }, own)
+    const later = format(addMonths(new Date(), 2), "yyyy-MM")
+    expect((payload.months as { balance: number | null }[]).map((m) => m.balance)).toEqual([null, 7000, 4000])
+    expect(payload.bank).toEqual({ today: 10000, floor: 5000, firstUnderFloor: later, firstUnderZero: null })
+    expect(payload.summary).toContain(`first under the €5,000.00 floor at the end of ${formatYearMonth(later, "MMMM yyyy", "en")}.`)
   })
 })
 

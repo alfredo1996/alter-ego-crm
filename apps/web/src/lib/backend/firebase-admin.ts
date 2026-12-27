@@ -76,6 +76,7 @@ import type {
   CreateInvoiceInput,
   UpdateInvoiceInput,
   CompanyDeadline,
+  CompanySettings,
   CreateCompanyDeadlineInput,
   CompanyAccount,
   UpdateCompanyAccountInput,
@@ -1054,6 +1055,12 @@ function mapCompanyDeadline(d: DocumentData & { id: string }): CompanyDeadline {
     createdAt: toDate(d.createdAt),
     updatedAt: toDate(d.updatedAt),
   }
+}
+
+/** Read only: the floor is set on the Projections page. */
+export async function getCompanySettings(userId: string): Promise<CompanySettings> {
+  const floor = (await userCol(userId, "company_settings").doc("main").get()).data()?.cashFloor
+  return { cashFloor: typeof floor === "number" ? floor : null }
 }
 
 export async function getCompanyDeadlines(userId: string): Promise<CompanyDeadline[]> {
