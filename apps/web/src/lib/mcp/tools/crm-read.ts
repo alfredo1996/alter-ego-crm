@@ -372,7 +372,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "changes as recorded (from, dailyRate, addedDays, lastDay, note): what each addendum said. " +
         "A contract signed in hours (unit \"hour\") says hourlyRate, defaultHoursPerMonth, contractedHours and " +
         "budgetHours instead, its rateNow is €/h, and its amendments say hourlyRate and addedHours. " +
-        "Accepts the client's name or id. A long contract summary (notes) comes shortened, with its length: " +
+        "Accepts the client's name or id; archived clients are found too, marked (archived). A long contract summary (notes) comes shortened, with its length: " +
         "get_engagement fullSummary true returns it whole.",
       inputSchema: z.object({
         client: z.string().min(1),
@@ -394,7 +394,7 @@ export function registerCrmReadTools(server: McpServer): void {
           db().getTimecards(userId),
         ])
         const today = isoDate(new Date())
-        const client = resolveClient(clients, query)
+        const client = resolveClient(clients, query, true)
         const own = engagements.filter((e) => e.clientId === client.id)
         const ownIds = new Set(own.map((e) => e.id))
         const status = contractStatus(meetings)
@@ -414,7 +414,7 @@ export function registerCrmReadTools(server: McpServer): void {
         )
 
         return ok({
-          summary: `${client.name}: ${plural(own.filter((e) => isRunning(e, today)).length, "active contract", "active contracts")}${
+          summary: `${client.name}${client.isActive ? "" : " (archived)"}: ${plural(own.filter((e) => isRunning(e, today)).length, "active contract", "active contracts")}${
             alarms.length ? ` (${alarms.join(", ")})` : ""
           }, ${plural(
             opportunities.filter((o) => o.clientId === client.id && isOpen(o)).length,

@@ -197,22 +197,29 @@ export function monthShift(from: string, delta: number): string {
  */
 /**
  * Resolves a client by id or name: exact id → exact name → prefix → substring,
- * all case-insensitive on the name. Ambiguity and misses throw with the
- * candidate list so the model can self-correct in the next call. Names match
- * active clients only, unless `includeArchived` — reopening a closed contract of
- * an archived client has to find it.
+ * all case-insensitive on the name; a blank query matches nothing. The first
+ * step with a match decides. Ambiguity and misses throw with the candidate list
+ * so the model can self-correct in the next call. Names match active clients
+ * only, unless `includeArchived` — reopening a closed contract of an archived
+ * client has to find it. Even then an archived one is matched on part of its
+ * name only when no active one is: its exact name alone beats an active client.
  */
 export function resolveClient(clients: Client[], query: string, includeArchived = false): Client {
   const byId = clients.find((c) => c.id === query)
   if (byId) return byId
 
   const q = query.trim().toLowerCase()
-  const active = includeArchived ? clients : clients.filter((c) => c.isActive)
-  for (const match of [
-    active.filter((c) => c.name.toLowerCase() === q),
-    active.filter((c) => c.name.toLowerCase().startsWith(q)),
-    active.filter((c) => c.name.toLowerCase().includes(q)),
-  ]) {
+  const active = clients.filter((c) => c.isActive)
+  const searched = includeArchived ? clients : active
+  const steps = [
+    searched.filter((c) => (includeArchived ? c.name.trim() : c.name).toLowerCase() === q),
+    ...[active, includeArchived ? clients.filter((c) => !c.isActive) : []].flatMap((pool) => [
+      pool.filter((c) => c.name.toLowerCase().startsWith(q)),
+      pool.filter((c) => c.name.toLowerCase().includes(q)),
+    ]),
+  ]
+  // Every name starts with "": without this, a blank query would pick the only client.
+  for (const match of q ? steps : []) {
     if (match.length === 1) return match[0]
     if (match.length > 1) {
       throw new ToolInputError(
@@ -221,13 +228,13 @@ export function resolveClient(clients: Client[], query: string, includeArchived 
     }
   }
   throw new ToolInputError(
-    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${active.map((c) => c.name).join(", ") || "none"}.`
+    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${searched.map((c) => c.name).join(", ") || "none"}.`
   )
 }
 
 /** One client per name, in any case, archived included. `self` is the client being renamed. */
 export function refuseTakenClientName(clients: Client[], name: string, self?: string): void {
-  const taken = clients.find((c) => c.id !== self && c.name.toLowerCase() === name.trim().toLowerCase())
+  const taken = clients.find((c) => c.id !== self && c.name.trim().toLowerCase() === name.trim().toLowerCase())
   if (!taken) return
   const said = `A client "${taken.name}"${taken.isActive ? "" : " (archived)"} already exists`
   throw new ToolInputError(self ? `${said}.` : `${said}: change it with update_client.`)

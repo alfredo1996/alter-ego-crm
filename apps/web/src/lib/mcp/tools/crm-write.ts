@@ -1356,7 +1356,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "except name. notes REPLACES the whole text: read it from get_client first, or use add_note to add a line. active false " +
         "archives the client, true makes it active again. Fatture in Cloud finds the client by vatNumber alone. Applies at once; " +
         "the reply carries the old values. «la nuova email di Nordwind è …», «aggiungi la partita IVA», «archivia il cliente».",
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         client: z.string().min(1),
         name: z.string().optional(),
         vatNumber: z.string().nullable().optional(),
@@ -1365,6 +1365,12 @@ export function registerCrmWriteTools(server: McpServer): void {
         contactPhone: z.string().nullable().optional(),
         notes: z.string().nullable().optional(),
         active: z.boolean().optional(),
+      }, {
+        // Dropped in silence, an unknown argument reads as done.
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `update_client takes no ${issue.keys.join(", ")}: nothing was written. It takes name, vatNumber, email, contactName, contactPhone, notes and active.`
+            : undefined,
       }),
     },
     async (input, ctx) =>
@@ -1384,18 +1390,20 @@ export function registerCrmWriteTools(server: McpServer): void {
         if (!parsed.success) {
           throw new ToolInputError(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "))
         }
-        if (parsed.data.name !== undefined) refuseTakenClientName(clients, parsed.data.name, client.id)
-
         const { update, changes } = clientChanges(client, parsed.data)
+        // Only a name that changes: a twin already in the book must not block the other fields.
+        if (update.name !== undefined) refuseTakenClientName(clients, update.name, client.id)
         const card = { id: client.id, name: update.name ?? client.name, isActive: update.isActive ?? client.isActive }
+        // Said when the change is not about archiving: the owner may have meant an active namesake.
+        const named = card.isActive || update.isActive !== undefined ? card.name : `${card.name} (archived)`
         if (changes.length === 0) {
-          return { payload: { summary: `${client.name}: nothing to change, it already reads so.`, client: card, changes } }
+          return { payload: { summary: `${named}: nothing to change, it already reads so.`, client: card, changes } }
         }
         // Read before the write, so a failed read leaves nothing half said.
         const running = update.isActive === false ? await stillRunning(userId, client.id) : ""
         await db().updateClient(userId, client.id, update)
         return {
-          payload: { summary: `${card.name}: ${changes.map(clientChangeLine).join(", ")}.${running}`, client: card, changes },
+          payload: { summary: `${named}: ${changes.map(clientChangeLine).join(", ")}.${running}`, client: card, changes },
           documentIds: [client.id],
         }
       })
@@ -2120,7 +2128,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Appends a dated note to a client or opportunity: «segna che Acme vuole fattura a 60gg» → " +
         "entity 'client'. Notes accumulate as '[YYYY-MM-DD] text' lines on the entity's notes field; " +
-        "fails if the combined text would exceed 1000 characters (trim old notes in the web UI). " +
+        "fails if the combined text would exceed 1000 characters: then rewrite a client's notes with update_client, a deal's in the web app. " +
         "For what happened in a call or meeting use log_meeting: notes are standing facts ('wants " +
         "invoices at 60 days').",
       inputSchema: z.object({

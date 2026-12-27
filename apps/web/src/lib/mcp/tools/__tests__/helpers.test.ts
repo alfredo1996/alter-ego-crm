@@ -118,6 +118,27 @@ describe("resolveClient", () => {
     expect(resolveClient(clients, "Acme").id).toBe("c1") // not the archived Acmenext
   })
 
+  // With archived clients on: an archived one never beats an active one on part of a name.
+  it.each([
+    ["an active substring over an archived prefix", "alfa", [client("a", "Studio Alfa"), client("x", "Alfa Vecchia Srl", false)], "a"],
+    ["an archived exact name over an active loose one", "alfa", [client("a", "Alfa Beta"), client("x", "Alfa", false)], "x"],
+    ["an active prefix over an archived prefix", "gamma", [client("x", "Gamma Due", false), client("a", "Gamma Uno")], "a"],
+    ["an archived part of a name when no active one has it", "delta", [client("a", "Beta"), client("x", "Vecchia Delta", false)], "x"],
+    ["an archived prefix over an archived substring", "delta", [client("x", "Vecchia Delta", false), client("y", "Delta Vecchia", false)], "y"],
+    ["a stored name with spaces around it as exact", "beta", [client("x", " Beta ", false), client("a", "Beta Due")], "x"],
+  ])("includeArchived picks %s", (_case, query, list, id) => {
+    expect(resolveClient(list, query, true).id).toBe(id)
+  })
+
+  it("stops on several archived matches", () => {
+    const list = [client("x", "Alfa Uno", false), client("y", "Alfa Due", false)]
+    expect(() => resolveClient(list, "alfa", true)).toThrow('Several clients match "alfa": Alfa Uno, Alfa Due.')
+  })
+
+  it.each([false, true])("matches nothing on a blank query (includeArchived %s)", (all) => {
+    expect(() => resolveClient([client("c1", "Acme Spa")], "  ", all)).toThrow(/^No client matches /)
+  })
+
   it("lists candidates on ambiguity", () => {
     const both = [client("c1", "Acme Nord"), client("c2", "Acme Sud")]
     expect(() => resolveClient(both, "Acme")).toThrow(/Acme Nord, Acme Sud/)
