@@ -112,6 +112,18 @@ export function monthShift(from: string, delta: number): string {
 
 // ─── Entity resolution ───────────────────────────────────────────────────────
 
+/** The first of exact, prefix and part of the name that finds any, in any case. */
+function matchesByName<T extends { name: string }>(pool: T[], query: string): T[] {
+  const q = query.trim().toLowerCase()
+  // A blank query is part of every name: it must match nothing, not the only record there is.
+  if (q === "") return []
+  for (const fits of [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => n.includes(q)]) {
+    const match = pool.filter((r) => fits(r.name.toLowerCase()))
+    if (match.length > 0) return match
+  }
+  return []
+}
+
 /**
  * Resolves a category by id or name — exact, then prefix, then substring, all
  * case-insensitive. Misses list the available names so the model self-corrects
@@ -121,18 +133,12 @@ export function resolveCategory(categories: Category[], query: string): Category
   const byId = categories.find((c) => c.id === query)
   if (byId) return byId
 
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    categories.filter((c) => c.name.toLowerCase() === q),
-    categories.filter((c) => c.name.toLowerCase().startsWith(q)),
-    categories.filter((c) => c.name.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several categories match "${query}": ${match.map((c) => c.name).join(", ")}. Be more specific.`
-      )
-    }
+  const match = matchesByName(categories, query)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(
+      `Several categories match "${query}": ${match.map((c) => c.name).join(", ")}. Be more specific.`
+    )
   }
   throw new ToolInputError(
     `No category matches "${query}". Categories: ${categories.map((c) => c.name).join(", ") || "none"}.`
@@ -144,18 +150,12 @@ export function resolveAccount(accounts: Account[], query: string): Account {
   const byId = accounts.find((a) => a.id === query)
   if (byId) return byId
 
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    accounts.filter((a) => a.name.toLowerCase() === q),
-    accounts.filter((a) => a.name.toLowerCase().startsWith(q)),
-    accounts.filter((a) => a.name.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`
-      )
-    }
+  const match = matchesByName(accounts, query)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(
+      `Several accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`
+    )
   }
   throw new ToolInputError(
     `No account matches "${query}". Accounts: ${accounts.map((a) => a.name).join(", ") || "none"}.`

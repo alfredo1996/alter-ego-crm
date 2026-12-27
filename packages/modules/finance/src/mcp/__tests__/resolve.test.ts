@@ -48,3 +48,14 @@ describe("resolveCategory", () => {
     expect(() => resolveCategory(categories, "zzz")).toThrow('No category matches "zzz". Categories: Food, Food Out, Fuel.')
   })
 })
+
+// Trimmed to "", a blank name starts every name, so one record was a unique match (#221).
+describe("a blank name", () => {
+  it.each([
+    ["account", (q: string) => resolveAccount([accounts[0]], q).id, " bank a ", "a1"],
+    ["category", (q: string) => resolveCategory([categories[0]], q).id, " food ", "c1"],
+  ])("is refused for the only %s, while its name with spaces around still finds it", (what, find, name, id) => {
+    for (const blank of [" ", ""]) expect(() => find(blank)).toThrow(`No ${what} matches "${blank}".`)
+    expect(find(name)).toBe(id)
+  })
+})
