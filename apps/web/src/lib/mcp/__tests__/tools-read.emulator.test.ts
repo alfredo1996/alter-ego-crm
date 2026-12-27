@@ -543,6 +543,9 @@ describe("get_plan / get_capacity", () => {
         expect(line.billableDays).toBe(cell!.billableDays)
       }
     }
+    // The fixtures' user has no company account.
+    expect(payload).not.toHaveProperty("bank")
+    expect(payload.summary).toMatch(/No company account open yet: add one in the Cash Book\.$/)
   })
 
   it("capacity defaults to weekday count and reflects allocations", async () => {
@@ -579,8 +582,8 @@ describe("get_plan's bank balance", () => {
     const { payload } = await callTool("get_plan", { months: 3 }, own)
     const later = format(addMonths(new Date(), 2), "yyyy-MM")
     expect((payload.months as { balance: number | null }[]).map((m) => m.balance)).toEqual([null, 7000, 4000])
-    expect(payload.bank).toEqual({ today: 10000, floor: 5000, underFloorFrom: later, underZeroFrom: null })
-    expect(payload.summary).toContain(`under the €5,000.00 floor from ${formatYearMonth(later, "MMMM yyyy", "en")}.`)
+    expect(payload.bank).toEqual({ today: 10000, floor: 5000, firstUnderFloor: later, firstUnderZero: null })
+    expect(payload.summary).toContain(`first under the €5,000.00 floor at the end of ${formatYearMonth(later, "MMMM yyyy", "en")}.`)
   })
 })
 

@@ -78,18 +78,18 @@ describe("get_plan's bank balance", () => {
     expect(res.months.map((m: { yearMonth: string; balance: number | null }) => [m.yearMonth, m.balance])).toEqual([
       ["2026-03", null], ["2026-04", 12920], ["2026-05", 11620], ["2026-06", 9320], ["2026-07", 7020],
     ])
-    expect(res.bank).toEqual({ today: 13920, floor: 10000, underFloorFrom: "2026-06", underZeroFrom: null })
+    expect(res.bank).toEqual({ today: 13920, floor: 10000, firstUnderFloor: "2026-06", firstUnderZero: null })
     expect(res.summary).toBe(
-      "Plan for 5 months, nothing overbooked. €13,920.00 in the bank today, €7,020.00 at the end of July 2026; under the €10,000.00 floor from June 2026.",
+      "Plan for 5 months, nothing overbooked. €13,920.00 in the bank today, €7,020.00 at the end of July 2026; first under the €10,000.00 floor at the end of June 2026.",
     )
   })
 
   it.each([
-    ["already under the floor", 20000, 3000, { floor: 20000, underFloorFrom: "today", underZeroFrom: null }, "; already under the €20,000.00 floor."],
-    ["never under it", 5000, 3000, { floor: 5000, underFloorFrom: null, underZeroFrom: null }, "July 2026."],
-    ["no floor set", null, 3000, { floor: null, underFloorFrom: null, underZeroFrom: null }, "July 2026."],
+    ["already under the floor", 20000, 3000, { floor: 20000, firstUnderFloor: "today", firstUnderZero: null }, "; already under the €20,000.00 floor."],
+    ["never under it", 5000, 3000, { floor: 5000, firstUnderFloor: null, firstUnderZero: null }, "July 2026."],
+    ["no floor set", null, 3000, { floor: null, firstUnderFloor: null, firstUnderZero: null }, "July 2026."],
     // 9,000 a month: April 13,920 + 2,000 − 9,000 = 6,920; May 6,920 + 1,000 + 700 − 9,000 = −380.
-    ["under zero", 5000, 9000, { floor: 5000, underFloorFrom: "2026-05", underZeroFrom: "2026-05" }, "; under zero from May 2026; under the €5,000.00 floor from May 2026."],
+    ["under zero", 5000, 9000, { floor: 5000, firstUnderFloor: "2026-05", firstUnderZero: "2026-05" }, "; first under zero at the end of May 2026; first under the €5,000.00 floor at the end of May 2026."],
   ])("%s", async (_name, set, monthly, bank, end) => {
     floor(set)
     rows.getCompanyExpenses = [cost(monthly)]
@@ -101,8 +101,40 @@ describe("get_plan's bank balance", () => {
   it("says it starts under zero", async () => {
     rows.getCompanyAccounts = [account("Main", -20000, "2026-01-01")]
     const res = await call(1)
-    expect(res.bank).toEqual({ today: -18780, floor: 10000, underFloorFrom: "today", underZeroFrom: "today" })
+    expect(res.bank).toEqual({ today: -18780, floor: 10000, firstUnderFloor: "today", firstUnderZero: "today" })
     expect(res.summary).toBe("Plan for 1 month, nothing overbooked. -€18,780.00 in the bank today; already under zero; already under the €10,000.00 floor.")
+  })
+
+  // Costs 9,000: April 13,920 + 2,000 − 9,000 = 6,920; May + 1,000 + 700 − 9,000 = −380;
+  // June and July, 20 d each: + 10,000 + 700 − 9,000 → 1,320, then 3,020.
+  it("names the first month under, though the balance is back above later", async () => {
+    floor(5000)
+    rows.getCompanyExpenses = [cost(9000)]
+    rows.getAllocations = [["2026-04", 4], ["2026-05", 2], ["2026-06", 20], ["2026-07", 20]].map(([yearMonth, days]) => ({ engagementId: "g1", yearMonth, days }))
+    const res = await call()
+    expect(res.months.map((m: { balance: number | null }) => m.balance)).toEqual([null, 6920, -380, 1320, 3020])
+    expect(res.bank).toEqual({ today: 13920, floor: 5000, firstUnderFloor: "2026-05", firstUnderZero: "2026-05" })
+    expect(res.summary).toBe(
+      "Plan for 5 months, nothing overbooked. €13,920.00 in the bank today, €3,020.00 at the end of July 2026; first under zero at the end of May 2026; first under the €5,000.00 floor at the end of May 2026.",
+    )
+  })
+
+  // Today −5,000 + 1,220 = −3,780, no costs: April + 2,000 = −1,780; May + 1,700 = −80; June + 700 = 620; July 1,320.
+  it("says today for a balance that starts under zero and recovers", async () => {
+    rows.getCompanyAccounts = [account("Main", -5000, "2026-01-01")]
+    rows.getCompanyExpenses = []
+    const res = await call()
+    expect(res.months.map((m: { balance: number | null }) => m.balance)).toEqual([null, -1780, -80, 620, 1320])
+    expect(res.bank).toEqual({ today: -3780, floor: 10000, firstUnderFloor: "today", firstUnderZero: "today" })
+  })
+
+  // April, 30 d on 22 weekdays: 13,920 + 15,000 + 700 − 700 − 3,000 = 25,920.
+  it("puts the bank after an overbooking warning", async () => {
+    rows.getAllocations = [{ engagementId: "g1", yearMonth: "2026-04", days: 30 }]
+    const res = await call(2)
+    expect(res.summary).toBe(
+      "Plan for 2 months; WARNING: overbooked in 2026-04. €13,920.00 in the bank today, €25,920.00 at the end of April 2026.",
+    )
   })
 
   it("has only today's figure for one month", async () => {

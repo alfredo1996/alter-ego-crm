@@ -941,8 +941,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Also per month the costs, split into collaborators (their fixed fees and planned days × rate) and other " +
         "(the Costs page), with the net (revenue plus rent less costs), and the totals over the window; net of VAT, committed " +
         "contracts only, no taxes. With the Rent plugin each month also has rent: what the leases running in it ask for, its own line, never part of revenue (rent is counted the same whatever the contracts). Capacity counts the owner's own days: the collaborators' days on a contract are not his. " +
-        "With the Accounting plugin and a company account open today, also the bank ahead, as that page's Money Ahead on the committed plan: bank (today's balance, the floor set there, underFloorFrom and underZeroFrom: \"today\", a month or null) " +
-        "and each later month's balance at its end (null in the current month: today's balance already holds it). Pay, loan repayments, VAT and taxes are not subtracted, so a balance overstates what is free. " +
+        "With the Accounting plugin and a company account open today, also the bank ahead, as that page's Balance with Committed selected: bank (today's balance, its floor, firstUnderFloor and firstUnderZero: first time under: \"today\", a month or null; may recover later, so read each balance) " +
+        "and each later month's end balance (null this month). Pay, loan repayments, VAT and taxes are not subtracted, so a balance overstates what is free. " +
         "Use for 'how do the next months look?', 'how much will be in the bank in March?' or before committing new work.",
       inputSchema: z.object({ months: z.number().int().min(1).max(24).optional() }),
     },
@@ -986,8 +986,8 @@ export function registerCrmReadTools(server: McpServer): void {
         const bank = runway && {
           today: runway.start,
           floor: runway.floor,
-          underFloorFrom: runway.floorState === "now" ? "today" : runway.belowFloor,
-          underZeroFrom: runway.start < 0 ? "today" : runway.runsOut,
+          firstUnderFloor: runway.floorState === "now" ? "today" : runway.belowFloor,
+          firstUnderZero: runway.start < 0 ? "today" : runway.runsOut,
         }
         const costsOf = new Map(projection.map((p) => [p.yearMonth, p]))
 
@@ -1029,13 +1029,13 @@ export function registerCrmReadTools(server: McpServer): void {
             capacity: cap,
           }
         })
-        const under = (from: string | null, what: string) => from && (from === "today" ? `already ${what}` : `${what} from ${formatYearMonth(from)}`)
+        const under = (first: string | null, what: string) => first && (first === "today" ? `already ${what}` : `first ${what} at the end of ${formatYearMonth(first)}`)
         const end = runway?.rows.at(-1)
         const bankLine = bank
           ? [
               `${eurCents(bank.today)} in the bank today` + (end ? `, ${eurCents(end.balance)} at the end of ${formatYearMonth(end.yearMonth)}` : ""),
-              under(bank.underZeroFrom, "under zero"),
-              under(bank.underFloorFrom, `under the ${eurCents(bank.floor ?? 0)} floor`),
+              under(bank.firstUnderZero, "under zero"),
+              under(bank.firstUnderFloor, `under the ${eurCents(bank.floor ?? 0)} floor`),
             ].filter(Boolean).join("; ") + "."
           : accounting
             ? "No company account open yet: add one in the Cash Book."
