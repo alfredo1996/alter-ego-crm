@@ -44,12 +44,10 @@ interface Props {
   userId: string | undefined
   today: string
   onEdit: (entry: JournalEntry) => void
-  /** Presenting: no Edit and no Delete. */
-  readOnly?: boolean
 }
 
 /** The Journal: work sessions, decisions, events, the calls of its contracts and its Done steps, newest first. */
-export function SolutionJournal({ solution, entries, meetings, contractIds, engagements, userId, today, onEdit, readOnly }: Props) {
+export function SolutionJournal({ solution, entries, meetings, contractIds, engagements, userId, today, onEdit }: Props) {
   const t = useTranslations()
   const [filter, setFilter] = useState<JournalFilter>("all")
   const [shown, setShown] = useState(PAGE)
@@ -67,8 +65,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
   }
 
   const head = (label: string, chip?: React.ReactNode, entry?: JournalEntry) => {
-    // Never presenting: a contract with no name is labelled by its rate.
-    const contract = !readOnly && entry?.engagementId ? engagements.find((e) => e.id === entry.engagementId) : undefined
+    const contract = entry?.engagementId ? engagements.find((e) => e.id === entry.engagementId) : undefined
     return (
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">{label}</span>
@@ -165,13 +162,9 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
           <div className="flex min-w-0 flex-col gap-1.5">
             {head(t("solutionPage.journal.call", { title }), meeting.health ? <span className="text-xs text-muted-foreground">{t(`consulting.health.${meeting.health}`)}</span> : null)}
             {rest.join("\n").trim() && <p className="text-[15px] leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{rest.join("\n").trim()}</p>}
-            {readOnly ? (
-              <span className="text-sm text-muted-foreground">{t("solutionPage.journal.fromMeetings")}</span>
-            ) : (
-              <Link data-entity-link href={`/clients/${solution.clientId}#meetings`} className="self-start rounded-sm text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3">
-                {t("solutionPage.journal.fromMeetings")}
-              </Link>
-            )}
+            <Link data-entity-link href={`/clients/${solution.clientId}#meetings`} className="self-start rounded-sm text-sm text-muted-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3">
+              {t("solutionPage.journal.fromMeetings")}
+            </Link>
           </div>
         ),
       }
@@ -187,7 +180,6 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
   }
 
   function entryActions(entry: JournalEntry, what: string) {
-    if (readOnly) return null
     const name = entryName(entry)
     return (
       <div className="flex gap-1">
@@ -225,7 +217,7 @@ export function SolutionJournal({ solution, entries, meetings, contractIds, enga
         ))}
       </div>
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{readOnly && filter === "all" ? t("solutionPage.journal.nothing") : t(`solutionPage.journal.empty.${filter}`)}</p>
+        <p className="text-sm text-muted-foreground">{t(`solutionPage.journal.empty.${filter}`)}</p>
       ) : (
         <Timeline items={items} />
       )}

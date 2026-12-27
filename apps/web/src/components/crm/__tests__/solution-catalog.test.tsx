@@ -274,7 +274,7 @@ describe("Present", () => {
       expect(document.body.textContent).not.toContain("€")
       expect(screen.queryByRole("button", { name: "New Solution" })).not.toBeInTheDocument()
       expect(screen.queryByRole("button", { name: /Edit/ })).not.toBeInTheDocument()
-      expect(screen.getByRole("status")).toHaveTextContent("Presenting: days, money and edit controls are hidden.")
+      expect(screen.getByRole("status")).toHaveTextContent("Presenting: the journal, days, money and edit controls are hidden.")
       expect(within(card("Guest 360")).getByRole("link")).toHaveAttribute("href", "/solutions/s4?present=1")
       // No days: not the road's, not the row's.
       expect(document.body.textContent).not.toMatch(/\d+ days?\b/)

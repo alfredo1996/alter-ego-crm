@@ -2465,7 +2465,7 @@
     },
     "present": {
       "button": "Present",
-      "banner": "Presenting: days, money and edit controls are hidden.",
+      "banner": "Presenting: the journal, days, money and edit controls are hidden.",
       "stop": "Stop Presenting"
     },
     "meeting": {
@@ -3712,7 +3712,6 @@
       "show": "Show",
       "older": "Show Older",
       "today": "Today",
-      "nothing": "Nothing logged yet",
       "stepChip": "Step {n}",
       "workSession": "Work session",
       "next": "Next:",

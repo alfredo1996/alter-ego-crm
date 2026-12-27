@@ -384,17 +384,19 @@ test.describe("Solutions", () => {
     await page.evaluate(async (clientId) => {
       const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
       const u = (await backend.auth.getCurrentUser())!.id
-      await backend.db.createSolution(u, {
+      const { id: solutionId } = await backend.db.createSolution(u, {
         clientId,
         name: "Guest 360",
         status: "building",
         target: "One guest record on the front desk's screen.",
+        sections: { purpose: "Reception reads one record", history: "2026-09-01 Quote sent with a margin" },
         steps: [
           { title: "Proof of concept", state: "done", fromMonth: "2026-08", toMonth: "2026-08", paidBy: null, goal: null, outcome: "15 questions answered", doneOn: "2026-09-12" },
           { title: "MVP on the client's server", state: "now", fromMonth: "2026-10", toMonth: null, paidBy: null, goal: null, outcome: null, doneOn: null },
           { title: "Front-desk guest card", state: "next", fromMonth: "2027-01", toMonth: null, paidBy: null, goal: null, outcome: null, doneOn: null },
         ],
       })
+      await backend.db.createJournalEntry(u, { clientId, solutionId, kind: "decision", date: "2026-09-20", text: "Never below the floor price." })
     }, clientId)
     await navigateTo(page, "Solutions", "/solutions")
     const main = page.getByRole("main")
@@ -416,6 +418,13 @@ test.describe("Solutions", () => {
     await expect(main.getByRole("heading", { level: 1, name: "Guest 360" })).toBeVisible()
     for (const name of ["Log Work", "Edit Details", "More actions", "Add Step"]) await expect(main.getByRole("button", { name })).toHaveCount(0)
     if (isMobile) await noSideScroll(page)
+    // The owner's notes are not there: what is written for the client is. Stop brings them back.
+    const notes = ["Never below the floor price.", "Quote sent with a margin", "Nothing pays for this step yet."]
+    await expect(main.getByText("Reception reads one record")).toBeVisible()
+    for (const note of notes) await expect(main.getByText(note)).toHaveCount(0)
+    await main.getByRole("button", { name: "Stop Presenting" }).click()
+    for (const note of notes) await expect(main.getByText(note)).toBeVisible()
+    await main.getByRole("button", { name: "Present" }).click()
     await main.getByRole("link", { name: "Back to Solutions" }).click()
     await expect(page).toHaveURL("/solutions?present=1")
 

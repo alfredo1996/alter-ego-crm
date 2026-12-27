@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SolutionPage } from "../solution-page"
 import { CHURN, DATA, GRAPH, ROAD, SEARCH, solution } from "./solution-fixtures"
 
-import type { JournalEntry } from "@/types"
+import type { JournalEntry, Meeting } from "@/types"
 import type { MouseEvent, ReactNode } from "react"
 
 const writes = vi.hoisted(() => ({
@@ -1226,6 +1226,7 @@ describe("what is late and what comes next", () => {
     cleanup()
     await withSolution(paidByOpportunity, async () => {
       expect(nowCard()).not.toHaveTextContent("The solution's contract")
+      expect(nowCard()).not.toHaveTextContent("No contract yet")
       expect(within(nowCard()).queryByRole("listitem")).not.toBeInTheDocument()
     })
   })
@@ -1305,6 +1306,77 @@ describe("Present", () => {
     })
   })
 
+  it("hides the owner's notes: the journal, its calls, the old Steps and History, and what pays for the Now step", async () => {
+    const stored = { journal: DATA.getJournal, meetings: DATA.getMeetings }
+    DATA.getJournal = [
+      { id: "n1", userId: "u1", clientId: "c1", solutionId: "s4", engagementId: "e4", kind: "decision", date: "2026-10-27", time: null, follows: null, replaces: null, stepTitle: null, text: "Never below the floor price.", decisions: [], links: [], next: "Send the new offer", source: null, createdAt: new Date(), updatedAt: new Date() },
+    ]
+    DATA.getMeetings = [...(stored.meetings as Meeting[]), { ...(stored.meetings as Meeting[])[0], id: "m9", engagementId: "e4", date: "2026-10-26", text: "They asked for a discount" }]
+    const own = {
+      ...ROAD,
+      steps: ROAD.steps.map((s) => (s.state === "now" ? { ...s, paidBy: null } : s)),
+      sections: { ...ROAD.sections, purpose: "One guest record", steps: "Twelve weeks at most", history: "2026-09-14 Quote sent with a margin" },
+    }
+    const notes = ["Never below the floor price.", "Send the new offer", "They asked for a discount", "Twelve weeks at most", "Quote sent with a margin", "Nothing pays for this step yet."]
+    const sections = () => Array.from(document.querySelectorAll('a[href^="#"]'), (a) => a.getAttribute("href"))
+    try {
+      await withSolution(own, async () => {
+        for (const note of notes) expect(document.body.textContent, note).toContain(note)
+        expect(sections()).toEqual(expect.arrayContaining(["#purpose", "#steps", "#history"]))
+      })
+      cleanup()
+      nav.search = "?present=1"
+      await withSolution(own, async () => {
+        for (const note of notes) expect(document.body.textContent, note).not.toContain(note)
+        expect(screen.queryByRole("heading", { name: "Journal" })).not.toBeInTheDocument()
+        expect(sections()).toContain("#purpose")
+        expect(sections()).not.toContain("#steps")
+        expect(sections()).not.toContain("#history")
+        // What is written for the client stays, and so do the road and the Now step.
+        expect(screen.getByText("One guest record")).toBeInTheDocument()
+        expect(screen.getByRole("heading", { level: 2, name: "MVP on the client's server" })).toBeInTheDocument()
+        expect(screen.getByText("Presenting: the journal, days, money and edit controls are hidden.")).toBeInTheDocument()
+      })
+    } finally {
+      DATA.getJournal = stored.journal
+      DATA.getMeetings = stored.meetings
+    }
+  })
+
+  it.each(["contract", "opportunity"] as const)("says nothing of a paying %s that is gone, on the road or the Now card", async (type) => {
+    const gone = { ...ROAD, steps: ROAD.steps.map((s) => (s.state === "now" ? { ...s, paidBy: { type, id: "deleted" } } : s)) }
+    await withSolution(gone, async () => expect(screen.getAllByText(/^(Contract|Opportunity) · not found$/)).toHaveLength(2))
+    cleanup()
+    nav.search = "?present=1"
+    await withSolution(gone, async () => {
+      expect(document.body.textContent).not.toContain("not found")
+      // A payer that is there still reads on its step.
+      expect(screen.getByText("Contract · closed")).toBeInTheDocument()
+    })
+  })
+
+  it("reached with an editor open (Back), shows the saved text and gives the draft back after", async () => {
+    const client = new QueryClient()
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <SolutionPage id="s1" />
+      </QueryClientProvider>
+    )
+    const { rerender } = render(page())
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Requirements" }))
+    const field = () => screen.getByRole("textbox", { name: "Requirements" })
+    type(field(), "Our floor price")
+    nav.search = "?present=1"
+    rerender(page())
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^(Save|Cancel)/ })).not.toBeInTheDocument()
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument()
+    expect(screen.getByText("Nightly load from the ERP")).toBeInTheDocument()
+    nav.search = ""
+    rerender(page())
+    expect(field()).toHaveValue("Our floor price")
+  })
+
   it("cannot be turned on over an open editor or unsaved model edits", async () => {
     await show()
     expect(button("Present")).toBeEnabled()
@@ -1326,12 +1398,11 @@ describe("Present", () => {
     })
   })
 
-  it("says so too when there are no steps and nothing is logged", async () => {
+  it("says so too when there are no steps", async () => {
     nav.search = "?present=1"
     await withSolution(solution({ ...ROAD, id: "s7", engagementId: null, steps: [] }), async () => {
       expect(screen.getByText("No steps yet")).toBeInTheDocument()
       expect(document.body.textContent).not.toContain("Add the steps")
-      expect(screen.getByText("Nothing logged yet")).toBeInTheDocument()
     })
   })
 })

@@ -109,7 +109,7 @@ export function SolutionRoad({
   onMove: (from: number, to: number) => void
   canAdd: boolean
   busy: boolean
-  /** Presenting: a step opens nothing, drags nowhere, and there is no Add Step. */
+  /** Presenting: a step opens nothing, drags nowhere, names no missing payer, and there is no Add Step. */
   readOnly?: boolean
 }) {
   const t = useTranslations()
@@ -128,7 +128,10 @@ export function SolutionRoad({
       ) : (
         <ol className="flex flex-col sm:grid sm:grid-flow-col sm:auto-cols-[minmax(11rem,1fr)] sm:overflow-x-auto sm:pb-2">
           {steps.map((step, i) => {
-            const payer = payerLine(step, engagements, opportunities, t)
+            const paidBy = stepContract(step, opportunities)
+            const payers: { id: string }[] = paidBy?.type === "contract" ? engagements : opportunities
+            // Presenting, a payer that is gone is the owner's to fix, not the client's to read.
+            const payer = readOnly && !payers.some((p) => p.id === paidBy?.id) ? null : payerLine(step, engagements, opportunities, t)
             const detail = readOnly ? null : step.state === "now" ? nowLine : estimateLine(step, opportunities)
             const isNow = step.state === "now"
             return (
