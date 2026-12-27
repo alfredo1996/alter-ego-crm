@@ -101,6 +101,8 @@ import {
   fileSummary,
   invoicedLine,
   meetingCard,
+  opportunityChangeLine,
+  opportunityChanges,
   opportunityTerms,
   pickEngagement,
   planFigures,
@@ -137,7 +139,7 @@ import { addedSummary, addFile, duplicateOf, fileHolder, fileIdInput, fileTarget
 import { planRent } from "@/lib/mcp/tools/rent-plan"
 import { healthByContract } from "@/lib/meetings"
 import { getClient as getOAuthClient } from "@/lib/oauth/store"
-import { isOpen, STAGE_LABELS, STAGE_PROBABILITY } from "@/lib/opportunities"
+import { isOpen, monthlyValue, STAGE_LABELS, STAGE_PROBABILITY, weightedMonthlyValue } from "@/lib/opportunities"
 import { downloadPublicFile } from "@/lib/safe-download"
 import { journalSource } from "@/lib/solution-journal"
 import { completeStep, nowStep, sectionsFor, solutionNameTaken, stepContract, stepIndex } from "@/lib/solutions"
@@ -221,6 +223,7 @@ export const WRITE_TOOLS = new Set([
   "log_allocation",
   "move_opportunity",
   "create_opportunity",
+  "update_opportunity",
   "create_client",
   "update_client",
   "block_capacity",
@@ -427,19 +430,17 @@ function resolveOpportunity(opportunities: Opportunity[], query: string): Opport
   const byId = opportunities.find((o) => o.id === query)
   if (byId) return byId
   const q = query.trim().toLowerCase()
-  for (const match of [
-    opportunities.filter((o) => o.title.toLowerCase() === q),
-    opportunities.filter((o) => o.title.toLowerCase().includes(q)),
-  ]) {
+  // A blank query is inside every title: it must name nothing, not the only deal.
+  const matching = (fits: (title: string) => boolean) => opportunities.filter((o) => q !== "" && fits(o.title.toLowerCase()))
+  for (const match of [matching((t) => t === q), matching((t) => t.includes(q))]) {
     if (match.length === 1) return match[0]
     if (match.length > 1) {
-      throw new ToolInputError(
-        `Several opportunities match "${query}": ${match.map((o) => o.title).join(", ")}. Be more specific.`
-      )
+      const listed = match.map((o) => `${o.title} (id ${o.id}, ${STAGE_LABELS[o.stage]})`)
+      throw new ToolInputError(`Several opportunities match "${query}": ${listed.join("; ")}. Pass the id.`)
     }
   }
   throw new ToolInputError(
-    `No opportunity matches "${query}". Titles: ${opportunities.map((o) => o.title).join(", ") || "none"}.`
+    `No opportunity matches "${query}". Titles: ${opportunities.map((o) => o.title).join(", ") || "none"}. get_pipeline names each deal's client.`
   )
 }
 
@@ -1314,6 +1315,80 @@ export function registerCrmWriteTools(server: McpServer): void {
   )
 
   server.registerTool(
+    "update_opportunity",
+    {
+      title: "Edit Opportunity",
+      description:
+        "Changes a pipeline deal's terms (title or id), closed ones too: only the fields passed. Numbers are in the deal's own " +
+        "unit; pass unit whenever the user says one (a new unit needs dailyRate and estimatedDaysPerMonth with it; with unit " +
+        "hour they are the hourly rate and the hours a month). null or an empty text clears expectedStartMonth (YYYY-MM) or notes. notes " +
+        "REPLACES the whole text: read it from get_pipeline first, or add_note adds a line. Stage and probability → " +
+        "move_opportunity; follow-up → schedule_follow_up. Applies at once; the reply carries the old values. «hanno accettato " +
+        "560 al giorno, da marzo», «la trattativa Nordwind passa a 8 giorni al mese».",
+      inputSchema: z.strictObject({
+        opportunity: z.string().min(1),
+        title: z.string().optional(),
+        unit: contractUnitSchema.optional(),
+        dailyRate: z.number().optional(),
+        estimatedDaysPerMonth: z.number().optional(),
+        estimatedDurationMonths: z.number().optional(),
+        expectedStartMonth: z.string().nullable().optional(),
+        vatApplicable: z.boolean().optional(),
+        notes: z.string().nullable().optional(),
+      }, {
+        // Dropped in silence, an unknown argument reads as done.
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `update_opportunity takes no ${issue.keys.join(", ")}: nothing was written. It takes title, unit, dailyRate, ` +
+              "estimatedDaysPerMonth, estimatedDurationMonths, expectedStartMonth, vatApplicable and notes. Stage, probability " +
+              "and lostReason: move_opportunity. nextActionDate and nextActionNote: schedule_follow_up, as date and note. Another client: the web app."
+            : undefined,
+      }),
+    },
+    async (input, ctx) =>
+      audited(ctx, "update_opportunity", input, async (userId) => {
+        const { opportunity: query, ...passed } = input
+        if (Object.keys(passed).length === 0) {
+          throw new ToolInputError(
+            "Nothing to change: pass title, unit, dailyRate, estimatedDaysPerMonth, estimatedDurationMonths, expectedStartMonth, vatApplicable or notes."
+          )
+        }
+        const opp = resolveOpportunity(await db().getOpportunities(userId), query)
+        const { update, changes } = opportunityChanges(opp, passed)
+        const next = { ...opp, ...update }
+        const card = {
+          id: next.id,
+          title: next.title,
+          stage: next.stage,
+          probability: next.probability,
+          ...opportunityTerms(next),
+          estimatedDurationMonths: next.estimatedDurationMonths,
+          expectedStartMonth: next.expectedStartMonth ?? null,
+          vatApplicable: next.vatApplicable,
+        }
+        const value = { before: monthlyValue(opp), after: monthlyValue(next) }
+        const weighted = { before: weightedMonthlyValue(opp), after: weightedMonthlyValue(next) }
+        const payload = { opportunity: card, changes, monthlyValue: value, weightedMonthlyValue: weighted }
+        const named = `"${next.title}"${isOpen(next) ? "" : ` (${next.stage})`}`
+        if (changes.length === 0) return { payload: { summary: `${named}: nothing to change, it already reads so.`, ...payload } }
+        // Read before the write, so a failed read leaves nothing half said.
+        const contract = opp.engagementId ? (await db().getEngagements(userId)).find((e) => e.id === opp.engagementId) : undefined
+        await db().updateOpportunity(userId, opp.id, update)
+        const pipeline =
+          isOpen(next) && value.before !== value.after
+            ? ` Its monthly value €${value.before} → €${value.after}, weighted €${weighted.before} → €${weighted.after}.`
+            : ""
+        const untouched = contract
+          ? ` The terms of its contract "${engagementLabel(contract)}" did not change: that is amend_contract or update_engagement.`
+          : ""
+        return {
+          payload: { summary: `${named}: ${changes.map(opportunityChangeLine).join(", ")}.${pipeline}${untouched}`, ...payload },
+          documentIds: [opp.id],
+        }
+      })
+  )
+
+  server.registerTool(
     "create_client",
     {
       title: "New Client",
@@ -2134,7 +2209,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Appends a dated note to a client or opportunity: «segna che Acme vuole fattura a 60gg» → " +
         "entity 'client'. Notes accumulate as '[YYYY-MM-DD] text' lines on the entity's notes field; " +
-        "fails if the combined text would exceed 1000 characters: then rewrite a client's notes with update_client, a deal's in the web app. " +
+        "fails if the combined text would exceed 1000 characters: then rewrite a client's notes with update_client, a deal's with update_opportunity. " +
         "For what happened in a call or meeting use log_meeting: notes are standing facts ('wants " +
         "invoices at 60 days').",
       inputSchema: z.object({
@@ -2160,7 +2235,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         const opportunities = await db().getOpportunities(userId)
         const opp = resolveOpportunity(opportunities, input.ref)
         const updated = await db().updateOpportunity(userId, opp.id, {
-          notes: appendNote(opp.notes, line),
+          notes: appendNote(opp.notes, line, 1000, "\n", "Rewrite them with update_opportunity."),
         })
         return {
           payload: { summary: `Note added to "${opp.title}".`, entity: "opportunity", id: opp.id, notes: updated.notes },

@@ -411,19 +411,19 @@ describe("resolveDeadline", () => {
 
 describe("appendNote", () => {
   it("starts a fresh notes field", () => {
-    expect(appendNote(null, "[2026-08-21] prima nota")).toBe("[2026-08-21] prima nota")
+    expect(appendNote(null, "[2026-08-21] prima nota", 1000, "\n", "")).toBe("[2026-08-21] prima nota")
   })
 
   it("appends on a new line", () => {
-    expect(appendNote("vecchia", "[2026-08-21] nuova")).toBe("vecchia\n[2026-08-21] nuova")
+    expect(appendNote("vecchia", "[2026-08-21] nuova", 1000, "\n", "")).toBe("vecchia\n[2026-08-21] nuova")
   })
 
   it("throws when the combined text exceeds the cap", () => {
-    expect(() => appendNote("x".repeat(995), "[2026-08-21] troppo")).toThrow(ToolInputError)
+    expect(() => appendNote("x".repeat(995), "[2026-08-21] troppo", 1000, "\n", "Shorten them.")).toThrow(ToolInputError)
   })
 
   it("accepts a combined text exactly at the cap", () => {
-    expect(appendNote("x".repeat(994), "y".repeat(5))).toHaveLength(1000)
+    expect(appendNote("x".repeat(994), "y".repeat(5), 1000, "\n", "")).toHaveLength(1000)
   })
 })
 

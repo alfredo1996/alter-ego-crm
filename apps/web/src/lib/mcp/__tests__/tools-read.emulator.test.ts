@@ -157,10 +157,11 @@ beforeAll(async () => {
   await admin.createOpportunity(userId, {
     clientId: acme.id, title: "Nuovo progetto", stage: "proposal", probability: 50,
     dailyRate: 1600, estimatedDaysPerMonth: 8, estimatedDurationMonths: 6, vatApplicable: true,
+    expectedStartMonth: "2027-03", notes: "Kick-off after the budget",
   })
   const wonSeed = await admin.createOpportunity(userId, {
     clientId: beta.id, title: "Chiusa", stage: "lead", probability: 20,
-    dailyRate: 1000, estimatedDaysPerMonth: 4, estimatedDurationMonths: 2, vatApplicable: true,
+    dailyRate: 1000, estimatedDaysPerMonth: 4, estimatedDurationMonths: 2, vatApplicable: false,
   })
   await admin.updateOpportunity(userId, wonSeed.id, { stage: "won", probability: 100, closedAt: new Date() })
 
@@ -481,6 +482,18 @@ describe("get_pipeline", () => {
     expect(stages.map((s) => s.stage)).toEqual(["lead", "proposal", "negotiation"])
     expect(stages.find((s) => s.stage === "proposal")?.opportunities).toHaveLength(1)
     expect(payload.closed as unknown[]).toHaveLength(1)
+  })
+
+  it("returns each deal's start month, notes and VAT, open and closed", async () => {
+    const { payload } = await callTool("get_pipeline")
+    type Card = { id: string; expectedStartMonth: string | null; notes: string | null; vatApplicable: boolean }
+    const cards = [
+      ...(payload.stages as { opportunities: Card[] }[]).flatMap((s) => s.opportunities),
+      ...(payload.closed as Card[]),
+    ]
+    expect(cards.map((c) => [c.id, c.expectedStartMonth, c.notes, c.vatApplicable]).sort()).toEqual(
+      opportunities.map((o) => [o.id, o.expectedStartMonth ?? null, o.notes ?? null, o.vatApplicable]).sort(),
+    )
   })
 })
 

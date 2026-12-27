@@ -601,14 +601,236 @@ describe("update_client", () => {
     expect(payload.error).toMatch(/Rewrite them with update_client\.$/)
   })
 
-  it("add_note on a full deal still points to the web app", async () => {
+  it("add_note on a full deal points to update_opportunity", async () => {
     const client = await admin.createClient(userId, { name: "Trattativa Srl" })
     const deal = await admin.createOpportunity(userId, {
       clientId: client.id, title: "Trattativa piena", stage: "lead", probability: 10,
       dailyRate: 500, estimatedDaysPerMonth: 1, estimatedDurationMonths: 1, vatApplicable: true, notes: "x".repeat(1000),
     })
     const { payload } = await callTool("add_note", { entity: "opportunity", ref: deal.id, text: "more" })
-    expect(payload.error).toBe("The notes would exceed 1000 characters (1018). Shorten the existing notes in the web app.")
+    expect(payload.error).toBe("The notes would exceed 1000 characters (1018). Rewrite them with update_opportunity.")
+  })
+})
+
+describe("update_opportunity", () => {
+  let n = 0
+  // Each case has its own client and deal, under titles no other case uses.
+  async function deal(more: Partial<Parameters<typeof admin.createOpportunity>[1]> = {}, owner = userId) {
+    const tag = `Upd${++n}x`
+    const client = await admin.createClient(owner, { name: `${tag} Srl` })
+    return admin.createOpportunity(owner, {
+      clientId: client.id, title: `${tag} deal`, stage: "proposal", probability: 40,
+      dailyRate: 500, estimatedDaysPerMonth: 6, estimatedDurationMonths: 3, vatApplicable: true, ...more,
+    })
+  }
+  /** €75/h, 40 hours a month, as stored: in days. */
+  const hourly = { unit: "hour" as const, dailyRate: 600, estimatedDaysPerMonth: 5 }
+  const stored = async (id: string, owner = userId) => (await admin.getOpportunities(owner)).find((o) => o.id === id)!
+  const update = (opportunity: string, args: Record<string, unknown>) => callTool("update_opportunity", { opportunity, ...args })
+
+  it("changes the rate and start alone, and replies with old and new", async () => {
+    const d = await deal({ nextActionDate: new Date("2027-01-10T00:00:00"), nextActionNote: "call" })
+    const { isError, payload } = await update(d.title, { dailyRate: 560, expectedStartMonth: "2027-03-15" })
+    expect(isError).toBe(false)
+    expect(await stored(d.id)).toEqual({ ...d, dailyRate: 560, expectedStartMonth: "2027-03", updatedAt: expect.any(Date) })
+    expect(payload).toEqual({
+      summary:
+        `"${d.title}": rate €500/day → €560/day, expected start month added: 2027-03. ` +
+        "Its monthly value €3000 → €3360, weighted €1200 → €1344.",
+      opportunity: {
+        id: d.id, title: d.title, stage: "proposal", probability: 40, unit: "day", dailyRate: 560, estimatedDaysPerMonth: 6,
+        estimatedDurationMonths: 3, expectedStartMonth: "2027-03", vatApplicable: true,
+      },
+      changes: [
+        { field: "dailyRate", before: "€500/day", after: "€560/day" },
+        { field: "expectedStartMonth", before: null, after: "2027-03" },
+      ],
+      monthlyValue: { before: 3000, after: 3360 },
+      weightedMonthlyValue: { before: 1200, after: 1344 },
+    })
+    await expect
+      .poll(async () => (await auditEntries()).find((e) => e.tool === "update_opportunity" && JSON.stringify(e).includes(d.id)))
+      .toMatchObject({ result: "ok", documentIds: [d.id] })
+  })
+
+  it("takes an hourly deal's numbers in hours and stores days", async () => {
+    const d = await deal(hourly)
+    const { payload } = await update(d.id, { unit: "hour", dailyRate: 80, estimatedDaysPerMonth: 60 })
+    expect(await stored(d.id)).toMatchObject({ unit: "hour", dailyRate: 640, estimatedDaysPerMonth: 7.5 })
+    expect(payload.changes).toEqual([
+      { field: "dailyRate", before: "€75/h", after: "€80/h" },
+      { field: "estimatedDaysPerMonth", before: "40 hours", after: "60 hours" },
+    ])
+  })
+
+  it.each([{ dailyRate: 80 }, { dailyRate: 80, estimatedDaysPerMonth: 26.67 }])("leaves the stored month bit for bit: %o", async (args) => {
+    const d = await deal({ ...hourly, estimatedDaysPerMonth: 10 / 3 })
+    await update(d.id, args)
+    expect((await stored(d.id)).estimatedDaysPerMonth).toBe(10 / 3)
+    expect((await stored(d.id)).dailyRate).toBe(640)
+  })
+
+  it("changes the unit when both numbers come with it", async () => {
+    const d = await deal(hourly)
+    const { payload } = await update(d.id, { unit: "day", dailyRate: 560, estimatedDaysPerMonth: 8 })
+    expect(await stored(d.id)).toMatchObject({ unit: "day", dailyRate: 560, estimatedDaysPerMonth: 8 })
+    expect(payload.changes).toEqual([
+      { field: "unit", before: "hour", after: "day" },
+      { field: "dailyRate", before: "€75/h", after: "€560/day" },
+      { field: "estimatedDaysPerMonth", before: "40 hours", after: "8 days" },
+    ])
+  })
+
+  it.each([{ unit: "day", dailyRate: 560 }, { unit: "day", estimatedDaysPerMonth: 8 }])(
+    "refuses a new unit without both numbers: %o",
+    async (args) => {
+      const d = await deal(hourly)
+      const { isError, payload } = await update(d.id, args)
+      expect(isError).toBe(true)
+      expect(payload.error).toBe(
+        `"${d.title}" is quoted in hours (€75/h, 40 hours a month): nothing was written. ` +
+          "To change its numbers there, pass them without unit or with unit hour; to quote it in days, pass dailyRate and estimatedDaysPerMonth too.",
+      )
+      expect(await stored(d.id)).toEqual(d)
+    },
+  )
+
+  it.each([
+    [{ estimatedDaysPerMonth: 32 }, "A month holds at most 31 days"],
+    [{ dailyRate: 0 }, "dailyRate: "],
+    [{ estimatedDurationMonths: 121 }, "estimatedDurationMonths: "],
+    [{ title: "  " }, "title: "],
+    [{ notes: "x".repeat(1001) }, "notes: "],
+    [{ expectedStartMonth: "2027-13" }, "Invalid date"],
+    [{}, "Nothing to change: pass title, unit, dailyRate, estimatedDaysPerMonth, estimatedDurationMonths, expectedStartMonth, vatApplicable or notes."],
+  ])("refuses %o and writes nothing", async (args, message) => {
+    const d = await deal()
+    const { isError, payload } = await update(d.id, args)
+    expect(isError).toBe(true)
+    expect(payload.error).toContain(message)
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it.each([["stage", "won"], ["nextActionDate", "2027-01-01"]])("refuses the unknown argument %s and says where it goes", async (key, value) => {
+    const d = await deal()
+    const res = await mcp(rpcRequest(writeBearer, "update_opportunity", { opportunity: d.id, dailyRate: 560, [key]: value }))
+    expect(await res.text()).toContain(
+      `update_opportunity takes no ${key}: nothing was written. It takes title, unit, dailyRate, estimatedDaysPerMonth, ` +
+        "estimatedDurationMonths, expectedStartMonth, vatApplicable and notes. Stage, probability and lostReason: move_opportunity. " +
+        "nextActionDate and nextActionNote: schedule_follow_up, as date and note. Another client: the web app.",
+    )
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it("renames, drops VAT and rewrites the notes, trimmed", async () => {
+    const d = await deal({ notes: "old" })
+    const { payload } = await update(d.id, { title: ` ${d.title} bis `, vatApplicable: false, notes: " new " })
+    expect(await stored(d.id)).toMatchObject({ title: `${d.title} bis`, vatApplicable: false, notes: "new" })
+    expect(payload.summary).toBe(`"${d.title} bis": title ${d.title} → ${d.title} bis, VAT yes → no, notes rewritten.`)
+    expect(payload.changes).toContainEqual({ field: "notes", before: "old", after: "new" })
+  })
+
+  it.each([[null], [""]])("clears the start month and the notes with %o", async (value) => {
+    const d = await deal({ expectedStartMonth: "2027-03", notes: "old" })
+    const { payload } = await update(d.id, { expectedStartMonth: value, notes: value })
+    expect(await stored(d.id)).toMatchObject({ expectedStartMonth: null, notes: null })
+    expect(payload.summary).toBe(`"${d.title}": expected start month removed (was 2027-03), notes removed.`)
+  })
+
+  it("writes nothing when the deal already reads so", async () => {
+    const d = await deal({ ...hourly, estimatedDaysPerMonth: 10 / 3 })
+    const { isError, payload } = await update(d.id, {
+      title: d.title, unit: "hour", dailyRate: 75, estimatedDaysPerMonth: 26.67, estimatedDurationMonths: 3,
+      expectedStartMonth: "", vatApplicable: true, notes: null,
+    })
+    expect(isError).toBe(false)
+    expect(payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(payload.changes).toEqual([])
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  // Replies show two decimals; the same value given with more is still the same.
+  it.each([
+    [{ ...hourly, dailyRate: 562.5 }, { dailyRate: 70.3125 }],
+    [{ estimatedDaysPerMonth: 10 / 3 }, { estimatedDaysPerMonth: 10 / 3 }],
+  ])("writes nothing for an unrounded value of what %o reads", async (seed, args) => {
+    const d = await deal(seed)
+    const { payload } = await update(d.id, args)
+    expect(payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it("picks the exact title over a longer one that contains it", async () => {
+    const short = await deal()
+    const long = await deal({ title: `${short.title} 2027` })
+    await update(short.title, { dailyRate: 560 })
+    expect((await stored(short.id)).dailyRate).toBe(560)
+    expect(await stored(long.id)).toEqual(long)
+  })
+
+  it("marks a lost deal and says nothing of the pipeline", async () => {
+    const { id } = await deal({ stage: "lost", probability: 0 })
+    const d = await admin.updateOpportunity(userId, id, { lostReason: "budget", closedAt: new Date("2026-05-01T00:00:00") })
+    const { payload } = await update(d.id, { dailyRate: 560 })
+    expect(payload.summary).toBe(`"${d.title}" (lost): rate €500/day → €560/day.`)
+    expect(await stored(d.id)).toEqual({ ...d, dailyRate: 560, updatedAt: expect.any(Date) })
+  })
+
+  it("names a won deal's contract and leaves it alone", async () => {
+    const d = await deal({ stage: "won", probability: 100 })
+    const contract = await admin.createEngagement(userId, {
+      clientId: d.clientId, name: `${d.title} contract`, dailyRate: 500, defaultDaysPerMonth: 6, contractedDays: null,
+      vatApplicable: true, opportunityId: d.id,
+    })
+    await admin.updateOpportunity(userId, d.id, { engagementId: contract.id })
+    const before = (await admin.getEngagements(userId)).find((e) => e.id === contract.id)
+    const { payload } = await update(d.id, { dailyRate: 560 })
+    expect(payload.summary).toBe(
+      `"${d.title}" (won): rate €500/day → €560/day. The terms of its contract "${contract.name}" did not change: ` +
+        "that is amend_contract or update_engagement.",
+    )
+    expect((await admin.getEngagements(userId)).find((e) => e.id === contract.id)).toEqual(before)
+
+    await getAdminFirestore().collection("users").doc(userId).collection("engagements").doc(contract.id).delete()
+    const gone = await update(d.id, { dailyRate: 570 })
+    expect(gone.payload.summary).toBe(`"${d.title}" (won): rate €560/day → €570/day.`)
+  })
+
+  it("lists two deals with one title by id and stage", async () => {
+    const a = await deal()
+    const b = await deal({ title: a.title, stage: "lead" })
+    const { isError, payload } = await update(a.title, { dailyRate: 560 })
+    expect(isError).toBe(true)
+    expect(payload.error).toContain(`Several opportunities match "${a.title}": `)
+    expect(payload.error).toContain(`${a.title} (id ${a.id}, Proposal)`)
+    expect(payload.error).toContain(`${b.title} (id ${b.id}, Lead)`)
+    expect(payload.error).toMatch(/\. Pass the id\.$/)
+    expect(await stored(a.id)).toEqual(a)
+  })
+
+  it("does not reach another user's deal, by title or by id", async () => {
+    const d = await deal({}, "someone-else")
+    for (const ref of [d.title, d.id]) {
+      const { payload } = await update(ref, { dailyRate: 560 })
+      expect(payload.error).toContain(`No opportunity matches "${ref}".`)
+      expect(payload.error).toMatch(/\. get_pipeline names each deal's client\.$/)
+    }
+    expect(await stored(d.id, "someone-else")).toEqual(d)
+  })
+
+  it("does not pick the only deal of a book for a blank name", async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-blank-${Date.now()}@example.com`, "Test1234!")
+    const bearer = await mintToken(await user.getIdToken(), "data:read data:write")
+    const d = await deal({}, user.uid)
+    for (const [tool, args] of [
+      ["update_opportunity", { opportunity: " ", dailyRate: 560 }],
+      ["move_opportunity", { opportunity: " ", stage: "negotiation" }],
+    ] as const) {
+      const { isError, payload } = await callTool(tool, args, bearer)
+      expect(isError).toBe(true)
+      expect(payload.error).toBe(`No opportunity matches " ". Titles: ${d.title}. get_pipeline names each deal's client.`)
+    }
+    expect(await stored(d.id, user.uid)).toEqual(d)
   })
 })
 

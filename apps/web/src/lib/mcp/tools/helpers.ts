@@ -25,7 +25,7 @@ import {
   type AllocationCell,
   type RevenueSource,
 } from "@/lib/engagement-burndown"
-import { contractDays, contractUnit, engagementLabel, HOURS_PER_DAY, hoursToDays, inContractUnit, perDay, termsMonth, toContractUnit } from "@/lib/engagements"
+import { contractDays, contractUnit, engagementLabel, fromContractUnit, HOURS_PER_DAY, hoursToDays, inContractUnit, perDay, termsMonth, toContractUnit } from "@/lib/engagements"
 import { fileIdOf } from "@/lib/invoice-files"
 import {
   clientBilling,
@@ -45,6 +45,7 @@ import { monthNotEnded } from "@/lib/month-end"
 import { buildProjection, costsFor, countedWhenPaid, nearestPaymentMonth, priceIn } from "@/lib/projection"
 import { contractState, missingSections, nowStep, stepContract, unfiledOn } from "@/lib/solutions"
 import { monthHours, planCells } from "@/lib/timecards"
+import { updateOpportunitySchema } from "@/types/schemas"
 
 import type { CashRow, ChaseItem, SupplierDocument } from "@/lib/cash-book"
 import type { InvoiceInputs } from "@/lib/collaborator-invoices"
@@ -73,6 +74,7 @@ import type {
   Task,
   Timecard,
   UpdateClientInput,
+  UpdateOpportunityInput,
 } from "@/types"
 
 export type { CapacityDoc }
@@ -279,6 +281,86 @@ export function clientChangeLine({ field, before, after }: ClientChange): string
   if (field === "notes") return `notes ${!after ? "removed" : before ? "rewritten" : "added"}`
   if (!after) return `${label} removed (was ${before})`
   return before ? `${label} ${before} → ${after}` : `${label} added: ${after}`
+}
+
+/** update_opportunity's arguments: a deal's numbers in the unit passed, or its own. */
+export type OpportunityEdit = {
+  title?: string
+  unit?: Unit
+  dailyRate?: number
+  estimatedDaysPerMonth?: number
+  estimatedDurationMonths?: number
+  expectedStartMonth?: string | null
+  vatApplicable?: boolean
+  notes?: string | null
+}
+
+export type OpportunityChange = { field: string; before: string | number | boolean | null; after: string | number | boolean | null }
+
+/**
+ * Of the arguments passed, those the deal does not already read (in its unit, rounded as
+ * every reply shows it): what to write, in days, and each before and after. A field that
+ * reads the same is not written back, so a rounded reading never replaces a stored value.
+ */
+export function opportunityChanges(o: Opportunity, passed: OpportunityEdit): { update: UpdateOpportunityInput; changes: OpportunityChange[] } {
+  const was = contractUnit(o)
+  const unit = passed.unit ?? was
+  const now = toContractUnit({ dailyRate: o.dailyRate, defaultDaysPerMonth: o.estimatedDaysPerMonth, contractedDays: null, unit: was })
+  if (unit !== was && (passed.dailyRate === undefined || passed.estimatedDaysPerMonth === undefined)) {
+    throw new ToolInputError(
+      `"${o.title}" is quoted in ${was}s (${rateText(o.dailyRate, was)}, ${qtyText(o.estimatedDaysPerMonth, was)} a month): nothing was written. ` +
+        `To change its numbers there, pass them without unit or with unit ${was}; to quote it in ${unit}s, pass dailyRate and estimatedDaysPerMonth too.`,
+    )
+  }
+  const stored = fromContractUnit({ unit, rate: passed.dailyRate ?? now.rate, contracted: null, perMonth: passed.estimatedDaysPerMonth ?? now.perMonth })
+  const update: UpdateOpportunityInput = {}
+  const changes: OpportunityChange[] = []
+  const set = <K extends keyof UpdateOpportunityInput>(
+    field: K, value: UpdateOpportunityInput[K], before: OpportunityChange["before"], after: OpportunityChange["after"],
+  ) => {
+    update[field] = value
+    changes.push({ field, before, after })
+  }
+  const title = passed.title?.trim()
+  if (title !== undefined && title !== o.title) set("title", title, o.title, title)
+  if (unit !== was) set("unit", unit, was, unit)
+  if (passed.dailyRate !== undefined && (unit !== was || round2(passed.dailyRate) !== now.rate)) {
+    set("dailyRate", stored.dailyRate, rateText(o.dailyRate, was), rateText(stored.dailyRate, unit))
+  }
+  if (passed.estimatedDaysPerMonth !== undefined && (unit !== was || round2(passed.estimatedDaysPerMonth) !== now.perMonth)) {
+    assertFitsMonth(stored.defaultDaysPerMonth, unit)
+    set("estimatedDaysPerMonth", stored.defaultDaysPerMonth, qtyText(o.estimatedDaysPerMonth, was), qtyText(stored.defaultDaysPerMonth, unit))
+  }
+  const months = passed.estimatedDurationMonths
+  if (months !== undefined && months !== o.estimatedDurationMonths) set("estimatedDurationMonths", months, o.estimatedDurationMonths, months)
+  if (passed.expectedStartMonth !== undefined) {
+    const start = passed.expectedStartMonth?.trim() ? normalizeMonth(passed.expectedStartMonth) : null
+    if (start !== (o.expectedStartMonth ?? null)) set("expectedStartMonth", start, o.expectedStartMonth ?? null, start)
+  }
+  const vat = passed.vatApplicable
+  if (vat !== undefined && vat !== o.vatApplicable) set("vatApplicable", vat, o.vatApplicable, vat)
+  if (passed.notes !== undefined) {
+    const notes = passed.notes?.trim() || null
+    if (notes !== (o.notes?.trim() || null)) set("notes", notes, o.notes ?? null, notes)
+  }
+  // The page's own rule, on what would be stored.
+  const parsed = updateOpportunitySchema.safeParse(update)
+  if (!parsed.success) throw new ToolInputError(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "))
+  return { update, changes }
+}
+
+const OPPORTUNITY_FIELDS: Record<string, string> = {
+  title: "title", unit: "unit", dailyRate: "rate", estimatedDaysPerMonth: "monthly amount",
+  estimatedDurationMonths: "duration in months", expectedStartMonth: "expected start month", vatApplicable: "VAT",
+}
+
+/** As clientChangeLine: one change in the reply's sentence, notes not quoted. */
+export function opportunityChangeLine({ field, before, after }: OpportunityChange): string {
+  if (field === "notes") return `notes ${after === null ? "removed" : before ? "rewritten" : "added"}`
+  const label = OPPORTUNITY_FIELDS[field]
+  const said = (v: OpportunityChange["before"]) => (typeof v === "boolean" ? (v ? "yes" : "no") : v)
+  if (after === null) return `${label} removed (was ${before})`
+  return before === null ? `${label} added: ${after}` : `${label} ${said(before)} → ${said(after)}`
 }
 
 /**
@@ -772,9 +854,9 @@ export function amendmentView<A extends { dailyRate: number | null; addedDays: n
 export function appendNote(
   existing: string | null,
   line: string,
-  max = 1000,
-  separator = "\n",
-  wayOut = "Shorten the existing notes in the web app.",
+  max: number,
+  separator: string,
+  wayOut: string,
 ): string {
   const combined = existing ? `${existing}${separator}${line}` : line
   if (combined.length > max) {
