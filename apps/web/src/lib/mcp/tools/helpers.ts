@@ -72,6 +72,7 @@ import type {
   SolutionStepPayer,
   Task,
   Timecard,
+  UpdateClientInput,
 } from "@/types"
 
 export type { CapacityDoc }
@@ -222,6 +223,42 @@ export function resolveClient(clients: Client[], query: string, includeArchived 
   throw new ToolInputError(
     `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${active.map((c) => c.name).join(", ") || "none"}.`
   )
+}
+
+/** One client per name, in any case, archived included. `self` is the client being renamed. */
+export function refuseTakenClientName(clients: Client[], name: string, self?: string): void {
+  const taken = clients.find((c) => c.id !== self && c.name.toLowerCase() === name.trim().toLowerCase())
+  if (!taken) return
+  const said = `A client "${taken.name}"${taken.isActive ? "" : " (archived)"} already exists`
+  throw new ToolInputError(self ? `${said}.` : `${said}: change it with update_client.`)
+}
+
+const CLIENT_FIELDS = {
+  name: "name", vatNumber: "VAT number", email: "email", contactName: "contact name",
+  contactPhone: "phone", notes: "notes", isActive: "active",
+} as const
+
+type ClientField = keyof typeof CLIENT_FIELDS
+export type ClientChange = { field: string; before: string | boolean | null; after: string | boolean | null }
+
+/** Of the values passed, those the client does not already read: what to write, and each before and after. */
+export function clientChanges(client: Client, passed: UpdateClientInput): { update: UpdateClientInput; changes: ClientChange[] } {
+  const same = (k: ClientField) =>
+    k === "isActive" ? passed[k] === client[k] : (client[k]?.trim() || null) === (passed[k] ?? null)
+  const fields = (Object.keys(passed) as ClientField[]).filter((k) => !same(k))
+  return {
+    update: Object.fromEntries(fields.map((k) => [k, passed[k]])),
+    changes: fields.map((k) => ({ field: k === "isActive" ? "active" : k, before: client[k] ?? null, after: passed[k] ?? null })),
+  }
+}
+
+/** One change in the reply's sentence. Notes are too long to quote: `changes` carries them whole. */
+export function clientChangeLine({ field, before, after }: ClientChange): string {
+  if (field === "active") return after ? "made active again" : "archived"
+  const label = CLIENT_FIELDS[field as ClientField]
+  if (field === "notes") return `notes ${!after ? "removed" : before ? "rewritten" : "added"}`
+  if (!after) return `${label} removed (was ${before})`
+  return before ? `${label} ${before} → ${after}` : `${label} added: ${after}`
 }
 
 /**

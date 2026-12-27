@@ -369,7 +369,7 @@ describe("create_opportunity / create_client", () => {
   it("rejects a duplicate client name case-insensitively", async () => {
     const { isError, payload } = await callTool("create_client", { name: "ACME SPA" })
     expect(isError).toBe(true)
-    expect(String(payload.error)).toContain("already exists")
+    expect(payload.error).toBe('A client "Acme Spa" already exists: change it with update_client.')
   })
 
   it("creates a genuinely new client", async () => {
@@ -378,6 +378,117 @@ describe("create_opportunity / create_client", () => {
     })
     expect(isError).toBe(false)
     expect((payload.client as { name: string }).name).toBe("Gamma Srl")
+  })
+})
+
+describe("update_client", () => {
+  type Change = { field: string; before: unknown; after: unknown }
+  let id = ""
+
+  const full = {
+    name: "Nordwind Srl", vatNumber: "IT00000000001", email: "a@example.com",
+    contactName: "Ada Prova", contactPhone: "000 1111", notes: "Old line\nSecond line",
+  }
+  const stored = async (clientId = id) => (await admin.getClients(userId)).find((c) => c.id === clientId)!
+  const update = (args: Record<string, unknown>) => callTool("update_client", { client: id, ...args })
+
+  beforeAll(async () => {
+    id = (await admin.createClient(userId, full)).id
+  })
+
+  it.each([
+    ["email", "email", "b@example.com", "a@example.com", "email a@example.com → b@example.com"],
+    ["vatNumber", "vatNumber", " IT00000000002 ", "IT00000000001", "VAT number IT00000000001 → IT00000000002"],
+    ["contactName", "contactName", "Bea Prova", "Ada Prova", "contact name Ada Prova → Bea Prova"],
+    ["contactPhone", "contactPhone", "  ", "000 1111", "phone removed (was 000 1111)"],
+    ["vatNumber cleared", "vatNumber", null, "IT00000000002", "VAT number removed (was IT00000000002)"],
+    ["vatNumber added", "vatNumber", "IT00000000003", null, "VAT number added: IT00000000003"],
+    ["notes", "notes", "New text", "Old line\nSecond line", "notes rewritten"],
+    ["notes cleared", "notes", "", "New text", "notes removed"],
+    ["name", "name", "NORDWIND Srl", "Nordwind Srl", "name Nordwind Srl → NORDWIND Srl"],
+  ])("changes only %s, and replies with the old value", async (_case, field, passed, before, said) => {
+    const was = await stored()
+    const { isError, payload } = await update({ [field]: passed })
+    const after = passed?.trim() || null
+    expect(isError).toBe(false)
+    const name = field === "name" ? after : was.name
+    expect(payload).toEqual({
+      summary: `${name}: ${said}.`,
+      client: { id, name, isActive: true },
+      changes: [{ field, before, after }],
+    })
+    const now = await stored()
+    expect({ ...now, updatedAt: was.updatedAt }).toEqual({ ...was, [field]: after })
+  })
+
+  it.each([
+    ["an invalid email", { email: "not-an-address", contactName: "Nobody" }, /^email: /],
+    ["a VAT number too long", { vatNumber: "1".repeat(21) }, /^vatNumber: /],
+    ["notes too long", { notes: "x".repeat(1001) }, /^notes: /],
+    ["an empty name", { name: "  ", email: "c@example.com" }, /^name: Client name is required/],
+    ["another client's name, in any case", { name: " acme SPA ", email: "c@example.com" }, /^A client "Acme Spa" already exists\.$/],
+    ["nothing to change", {}, /^Nothing to change: pass name, vatNumber, email, contactName, contactPhone, notes or active\.$/],
+  ])("refuses %s and writes nothing", async (_case, args, message) => {
+    const was = await stored()
+    const { isError, payload } = await update(args)
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(message)
+    expect(await stored()).toEqual(was)
+  })
+
+  it("writes nothing when everything passed already reads so", async () => {
+    const was = await stored()
+    const { isError, payload } = await update({ name: ` ${was.name} `, email: was.email, contactPhone: "", active: true })
+    expect(isError).toBe(false)
+    expect(payload).toEqual({
+      summary: `${was.name}: nothing to change, it already reads so.`,
+      client: { id, name: was.name, isActive: true },
+      changes: [],
+    })
+    expect(await stored()).toEqual(was)
+  })
+
+  it("names the running contracts and open deals when archiving, then finds it again to make it active", async () => {
+    const other = await admin.createClient(userId, { name: "Archivio Srl" })
+    const contract = (name: string, endMonth: string | null, isActive = true) =>
+      getAdminFirestore().collection("users").doc(userId).collection("engagements").add({
+        userId, clientId: other.id, opportunityId: null, name, dailyRate: 500, vatApplicable: true, contractedDays: null,
+        defaultDaysPerMonth: 1, startMonth: null, endMonth, isActive, notes: null, createdAt: new Date(), updatedAt: new Date(),
+      })
+    await contract("Running one", null)
+    await contract("Past its end", "2020-01")
+    await contract("Closed one", null, false)
+    for (const [title, stage] of [["Open deal", "proposal"], ["Lost deal", "lost"]]) {
+      expect((await callTool("create_opportunity", { client: other.id, title, dailyRate: 500, estimatedDaysPerMonth: 1, estimatedDurationMonths: 1, stage })).isError).toBe(false)
+    }
+
+    const archived = await callTool("update_client", { client: "archivio", active: false })
+    expect(archived.payload.summary).toBe("Archivio Srl: archived. Still running: 1 active contract (Running one), 1 open deal (Open deal).")
+    expect((await stored(other.id)).isActive).toBe(false)
+
+    const back = await callTool("update_client", { client: "archivio srl", active: true })
+    expect(back.payload.summary).toBe("Archivio Srl: made active again.")
+    expect(back.payload.changes).toEqual([{ field: "active", before: false, after: true }] satisfies Change[])
+    expect((await stored(other.id)).isActive).toBe(true)
+  })
+
+  it("does not find another user's client, by name or by id", async () => {
+    const foreign = await admin.createClient("someone-else", { name: "Straniero Srl" })
+    for (const client of ["Straniero Srl", foreign.id]) {
+      const { isError, payload } = await callTool("update_client", { client, email: "x@example.com" })
+      expect(isError).toBe(true)
+      expect(payload.error).toMatch(/^No client matches /)
+    }
+    expect((await admin.getClients("someone-else"))[0].email).toBeNull()
+  })
+
+  it("is audited, and add_note on a full client now points to it", async () => {
+    await update({ notes: "x".repeat(1000) })
+    const full = await callTool("add_note", { entity: "client", ref: id, text: "more" })
+    expect(full.payload.error).toMatch(/Rewrite them with update_client\.$/)
+    await expect
+      .poll(async () => (await auditEntries()).filter((e) => e.tool === "update_client").map((e) => e.result))
+      .toEqual(expect.arrayContaining(["ok", "error"]))
   })
 })
 
