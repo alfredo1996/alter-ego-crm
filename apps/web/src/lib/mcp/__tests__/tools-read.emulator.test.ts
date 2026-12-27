@@ -441,14 +441,20 @@ describe("list_invoices", () => {
       { number: "sent", fic: { sentAt, sdi: read("sent") }, sdi: { ...answered, status: "Sent 2026-11-30" } },
       { number: "accepted", fic: { sentAt, sdi: read("accepted") }, sdi: { ...answered, status: "Accepted by the customer" } },
       { number: "by hand", fic: null, sdi: null },
+      {
+        number: "in error",
+        dueDate: new Date("2026-01-31"),
+        fic: { sentAt, sdi: read("error") },
+        sdi: { ...answered, status: "Error · send it again from Fatture in Cloud" },
+      },
     ]
     let summary = ""
     let rows: { number: string; sdi: Sdi | null }[] = []
 
     beforeAll(async () => {
       const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-sdi-${Date.now()}@example.com`, "Test1234!")
-      for (const { number, fic } of cases) {
-        const made = await admin.createInvoice(user.uid, { clientId: "c1", number, yearMonth: "2026-11", amount: 100, vat: 22 })
+      for (const { number, fic, dueDate } of cases) {
+        const made = await admin.createInvoice(user.uid, { clientId: "c1", number, yearMonth: "2026-11", amount: 100, vat: 22, dueDate })
         if (fic) await admin.setInvoiceFic(user.uid, made.id, { documentId: 1, companyId: 1, createdAt: sentAt, ...fic })
       }
       const { payload } = await callTool("list_invoices", {}, await mintAccessToken(await user.getIdToken()))
@@ -460,8 +466,8 @@ describe("list_invoices", () => {
       expect(rows.find((r) => r.number === number)?.sdi).toEqual(sdi)
     })
 
-    it("counts the ones to correct", () => {
-      expect(summary).toBe("6 invoices, 1 to fix in Fatture in Cloud.")
+    it("counts the overdue ones and the ones to correct", () => {
+      expect(summary).toBe("7 invoices, 1 overdue (€122), 2 to fix in Fatture in Cloud.")
     })
   })
 })
