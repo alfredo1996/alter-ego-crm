@@ -178,6 +178,8 @@ const SECTION = Object.fromEntries(SOLUTION_SECTIONS.map((s) => [s.key, s])) as 
 const ADDABLE: SolutionSectionKey[] = ["requirements", "sources", "model", "architecture"]
 /** Side by side as cards (Solution.dc): what it measured beside what it delivered. */
 const CARDS: SolutionSectionKey[] = ["kpis", "results"]
+/** Working notes from before the journal: like it, never shown while presenting. */
+const OWN_NOTES: SolutionSectionKey[] = ["steps", "history"]
 /** The chips' labels on a phone, where the index's long ones crowd the row (solutionPage.short.*). */
 const SHORT: SolutionSectionKey[] = ["purpose", "sources"]
 
@@ -346,9 +348,9 @@ function SolutionBody({
   const shown = (key: SolutionSectionKey) =>
     kindKeys.includes(key) || written(solution, key) || added.includes(key) || drafts[key] !== undefined || (key === "model" && modelPresent)
   const SECTIONS = PAGE_ORDER.filter(shown).map((key) => ({ ...SECTION[key], label: labelOf(key) }))
-  // Presenting, a section with nothing written is not drawn: the Sections nav lists only those that are.
+  // Presenting, a section with nothing written is not drawn, nor the owner's notes: the Sections nav lists only those that are.
   const rendered = (key: SolutionSectionKey) =>
-    !present || (key === "model" ? solution.entities.length > 0 : (solution.sections[key] ?? "").trim() !== "")
+    !present || (key === "model" ? solution.entities.length > 0 : !OWN_NOTES.includes(key) && written(solution, key))
   const missing = PAGE_ORDER.filter((key) => kindKeys.includes(key) && !written(solution, key)).map((key) => ({ ...SECTION[key], label: labelOf(key) }))
   const filled = kindKeys.length - missing.length
   const addable = ADDABLE.filter((key) => !shown(key))
@@ -587,8 +589,7 @@ function SolutionBody({
     const text = solution.sections[key] ?? ""
     const open = drafts[key] !== undefined
     const card = CARDS.includes(key)
-    // Presenting, a section nobody has written shows nothing: its prompt asks to be written.
-    if (!open && !text.trim() && present) return null
+    if (!rendered(key)) return null
     if (!open && !text.trim()) {
       return (
         <section key={key} id={key} aria-labelledby={headingId} className="scroll-mt-20">
@@ -1057,7 +1058,7 @@ function SolutionBody({
               </p>
             </div>
           )}
-          {!nowContract && (
+          {!present && !nowContract && (
             <p className="text-sm">
               {t(
                 nowPayer?.type === "contract" ? "solutionPage.road.contractGone"
@@ -1148,17 +1149,18 @@ function SolutionBody({
       )}
       </div>
 
-      <SolutionJournal
-        solution={solution}
-        entries={journal}
-        meetings={meetings}
-        contractIds={journalContracts}
-        engagements={engagements}
-        userId={userId}
-        today={today}
-        onEdit={openLog}
-        readOnly={present}
-      />
+      {!present && (
+        <SolutionJournal
+          solution={solution}
+          entries={journal}
+          meetings={meetings}
+          contractIds={journalContracts}
+          engagements={engagements}
+          userId={userId}
+          today={today}
+          onEdit={openLog}
+        />
+      )}
 
       <h2 className="-mb-2 text-xl font-semibold tracking-tight">{t("solutionPage.page.whatWeKnow")}</h2>
 
@@ -1205,7 +1207,7 @@ function SolutionBody({
             {block("kpis")}
             {block("results")}
           </div>
-          {shown("model") && (present ? solution.entities.length > 0 && presentModel : dataModel)}
+          {shown("model") && rendered("model") && (present ? presentModel : dataModel)}
           {(["requirements", "sources", "architecture", "steps", "history"] as const).filter(shown).map((key) => block(key))}
           {addable.length > 0 && !present && (
             <DropdownMenu>

@@ -2465,7 +2465,7 @@
     },
     "present": {
       "button": "Presenta",
-      "banner": "Presentazione in corso: giorni, importi e comandi di modifica sono nascosti.",
+      "banner": "Presentazione in corso: diario, giorni, importi e comandi di modifica sono nascosti.",
       "stop": "Interrompi la presentazione"
     },
     "meeting": {
@@ -3712,7 +3712,6 @@
       "show": "Mostra",
       "older": "Mostra le precedenti",
       "today": "Oggi",
-      "nothing": "Ancora niente registrato",
       "stepChip": "Passo {n}",
       "workSession": "Sessione di lavoro",
       "next": "Dopo:",
