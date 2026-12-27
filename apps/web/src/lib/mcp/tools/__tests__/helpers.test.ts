@@ -26,6 +26,7 @@ import {
   monthEndNext,
   monthToClose,
   refuseDuplicate,
+  refuseHiddenArchived,
   resolveClient,
   resolveCompanyAccount,
   invoicedLine,
@@ -118,13 +119,56 @@ describe("resolveClient", () => {
     expect(resolveClient(clients, "Acme").id).toBe("c1") // not the archived Acmenext
   })
 
+  // With archived clients on: an archived one never beats an active one on part of a name.
+  it.each([
+    ["an active substring over an archived prefix", "alfa", [client("a", "Studio Alfa"), client("x", "Alfa Vecchia Srl", false)], "a"],
+    ["an archived exact name over an active loose one", "alfa", [client("a", "Alfa Beta"), client("x", "Alfa", false)], "x"],
+    ["an active prefix over an archived prefix", "gamma", [client("x", "Gamma Due", false), client("a", "Gamma Uno")], "a"],
+    ["an archived part of a name when no active one has it", "delta", [client("a", "Beta"), client("x", "Vecchia Delta", false)], "x"],
+    ["an archived prefix over an archived substring", "delta", [client("x", "Vecchia Delta", false), client("y", "Delta Vecchia", false)], "y"],
+    ["a stored name with spaces around it as exact", "beta", [client("x", " Beta ", false), client("a", "Beta Due")], "x"],
+    ["an active client over an archived one with the same name", "gemella", [client("x", "Gemella", false), client("a", "GEMELLA")], "a"],
+  ])("includeArchived picks %s", (_case, query, list, id) => {
+    expect(resolveClient(list, query, true).id).toBe(id)
+  })
+
+  it("stops on several archived matches", () => {
+    const list = [client("x", "Alfa Uno", false), client("y", "Alfa Due", false)]
+    expect(() => resolveClient(list, "alfa", true)).toThrow('Several clients match "alfa": Alfa Uno (id x, archived); Alfa Due (id y, archived). Pass the id.')
+  })
+
+  it.each([false, true])("matches nothing on a blank query (includeArchived %s)", (all) => {
+    expect(() => resolveClient([client("c1", "Acme Spa")], "  ", all)).toThrow(/^No client matches /)
+  })
+
   it("lists candidates on ambiguity", () => {
     const both = [client("c1", "Acme Nord"), client("c2", "Acme Sud")]
-    expect(() => resolveClient(both, "Acme")).toThrow(/Acme Nord, Acme Sud/)
+    expect(() => resolveClient(both, "Acme")).toThrow('Several clients match "Acme": Acme Nord (id c1); Acme Sud (id c2). Pass the id.')
   })
 
   it("lists active clients on a miss", () => {
     expect(() => resolveClient(clients, "Gamma")).toThrow(/Acme Spa, Beta Srl/)
+  })
+})
+
+describe("refuseHiddenArchived", () => {
+  const loose = [client("a", "Studio Alfa"), client("x", "Alfa Vecchia Srl", false)]
+  const twins = [client("a", "Gemella"), client("x", " GEMELLA ", false)]
+
+  it.each([
+    ["the client's id", loose, 0, "a"],
+    ["an archived client found", loose, 1, "alfa"],
+    ["no archived name with the words", loose, 0, "studio"],
+    ["only active names with the words", [client("a", "Beta Uno"), client("b", "Beta Due")], 0, "beta"],
+  ])("is quiet on %s", (_case, list, found, query) => {
+    expect(() => refuseHiddenArchived(list, list[found], query)).not.toThrow()
+  })
+
+  it.each([
+    ["part of a name", loose, " ALFA ", 'Several clients match " ALFA ": Studio Alfa (id a); Alfa Vecchia Srl (id x, archived). Pass the id.'],
+    ["the same name", twins, "gemella", 'Several clients match "gemella": Gemella (id a);  GEMELLA  (id x, archived). Pass the id.'],
+  ])("refuses when an archived client fits too: %s", (_case, list, query, message) => {
+    expect(() => refuseHiddenArchived(list, list[0], query)).toThrow(new ToolInputError(message))
   })
 })
 

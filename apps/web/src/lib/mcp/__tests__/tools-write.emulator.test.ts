@@ -11,7 +11,7 @@
 import { isoDate } from "@alter-ego/kernel/dates"
 import { addDays, addMonths, format, lastDayOfMonth, subDays } from "date-fns"
 import { createUserWithEmailAndPassword } from "firebase/auth"
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { POST as mcp } from "@/app/api/mcp/route"
 import { POST as approve } from "@/app/api/oauth/authorize/route"
@@ -369,7 +369,7 @@ describe("create_opportunity / create_client", () => {
   it("rejects a duplicate client name case-insensitively", async () => {
     const { isError, payload } = await callTool("create_client", { name: "ACME SPA" })
     expect(isError).toBe(true)
-    expect(String(payload.error)).toContain("already exists")
+    expect(payload.error).toBe('A client "Acme Spa" already exists: change it with update_client.')
   })
 
   it("creates a genuinely new client", async () => {
@@ -378,6 +378,237 @@ describe("create_opportunity / create_client", () => {
     })
     expect(isError).toBe(false)
     expect((payload.client as { name: string }).name).toBe("Gamma Srl")
+  })
+})
+
+describe("update_client", () => {
+  type Change = { field: string; before: unknown; after: unknown }
+  let id = ""
+
+  const full = {
+    name: "Nordwind Srl", vatNumber: "IT00000000001", email: "a@example.com",
+    contactName: "Ada Prova", contactPhone: "000 1111", notes: "Old line\nSecond line",
+  }
+  const stored = async (clientId = id) => (await admin.getClients(userId)).find((c) => c.id === clientId)!
+  const update = (args: Record<string, unknown>) => callTool("update_client", { client: id, ...args })
+
+  beforeAll(async () => {
+    id = (await admin.createClient(userId, full)).id
+  })
+  // Every case starts from the same client, whatever ran before.
+  beforeEach(async () => {
+    await admin.updateClient(userId, id, { ...full, isActive: true })
+  })
+
+  it.each([
+    ["email", "email", "b@example.com", "a@example.com", "email a@example.com → b@example.com"],
+    ["vatNumber", "vatNumber", " IT00000000002 ", "IT00000000001", "VAT number IT00000000001 → IT00000000002"],
+    ["contactName", "contactName", "Bea Prova", "Ada Prova", "contact name Ada Prova → Bea Prova"],
+    ["contactPhone", "contactPhone", "  ", "000 1111", "phone removed (was 000 1111)"],
+    ["vatNumber cleared", "vatNumber", null, "IT00000000001", "VAT number removed (was IT00000000001)"],
+    ["vatNumber added", "vatNumber", "IT00000000003", null, "VAT number added: IT00000000003"],
+    ["notes", "notes", "New text", "Old line\nSecond line", "notes rewritten"],
+    ["notes cleared", "notes", "", "Old line\nSecond line", "notes removed"],
+    ["name", "name", "NORDWIND Srl", "Nordwind Srl", "name Nordwind Srl → NORDWIND Srl"],
+  ])("changes only %s, and replies with the old value", async (_case, field, passed, before, said) => {
+    if (before === null) await admin.updateClient(userId, id, { [field]: null })
+    const was = await stored()
+    const { isError, payload } = await update({ [field]: passed })
+    const after = passed?.trim() || null
+    expect(isError).toBe(false)
+    const name = field === "name" ? after : was.name
+    expect(payload).toEqual({
+      summary: `${name}: ${said}.`,
+      client: { id, name, isActive: true },
+      changes: [{ field, before, after }],
+    })
+    const now = await stored()
+    expect({ ...now, updatedAt: was.updatedAt }).toEqual({ ...was, [field]: after })
+  })
+
+  it.each([
+    ["an invalid email", { email: "not-an-address", contactName: "Nobody" }, /^email: /],
+    ["a VAT number too long", { vatNumber: "1".repeat(21) }, /^vatNumber: /],
+    ["notes too long", { notes: "x".repeat(1001) }, /^notes: /],
+    ["an empty name", { name: "  ", email: "c@example.com" }, /^name: Client name is required/],
+    ["another client's name, in any case", { name: " acme SPA ", email: "c@example.com" }, /^A client "Acme Spa" already exists\.$/],
+    ["nothing to change", {}, /^Nothing to change: pass name, vatNumber, email, contactName, contactPhone, notes or active\.$/],
+  ])("refuses %s and writes nothing", async (_case, args, message) => {
+    const was = await stored()
+    const { isError, payload } = await update(args)
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(message)
+    expect(await stored()).toEqual(was)
+  })
+
+  it.each([["phone"], ["isActive"]])("refuses the unknown argument %s and writes nothing", async (key) => {
+    const was = await stored()
+    const res = await mcp(rpcRequest(writeBearer, "update_client", { client: id, email: "c@example.com", [key]: false }))
+    expect(await res.text()).toContain(
+      `update_client takes no ${key}: nothing was written. It takes name, vatNumber, email, contactName, contactPhone, notes and active.`,
+    )
+    expect(await stored()).toEqual(was)
+  })
+
+  it("returns old notes over 500 characters whole", async () => {
+    const long = "y".repeat(900)
+    await admin.updateClient(userId, id, { notes: long })
+    const { payload } = await update({ notes: "Short" })
+    expect(payload.changes).toEqual([{ field: "notes", before: long, after: "Short" }])
+  })
+
+  it("archives and changes a text field in one call", async () => {
+    const { payload } = await update({ active: false, email: "d@example.com" })
+    expect(payload.summary).toBe("Nordwind Srl: email a@example.com → d@example.com, archived.")
+    expect(await stored()).toMatchObject({ isActive: false, email: "d@example.com" })
+  })
+
+  it.each([
+    ["a change", { email: "e@example.com" }, "Nordwind Srl (archived): email a@example.com → e@example.com."],
+    ["nothing new", { email: "a@example.com" }, "Nordwind Srl (archived): nothing to change, it already reads so."],
+  ])("says the client is archived on %s", async (_case, args, summary) => {
+    await admin.updateClient(userId, id, { isActive: false })
+    expect((await update(args)).payload.summary).toBe(summary)
+  })
+
+  it.each([
+    ["a space around the stored name", "Spazio Srl ", "spazio srl", true],
+    ["an archived owner", "Sepolto Srl", "SEPOLTO SRL", false],
+  ])("finds a name taken despite %s, on create and on rename", async (_case, held, asked, isActive) => {
+    const owner = await admin.createClient(userId, { name: held })
+    await admin.updateClient(userId, owner.id, { isActive })
+    const said = `A client "${held}"${isActive ? "" : " (archived)"} already exists`
+    const created = await callTool("create_client", { name: asked })
+    expect(created.payload.error).toBe(`${said}: change it with update_client.`)
+    const renamed = await update({ name: asked })
+    expect(renamed.payload.error).toBe(`${said}.`)
+    expect((await stored()).name).toBe("Nordwind Srl")
+  })
+
+  it("changes the other fields of a client with a twin, when its name is passed unchanged", async () => {
+    const twin = await admin.createClient(userId, { name: "Gemella" })
+    await admin.createClient(userId, { name: "GEMELLA" })
+    const { isError, payload } = await callTool("update_client", { client: twin.id, name: "Gemella", email: "g@example.com" })
+    expect(isError).toBe(false)
+    expect(payload.changes).toEqual([{ field: "email", before: null, after: "g@example.com" }])
+  })
+
+  it("writes nothing when everything passed already reads so", async () => {
+    await admin.updateClient(userId, id, { contactPhone: null })
+    const was = await stored()
+    const { isError, payload } = await update({ name: ` ${was.name} `, email: was.email, contactPhone: "", active: true })
+    expect(isError).toBe(false)
+    expect(payload).toEqual({
+      summary: `${was.name}: nothing to change, it already reads so.`,
+      client: { id, name: was.name, isActive: true },
+      changes: [],
+    })
+    expect(await stored()).toEqual(was)
+  })
+
+  it("names the running contracts and open deals when archiving, then finds it again to make it active", async () => {
+    const other = await admin.createClient(userId, { name: "Archivio Srl" })
+    const contract = (name: string, endMonth: string | null, isActive = true) =>
+      getAdminFirestore().collection("users").doc(userId).collection("engagements").add({
+        userId, clientId: other.id, opportunityId: null, name, dailyRate: 500, vatApplicable: true, contractedDays: null,
+        defaultDaysPerMonth: 1, startMonth: null, endMonth, isActive, notes: null, createdAt: new Date(), updatedAt: new Date(),
+      })
+    await contract("Running one", null)
+    await contract("Past its end", "2020-01")
+    await contract("Closed one", null, false)
+    for (const [title, stage] of [["Open deal", "proposal"], ["Lost deal", "lost"]]) {
+      expect((await callTool("create_opportunity", { client: other.id, title, dailyRate: 500, estimatedDaysPerMonth: 1, estimatedDurationMonths: 1, stage })).isError).toBe(false)
+    }
+
+    const archived = await callTool("update_client", { client: "archivio", active: false })
+    expect(archived.payload.summary).toBe("Archivio Srl: archived. Still running: 1 active contract (Running one), 1 open deal (Open deal).")
+    expect((await stored(other.id)).isActive).toBe(false)
+
+    const back = await callTool("update_client", { client: "archivio srl", active: true })
+    expect(back.payload.summary).toBe("Archivio Srl: made active again.")
+    expect(back.payload.changes).toEqual([{ field: "active", before: false, after: true }] satisfies Change[])
+    expect((await stored(other.id)).isActive).toBe(true)
+  })
+
+  /** Two clients the words fit, the second one archived. */
+  const pair = async (activeName: string, archivedName: string) => {
+    const a = await admin.createClient(userId, { name: activeName })
+    const x = await admin.createClient(userId, { name: archivedName })
+    await admin.updateClient(userId, x.id, { isActive: false })
+    return [a.id, x.id]
+  }
+
+  it.each([
+    ["part of a name", "Studio Faro", "Faro Vecchio Srl", "faro", {}],
+    ["part of a name, with an email", "Studio Molo", "Molo Vecchio Srl", "molo", { email: "m@example.com" }],
+    ["the same name", "Omonima", "Omonima", "omonima", {}],
+    ["the same name, with an email", "Sosia", "Sosia", "sosia", { email: "s@example.com" }],
+  ])("does not guess whom to make active on %s", async (_case, activeName, archivedName, asked, more) => {
+    const [a, x] = await pair(activeName, archivedName)
+    const was = [await stored(a), await stored(x)]
+    const { isError, payload } = await callTool("update_client", { client: asked, active: true, ...more })
+    expect(isError).toBe(true)
+    expect(payload.error).toBe(
+      `Several clients match "${asked}": ${activeName} (id ${a}); ${archivedName} (id ${x}, archived). Pass the id.`,
+    )
+    expect([await stored(a), await stored(x)]).toEqual(was)
+
+    const picked = await callTool("update_client", { client: x, active: true })
+    expect(picked.payload.summary).toBe(`${archivedName}: made active again.`)
+    expect((await stored(x)).isActive).toBe(true)
+  })
+
+  it.each([["exact", "Relitto Srl", "relitto srl"], ["loose", "Carcassa Srl", "carcas"]])(
+    "makes active again the only client with the words, archived, by an %s name",
+    async (_case, name, asked) => {
+      const old = await admin.createClient(userId, { name })
+      await admin.updateClient(userId, old.id, { isActive: false })
+      const { payload } = await callTool("update_client", { client: asked, active: true })
+      expect(payload.summary).toBe(`${name}: made active again.`)
+      expect((await stored(old.id)).isActive).toBe(true)
+    },
+  )
+
+  it("writes with active true on an active client no archived one resembles", async () => {
+    const { payload } = await callTool("update_client", { client: "nordwind", active: true, email: "n@example.com" })
+    expect(payload.summary).toBe("Nordwind Srl: email a@example.com → n@example.com.")
+    expect((await stored()).email).toBe("n@example.com")
+  })
+
+  it("does not find another user's client, by name or by id", async () => {
+    const foreign = await admin.createClient("someone-else", { name: "Straniero Srl" })
+    for (const client of ["Straniero Srl", foreign.id]) {
+      const { isError, payload } = await callTool("update_client", { client, email: "x@example.com" })
+      expect(isError).toBe(true)
+      expect(payload.error).toMatch(/^No client matches /)
+    }
+    expect((await admin.getClients("someone-else"))[0].email).toBeNull()
+  })
+
+  it("is audited, a refusal too, with the client's id on the write", async () => {
+    const other = await admin.createClient(userId, { name: "Registro Srl" })
+    await callTool("update_client", { client: other.id, email: "r@example.com" })
+    await callTool("update_client", { client: other.id })
+    const mine = async () =>
+      (await auditEntries()).filter((e) => e.tool === "update_client" && JSON.stringify(e).includes(other.id))
+    await expect.poll(async () => (await mine()).map((e) => e.result).sort()).toEqual(["error", "ok"])
+    expect((await mine()).find((e) => e.result === "ok")).toMatchObject({ documentIds: [other.id] })
+  })
+
+  it("add_note on a full client points to update_client", async () => {
+    await admin.updateClient(userId, id, { notes: "x".repeat(1000) })
+    const { payload } = await callTool("add_note", { entity: "client", ref: id, text: "more" })
+    expect(payload.error).toMatch(/Rewrite them with update_client\.$/)
+  })
+
+  it("add_note on a full deal still points to the web app", async () => {
+    const client = await admin.createClient(userId, { name: "Trattativa Srl" })
+    const deal = await admin.createOpportunity(userId, {
+      clientId: client.id, title: "Trattativa piena", stage: "lead", probability: 10,
+      dailyRate: 500, estimatedDaysPerMonth: 1, estimatedDurationMonths: 1, vatApplicable: true, notes: "x".repeat(1000),
+    })
+    const { payload } = await callTool("add_note", { entity: "opportunity", ref: deal.id, text: "more" })
+    expect(payload.error).toBe("The notes would exceed 1000 characters (1018). Shorten the existing notes in the web app.")
   })
 })
 
@@ -763,6 +994,34 @@ describe("closing and reopening a contract", () => {
     expect(String(res.payload.summary)).toContain("reopened, end removed")
     const stored = (await admin.getEngagements(userId)).find((e) => e.id === manutenzione)!
     expect(stored).toMatchObject({ isActive: true, endMonth: null, endDate: null })
+  })
+
+  it("does not guess whose contract to reopen when an archived client fits the words too", async () => {
+    const closedContract = async (clientName: string, isActive: boolean) => {
+      const client = await admin.createClient(userId, { name: clientName })
+      await admin.updateClient(userId, client.id, { isActive })
+      const { id } = await admin.createEngagement(userId, {
+        clientId: client.id, name: `Audit ${clientName}`, dailyRate: 700, vatApplicable: true, defaultDaysPerMonth: 2,
+      })
+      await admin.updateEngagement(userId, id, { isActive: false })
+      return { clientId: client.id, id }
+    }
+    const current = await closedContract("Studio Pino", true)
+    const old = await closedContract("Pino Vecchio Srl", false)
+    const open = async () =>
+      (await admin.getEngagements(userId)).filter((e) => [current.id, old.id].includes(e.id) && e.isActive).map((e) => e.id)
+
+    for (const contract of [{}, { engagementId: "Audit" }]) {
+      const res = await callTool("update_engagement", { client: "pino", active: true, ...contract })
+      expect(res.payload.error).toBe(
+        `Several clients match "pino": Studio Pino (id ${current.clientId}); Pino Vecchio Srl (id ${old.clientId}, archived). Pass the id.`,
+      )
+    }
+    expect(await open()).toEqual([])
+
+    const res = await callTool("update_engagement", { client: "pino", engagementId: current.id, active: true })
+    expect(res.isError).toBe(false)
+    expect(await open()).toEqual([current.id])
   })
 
   it("closes on an explicit end date, never one before the start", async () => {

@@ -72,6 +72,7 @@ import type {
   SolutionStepPayer,
   Task,
   Timecard,
+  UpdateClientInput,
 } from "@/types"
 
 export type { CapacityDoc }
@@ -196,32 +197,88 @@ export function monthShift(from: string, delta: number): string {
  */
 /**
  * Resolves a client by id or name: exact id → exact name → prefix → substring,
- * all case-insensitive on the name. Ambiguity and misses throw with the
- * candidate list so the model can self-correct in the next call. Names match
- * active clients only, unless `includeArchived` — reopening a closed contract of
- * an archived client has to find it.
+ * all case-insensitive on the name; a blank query matches nothing. The first
+ * step with a match decides. Ambiguity and misses throw with the candidate list
+ * so the model can self-correct in the next call. Names match active clients
+ * only, unless `includeArchived` — reopening a closed contract of an archived
+ * client has to find it. Even then an active client wins, unless only the
+ * archived one has the exact name.
  */
 export function resolveClient(clients: Client[], query: string, includeArchived = false): Client {
   const byId = clients.find((c) => c.id === query)
   if (byId) return byId
 
   const q = query.trim().toLowerCase()
-  const active = includeArchived ? clients : clients.filter((c) => c.isActive)
-  for (const match of [
-    active.filter((c) => c.name.toLowerCase() === q),
-    active.filter((c) => c.name.toLowerCase().startsWith(q)),
-    active.filter((c) => c.name.toLowerCase().includes(q)),
-  ]) {
+  const active = clients.filter((c) => c.isActive)
+  const pools = includeArchived ? [active, clients.filter((c) => !c.isActive)] : [active]
+  const steps = [
+    ...pools.map((pool) => pool.filter((c) => c.name.trim().toLowerCase() === q)),
+    ...pools.flatMap((pool) => [
+      pool.filter((c) => c.name.toLowerCase().startsWith(q)),
+      pool.filter((c) => c.name.toLowerCase().includes(q)),
+    ]),
+  ]
+  // Every name starts with "": without this, a blank query would pick the only client.
+  for (const match of q ? steps : []) {
     if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several clients match "${query}": ${match.map((c) => c.name).join(", ")}. Be more specific.`
-      )
-    }
+    if (match.length > 1) throw severalClients(query, match)
   }
   throw new ToolInputError(
-    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${active.map((c) => c.name).join(", ") || "none"}.`
+    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${pools.flat().map((c) => c.name).join(", ") || "none"}.`
   )
+}
+
+/** The candidates with their ids, as resolveTask lists tasks: two can share a name. */
+function severalClients(query: string, match: Client[]): ToolInputError {
+  const listed = match.map((c) => `${c.name} (id ${c.id}${c.isActive ? "" : ", archived"})`)
+  return new ToolInputError(`Several clients match "${query}": ${listed.join("; ")}. Pass the id.`)
+}
+
+/**
+ * For a write that makes something active again: the active client resolveClient
+ * found must not hide an archived one the words fit too, so the caller picks.
+ */
+export function refuseHiddenArchived(clients: Client[], found: Client, query: string): void {
+  if (query === found.id || !found.isActive) return
+  const q = query.trim().toLowerCase()
+  const hidden = clients.filter((c) => !c.isActive && c.name.toLowerCase().includes(q))
+  if (hidden.length > 0) throw severalClients(query, [found, ...hidden])
+}
+
+/** One client per name, in any case, archived included. `self` is the client being renamed. */
+export function refuseTakenClientName(clients: Client[], name: string, self?: string): void {
+  const taken = clients.find((c) => c.id !== self && c.name.trim().toLowerCase() === name.trim().toLowerCase())
+  if (!taken) return
+  const said = `A client "${taken.name}"${taken.isActive ? "" : " (archived)"} already exists`
+  throw new ToolInputError(self ? `${said}.` : `${said}: change it with update_client.`)
+}
+
+const CLIENT_FIELDS = {
+  name: "name", vatNumber: "VAT number", email: "email", contactName: "contact name",
+  contactPhone: "phone", notes: "notes", isActive: "active",
+} as const
+
+type ClientField = keyof typeof CLIENT_FIELDS
+export type ClientChange = { field: string; before: string | boolean | null; after: string | boolean | null }
+
+/** Of the values passed, those the client does not already read: what to write, and each before and after. */
+export function clientChanges(client: Client, passed: UpdateClientInput): { update: UpdateClientInput; changes: ClientChange[] } {
+  const same = (k: ClientField) =>
+    k === "isActive" ? passed[k] === client[k] : (client[k]?.trim() || null) === (passed[k] ?? null)
+  const fields = (Object.keys(passed) as ClientField[]).filter((k) => !same(k))
+  return {
+    update: Object.fromEntries(fields.map((k) => [k, passed[k]])),
+    changes: fields.map((k) => ({ field: k === "isActive" ? "active" : k, before: client[k] ?? null, after: passed[k] ?? null })),
+  }
+}
+
+/** One change in the reply's sentence. Notes are too long to quote: `changes` carries them whole. */
+export function clientChangeLine({ field, before, after }: ClientChange): string {
+  if (field === "active") return after ? "made active again" : "archived"
+  const label = CLIENT_FIELDS[field as ClientField]
+  if (field === "notes") return `notes ${!after ? "removed" : before ? "rewritten" : "added"}`
+  if (!after) return `${label} removed (was ${before})`
+  return before ? `${label} ${before} → ${after}` : `${label} added: ${after}`
 }
 
 /**

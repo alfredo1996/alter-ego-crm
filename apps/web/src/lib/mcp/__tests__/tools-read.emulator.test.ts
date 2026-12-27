@@ -517,6 +517,14 @@ describe("get_client", () => {
     expect(expected).not.toBeNull() // 25 contracted at 12+10/mo must exhaust within 36 months
   })
 
+  it("finds an archived client by name and says it is archived", async () => {
+    const old = await admin.createClient(userId, { name: "Vecchio Archivio" })
+    await admin.updateClient(userId, old.id, { isActive: false })
+    const { isError, payload } = await callTool("get_client", { client: "vecchio" })
+    expect(isError).toBe(false)
+    expect(payload.summary).toBe("Vecchio Archivio (archived): 0 active contracts, 0 open opportunities.")
+  })
+
   it("errors with candidates on an unknown client", async () => {
     const { isError, payload } = await callTool("get_client", { client: "Gamma" })
     expect(isError).toBe(true)

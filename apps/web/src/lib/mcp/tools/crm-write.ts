@@ -45,6 +45,7 @@ import {
   endBeforeAmendmentError,
   endFields,
   engagementLabel,
+  isRunning,
   engagementNameFromTitle,
   fromContractUnit,
   HOURS_PER_DAY,
@@ -90,6 +91,8 @@ import {
   bookFigures,
   candidate,
   capacityForMonths,
+  clientChangeLine,
+  clientChanges,
   contractTerms,
   costCentreLabel,
   figureChanges,
@@ -105,6 +108,8 @@ import {
   qtyText,
   rateText,
   refuseDuplicate,
+  refuseHiddenArchived,
+  refuseTakenClientName,
   resolveClient,
   resolveCollaborator,
   resolveCompanyAccount,
@@ -172,6 +177,7 @@ import {
   solutionStatusSchema,
   SOLUTION_TARGET_MAX,
   INVOICE_FILES_MAX,
+  updateClientSchema,
   updateMeetingSchema,
   MAX_SUMMARY,
   updateJournalEntrySchema,
@@ -216,6 +222,7 @@ export const WRITE_TOOLS = new Set([
   "move_opportunity",
   "create_opportunity",
   "create_client",
+  "update_client",
   "block_capacity",
   "convert_to_engagement",
   "create_contract",
@@ -400,6 +407,19 @@ function capacityWarning(cap: CapacityMonth): string | null {
   if (!cap.overbooked) return null
   const blocked = cap.daysOff > 0 ? ` (${cap.reason}: ${plural(cap.daysOff, "day", "days")} blocked)` : ""
   return `Warning: ${cap.allocatedDays} days planned against ${cap.availableDays} available in ${cap.yearMonth}${blocked}.`
+}
+
+/** What archiving a client leaves open: its running contracts and open deals, as get_client counts them. */
+async function stillRunning(userId: string, clientId: string): Promise<string> {
+  const [engagements, opportunities] = await Promise.all([getServerDb().getEngagements(userId), getServerDb().getOpportunities(userId)])
+  const today = isoDate(new Date())
+  const said = [
+    { one: "active contract", many: "active contracts", names: engagements.filter((e) => e.clientId === clientId && isRunning(e, today)).map(engagementLabel) },
+    { one: "open deal", many: "open deals", names: opportunities.filter((o) => o.clientId === clientId && isOpen(o)).map((o) => o.title) },
+  ]
+    .filter((g) => g.names.length > 0)
+    .map((g) => `${plural(g.names.length, g.one, g.many)} (${g.names.join(", ")})`)
+  return said.length > 0 ? ` Still running: ${said.join(", ")}.` : ""
 }
 
 /** Finds an opportunity by id, exact title, or substring — mirrors resolveClient. */
@@ -1312,12 +1332,7 @@ export function registerCrmWriteTools(server: McpServer): void {
     async (input, ctx) =>
       audited(ctx, "create_client", input, async (userId) => {
         const clients = await db().getClients(userId)
-        const duplicate = clients.find((c) => c.name.toLowerCase() === input.name.trim().toLowerCase())
-        if (duplicate) {
-          throw new ToolInputError(
-            `A client "${duplicate.name}"${duplicate.isActive ? "" : " (archived)"} already exists.`
-          )
-        }
+        refuseTakenClientName(clients, input.name)
         const created = await db().createClient(userId, {
           name: input.name.trim(),
           vatNumber: input.vatNumber ?? null,
@@ -1329,6 +1344,69 @@ export function registerCrmWriteTools(server: McpServer): void {
         return {
           payload: { summary: `Client "${created.name}" created.`, client: { id: created.id, name: created.name } },
           documentIds: [created.id],
+        }
+      })
+  )
+
+  server.registerTool(
+    "update_client",
+    {
+      title: "Edit Client",
+      description:
+        "Changes a client's details (name or id, archived ones too): only the fields passed. An empty text or null clears one, " +
+        "except name. notes REPLACES the whole text: read it from get_client first, or add_note adds a line (to an archived client by its id). active false " +
+        "archives the client, true makes it active again. Fatture in Cloud finds the client by vatNumber alone. Applies at once; " +
+        "the reply carries the old values. «la nuova email di Nordwind è …», «aggiungi la partita IVA», «archivia il cliente».",
+      inputSchema: z.strictObject({
+        client: z.string().min(1),
+        name: z.string().optional(),
+        vatNumber: z.string().nullable().optional(),
+        email: z.string().nullable().optional(),
+        contactName: z.string().nullable().optional(),
+        contactPhone: z.string().nullable().optional(),
+        notes: z.string().nullable().optional(),
+        active: z.boolean().optional(),
+      }, {
+        // Dropped in silence, an unknown argument reads as done.
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `update_client takes no ${issue.keys.join(", ")}: nothing was written. It takes name, vatNumber, email, contactName, contactPhone, notes and active.`
+            : undefined,
+      }),
+    },
+    async (input, ctx) =>
+      audited(ctx, "update_client", input, async (userId) => {
+        const clients = await db().getClients(userId)
+        const { client: query, active, name, ...texts } = input
+        const client = resolveClient(clients, query, true)
+        if (active) refuseHiddenArchived(clients, client, query)
+        const passed = {
+          ...(name !== undefined && { name: name.trim() }),
+          ...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, v?.trim() || null])),
+          ...(active !== undefined && { isActive: active }),
+        }
+        if (Object.keys(passed).length === 0) {
+          throw new ToolInputError("Nothing to change: pass name, vatNumber, email, contactName, contactPhone, notes or active.")
+        }
+        const parsed = updateClientSchema.safeParse(passed)
+        if (!parsed.success) {
+          throw new ToolInputError(parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "))
+        }
+        const { update, changes } = clientChanges(client, parsed.data)
+        // Only a name that changes: a twin already in the book must not block the other fields.
+        if (update.name !== undefined) refuseTakenClientName(clients, update.name, client.id)
+        const card = { id: client.id, name: update.name ?? client.name, isActive: update.isActive ?? client.isActive }
+        // Said when the change is not about archiving: the owner may have meant an active namesake.
+        const named = card.isActive || update.isActive !== undefined ? card.name : `${card.name} (archived)`
+        if (changes.length === 0) {
+          return { payload: { summary: `${named}: nothing to change, it already reads so.`, client: card, changes } }
+        }
+        // Read before the write, so a failed read leaves nothing half said.
+        const running = update.isActive === false ? await stillRunning(userId, client.id) : ""
+        await db().updateClient(userId, client.id, update)
+        return {
+          payload: { summary: `${named}: ${changes.map(clientChangeLine).join(", ")}.${running}`, client: card, changes },
+          documentIds: [client.id],
         }
       })
   )
@@ -1678,6 +1756,10 @@ export function registerCrmWriteTools(server: McpServer): void {
           db().getClients(userId),
           db().getEngagements(userId),
         ])
+        // A contract's own id says which client is meant; a client's words may not, when reopening.
+        if (input.active && input.client && !engagements.some((e) => e.id === input.engagementId)) {
+          refuseHiddenArchived(clients, resolveClient(clients, input.client, true), input.client)
+        }
         const engagement = resolveContract(clients, engagements, input)
         const unit = contractUnit(engagement)
         if (input.unit && input.unit !== unit) {
@@ -2052,7 +2134,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Appends a dated note to a client or opportunity: «segna che Acme vuole fattura a 60gg» → " +
         "entity 'client'. Notes accumulate as '[YYYY-MM-DD] text' lines on the entity's notes field; " +
-        "fails if the combined text would exceed 1000 characters (trim old notes in the web UI). " +
+        "fails if the combined text would exceed 1000 characters: then rewrite a client's notes with update_client, a deal's in the web app. " +
         "For what happened in a call or meeting use log_meeting: notes are standing facts ('wants " +
         "invoices at 60 days').",
       inputSchema: z.object({
@@ -2068,7 +2150,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           const clients = await db().getClients(userId)
           const client = resolveClient(clients, input.ref)
           const updated = await db().updateClient(userId, client.id, {
-            notes: appendNote(client.notes, line),
+            notes: appendNote(client.notes, line, 1000, "\n", "Rewrite them with update_client."),
           })
           return {
             payload: { summary: `Note added to ${client.name}.`, entity: "client", id: client.id, notes: updated.notes },
