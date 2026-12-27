@@ -8,7 +8,7 @@ import { RotateCw } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 
-import { sdiLabel } from "@/lib/fic/sdi"
+import { sdiLabel, sdiStatus } from "@/lib/fic/sdi"
 
 import type { Invoice } from "@/types"
 
@@ -16,13 +16,12 @@ import type { Invoice } from "@/types"
 export function SdiChip({ invoice, className }: { invoice: Invoice; className?: string }) {
   const t = useTranslations()
   const fic = invoice.fic
-  // Sent and not read yet: SDI has said nothing.
   const sentAt = fic?.sentAt
-  const label = sentAt ? sdiLabel(fic.sdi?.status ?? "pending") : null
+  const label = fic ? sdiLabel(sdiStatus(fic)) : null
   // Only "Sent" says when; dated as the paid line beside it.
   const date = sentAt ? formatDate(sentAt, sentAt.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy") : ""
   const status = label ? t(label.key, { date }) : ""
-  const text = !fic ? t("invoices.sdi.byHand") : !label ? t("invoices.sdi.status.notSent") : label.bare ? status : t("invoices.sdi.chip", { status })
+  const text = !label ? t("invoices.sdi.byHand") : label.bare ? status : t("invoices.sdi.chip", { status })
   return (
     <StatusPill tone={label?.tone} className={cn("self-start text-left font-medium whitespace-normal", className)}>
       {text}

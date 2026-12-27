@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
-import { sdiLabel, sdiToRead } from "@/lib/fic/sdi"
+import { sdiLabel, sdiStatus, sdiToRead } from "@/lib/fic/sdi"
 import en from "@/messages/en.json"
 import it_ from "@/messages/it.json"
 
@@ -31,6 +31,18 @@ describe("sdiLabel", () => {
     ["toString", "Unknown status", "Stato sconosciuto", "neutral", false],
   ])("%s", (status, english, italian, tone, final) => {
     expect([say("en", status), say("it", status), sdiLabel(status).tone, sdiLabel(status).final]).toEqual([english, italian, tone, final])
+  })
+})
+
+describe("sdiStatus", () => {
+  const sentAt = new Date("2026-11-30T10:00:00Z")
+  const sdi = { status: "discarded", reason: null, code: null, date: null, checkedAt: sentAt }
+  it.each([
+    ["created, not sent", { sentAt: null }, "not_sent"],
+    ["sent, never read", { sentAt }, "pending"],
+    ["what SDI said last", { sentAt, sdi }, "discarded"],
+  ])("%s", (_, fic, status) => {
+    expect(sdiStatus({ documentId: 1, createdAt: sentAt, ...fic })).toBe(status)
   })
 })
 
