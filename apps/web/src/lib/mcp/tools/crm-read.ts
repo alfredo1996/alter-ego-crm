@@ -470,7 +470,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "Sales Pipeline",
       description:
         "The sales pipeline grouped by stage (lead → proposal → negotiation, plus closed deals), with " +
-        "per-opportunity monthly and probability-weighted values. Total mirrors the pipeline page KPI.",
+        "per-opportunity monthly and probability-weighted values, start month, VAT and notes. Total mirrors the pipeline page KPI.",
       inputSchema: z.object({}),
     },
     async (_input, ctx) => {

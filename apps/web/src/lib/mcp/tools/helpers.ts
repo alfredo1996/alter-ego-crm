@@ -324,10 +324,10 @@ export function opportunityChanges(o: Opportunity, passed: OpportunityEdit): { u
   const title = passed.title?.trim()
   if (title !== undefined && title !== o.title) set("title", title, o.title, title)
   if (unit !== was) set("unit", unit, was, unit)
-  if (passed.dailyRate !== undefined && (unit !== was || passed.dailyRate !== now.rate)) {
+  if (passed.dailyRate !== undefined && (unit !== was || round2(passed.dailyRate) !== now.rate)) {
     set("dailyRate", stored.dailyRate, rateText(o.dailyRate, was), rateText(stored.dailyRate, unit))
   }
-  if (passed.estimatedDaysPerMonth !== undefined && (unit !== was || passed.estimatedDaysPerMonth !== now.perMonth)) {
+  if (passed.estimatedDaysPerMonth !== undefined && (unit !== was || round2(passed.estimatedDaysPerMonth) !== now.perMonth)) {
     assertFitsMonth(stored.defaultDaysPerMonth, unit)
     set("estimatedDaysPerMonth", stored.defaultDaysPerMonth, qtyText(o.estimatedDaysPerMonth, was), qtyText(stored.defaultDaysPerMonth, unit))
   }
@@ -854,14 +854,14 @@ export function amendmentView<A extends { dailyRate: number | null; addedDays: n
 export function appendNote(
   existing: string | null,
   line: string,
-  max = 1000,
-  separator = "\n",
-  wayOut?: string,
+  max: number,
+  separator: string,
+  wayOut: string,
 ): string {
   const combined = existing ? `${existing}${separator}${line}` : line
   if (combined.length > max) {
     throw new ToolInputError(
-      `The notes would exceed ${max} characters (${combined.length}).${wayOut ? ` ${wayOut}` : ""}`
+      `The notes would exceed ${max} characters (${combined.length}). ${wayOut}`
     )
   }
   return combined

@@ -636,7 +636,7 @@ describe("update_opportunity", () => {
     expect(payload).toEqual({
       summary:
         `"${d.title}": rate €500/day → €560/day, expected start month added: 2027-03. ` +
-        "Pipeline value €3000 → €3360 a month, weighted €1200 → €1344.",
+        "Its monthly value €3000 → €3360, weighted €1200 → €1344.",
       opportunity: {
         id: d.id, title: d.title, stage: "proposal", probability: 40, unit: "day", dailyRate: 560, estimatedDaysPerMonth: 6,
         estimatedDurationMonths: 3, expectedStartMonth: "2027-03", vatApplicable: true,
@@ -663,9 +663,9 @@ describe("update_opportunity", () => {
     ])
   })
 
-  it("leaves the stored month bit for bit when only the rate changes", async () => {
+  it.each([{ dailyRate: 80 }, { dailyRate: 80, estimatedDaysPerMonth: 26.67 }])("leaves the stored month bit for bit: %o", async (args) => {
     const d = await deal({ ...hourly, estimatedDaysPerMonth: 10 / 3 })
-    await update(d.id, { dailyRate: 80, estimatedDaysPerMonth: 26.67 })
+    await update(d.id, args)
     expect((await stored(d.id)).estimatedDaysPerMonth).toBe(10 / 3)
     expect((await stored(d.id)).dailyRate).toBe(640)
   })
@@ -717,7 +717,7 @@ describe("update_opportunity", () => {
     expect(await res.text()).toContain(
       `update_opportunity takes no ${key}: nothing was written. It takes title, unit, dailyRate, estimatedDaysPerMonth, ` +
         "estimatedDurationMonths, expectedStartMonth, vatApplicable and notes. Stage, probability and lostReason: move_opportunity. " +
-        "nextActionDate and nextActionNote: schedule_follow_up. Another client: the web app.",
+        "nextActionDate and nextActionNote: schedule_follow_up, as date and note. Another client: the web app.",
     )
     expect(await stored(d.id)).toEqual(d)
   })
@@ -747,6 +747,25 @@ describe("update_opportunity", () => {
     expect(payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
     expect(payload.changes).toEqual([])
     expect(await stored(d.id)).toEqual(d)
+  })
+
+  // Replies show two decimals; the same value given with more is still the same.
+  it.each([
+    [{ ...hourly, dailyRate: 562.5 }, { dailyRate: 70.3125 }],
+    [{ estimatedDaysPerMonth: 10 / 3 }, { estimatedDaysPerMonth: 10 / 3 }],
+  ])("writes nothing for an unrounded value of what %o reads", async (seed, args) => {
+    const d = await deal(seed)
+    const { payload } = await update(d.id, args)
+    expect(payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it("picks the exact title over a longer one that contains it", async () => {
+    const short = await deal()
+    const long = await deal({ title: `${short.title} 2027` })
+    await update(short.title, { dailyRate: 560 })
+    expect((await stored(short.id)).dailyRate).toBe(560)
+    expect(await stored(long.id)).toEqual(long)
   })
 
   it("marks a lost deal and says nothing of the pipeline", async () => {
@@ -794,6 +813,7 @@ describe("update_opportunity", () => {
     for (const ref of [d.title, d.id]) {
       const { payload } = await update(ref, { dailyRate: 560 })
       expect(payload.error).toContain(`No opportunity matches "${ref}".`)
+      expect(payload.error).toMatch(/\. get_pipeline names each deal's client\.$/)
     }
     expect(await stored(d.id, "someone-else")).toEqual(d)
   })
@@ -808,7 +828,7 @@ describe("update_opportunity", () => {
     ] as const) {
       const { isError, payload } = await callTool(tool, args, bearer)
       expect(isError).toBe(true)
-      expect(payload.error).toBe(`No opportunity matches " ". Titles: ${d.title}.`)
+      expect(payload.error).toBe(`No opportunity matches " ". Titles: ${d.title}. get_pipeline names each deal's client.`)
     }
     expect(await stored(d.id, user.uid)).toEqual(d)
   })

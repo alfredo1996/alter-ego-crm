@@ -440,7 +440,7 @@ function resolveOpportunity(opportunities: Opportunity[], query: string): Opport
     }
   }
   throw new ToolInputError(
-    `No opportunity matches "${query}". Titles: ${opportunities.map((o) => o.title).join(", ") || "none"}.`
+    `No opportunity matches "${query}". Titles: ${opportunities.map((o) => o.title).join(", ") || "none"}. get_pipeline names each deal's client.`
   )
 }
 
@@ -1321,7 +1321,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       description:
         "Changes a pipeline deal's terms (title or id), closed ones too: only the fields passed. Numbers are in the deal's own " +
         "unit; pass unit whenever the user says one (a new unit needs dailyRate and estimatedDaysPerMonth with it; with unit " +
-        "hour they are the hourly rate and the hours a month). null or an empty text clears expectedStartMonth or notes. notes " +
+        "hour they are the hourly rate and the hours a month). null or an empty text clears expectedStartMonth (YYYY-MM) or notes. notes " +
         "REPLACES the whole text: read it from get_pipeline first, or add_note adds a line. Stage and probability → " +
         "move_opportunity; follow-up → schedule_follow_up. Applies at once; the reply carries the old values. «hanno accettato " +
         "560 al giorno, da marzo», «la trattativa Nordwind passa a 8 giorni al mese».",
@@ -1341,7 +1341,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           issue.code === "unrecognized_keys"
             ? `update_opportunity takes no ${issue.keys.join(", ")}: nothing was written. It takes title, unit, dailyRate, ` +
               "estimatedDaysPerMonth, estimatedDurationMonths, expectedStartMonth, vatApplicable and notes. Stage, probability " +
-              "and lostReason: move_opportunity. nextActionDate and nextActionNote: schedule_follow_up. Another client: the web app."
+              "and lostReason: move_opportunity. nextActionDate and nextActionNote: schedule_follow_up, as date and note. Another client: the web app."
             : undefined,
       }),
     },
@@ -1376,7 +1376,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         await db().updateOpportunity(userId, opp.id, update)
         const pipeline =
           isOpen(next) && value.before !== value.after
-            ? ` Pipeline value €${value.before} → €${value.after} a month, weighted €${weighted.before} → €${weighted.after}.`
+            ? ` Its monthly value €${value.before} → €${value.after}, weighted €${weighted.before} → €${weighted.after}.`
             : ""
         const untouched = contract
           ? ` The terms of its contract "${engagementLabel(contract)}" did not change: that is amend_contract or update_engagement.`
