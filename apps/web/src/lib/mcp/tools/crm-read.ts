@@ -484,6 +484,10 @@ export function registerCrmReadTools(server: McpServer): void {
         const card = (o: Opportunity) => ({
           clientName: nameById.get(o.clientId) ?? "Unknown client",
           ...opportunityCard(o),
+          // Only here: update_opportunity changes them, and rewriting the notes starts from the whole text.
+          expectedStartMonth: o.expectedStartMonth ?? null,
+          notes: o.notes ?? null,
+          vatApplicable: o.vatApplicable,
         })
 
         return ok({
