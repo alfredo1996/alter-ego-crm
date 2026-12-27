@@ -201,8 +201,8 @@ export function monthShift(from: string, delta: number): string {
  * step with a match decides. Ambiguity and misses throw with the candidate list
  * so the model can self-correct in the next call. Names match active clients
  * only, unless `includeArchived` — reopening a closed contract of an archived
- * client has to find it. Even then an archived one is matched on part of its
- * name only when no active one is: its exact name alone beats an active client.
+ * client has to find it. Even then an active client wins, unless only the
+ * archived one has the exact name.
  */
 export function resolveClient(clients: Client[], query: string, includeArchived = false): Client {
   const byId = clients.find((c) => c.id === query)
@@ -210,10 +210,10 @@ export function resolveClient(clients: Client[], query: string, includeArchived 
 
   const q = query.trim().toLowerCase()
   const active = clients.filter((c) => c.isActive)
-  const searched = includeArchived ? clients : active
+  const pools = includeArchived ? [active, clients.filter((c) => !c.isActive)] : [active]
   const steps = [
-    searched.filter((c) => (includeArchived ? c.name.trim() : c.name).toLowerCase() === q),
-    ...[active, includeArchived ? clients.filter((c) => !c.isActive) : []].flatMap((pool) => [
+    ...pools.map((pool) => pool.filter((c) => c.name.trim().toLowerCase() === q)),
+    ...pools.flatMap((pool) => [
       pool.filter((c) => c.name.toLowerCase().startsWith(q)),
       pool.filter((c) => c.name.toLowerCase().includes(q)),
     ]),
@@ -228,7 +228,7 @@ export function resolveClient(clients: Client[], query: string, includeArchived 
     }
   }
   throw new ToolInputError(
-    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${searched.map((c) => c.name).join(", ") || "none"}.`
+    `No client matches "${query}". ${includeArchived ? "Clients" : "Active clients"}: ${pools.flat().map((c) => c.name).join(", ") || "none"}.`
   )
 }
 

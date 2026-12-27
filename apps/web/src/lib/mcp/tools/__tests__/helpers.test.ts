@@ -126,6 +126,7 @@ describe("resolveClient", () => {
     ["an archived part of a name when no active one has it", "delta", [client("a", "Beta"), client("x", "Vecchia Delta", false)], "x"],
     ["an archived prefix over an archived substring", "delta", [client("x", "Vecchia Delta", false), client("y", "Delta Vecchia", false)], "y"],
     ["a stored name with spaces around it as exact", "beta", [client("x", " Beta ", false), client("a", "Beta Due")], "x"],
+    ["an active client over an archived one with the same name", "gemella", [client("x", "Gemella", false), client("a", "GEMELLA")], "a"],
   ])("includeArchived picks %s", (_case, query, list, id) => {
     expect(resolveClient(list, query, true).id).toBe(id)
   })
