@@ -2,7 +2,7 @@
  * Fatture in Cloud's `ei_status`, in the app's words. The one place that reads its values, after its table:
  * https://developers.fattureincloud.it/docs/guides/e-invoice-management/
  */
-import type { Invoice } from "@/types"
+import type { Invoice, InvoiceFic } from "@/types"
 
 type Tone = "success" | "info" | "danger" | "neutral"
 // Written out, so the catalog check sees each key used.
@@ -52,6 +52,9 @@ export function sdiLabel(status: string) {
     bare: word === "rejected" || word === "notSent",
   }
 }
+
+/** Where a document created there stands: not sent, or what SDI said last (sent and never read = waiting). */
+export const sdiStatus = ({ sentAt, sdi }: InvoiceFic) => (sentAt ? (sdi?.status ?? "pending") : "not_sent")
 
 const FRESH_MS = 5 * 60 * 1000
 /** How long after it was sent a `sent` one is read again. */

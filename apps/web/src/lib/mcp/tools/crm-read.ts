@@ -28,6 +28,7 @@ import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, isRunning, runOutMonth, termsMonth, toContractUnit } from "@/lib/engagements"
+import { sdiLabel, sdiStatus } from "@/lib/fic/sdi"
 import {
   clientBilling,
   coveredUntil,
@@ -103,6 +104,7 @@ import { margin as quarterMargin, quarterRows } from "@/lib/quarters"
 import { filterSolutions, sectionsFor, solutionContractIds } from "@/lib/solutions"
 import { isTaskOverdue, normalizeLabels, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
 import { hoursAction, hoursRoom, monthHours, monthPlanDays, planCells, refusalMessage } from "@/lib/timecards"
+import { english } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { isModuleOn } from "@/modules"
 import { companyDeadlineKindSchema, setTimecardSchema, SOLUTION_SECTIONS, solutionSectionKeySchema, solutionStatusSchema } from "@/types/schemas"
@@ -635,7 +637,10 @@ export function registerCrmReadTools(server: McpServer): void {
         "or 'which invoices did I send Acme?' → client. yearMonth filters on the accrual month " +
         "«competenza», not the issue date. A negative amount is a credit note «nota di credito», not an error. " +
         "Invoices belong to a client, not a contract. fromMonth, when set, is the first accrual month of an " +
-        "invoice covering several, and yearMonth (which the filter reads) is the last; null = one month.",
+        "invoice covering several, and yearMonth (which the filter reads) is the last; null = one month. " +
+        "sdi is where the invoice stands with SDI as last read (null = not created in Fatture in Cloud from here; " +
+        "checkedAt gives its age, and the Invoices page reads it again when it opens). One rejected by SDI counts " +
+        "as not issued, so say it needs correcting, not only that it is unpaid.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         unpaidOnly: z.boolean().optional(),
@@ -678,13 +683,25 @@ export function registerCrmReadTools(server: McpServer): void {
           paidDate: i.paidDate ? isoDate(i.paidDate) : null,
           overdue: isInvoiceOverdue(i, today),
           files: filesOf(i.files),
+          sdi: i.fic
+            ? {
+                // The page's words, from its own catalog.
+                status: english(sdiLabel(sdiStatus(i.fic)).key, { date: i.fic.sentAt ? isoDate(i.fic.sentAt) : "" }),
+                sentAt: i.fic.sentAt ? isoDate(i.fic.sentAt) : null,
+                reason: i.fic.sdi?.reason ?? null,
+                code: i.fic.sdi?.code ?? null,
+                checkedAt: i.fic.sdi?.checkedAt.toISOString() ?? null,
+              }
+            : null,
         }))
         const overdue = rows.filter((r) => r.overdue)
         const overdueTotal = round2(overdue.reduce((s, r) => s + r.total, 0))
+        const toFix = pool.filter((i) => i.fic && sdiLabel(sdiStatus(i.fic)).tone === "danger").length
         return ok({
           summary:
             `${rows.length} ${input.unpaidOnly ? "unpaid " : ""}${rows.length === 1 ? "invoice" : "invoices"}` +
-            (overdue.length ? `, ${overdue.length} overdue (€${overdueTotal}).` : "."),
+            (overdue.length ? `, ${overdue.length} overdue (€${overdueTotal})` : "") +
+            (toFix ? `, ${toFix} to fix in Fatture in Cloud.` : "."),
           invoices: rows,
         })
       } catch (e) {

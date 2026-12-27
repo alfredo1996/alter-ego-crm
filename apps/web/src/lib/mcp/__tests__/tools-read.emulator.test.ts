@@ -421,6 +421,49 @@ describe("list_invoices", () => {
     expect(isError).toBe(true)
     expect(String(payload.error)).toContain("Acme Spa")
   })
+
+  // Another user, so the invoices counted above stay three.
+  describe("where each stands with SDI", () => {
+    type Sdi = { status: string; sentAt: string | null; reason: string | null; code: string | null; checkedAt: string | null }
+    const sentAt = new Date("2026-11-30T12:00:00.000Z")
+    const checkedAt = new Date("2026-12-02T09:30:00.000Z")
+    const read = (status: string, reason: string | null = null, code: string | null = null) => ({ status, reason, code, date: null, checkedAt })
+    const unread = { reason: null, code: null, checkedAt: null }
+    const answered = { sentAt: "2026-11-30", reason: null, code: null, checkedAt: "2026-12-02T09:30:00.000Z" }
+    const cases = [
+      {
+        number: "rejected",
+        fic: { sentAt, sdi: read("discarded", "Invalid VAT number", "00305") },
+        sdi: { ...answered, status: "Rejected by SDI · fix it in Fatture in Cloud", reason: "Invalid VAT number", code: "00305" },
+      },
+      { number: "not sent", fic: { sentAt: null }, sdi: { ...unread, status: "Not sent", sentAt: null } },
+      { number: "never read", fic: { sentAt }, sdi: { ...unread, status: "Waiting for SDI", sentAt: "2026-11-30" } },
+      { number: "sent", fic: { sentAt, sdi: read("sent") }, sdi: { ...answered, status: "Sent 2026-11-30" } },
+      { number: "accepted", fic: { sentAt, sdi: read("accepted") }, sdi: { ...answered, status: "Accepted by the customer" } },
+      { number: "by hand", fic: null, sdi: null },
+    ]
+    let summary = ""
+    let rows: { number: string; sdi: Sdi | null }[] = []
+
+    beforeAll(async () => {
+      const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-sdi-${Date.now()}@example.com`, "Test1234!")
+      for (const { number, fic } of cases) {
+        const made = await admin.createInvoice(user.uid, { clientId: "c1", number, yearMonth: "2026-11", amount: 100, vat: 22 })
+        if (fic) await admin.setInvoiceFic(user.uid, made.id, { documentId: 1, companyId: 1, createdAt: sentAt, ...fic })
+      }
+      const { payload } = await callTool("list_invoices", {}, await mintAccessToken(await user.getIdToken()))
+      summary = String(payload.summary)
+      rows = payload.invoices as typeof rows
+    })
+
+    it.each(cases)("$number", ({ number, sdi }) => {
+      expect(rows.find((r) => r.number === number)?.sdi).toEqual(sdi)
+    })
+
+    it("counts the ones to correct", () => {
+      expect(summary).toBe("6 invoices, 1 to fix in Fatture in Cloud.")
+    })
+  })
 })
 
 describe("get_pipeline", () => {
