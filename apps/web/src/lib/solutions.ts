@@ -183,14 +183,14 @@ export function stepIndex(steps: SolutionStep[], ref: number | string): number {
 }
 
 /**
- * Marks step `index` Done with its outcome and the day. When it was the Now step, the next step
+ * Marks step `index` Done with its outcome and the day it was done. When it was the Now step, the next step
  * still open (Next or Later) becomes Now; none after it, none is Now. Returns a new list.
  */
-export function completeStep(steps: SolutionStep[], index: number, outcome: string, today: string): SolutionStep[] {
+export function completeStep(steps: SolutionStep[], index: number, outcome: string, doneOn: string): SolutionStep[] {
   const wasNow = steps[index].state === "now"
   const next = wasNow ? steps.findIndex((s, i) => i > index && s.state !== "done") : -1
   return steps.map((s, i) =>
-    i === index ? { ...s, state: "done", outcome, doneOn: today } : i === next ? { ...s, state: "now" } : s,
+    i === index ? { ...s, state: "done", outcome, doneOn } : i === next ? { ...s, state: "now" } : s,
   )
 }
 
@@ -348,11 +348,13 @@ export interface StepDraft {
   paidBy: SolutionStepPayer | null
   goal: string
   outcome: string
+  /** The day a Done step was done (YYYY-MM-DD); read only when state is done. */
+  doneOn: string
 }
 
 /**
  * The road after Save Step: step `index` rewritten from the draft, or the draft added at the end when
- * `index` is null. Done asks for its outcome; a step newly Done follows completeStep (Now moves on);
+ * `index` is null. Done asks for its outcome and its day, never after today; a step newly Done follows completeStep (Now moves on);
  * one reopened loses its outcome and day; making a step Now while another is Now is refused, as
  * update_solution refuses it (owner, 2026-11-11). The result is
  * parsed by solutionStepsSchema: the Firebase client adapter does not, so while it reports anything
@@ -369,6 +371,8 @@ export function saveStep(
   const previous = index === null ? undefined : steps[index]
   const outcome = draft.outcome.trim() || null
   if (draft.state === "done" && !outcome) return { errors: [t("solutionPage.step.needOutcome")] }
+  if (draft.state === "done" && !draft.doneOn) return { errors: [t("solutionPage.step.needDoneOn")] }
+  if (draft.state === "done" && draft.doneOn > today) return { errors: [t("solutionPage.step.futureDoneOn")] }
   const otherNow = steps.findIndex((s, i) => s.state === "now" && i !== index)
   if (draft.state === "now" && otherNow !== -1) return { errors: [t("solutionPage.step.otherNow", { number: otherNow + 1 })] }
   const step: SolutionStep = {
@@ -380,11 +384,11 @@ export function saveStep(
     goal: draft.goal.trim() || null,
     // Only reopening a Done step clears its outcome; another step may carry one (the MCP allows it).
     outcome: previous?.state === "done" && draft.state !== "done" ? null : outcome,
-    doneOn: draft.state === "done" ? (previous?.state === "done" ? previous.doneOn : today) : null,
+    doneOn: draft.state === "done" ? draft.doneOn : null,
   }
   let next: SolutionStep[]
   if (index === null) next = [...steps, step]
-  else if (draft.state === "done" && previous?.state !== "done") next = completeStep(steps.map((s, i) => (i === index ? { ...step, state: previous!.state } : s)), index, outcome!, today) // keeps the edits
+  else if (draft.state === "done" && previous?.state !== "done") next = completeStep(steps.map((s, i) => (i === index ? { ...step, state: previous!.state } : s)), index, outcome!, draft.doneOn) // keeps the edits
   else next = steps.map((s, i) => (i === index ? step : s))
   const parsed = solutionSchemas(messages).steps.safeParse(next)
   return parsed.success ? { steps: parsed.data } : { errors: [...new Set(parsed.error.issues.map((i) => i.message))] }

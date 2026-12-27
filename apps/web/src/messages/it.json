@@ -3765,7 +3765,7 @@
       "descEdit": "Passo {position} di {total} su {name}. Trascina i passi sul percorso per riordinarli.",
       "title": "Titolo",
       "state": "Stato",
-      "stateHint": "Un solo passo alla volta è Adesso. Segnarlo Fatto chiede il suo esito e sposta Adesso al passo successivo.",
+      "stateHint": "Un solo passo alla volta è Adesso. Segnarlo Fatto chiede l'esito e il giorno, e sposta Adesso al passo successivo.",
       "from": "Da",
       "to": "A (facoltativo)",
       "noEnd": "Nessuna fine",
@@ -3780,6 +3780,9 @@
       "delete": "Elimina passo",
       "save": "Salva passo",
       "needOutcome": "Di' com'è andata per segnare il passo Fatto",
+      "doneOn": "Fatto il",
+      "needDoneOn": "Di' in che giorno è stato fatto",
+      "futureDoneOn": "Il giorno in cui è stato fatto non può essere futuro",
       "otherNow": "Il passo {number} è Adesso: segnalo Fatto o impostalo a Dopo prima"
     }
   },

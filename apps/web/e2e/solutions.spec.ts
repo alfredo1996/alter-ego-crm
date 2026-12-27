@@ -234,9 +234,12 @@ test.describe("Solutions", () => {
     await dialog.getByRole("button", { name: "Save Step" }).click()
     await expect(dialog.getByRole("alert")).toHaveText("Say what came of it to mark the step Done")
     await dialog.getByRole("textbox", { name: "Outcome" }).fill("p95 from 38 s to 4 s")
+    // Closed on a day gone by: the Journal shows it on that day.
+    await dialog.getByLabel("Done on").fill("2025-03-10")
     await dialog.getByRole("button", { name: "Save Step" }).click()
     await expect(dialog).toBeHidden()
     await expect(main.getByText("Now · Step 3", { exact: true })).toBeVisible()
+    await expect(main.getByRole("region", { name: "Journal" }).getByRole("listitem").filter({ hasText: "Add indexes" })).toContainText("10 Mar 2025")
     await expect(road.getByText("p95 from 38 s to 4 s")).toBeVisible()
 
     // Reorder: the first step moves later, from the keyboard's buttons.

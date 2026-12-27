@@ -603,6 +603,10 @@ export const solutionSchemas = (m: CrmMessages = crmEnglish) => {
     .superRefine((list, ctx) => {
       const now = list.flatMap((s, i) => (s.state === "now" ? [i] : []))
       if (now.length > 1) ctx.addIssue({ code: "custom", path: [now[1], "state"], message: m.oneNow })
+      // A half-typed year (0202). On writes only: on `step`, a read would drop the whole stored step.
+      list.forEach((s, i) => {
+        if (s.doneOn && s.doneOn < "2000-01-01") ctx.addIssue({ code: "custom", path: [i, "doneOn"], message: m.invalidDate })
+      })
     })
 
   // Every field present, null when unused, like a contract amendment.

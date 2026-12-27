@@ -6,6 +6,7 @@
  * Runs under the Firebase emulator (vitest.emulator.ts).
  */
 import { isoDate } from "@alter-ego/kernel/dates"
+import { addDays } from "date-fns"
 import { createUserWithEmailAndPassword } from "firebase/auth"
 import { beforeAll, describe, expect, it } from "vitest"
 
@@ -476,6 +477,33 @@ describe("a solution's kind, target and road", () => {
     expect(await refusal("update_solution", { solution: tuningId, step: "Audit", stepState: "done" })).toContain("outcome")
     await callTool("update_solution", { solution: tuningId, step: "Audit", stepState: "done", outcome: "Eleven slow queries found" })
     expect((await stored(tuningId)).steps[0]).toMatchObject({ state: "done", outcome: "Eleven slow queries found", doneOn: isoDate(new Date()) })
+  })
+
+  it("takes the day a step was done, and keeps it until another is given", async () => {
+    const day = async () => (await stored(tuningId)).steps[0].doneOn
+    await callTool("update_solution", { solution: tuningId, step: "Audit", stepState: "later" })
+    await callTool("update_solution", { solution: tuningId, step: "Audit", stepState: "done", outcome: "Twelve slow queries found", doneOn: "2026-03-20" })
+    expect(await day()).toBe("2026-03-20")
+    await callTool("update_solution", { solution: tuningId, step: "Audit", goal: "Find them" })
+    expect(await day()).toBe("2026-03-20")
+    await callTool("update_solution", { solution: tuningId, step: "Audit", doneOn: "2026-03-18" })
+    expect(await day()).toBe("2026-03-18")
+    const out = await callTool("get_solution", { solution: tuningId })
+    expect(out.solution.steps[0].doneOn).toBe("2026-03-18")
+  })
+
+  it("refuses a day to come, a day that does not exist and a day on a step that is not Done, writing nothing", async () => {
+    const before = (await stored(tuningId)).steps
+    const tomorrow = isoDate(addDays(new Date(), 1))
+    expect(await refusal("update_solution", { solution: tuningId, step: "Audit", doneOn: tomorrow })).toContain("has not come yet")
+    const impossible = await rpc("update_solution", { solution: tuningId, step: "Audit", doneOn: "2026-02-30" })
+    expect(impossible.isError).toBe(true)
+    expect(impossible.content[0].text).toContain("Invalid date")
+    expect(await refusal("update_solution", { solution: tuningId, step: "Tune", doneOn: "2026-03-20" })).toContain("is not done")
+    expect(await refusal("update_solution", { solution: tuningId, step: "Audit", stepState: "later", doneOn: "2026-03-20" })).toContain("is not done")
+    expect(await refusal("update_solution", { solution: tuningId, doneOn: "2026-03-20" })).toContain("Pass step")
+    expect(await refusal("update_solution", { solution: tuningId, step: "Audit", doneOn: "0026-02-03" })).toContain('Step 1 "Audit": Invalid date')
+    expect((await stored(tuningId)).steps).toEqual(before)
   })
 
   it("refuses an empty paidBy instead of ignoring it", async () => {
