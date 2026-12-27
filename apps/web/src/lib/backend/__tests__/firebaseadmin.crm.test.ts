@@ -225,6 +225,22 @@ describe("engagements", () => {
   })
 })
 
+describe("company deadlines", () => {
+  it("deletes the owner's deadline and only that one, never under another user's name", async () => {
+    const make = (title: string) => admin.createCompanyDeadline(userId, { title, date: new Date("2026-03-16T00:00:00"), kind: "tax" })
+    const gone = await make("Delete me")
+    const kept = await make("Keep me")
+    const ids = async () => (await admin.getCompanyDeadlines(userId)).map((d) => d.id)
+
+    await admin.deleteCompanyDeadline("another-user", gone.id)
+    expect(await ids()).toEqual(expect.arrayContaining([gone.id, kept.id]))
+
+    await admin.deleteCompanyDeadline(userId, gone.id)
+    expect(await ids()).not.toContain(gone.id)
+    expect(await ids()).toContain(kept.id)
+  })
+})
+
 describe("tasks", () => {
   it("stores normalized labels, keeps them on unrelated updates, and reads a pre-labels document as []", async () => {
     const legacy = await userSub("tasks").add({

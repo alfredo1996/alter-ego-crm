@@ -1105,6 +1105,10 @@ export async function updateCompanyDeadline(
   return mapCompanyDeadline(withId(await ref.get()))
 }
 
+export async function deleteCompanyDeadline(userId: string, id: string): Promise<void> {
+  await userDoc(userId, "company_deadlines", id).delete()
+}
+
 export async function createTask(userId: string, input: CreateTaskInput): Promise<Task> {
   const ref = await userCol(userId, "tasks").add({
     userId,

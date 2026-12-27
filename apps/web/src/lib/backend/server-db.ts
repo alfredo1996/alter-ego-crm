@@ -90,6 +90,7 @@ export type ServerDb = AuditAdapter &
     | "getCompanySettings"
     | "createCompanyDeadline"
     | "updateCompanyDeadline"
+    | "deleteCompanyDeadline"
     | "getAllocations"
     | "getCapacityDocs"
     | "setCapacity"
