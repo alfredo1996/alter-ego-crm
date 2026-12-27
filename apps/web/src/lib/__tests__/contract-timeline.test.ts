@@ -204,14 +204,14 @@ describe("the stat cards and the rows", () => {
     const e = contract({ id: "e1", startMonth: "2026-10", endMonth: "2026-12", defaultDaysPerMonth: 10, contractedDays: 20 })
     expect(contractTimeline(input({ engagements: [e] })).stats.planned).toBe(20)
   })
-  // No start month and no stored row: the budget starts with the quarter, wherever the grid reaches back to.
+  // No start month and no stored row: the budget starts this month, as Edit Plan's cells do, so October has nothing.
   const unanchored = contract({ id: "u", contractedDays: 80, defaultDaysPerMonth: 10 })
   const older = contract({ id: "o", startMonth: "2025-01", endMonth: "2025-12" })
   it.each([
     ["with an hour logged long before it", [unanchored], [hours("u", "2026-01-12", 8)]],
     ["beside a contract that started long before", [unanchored, older], []],
-  ])("plans the quarter of a capped contract with no start %s", (_, engagements, timecards) => {
-    expect(contractTimeline(input({ engagements, timecards })).stats.planned).toBe(30)
+  ])("plans the quarter of a capped contract with no start %s from this month on", (_, engagements, timecards) => {
+    expect(contractTimeline(input({ engagements, timecards })).stats.planned).toBe(20)
   })
   it("keeps this quarter's figures when the window has moved on", () => {
     const { stats } = contractTimeline(input({ from: "2027-01", engagements: es, timecards, opportunities }))

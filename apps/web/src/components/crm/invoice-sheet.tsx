@@ -55,6 +55,7 @@ import { engagementLabel } from "@/lib/engagements"
 import { costRefusal, fileSide, invoiceDraft, type FileRefusal, type InvoiceDraft } from "@/lib/fattura-pa"
 import {
   clientBilling,
+  coveringLabel,
   creditsOn,
   eurCents,
   invoiceClientId,
@@ -66,6 +67,7 @@ import {
   monthInProgress,
   outstanding,
   periodMonths,
+  provisionalOf,
   rangeSuggestion,
   suggestedDueDate,
   suggestedInvoiceNumber,
@@ -115,15 +117,17 @@ export function amountParts(months: BillingMonth[], amount: number, currentMonth
   const counted = months.filter((m) => m.logged !== null && m.yearMonth < currentMonth && !m.partlyLogged)
   const hours = cents(counted.reduce((s, m) => s + (m.logged ?? 0), 0))
   const invoiced = cents(counted.reduce((s, m) => s + m.invoiced, 0))
+  const { amount: provisional, covering } = provisionalOf(counted)
   // Invoices of other months covering these (−), or these months' covering others (+).
-  const carried = cents(amount - hours + invoiced)
-  if (invoiced === 0 && carried === 0) return null
+  const carried = cents(amount - hours + invoiced + provisional)
+  if (invoiced === 0 && carried === 0 && provisional === 0) return null
   return [
     t("invoices.sheet.parts.hours", { amount: eurCents(hours) }),
     invoiced > 0 && t("invoices.sheet.parts.otherInvoices", { amount: eurCents(invoiced) }),
     invoiced < 0 && t("invoices.sheet.parts.creditNotes", { amount: eurCents(-invoiced) }),
     carried < 0 && t("invoices.sheet.parts.covered", { amount: eurCents(-carried) }),
     carried > 0 && t("invoices.sheet.parts.beyond", { amount: eurCents(carried) }),
+    provisional > 0 && t("invoices.sheet.parts.provisional", { amount: eurCents(provisional), numbers: covering.map((i) => i.number).join(", ") }),
     `= ${eurCents(amount)}`,
   ]
     .filter(Boolean)
@@ -677,7 +681,8 @@ function InvoiceForm({
       : null
 
   // ponytail: 3× clientBilling per keystroke is fine for one owner's data; useDeferredValue if it lags.
-  const draft = fields && clientId ? draftInvoice(fields, clientId) : null
+  // An opened invoice keeps its place in the order billing reads them in: re-dated, it would move money by itself.
+  const draft = fields && clientId ? { ...draftInvoice(fields, clientId), ...(opened && { createdAt: opened.createdAt }) } : null
   const current = opened ? billingOf(invoices) : base
   const after = draft ? billingOf([...baseInvoices, draft]) : null
   const alone = draft ? billingOf([draft]) : null
@@ -696,6 +701,17 @@ function InvoiceForm({
   const leftNow = monthInProgress(base, currentMonth).left
   const own = engagements.filter((e) => e.clientId === clientId)
   const toInvoice = (b: ClientBilling | null) => Math.max(0, b?.toInvoice ?? 0)
+  const provisionalIn = (b: ClientBilling | null, months?: string[]) => provisionalOf((b?.months ?? []).filter((m) => !months || months.includes(m.yearMonth)))
+  const provisionalNow = provisionalIn(current).amount
+  const provisionalAfter = provisionalIn(after ?? current).amount
+  // Worked and not to invoice yet: an amount up to here is not beyond the hours.
+  const upToHours = cents(suggestion.amount + provisionalIn(base, covered).amount)
+  // Ended months and one still running: what stays depends on how it spreads, which After saving works out.
+  // Only what its share of the ended months passes their hours by is certain.
+  const stillRunning = values.from < currentMonth && values.to >= currentMonth
+  const endedShare = (alone?.months ?? []).reduce((sum, m) => sum + (covered.includes(m.yearMonth) && m.yearMonth < currentMonth ? m.invoiced : 0), 0)
+  const more = credit || !net ? 0 : cents(stillRunning ? endedShare - upToHours : net - (inProgress ? leftNow : upToHours))
+  const less = credit || !net || inProgress || stillRunning ? 0 : cents(suggestion.amount - net)
   const unpaidNow = outstanding(customerInvoices)
   const unpaidAfter = draft
     ? outstanding([...customerInvoices.filter((i) => i.id !== opened?.id), draft])
@@ -866,6 +882,11 @@ function InvoiceForm({
     if (!clientId) return
     const label = invoicePeriodLabel({ fromMonth: f.from < f.to ? f.from : null, yearMonth: f.to })
     const left = after ? rangeSuggestion(after, f.from, f.to).amount : 0
+    const later = provisionalIn(after, covered)
+    const rest = [
+      left > 0 && t("invoices.sheet.toast.staysToInvoice", { amount: eurCents(left), period: label }),
+      later.amount > 0 && `${t("invoices.provisional", { amount: eurCents(later.amount), covering: coveringLabel(later.covering) })}.`,
+    ].filter(Boolean)
     const saved = await save((files) => createInvoice.mutateAsync({ clientId, ...invoiceInput(f), ...(files !== undefined && { files }) }))
     if (!saved) return
     const created = saved.value
@@ -874,7 +895,7 @@ function InvoiceForm({
     toast({
       title: t("invoices.sheet.toast.invoiceRecorded", {
         number,
-        rest: left > 0 ? t("invoices.sheet.toast.staysToInvoice", { amount: eurCents(left), period: label }) : t("invoices.sheet.toast.nowInvoiced", { period: label }),
+        rest: rest.join(" ") || t("invoices.sheet.toast.nowInvoiced", { period: label }),
       }),
       action: (
         <ToastAction altText={t("accounting.undo")} onClick={() => deleteInvoice.mutate(created.id)}>
@@ -1227,16 +1248,11 @@ function InvoiceForm({
                               </>
                             )}
                           </FormDescription>
-                          {!credit && inProgress && net !== null && net > leftNow && (
+                          {(less > 0 || more > 0) && (
                             <p className="text-[0.8rem] text-muted-foreground">
-                              {t("invoices.sheet.moreThanHours", { amount: eurCents(net - leftNow) })}
-                            </p>
-                          )}
-                          {!credit && !inProgress && net !== null && net > 0 && net !== suggestion.amount && (
-                            <p className="text-[0.8rem] text-muted-foreground">
-                              {net < suggestion.amount
-                                ? t("invoices.sheet.lessThanHours", { amount: eurCents(suggestion.amount - net) })
-                                : t("invoices.sheet.moreThanHours", { amount: eurCents(net - suggestion.amount) })}
+                              {less > 0
+                                ? t("invoices.sheet.lessThanHours", { amount: eurCents(less) })
+                                : t("invoices.sheet.moreThanHours", { amount: eurCents(more) })}
                             </p>
                           )}
                           {original && net !== null && net > creditLeft && (
@@ -1426,12 +1442,14 @@ function InvoiceForm({
                 <div className={cn(ROW, "rounded-lg bg-surface-subtle px-3 py-2.5")}>
                   <p className="text-sm font-medium">{t("invoices.sheet.afterSaving")}</p>
                   <p aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
-                    {toInvoice(current) === toInvoice(after ?? current) && unpaidNow === unpaidAfter ? (
+                    {toInvoice(current) === toInvoice(after ?? current) && provisionalNow === provisionalAfter && unpaidNow === unpaidAfter ? (
                       t("invoices.sheet.noChange")
                     ) : (
                       <>
                         {current.toInvoice !== null &&
                           `${t("invoices.sheet.toInvoiceChange", { from: eurCents(toInvoice(current)), to: eurCents(toInvoice(after ?? current)) })} · `}
+                        {provisionalNow !== provisionalAfter &&
+                          `${t("invoices.sheet.provisionalChange", { from: eurCents(provisionalNow), to: eurCents(provisionalAfter) })} · `}
                         {t("invoices.sheet.unpaidChange", { from: eurCents(unpaidNow), to: eurCents(unpaidAfter) })}
                       </>
                     )}
@@ -1493,6 +1511,10 @@ function InvoiceForm({
           description={`${t("invoices.sheet.deleteBody", { kind })}${
             current.toInvoice !== null
               ? ` ${t("invoices.sheet.deleteEffect", { name, from: eurCents(toInvoice(current)), to: eurCents(toInvoice(base)) })}`
+              : ""
+          }${
+            provisionalNow !== provisionalIn(base).amount
+              ? ` ${t("invoices.sheet.provisionalChange", { from: eurCents(provisionalNow), to: eurCents(provisionalIn(base).amount) })}.`
               : ""
           }${
             orphaned.length

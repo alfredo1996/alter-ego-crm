@@ -34,7 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { InvoicedChart, invoicedMonths } from "@/components/crm/billing-shell"
-import { CLIENT_STATUS, clientStatus } from "@/components/crm/client-card"
+import { CLIENT_STATUS, clientStatus, monthlyAtPlan } from "@/components/crm/client-card"
 import { ClientFormDialog } from "@/components/crm/client-form-dialog"
 import { ClientDeletionRefusal, describeClientDeletion } from "@/components/crm/clients-shell"
 import { ContractCard, useContractActions } from "@/components/crm/contract-card"
@@ -48,6 +48,7 @@ import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { TaskRow } from "@/components/crm/task-row"
 import { ContractLink } from "@/components/entity-link"
+import { ProvisionalNote } from "@/components/provisional-note"
 import { useAllocations } from "@/hooks/use-allocations"
 import { useAssignments } from "@/hooks/use-assignments"
 import { useAuth } from "@/hooks/use-auth"
@@ -63,17 +64,19 @@ import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { liveAssignments, marginPct, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
-import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
+import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
+import { isRunning, contractUnit, contractUsage, countIn, engagementLabel, hoursToDays, inContractUnit, rateIn, runOutMonth } from "@/lib/engagements"
 import {
   clientBilling,
   clientDeletionBlock,
+  coveringLabel,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
   invoiceSuggestions,
   isInvoiceOverdue,
   monthInProgress,
+  provisionalOf,
   outstanding,
   periodMonths,
   plannedBilling,
@@ -230,7 +233,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
   const unpaid = clientInvoices.filter((i) => !i.paidDate && i.amount > 0).length
   const active = own.filter((e) => e.isActive)
   const status = clientStatus(client, own)
-  const atPlan = sum(active.map((e) => e.defaultDaysPerMonth * rateAt(e, currentMonth)))
+  // Counted and summed: not the ones past their last day. Their cards stay with the active ones until closed.
+  const running = active.filter((e) => isRunning(e, today))
+  const ended = active.length - running.length
+  const atPlan = sum(running.map((e) => monthlyAtPlan(e, currentMonth)))
   const planned = new Map(own.map((e) => [e.id, plannedBilling({ engagement: e, allocations, currentMonth, months: 3 })]))
   const usage = new Map(
     own.map((e) => [e.id, contractUsage({ engagement: e, timecards, cells: burnDownById.get(e.id)?.cells ?? [], today })]),
@@ -257,7 +263,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
       const people = allCollaborators.filter(
         (c) => everyAssignment.some((a) => a.engagementId === e.id && a.collaboratorId === c.id) || loggedDays(timecards, e.id, c.id) > 0,
       )
-      const ofPerson = (id: string | null) => loggedDays(timecards, e.id, id)
+      // Up to today, as the days used above it: hours dated later are scheduled.
+      const ofPerson = (id: string | null) => loggedDays(timecards, e.id, id, { to: today })
       const margin: ContractMargin = {
         quarter: quarterLabel,
         rows,
@@ -408,11 +415,11 @@ export function ClientPage({ clientId }: { clientId: string }) {
       <div className="rounded-xl border border-hairline bg-sidebar px-[18px] py-3.5">
         <MetaRow className="gap-x-6 text-foreground">
           <span>
-            {active.length === 0 ? (
+            {running.length === 0 ? (
               <span className="font-medium">{t("clients.card.noActiveContract")}</span>
             ) : (
               <>
-                <span className="font-medium">{t("clients.summary.active", { n: active.length })}</span>
+                <span className="font-medium">{t("clients.summary.active", { n: running.length })}</span>
                 <span className="tabular-nums text-subtle-foreground">
                   {" · "}
                   <span className="font-medium text-foreground">{eurCents(atPlan)}</span> {t("clients.summary.atPlan")}
@@ -464,7 +471,7 @@ export function ClientPage({ clientId }: { clientId: string }) {
         owed={owed}
         overdue={overdue}
         ready={ready}
-        usages={active.flatMap((e) => {
+        usages={running.flatMap((e) => {
           const u = usage.get(e.id)
           return u ? [{ usage: u, unit: contractUnit(e), exhaustionMonth: runOutMonth(u, burnDownById.get(e.id)?.exhaustionMonth ?? null) }] : []
         })}
@@ -494,7 +501,8 @@ export function ClientPage({ clientId }: { clientId: string }) {
             "contracts",
             t("nav.item.contracts"),
             [
-              active.length && t("clientPage.activeCount", { n: active.length }),
+              running.length && t("clientPage.activeCount", { n: running.length }),
+              ended && t("clientPage.endedCount", { n: ended }),
               own.length - active.length && t("clientPage.closedCount", { n: own.length - active.length }),
             ]
               .filter(Boolean)
@@ -938,13 +946,15 @@ function BillingHero({
   const month = formatYearMonth(currentMonth, "MMMM")
   const lastDay = formatDate(lastDayOfMonth(new Date(`${currentMonth}-01T00:00:00`)), "d MMM")
   const hours = billing.thisMonthHours ?? 0
+  const provisional = provisionalOf(billing.months)
   const balance =
     toInvoice === null || loggedSince === null
       ? t("clientPage.ready.noHours")
       : loggedSince >= currentMonth
         ? t("clientPage.ready.noEnded")
         : toInvoice === 0
-          ? t("clientPage.ready.allInvoiced")
+          // Not beside a provisional amount: the note below says what is left of those months.
+          ? provisional.amount > 0 ? "" : t("clientPage.ready.allInvoiced")
           : t("clientPage.ready.ahead", { amount: eurCents(-toInvoice) })
   const one = ready.length === 1 ? ready[0] : undefined
   const now = monthInProgress(billing, currentMonth)
@@ -976,8 +986,9 @@ function BillingHero({
         <p className="text-meta text-subtle-foreground">
           {ready.length
             ? t("clientPage.ready.fromHours")
-            : `${balance}${thisMonthValue > 0 ? t("clientPage.ready.closesAt", { month, amount: eurCents(thisMonthValue), day: lastDay }) : ""}`}
+            : `${balance}${thisMonthValue > 0 ? t("clientPage.ready.closesAt", { month, amount: eurCents(thisMonthValue), day: lastDay }) : ""}`.trim()}
         </p>
+        <ProvisionalNote provisional={provisional} />
         {one ? (
           <Button size="lg" className="mt-3" onClick={() => onRecord(one)}>
             <Plus aria-hidden /> {t("invoices.create")}
@@ -1003,13 +1014,14 @@ function BillingHero({
   )
 }
 
-type MonthStatus = "current" | "none" | "unbilled" | "midMonth" | "invoiced" | "more"
+type MonthStatus = "current" | "none" | "unbilled" | "provisional" | "midMonth" | "invoiced" | "more"
 
 /** One plain word per month, in this order: a month being worked is never "to invoice". */
 function monthStatus(m: BillingMonth, currentMonth: string): MonthStatus {
   if (m.yearMonth === currentMonth) return "current"
   if (m.left === null || m.hours === 0) return "none"
   if (m.unbilled > 0) return "unbilled"
+  if (m.provisional > 0) return "provisional"
   if (m.partlyLogged) return "midMonth"
   // 0, or covered by another month's invoice (a quarterly one).
   if (m.left >= 0) return "invoiced"
@@ -1018,13 +1030,21 @@ function monthStatus(m: BillingMonth, currentMonth: string): MonthStatus {
 
 function StatusText({ month: m, status }: { month: BillingMonth; status: MonthStatus }) {
   const t = useTranslations()
+  const provisional = <span className="text-muted-foreground">{t("invoices.provisional", { amount: eurCents(m.provisional), covering: coveringLabel(m.covering) })}</span>
   switch (status) {
     case "current":
       return <StatusPill>{t("clientPage.month.inProgress")}</StatusPill>
     case "none":
       return <span className="text-muted-foreground">{t("clientPage.month.noHours")}</span>
     case "unbilled":
-      return <StatusPill tone="warning">{t("clientPage.month.toInvoice", { amount: eurCents(m.unbilled) })}</StatusPill>
+      return (
+        <>
+          <StatusPill tone="warning">{t("clientPage.month.toInvoice", { amount: eurCents(m.unbilled) })}</StatusPill>
+          {m.provisional > 0 && provisional}
+        </>
+      )
+    case "provisional":
+      return provisional
     case "midMonth":
       return <span className="text-muted-foreground">{t("clientPage.month.midMonth")}</span>
     case "invoiced":
@@ -1057,7 +1077,16 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
   const since = billing.loggedSince
   const logged = sum(tracked.map((m) => m.logged ?? 0))
   const invoiced = sum(tracked.map((m) => m.invoiced))
-  const left = round(logged - invoiced)
+  // What is left is the card's figure, ended months only, with its provisional part named beside it.
+  const toInvoice = billing.toInvoice ?? 0
+  const provisional = provisionalOf(billing.months).amount
+  const leftToSay = [
+    toInvoice > 0 && t("clientPage.month.stillToInvoice", { amount: eurCents(toInvoice) }),
+    toInvoice < 0 && t("clientPage.month.aheadAmount", { amount: eurCents(-toInvoice) }),
+    provisional > 0 && t("clientPage.month.provisional", { amount: eurCents(provisional) }),
+  ].filter(Boolean)
+  // With this month's hours in the columns beside it, "All invoiced" would deny them: the card's words, ended months only.
+  const nothingLeft = since && since >= currentMonth ? "clientPage.ready.noEnded" : billing.thisMonth ? "clientPage.ready.allInvoiced" : "clientPage.month.allInvoiced"
   return (
     <>
       {rows.length > 0 && (
@@ -1119,7 +1148,7 @@ function MonthsTable({ billing, currentMonth, onOpen }: { billing: ClientBilling
                   <TableCell className={cn("hidden text-subtle-foreground sm:table-cell", MONEY)}>{eurCents(logged)}</TableCell>
                   <TableCell className={cn("hidden font-semibold sm:table-cell", MONEY)}>{eurCents(invoiced)}</TableCell>
                   <TableCell className="text-sm text-subtle-foreground tabular-nums">
-                    {left > 0 ? t("clientPage.month.stillToInvoice", { amount: eurCents(left) }) : left < 0 ? t("clientPage.month.aheadAmount", { amount: eurCents(-left) }) : t("clientPage.month.allInvoiced")}
+                    {leftToSay.join(" · ") || t(nothingLeft)}
                   </TableCell>
                 </TableRow>
               </TableFooter>

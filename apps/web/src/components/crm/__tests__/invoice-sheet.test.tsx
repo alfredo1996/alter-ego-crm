@@ -437,6 +437,107 @@ describe("InvoiceSheet: Edit", () => {
   })
 })
 
+// Lumon's September: €14,000 of hours. An invoice running into October holds half of itself there, which can still move back.
+describe("InvoiceSheet: a period still running", () => {
+  const running = (o: Partial<Invoice> = {}) => invoice({ id: "r", number: "18/2026", fromMonth: "2026-09", yearMonth: "2026-10", amount: 20000, vat: 0, ...o })
+  const hold = (...invoices: Invoice[]) => void (DATA.getInvoices = [...(ORIGINAL_INVOICES as Invoice[]), ...invoices])
+  const ORIGINAL_HOURS = DATA.getTimecards as unknown[]
+  /** 8 h today, 1 October: the month in progress has hours too. */
+  const october = () => void (DATA.getTimecards = [...ORIGINAL_HOURS, hours("e1", "2026-10-01", 8)])
+  afterEach(() => {
+    DATA.getInvoices = ORIGINAL_INVOICES
+    DATA.getTimecards = ORIGINAL_HOURS
+  })
+  const afterSaving = (sheet: HTMLElement) => within(sheet).getByText("After saving").parentElement!
+
+  it("records one without calling its months invoiced while part of them is provisional", async () => {
+    const sheet = await open({ kind: "record", clientId: "c1", from: "2026-09", to: "2026-10" }, "Record Invoice")
+    type(within(sheet).getByLabelText("Net amount"), "20000")
+    // The hours of October are not in yet: nothing here can say it passes them.
+    expect(within(sheet).queryByText(/(more|less) than the hours/)).toBeNull()
+    expect(afterSaving(sheet)).toHaveTextContent("To invoice €14,000.00 → €0.00 net · Provisional €0.00 → €4,000.00 · Unpaid")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Record Invoice" }))
+    expect(await screen.findByText("Invoice 18/2026 recorded. Provisional: €4,000.00 to come from 18/2026 (Sep–Oct 2026).")).toBeInTheDocument()
+  })
+
+  it("says both what stays to invoice and what is provisional", async () => {
+    const sheet = await open({ kind: "record", clientId: "c1", from: "2026-09", to: "2026-10" }, "Record Invoice")
+    type(within(sheet).getByLabelText("Net amount"), "10000")
+    fireEvent.click(within(sheet).getByRole("button", { name: "Record Invoice" }))
+    expect(
+      await screen.findByText("Invoice 18/2026 recorded. €4,000.00 of Sep–Oct 2026 stays to invoice. Provisional: €5,000.00 to come from 18/2026 (Sep–Oct 2026)."),
+    ).toBeInTheDocument()
+  })
+
+  it("calls an amount more than the hours only past the provisional part", async () => {
+    hold(running())
+    const sheet = await open({ kind: "record", clientId: "c1", from: "2026-09", to: "2026-09" }, "Record Invoice")
+    const net = within(sheet).getByLabelText("Net amount")
+    type(net, "4000")
+    expect(within(sheet).queryByText(/more than the hours/)).toBeNull()
+    type(net, "4500")
+    expect(within(sheet).getByText("€500.00 more than the hours: counts as invoiced beyond the hours.")).toBeInTheDocument()
+  })
+
+  it("claims nothing about the hours either when the month in progress has some", async () => {
+    october()
+    hold(running())
+    const sheet = await open({ kind: "record", clientId: "c1", from: "2026-09", to: "2026-10" }, "Record Invoice")
+    type(within(sheet).getByLabelText("Net amount"), "4000")
+    expect(within(sheet).queryByText(/(more|less) than the hours/)).toBeNull()
+  })
+
+  it.each([["no hours in October yet", () => {}], ["hours in October", october]])("still warns of an extra zero: what the ended months are invoiced beyond their hours, with %s", async (_, setUp) => {
+    setUp()
+    const sheet = await open({ kind: "record", clientId: "c1", from: "2026-09", to: "2026-10" }, "Record Invoice")
+    type(within(sheet).getByLabelText("Net amount"), "140000")
+    // September's share is €70,000 against €14,000 of hours, as the client page will say.
+    expect(within(sheet).getByText("€56,000.00 more than the hours: counts as invoiced beyond the hours.")).toBeInTheDocument()
+  })
+
+  it("says no change when the older of two overlapping invoices is opened and nothing is typed", async () => {
+    // Without 17/2026 August is open too: the first runs Aug-Oct, the second Sep-Oct.
+    DATA.getInvoices = [
+      ...(ORIGINAL_INVOICES as Invoice[]).filter((i) => i.id !== "i17"),
+      invoice({ id: "r1", number: "18/2026", fromMonth: "2026-08", yearMonth: "2026-10", amount: 9000, vat: 0, createdAt: new Date(2026, 8, 1) }),
+      invoice({ id: "r2", number: "19/2026", fromMonth: "2026-09", yearMonth: "2026-10", amount: 14000, vat: 0, createdAt: new Date(2026, 8, 2) }),
+    ]
+    const sheet = await open({ kind: "edit", invoiceId: "r1" }, "Invoice 18/2026")
+    expect(afterSaving(sheet)).toHaveTextContent("No change to To invoice or Unpaid.")
+  })
+
+  it.each([
+    ["en", "To invoice for Lumon Limited goes from €0.00 to €0.00. Provisional €0.00 → €7,000.00."],
+    ["it", "Da fatturare per Lumon Limited passa da 0,00 € a 0,00 €. Provvisorio 0,00 € → 7.000,00 €."],
+  ] as const)("says in the delete confirmation what becomes provisional (%s)", async (locale, text) => {
+    hold(running({ amount: 14000 }), invoice({ id: "s", number: "19/2026", yearMonth: "2026-09", amount: 7000, vat: 0 }))
+    const italian = locale === "it"
+    const sheet = await open({ kind: "edit", invoiceId: "s" }, italian ? "Fattura 19/2026" : "Invoice 19/2026", locale)
+    await menu(sheet, italian ? "Elimina fattura" : "Delete Invoice", italian ? "Altre azioni" : "More actions")
+    const confirm = await screen.findByRole("alertdialog")
+    expect((confirm.textContent ?? "").replace(/\u00a0/g, " ")).toContain(text)
+  })
+
+  it("claims nothing about what stays when the running invoice itself is opened", async () => {
+    hold(running({ amount: 10000 }))
+    const sheet = await open({ kind: "edit", invoiceId: "r" }, "Invoice 18/2026")
+    expect(within(sheet).getByLabelText("Net amount")).toHaveValue(10000)
+    expect(within(sheet).queryByText(/(more|less) than the hours/)).toBeNull()
+  })
+
+  it.each([
+    ["en", "To invoice €4,000.00 → €4,000.00 net · Provisional €0.00 → €5,000.00 · Unpaid"],
+    ["it", "Da fatturare 4.000,00 € → 4.000,00 € al netto · Provvisorio 0,00 € → 5.000,00 € · Non pagate"],
+  ] as const)("names the provisional amount an edit creates, when nothing else moves (%s)", async (locale, line) => {
+    hold(running({ fromMonth: null, yearMonth: "2026-09", amount: 10000 }))
+    const it_ = locale === "it"
+    const sheet = await open({ kind: "edit", invoiceId: "r" }, it_ ? "Fattura 18/2026" : "Invoice 18/2026", locale)
+    fireEvent.keyDown(within(sheet).getByRole("combobox", { name: it_ ? "A" : "To" }), { key: "Enter" })
+    fireEvent.click(await screen.findByRole("option", { name: it_ ? "ott 2026" : "Oct 2026" }))
+    await waitFor(() => expect((sheet.textContent ?? "").replace(/\u00a0/g, " ")).toContain(line))
+  })
+})
+
 describe("InvoiceSheet: Credit Note", () => {
   it("mirrors the invoice's VAT and stores both negative", async () => {
     const sheet = await open({ kind: "credit", invoiceId: "i9" }, "Credit Note for 9/2026")
@@ -488,7 +589,7 @@ describe("InvoiceSheet: Credit Note", () => {
 
 describe("amountParts", () => {
   const month = (yearMonth: string, logged: number, invoiced: number) =>
-    ({ yearMonth, logged, invoiced, partlyLogged: false }) as BillingMonth
+    ({ yearMonth, logged, invoiced, provisional: 0, covering: [], partlyLogged: false }) as unknown as BillingMonth
 
   it("says nothing more when the hours are the whole suggestion", () => {
     expect(amountParts([month("2026-09", 14000, 0)], 14000, "2026-10")).toBeNull()
@@ -504,6 +605,13 @@ describe("amountParts", () => {
     expect(amountParts([month("2026-10", 500, 0), month("2026-09", 1000, 0)], 400, "2026-10")).toBe(
       "Hours €1,000.00 − €600.00 covered by invoices on other months = €400.00",
     )
+  })
+})
+
+describe("amountParts with a provisional part", () => {
+  it("calls it provisional, not covered by invoices on other months", () => {
+    const month = { yearMonth: "2026-10", logged: 5000, invoiced: 3000, provisional: 2000, covering: [{ number: "5/2026" }], partlyLogged: false } as BillingMonth
+    expect(amountParts([month], 0, "2026-12")).toBe("Hours €5,000.00 − other invoices €3,000.00 − €2,000.00 provisional, to come from 5/2026 = €0.00")
   })
 })
 

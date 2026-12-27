@@ -277,7 +277,7 @@ export function DeadlinesShell() {
   if (gate) return gate
 
   // The strip sums everything; the search and the Source filter narrow the list and the calendar.
-  const next = nextDays(items, today)
+  const next = nextDays(items, today, 30, { invoices, engagements })
   const q = search.trim().toLowerCase()
   const shown = items.filter(
     (i) => (!source || i.source === source) && (!q || `${i.label} ${i.detail}`.toLowerCase().includes(q)),

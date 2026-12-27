@@ -9,6 +9,7 @@ import {
   closingEndDate,
   contractDays,
   contractEndDate,
+  isRunning,
   contractRemaining,
   contractUsage,
   countIn,
@@ -100,6 +101,18 @@ describe("engagement endMonth schema", () => {
 
   it.each(["2026-6-1", "2026-06", "2026-02-30", "2027-02-29"])("rejects endDate %j", (endDate) => {
     expect(updateEngagementSchema.safeParse({ endDate }).error?.issues[0].message).toBe("Invalid date: use YYYY-MM-DD")
+  })
+})
+
+describe("isRunning", () => {
+  it.each([
+    ["no end", { isActive: true, endMonth: null, endDate: null }, true],
+    ["its last day is today", { isActive: true, endMonth: "2026-12", endDate: "2026-12-16" }, true],
+    ["its last day has passed", { isActive: true, endMonth: "2026-12", endDate: "2026-12-15" }, false],
+    ["ended by month", { isActive: true, endMonth: "2026-11", endDate: null }, false],
+    ["closed by hand", { isActive: false, endMonth: null, endDate: null }, false],
+  ])("%s", (_, contract, running) => {
+    expect(isRunning(contract, "2026-12-16")).toBe(running)
   })
 })
 

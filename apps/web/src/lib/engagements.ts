@@ -323,6 +323,18 @@ export function engagementRateLabel(e: Rated): string {
   return `${decimal(perMonth)} ${per} × ${unit === "hour" ? `${eurShort(rate)}/h` : eur(rate)}`
 }
 
+/** The month a contract's terms are read at: this one, or its start month while it has not started. */
+export const termsMonth = (e: Pick<Engagement, "startMonth">, currentMonth: string): string =>
+  e.startMonth && e.startMonth > currentMonth ? e.startMonth : currentMonth
+
+/** The rate label at the rate in force, for a contract that already has a name to be told by. */
+export const currentRateLabel = (e: Rated & Pick<Engagement, "startMonth" | "amendments">, currentMonth: string): string => {
+  const dailyRate = rateAt(e, termsMonth(e, currentMonth))
+  const label = engagementRateLabel({ ...e, dailyRate })
+  // A day rate with cents keeps them: €550.50 is not €551. The hourly label already does.
+  return contractUnit(e) === "day" ? label.replace(eur(dailyRate), eurShort(dailyRate)) : label
+}
+
 /** The contract's name when it has one, otherwise its rate label. */
 export function engagementLabel(e: Rated & Pick<Engagement, "name">): string {
   return e.name?.trim() || engagementRateLabel(e)
@@ -368,6 +380,15 @@ export function contractEndDate(e: Pick<Engagement, "endMonth" | "endDate">): st
   if (!e.endMonth) return null
   if (e.endDate?.startsWith(e.endMonth)) return e.endDate
   return isoDate(endOfMonth(parseYearMonth(e.endMonth)))
+}
+
+/**
+ * Still counted as active: not closed by hand, and its last day not passed. Counts and monthly amounts
+ * read this; isActive alone still says what can be edited or closed, and the client's status.
+ */
+export function isRunning(e: Pick<Engagement, "isActive" | "endMonth" | "endDate">, today: string): boolean {
+  const end = contractEndDate(e)
+  return e.isActive && (end === null || end >= today)
 }
 
 /** The end fields for a last day (null = no end): every writer that sets a day writes both. */

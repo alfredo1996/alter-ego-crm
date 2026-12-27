@@ -1,6 +1,6 @@
 "use client"
 
-import { formatYearMonth } from "@alter-ego/kernel/dates"
+import { formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { ContentCard, stretchedLink } from "@alter-ego/ui/page/content-card"
 import { StatusDot } from "@alter-ego/ui/page/meta-row"
 import { StatusPill } from "@alter-ego/ui/page/status-pill"
@@ -21,7 +21,7 @@ import { useRef } from "react"
 
 import { ContractLink } from "@/components/entity-link"
 import { rateAt } from "@/lib/engagement-burndown"
-import { engagementLabel, engagementRateLabel } from "@/lib/engagements"
+import { currentRateLabel, engagementLabel, isRunning, termsMonth } from "@/lib/engagements"
 import { eurCents, isInvoiceOverdue, outstanding } from "@/lib/invoices"
 import { MEETING_HEALTH } from "@/lib/meetings"
 import { nextFollowUp, weightedMonthlyValue } from "@/lib/opportunities"
@@ -52,7 +52,7 @@ export function clientStatus(client: Pick<Client, "id" | "isActive">, engagement
 }
 
 /** A contract's € a month at plan: the rate in force this month (list_clients' formula). */
-export const monthlyAtPlan = (e: Engagement, yearMonth: string) => e.defaultDaysPerMonth * rateAt(e, yearMonth)
+export const monthlyAtPlan = (e: Engagement, yearMonth: string) => e.defaultDaysPerMonth * rateAt(e, termsMonth(e, yearMonth))
 
 const day = (date: string) => shortDay(new Date(`${date}T00:00:00`))
 /** Above the stretched title link: a link or button inside the card stays its own target. */
@@ -118,7 +118,7 @@ export function ClientCard({
   const titleId = `client-${client.id}`
   const currentMonth = format(new Date(), "yyyy-MM")
   const active = contracts
-    .filter((e) => e.isActive)
+    .filter((e) => isRunning(e, isoDate(new Date())))
     .sort((a, b) => monthlyAtPlan(b, currentMonth) - monthlyAtPlan(a, currentMonth))
   const main = active[0]
   const last = meetings[0]
@@ -231,7 +231,8 @@ export function ClientCard({
         {main ? (
           <>
             <ContractLink id={main.id} className="z-10 font-medium text-foreground">{engagementLabel(main)}</ContractLink>
-            {main.name?.trim() && ` · ${engagementRateLabel(main)}`}
+            {/* An unnamed contract's title is its signed rate: said again only once the rate has moved. */}
+            {(main.name?.trim() || rateAt(main, termsMonth(main, currentMonth)) !== main.dailyRate) && ` · ${currentRateLabel(main, currentMonth)}`}
             {" · "}
             {runsOut
               ? t(runsOut < currentMonth ? "clients.card.ranOut" : "clients.card.runsOut", { month: formatYearMonth(runsOut, "MMM yyyy") })

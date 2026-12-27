@@ -3,7 +3,7 @@
  * module's parts are absent from what a tool says, not only from what it lists.
  */
 import { setAppLanguage } from "@alter-ego/kernel/locale"
-import { subMonths, format } from "date-fns"
+import { addMonths, subMonths, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
@@ -63,5 +63,61 @@ describe("the replies stay English when the app is Italian", () => {
     setAppLanguage("it")
     const res = await call("get_month_end", { month: last })
     expect(res.summary).toMatch(new RegExp(`^${format(subMonths(new Date(), 1), "MMMM yyyy")}`))
+  })
+})
+
+describe("get_unbilled under an invoice still running", () => {
+  it("calls it provisional, from which invoice, and suggests no second one", async () => {
+    const thisMonth = format(new Date(), "yyyy-MM")
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    rows.getEngagements = [{ id: "k1", clientId: "c1", name: "Retainer", dailyRate: 500, vatApplicable: false, startMonth: null, endMonth: null, isActive: true }]
+    rows.getTimecards = [{ engagementId: "k1", date: `${last}-10`, hours: 80 }]
+    // €5,000 over last month and this one: an even share each, so €2,500 can still move back.
+    rows.getInvoices = [{ id: "i1", clientId: "c1", number: "5/2026", fromMonth: last, yearMonth: thisMonth, amount: 5000, vat: 0, createdAt: new Date() }]
+    const res = await call("get_unbilled")
+    expect(res.total).toBe(0)
+    expect(res.clients).toHaveLength(1)
+    expect(res.clients[0]).toMatchObject({ toInvoice: 0, provisional: 2500 })
+    expect(res.clients[0].months.find((m: { yearMonth: string }) => m.yearMonth === last)).toMatchObject({ yearMonth: last, unbilled: 0, provisional: 2500, provisionalFrom: ["5/2026"] })
+    expect(res.clients[0]).not.toHaveProperty("suggestions")
+    expect(res.summary).toMatch(/Provisional, not to invoice yet: Nordwind: €2,500\.00 to come from 5\/2026 \(.+\), final once \w+ \d{4} ends\./)
+  })
+})
+
+describe("list_clients and a contract past its last day", () => {
+  it("leaves it out of activeMonthly", async () => {
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    const k = { clientId: "c1", dailyRate: 500, startMonth: null, endDate: null, isActive: true }
+    rows.getEngagements = [
+      { ...k, id: "k1", defaultDaysPerMonth: 4, endMonth: null },
+      { ...k, id: "k2", defaultDaysPerMonth: 5, endMonth: last },
+    ]
+    rows.getOpportunities = []
+    expect((await call("list_clients")).clients[0].activeMonthly).toBe(2000)
+  })
+})
+
+describe("a contract past its last day or not started yet", () => {
+  beforeEach(() => {
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    rows.getOpportunities = []
+    rows.getMeetings = []
+    rows.getAllocations = []
+    rows.getTimecards = []
+  })
+  const k = { id: "k1", clientId: "c1", name: "Retainer", dailyRate: 500, defaultDaysPerMonth: 6, startMonth: null, endDate: null, endMonth: null, isActive: true }
+
+  it.each([
+    ["get_client", { client: "Nordwind" }, "Nordwind: 0 active contracts, 0 open opportunities."],
+    ["list_meetings", {}, "0 active contracts. No meetings."],
+  ])("%s does not count it as active", async (tool, input, summary) => {
+    rows.getEngagements = [{ ...k, endMonth: last }]
+    expect((await call(tool, input)).summary).toBe(summary)
+  })
+
+  it("list_clients prices one that starts later at its start month's rate", async () => {
+    const start = format(addMonths(new Date(), 2), "yyyy-MM")
+    rows.getEngagements = [{ ...k, startMonth: start, amendments: [{ from: start, dailyRate: 550, addedDays: null }] }]
+    expect((await call("list_clients")).clients[0].activeMonthly).toBe(3300)
   })
 })

@@ -1,9 +1,9 @@
 // @vitest-environment node
 /**
  * create_invoice, update_invoice and delete_invoice on the mock backend: what a Fatture in Cloud link locks,
- * and the duplicate number rule, which holds within a year.
+ * the duplicate number rule, which holds within a year, and the provisional amount an edit's preview names.
  */
-import { beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { __resetMockState } from "@/lib/backend/mock"
 import { getServerDb } from "@/lib/backend/server-db"
@@ -59,6 +59,26 @@ describe("an invoice in Fatture in Cloud", () => {
   it("can still be marked paid", async () => {
     expect((await call("mark_invoice_paid", { invoice: "14", paidDate: "2027-01-20" })).isError).toBe(false)
     expect((await call("update_invoice", { invoice: "14", paidDate: null, confirm: true })).isError).toBe(false)
+  })
+})
+
+describe("the preview of an edit that only moves what is provisional", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 16, 12) }))
+  afterEach(() => void vi.useRealTimers())
+
+  it("names it, never 'No balance or total moves'", async () => {
+    const beta = await db().createClient(USER, { name: "Beta" })
+    const contract = await db().createEngagement(USER, {
+      clientId: beta.id, name: "Retainer", dailyRate: 500, vatApplicable: false, defaultDaysPerMonth: 10, startMonth: "2026-11",
+    } as never)
+    for (const day of ["02", "03", "04", "05", "06", "09", "10", "11", "12", "13"]) {
+      await db().setTimecard(USER, { engagementId: contract.id, date: `2026-11-${day}`, hours: 8 } as never)
+    }
+    await db().createInvoice(USER, { clientId: beta.id, number: "5/2026", yearMonth: "2026-11", amount: 3000, vat: 0 })
+    // €5,000 worked, €3,000 invoiced. Over November and December half of it can still move back.
+    const { text } = await call("update_invoice", { invoice: "5/2026", fromMonth: "2026-11", yearMonth: "2026-12" })
+    expect(JSON.parse(text).summary).toContain("Provisional for Beta €0.00 → €1,500.00")
+    expect(text).not.toContain("No balance or total moves")
   })
 })
 

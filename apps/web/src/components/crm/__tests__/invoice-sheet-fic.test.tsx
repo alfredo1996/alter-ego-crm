@@ -193,6 +193,14 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
   })
 
+  it("calls a paid one never sent recorded by hand, sending it second", async () => {
+    const block = await open({ paidDate: new Date(2026, 10, 20) })
+    const send = await within(block).findByRole("button", { name: "Send to Fatture in Cloud" })
+    expect(send).toHaveClass("border-input", "bg-background")
+    expect(block).toHaveTextContent("Recorded by hand, not sent from here")
+    expect(block).not.toHaveTextContent("Not sent yet")
+  })
+
   it("is back to not sent when the document is gone there", async () => {
     answers.i1 = { state: "gone" }
     const block = await open({ fic: { documentId: 901, createdAt: at, sentAt: null } })

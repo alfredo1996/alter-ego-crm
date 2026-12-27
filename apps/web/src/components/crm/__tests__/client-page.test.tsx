@@ -265,6 +265,39 @@ const monthRow = (label: string) =>
 /** A figure's value: its label's next sibling (StatCard). */
 const figure = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).nextElementSibling
 
+describe("ClientPage billing, under an invoice still running", () => {
+  const saved = DATA.getInvoices
+  afterEach(() => void (DATA.getInvoices = saved))
+
+  it("says where August is to come from instead of offering to invoice it again", async () => {
+    // Aug-Sep invoiced in one go, read on 15 Sep: August's €500 short is provisional.
+    DATA.getInvoices = [invoice({ id: "q", clientId: "c1", number: "5/2026", fromMonth: "2026-08", yearMonth: "2026-09", amount: 1000, vat: 0 })]
+    await renderPage("c1", "Acme")
+    const line = "Provisional: €500.00 to come from 5/2026 (Aug–Sep 2026)"
+    expect(card("ready")).toHaveTextContent(line)
+    expect(card("ready")).toHaveTextContent("Final once September 2026 ends")
+    expect(card("ready")).not.toHaveTextContent("Ready to invoice€500.00")
+    expect(monthRow("Aug 2026")).toHaveTextContent(line)
+    expect(monthRow("Aug 2026")).not.toHaveTextContent("Invoiced5/2026")
+    // Nothing on the page calls August invoiced, and the total row agrees with the card.
+    expect(card("ready")).not.toHaveTextContent("Ended months are all invoiced")
+    expect(monthRow("Since August")).toHaveTextContent("€500.00 provisional")
+    expect(monthRow("Since August")).not.toHaveTextContent("All invoiced")
+  })
+
+  it("says both parts of a month a running invoice covers only in part", async () => {
+    // €600 over Aug-Sep: €300 can still move back onto August's €700 short.
+    DATA.getInvoices = [invoice({ id: "q", clientId: "c1", number: "5/2026", fromMonth: "2026-08", yearMonth: "2026-09", amount: 600, vat: 0 })]
+    await renderPage("c1", "Acme")
+    const line = "Provisional: €300.00 to come from 5/2026 (Aug–Sep 2026)"
+    expect(card("ready")).toHaveTextContent("€400.00")
+    expect(card("ready")).toHaveTextContent(line)
+    expect(monthRow("Aug 2026")).toHaveTextContent("€400.00 to invoice")
+    expect(monthRow("Aug 2026")).toHaveTextContent(line)
+    expect(monthRow("Since August")).toHaveTextContent("€400.00 still to invoice · €300.00 provisional")
+  })
+})
+
 describe("ClientPage billing, the month in progress", () => {
   const saved = { timecards: DATA.getTimecards, invoices: DATA.getInvoices }
   afterEach(() => {
@@ -294,6 +327,19 @@ describe("ClientPage billing, the month in progress", () => {
     expect(card("ready")).toHaveTextContent("Ready to invoice this monthSeptember is all invoicedSeptember 2026 · 8 h")
     expect(card("ready")).not.toHaveTextContent("€500.00")
     expect(within(card("ready")).queryByRole("button", { name: "Create Invoice" })).toBeNull()
+  })
+
+  it("never calls it all invoiced in the total row while this month's hours are open", async () => {
+    september()
+    await renderPage("c1", "Acme")
+    expect(monthRow("Since August")).toHaveTextContent("Ended months are all invoiced.")
+    expect(monthRow("Since August")).not.toHaveTextContent("All invoiced")
+  })
+
+  it("says no month has ended yet in the total row of a client that started this month", async () => {
+    await renderPage("c6", "Foxtrot")
+    expect(monthRow("Since September")).toHaveTextContent("No ended month logged yet.")
+    expect(monthRow("Since September")).not.toHaveTextContent("All invoiced")
   })
 
   it("offers only what a part invoice leaves", async () => {
@@ -806,7 +852,9 @@ describe("ClientPage with a collaborator on a contract", () => {
     DATA.getAssignments = [
       { id: "a1", userId: "u1", collaboratorId: "g", engagementId: "e5", dailyRate: 300, from: "2026-07", until: null, defaultDays: 2, monthDays: {}, createdAt: at, updatedAt: at },
     ]
-    DATA.getTimecards = [...(DATA.getTimecards as unknown[]), { ...hours("e5", "2026-07-11", 16), id: "e5_2026-07-11_g", collaboratorId: "g" }]
+    DATA.getTimecards = [...(DATA.getTimecards as unknown[]), { ...hours("e5", "2026-07-11", 16), id: "e5_2026-07-11_g", collaboratorId: "g" },
+      // Scheduled after today (15 Sep): neither used line counts it.
+      hours("e5", "2026-09-21", 8)]
   })
   afterAll(() => {
     DATA.getAssignments = added.assignments
@@ -936,4 +984,74 @@ it("stays on the client page after New Contract, with a way to open it", async (
   fireEvent.click(within(dialog).getByRole("button", { name: "Create Contract" }))
   expect(await screen.findByRole("link", { name: "Open Contract" })).toHaveAttribute("href", "/contracts/new-contract")
   expect(window.location.href).toBe(address)
+})
+
+describe("ClientPage contract terms and what still runs", () => {
+  const saved = DATA.getEngagements
+  afterEach(() => void (DATA.getEngagements = saved))
+  const step = (from: string, dailyRate: number) => ({ from, dailyRate, addedDays: null, lastDay: null, lastDayBefore: null, note: null })
+
+  it("prints the rate in force this month, then the next change", async () => {
+    DATA.getEngagements = [contract("e5", "c4", "Graph", { dailyRate: 500, startMonth: "2026-07", amendments: [step("2026-08", 550), step("2026-11", 600)] })]
+    await renderPage("c4", "Delta")
+    const terms = within(card("contracts")).getByRole("article")
+    expect(terms).toHaveTextContent("10 days/month × €550 · Time and materials, no cap · €600/day from Nov 2026")
+    expect(terms).not.toHaveTextContent("× €500")
+  })
+
+  it("leaves a contract past its last day out of the active count and the monthly amount", async () => {
+    DATA.getEngagements = [
+      contract("e1", "c1", "Platform"),
+      contract("e2", "c1", "Audit", { startMonth: "2026-06", endMonth: "2026-08" }),
+    ]
+    await renderPage("c1", "Acme")
+    const line = screen.getByText("a month at plan", { exact: false }).closest("div")!
+    expect(line).toHaveTextContent("1 active contract · €5,000.00 a month at plan")
+    // Not closed by hand: its card stays in the list, and says it ended.
+    const [platform, audit] = within(card("contracts")).getAllByRole("article")
+    expect(within(audit).getByText("Ended")).toBeInTheDocument()
+    expect(within(platform).queryByText("Ended")).toBeNull()
+    expect(card("contracts")).toHaveTextContent("1 active · 1 ended")
+  })
+
+  it("leaves a contract past its last day out of the days left", async () => {
+    DATA.getEngagements = [
+      contract("e1", "c1", "Platform", { contractedDays: 50 }),
+      contract("e2", "c1", "Audit", { contractedDays: 20, startMonth: "2026-06", endMonth: "2026-08" }),
+    ]
+    await renderPage("c1", "Acme")
+    // Platform alone: 50 days less the 2 worked in August. Audit's 20 went with its last day.
+    expect(figure("Days left on contracts")).toHaveTextContent(/^48 days$/)
+    expect(figure("Days left on contracts")?.nextElementSibling).toHaveTextContent(/^of 50/)
+  })
+
+  it("does not deny the day cap of a contract that has ended, still in the list below", async () => {
+    DATA.getEngagements = [contract("e2", "c1", "Audit", { contractedDays: 20, startMonth: "2026-06", endMonth: "2026-08" })]
+    await renderPage("c1", "Acme")
+    expect(figure("Days left on contracts")).toHaveTextContent(/^—$/)
+    expect(figure("Days left on contracts")?.nextElementSibling).toHaveTextContent(/^no running contract with a day cap$/)
+  })
+
+  it("prices a contract that starts later at its start month's rate", async () => {
+    DATA.getEngagements = [contract("e1", "c1", "Platform", { defaultDaysPerMonth: 6, startMonth: "2026-11", amendments: [step("2026-11", 550)] })]
+    await renderPage("c1", "Acme")
+    const line = screen.getByText("a month at plan", { exact: false }).closest("div")!
+    expect(line).toHaveTextContent("€3,300.00 a month at plan")
+    // That rate is where it starts, not a change to come.
+    const terms = within(card("contracts")).getByRole("article")
+    expect(terms).toHaveTextContent("6 days/month × €550")
+    expect(terms).not.toHaveTextContent("€550/day from")
+  })
+
+  it("says the rate in force of a contract with no name, titled by its signed rate", async () => {
+    DATA.getEngagements = [contract("e5", "c4", "", { name: null, dailyRate: 500, startMonth: "2026-07", amendments: [step("2026-08", 550)] })]
+    await renderPage("c4", "Delta")
+    expect(within(card("contracts")).getByRole("article")).toHaveTextContent("10 days/month × €550 ·")
+  })
+
+  it("keeps the cents of an amended rate", async () => {
+    DATA.getEngagements = [contract("e5", "c4", "Graph", { dailyRate: 500, startMonth: "2026-07", amendments: [step("2026-08", 550.5)] })]
+    await renderPage("c4", "Delta")
+    expect(within(card("contracts")).getByRole("article")).toHaveTextContent("10 days/month × €550.50 ·")
+  })
 })

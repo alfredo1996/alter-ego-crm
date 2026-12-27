@@ -185,6 +185,14 @@ export type BillingMonth = {
    */
   unbilled: number
   /**
+   * Net: what an invoice still running into the current month can move back onto this ended month
+   * once its shares are final. Not to invoice: it is not in unbilled or toInvoice. 0 when none. A month
+   * can hold both: what the invoice can never cover is in unbilled.
+   */
+  provisional: number
+  /** The running invoices `provisional` is to come from; [] when it is 0. */
+  covering: Invoice[]
+  /**
    * The client's first logged month came out ahead while a contract was already
    * running: hours start part-way, the invoice pays the whole month. Never
    * counts as ahead.
@@ -334,6 +342,8 @@ export function clientBilling(input: {
         invoices: monthInvoices,
         left,
         unbilled: 0,
+        provisional: 0,
+        covering: [],
         partlyLogged,
       }
     })
@@ -363,6 +373,41 @@ export function clientBilling(input: {
     }
   }
 
+  // What each running invoice can still move back is one amount for all its months: what passes it is worked and
+  // covered by nothing, so it is told now. Newest first, so that is told on the oldest, the month to invoice first.
+  const movable = new Map(invoices.filter((i) => i.yearMonth >= currentMonth).map((i) => [i, movableOf(i, currentMonth)]))
+  // And no more than the months not ended hold net: a credit note on them gives less back, and what this month has
+  // logged already keeps its part. Nor more than all of them can move together, credit notes off: one that shares
+  // only some of the ended months still counts against the rest.
+  // ponytail: what moves back onto a partly logged first month pays no other, yet counts here; with a credit note that
+  // part is told when the period ends. Take that month's surplus off the limit if it ever shows.
+  const runsTo = [...movable.keys()].filter((i) => i.amount > 0 && periodMonths(i)[0] < currentMonth).map((i) => i.yearMonth).sort().at(-1) ?? ""
+  const held = months.filter((m) => m.yearMonth >= currentMonth && m.yearMonth <= runsTo)
+  const together = [...movable].reduce((sum, [i, x]) => (periodMonths(i)[0] < currentMonth ? sum + x : sum), 0)
+  let limit = Math.max(0, Math.min(together, held.reduce((sum, m) => sum + m.invoiced, 0) - (held.find((m) => m.yearMonth === currentMonth)?.logged ?? 0)))
+  for (const m of [...open].reverse()) {
+    // The invoice that starts latest gives first: an older month can take only from one that reaches it.
+    const running = m.invoices.filter((i) => movable.has(i)).sort((a, b) => periodMonths(b)[0].localeCompare(periodMonths(a)[0]))
+    // A running credit note takes its own share off.
+    const room = Math.max(0, Math.min(limit, running.reduce((sum, i) => sum + movable.get(i)!, 0)))
+    const told = round2(m.unbilled - room)
+    // A cent is the shares' rounding, not work left over.
+    const provisional = told <= 0.01 ? m.unbilled : round2(room)
+    if (provisional <= 0) continue
+    const covering: Invoice[] = []
+    let rest = provisional
+    for (const i of running) {
+      const part = Math.min(rest, movable.get(i)!)
+      if (part < 0.005) continue
+      covering.push(i)
+      movable.set(i, movable.get(i)! - part)
+      rest -= part
+    }
+    limit -= provisional
+    if (covering.length === 0) continue
+    Object.assign(m, { provisional, covering, unbilled: round2(m.unbilled - provisional) })
+  }
+
   const current = months.find((m) => m.yearMonth === currentMonth)
   return {
     clientId,
@@ -372,6 +417,30 @@ export function clientBilling(input: {
     thisMonth: current?.logged ?? 0,
     thisMonthHours: current?.hours ?? 0,
   }
+}
+
+/** The most a running invoice can move back: the months not ended yet each hold an even share, and if they log nothing it all comes back. */
+function movableOf(invoice: Invoice, currentMonth: string): number {
+  const period = periodMonths(invoice)
+  return (invoice.amount * period.filter((ym) => ym >= currentMonth).length) / period.length
+}
+
+/** What is provisional over these months, and the invoices it is to come from, once each. */
+export function provisionalOf(months: { provisional: number; covering: Invoice[] }[]): { amount: number; covering: Invoice[] } {
+  return {
+    amount: round2(months.reduce((sum, m) => sum + m.provisional, 0)),
+    covering: [...new Set(months.flatMap((m) => m.covering))],
+  }
+}
+
+/** "5/2026 (Oct–Dec 2026), 6/2026 (Dec 2026)". */
+export function coveringLabel(invoices: Invoice[]): string {
+  return invoices.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
+}
+
+/** The last month these running invoices cover, when a provisional amount turns final. */
+export function coveredUntil(invoices: Invoice[]): string {
+  return invoices.map((i) => i.yearMonth).sort().at(-1)!
 }
 
 /**
@@ -396,7 +465,7 @@ export type ContractBilling = {
    * Month → the contract's share of that month's invoiced, and of what it still holds to invoice.
    * `clientUnbilled` is the whole client's, which is what an invoice for the month starts from.
    */
-  months: Map<string, { invoiced: number; unbilled: number; clientUnbilled: number }>
+  months: Map<string, { invoiced: number; unbilled: number; clientUnbilled: number; provisional: number; covering: Invoice[] }>
   /** The invoices with a share on the contract, newest period first: `part` is this contract's net share. */
   bills: { invoice: Invoice; part: number }[]
 }
@@ -448,12 +517,14 @@ export function contractBilling(input: {
 
   const months: ContractBilling["months"] = new Map()
   const at = (yearMonth: string) => {
-    const m = months.get(yearMonth) ?? { invoiced: 0, unbilled: 0, clientUnbilled: 0 }
+    const m = months.get(yearMonth) ?? { invoiced: 0, unbilled: 0, clientUnbilled: 0, provisional: 0, covering: [] }
     months.set(yearMonth, m)
     return m
   }
   for (const m of billing.months) {
     if (m.unbilled > 0) Object.assign(at(m.yearMonth), { unbilled: share(m.unbilled, m.yearMonth), clientUnbilled: m.unbilled })
+    const provisional = m.provisional > 0 ? share(m.provisional, m.yearMonth) : 0
+    if (provisional > 0) Object.assign(at(m.yearMonth), { provisional, covering: m.covering })
   }
   const bills: ContractBilling["bills"] = []
   for (const invoice of [...invoices].sort((a, b) => b.yearMonth.localeCompare(a.yearMonth) || b.createdAt.getTime() - a.createdAt.getTime())) {
@@ -481,6 +552,8 @@ export type AmendmentEffects = {
   invoicedRepriced: { yearMonth: string; invoiced: number; delta: number }[]
   /** How toInvoice moves: positive = a top-up to invoice, negative = invoiced ahead, a credit note. */
   toInvoiceDelta: number
+  /** How what running invoices can still cover moves, when it does: not to invoice until their period ends. */
+  provisionalDelta?: number
   /** Months from the current one to the end the budget still caps. Only when the end or the days change. */
   cappedAhead: string[]
   /** Months before `from` with more hours logged than the plan bills. Only when days are added. */
@@ -536,6 +609,7 @@ export function amendmentEffects(input: {
     })
   const was = bill(before)
   const now = bill(after)
+  const provisionalDelta = round2(provisionalOf(now.months).amount - provisionalOf(was.months).amount)
   const end = after.endMonth
   // One walk from this month to the end, or to a month invoiced further ahead, the lead
   // from the contract's start included.
@@ -597,6 +671,9 @@ export function amendmentEffects(input: {
         : `${head}, with no hours or planned ${unitNoun(unit)} on this contract yet: its hours will be priced ${at}.`
     }
     const rest = m.left ?? 0
+    // A cut that leaves what is to invoice alone comes off the provisional part.
+    const wasIn = was.months.find((x) => x.yearMonth === m.yearMonth)
+    const offProvisional = !!wasIn && m.provisional < wasIn.provisional && m.unbilled >= wasIn.unbilled
     const change = s
       ? delta > 0
         ? rest > 0
@@ -604,17 +681,20 @@ export function amendmentEffects(input: {
           : s("amend.warning.lessAhead", { amount: eurShort(delta) })
         : rest < 0
           ? s("amend.warning.credit", { amount: eurShort(-delta), rest: eurShort(-rest) })
-          : s("amend.warning.less", { amount: eurShort(-delta) })
+          : s(offProvisional ? "amend.warning.lessProvisional" : "amend.warning.less", { amount: eurShort(-delta) })
       : delta > 0
         ? rest > 0
           ? `${eurShort(delta)} more to invoice (a top-up)`
           : `${eurShort(delta)} less invoiced ahead`
         : rest < 0
           ? `${eurShort(-delta)} less, so ${eurShort(-rest)} reads as invoiced ahead: issue a credit note, or it comes off your next invoice suggestion`
-          : `${eurShort(-delta)} less to invoice`
+          : `${eurShort(-delta)} less ${offProvisional ? "provisional" : "to invoice"}`
+    // Under a running invoice part of the month is not to invoice yet, the rise first of all.
+    const until = m.provisional > 0 ? { amount: eurShort(m.provisional), runsTo: mon(coveredUntil(m.covering)) } : null
+    const later = !until ? "" : s ? s("amend.warning.provisional", until) : `, with ${until.amount} of the month provisional until ${until.runsTo} ends`
     return s
-      ? s("amend.warning.worked", { head, qty: countIn(round2(dayCount), unit), at, change, settled: rest === 0 ? "yes" : "no" })
-      : `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${rest === 0 ? ": it is settled" : ""}.`
+      ? s("amend.warning.worked", { head, qty: countIn(round2(dayCount), unit), at, change: `${change}${later}`, settled: rest === 0 ? "yes" : "no" })
+      : `${head}; this contract's ${countIn(round2(dayCount), unit)} there ${at}: ${change}${later}${rest === 0 ? ": it is settled" : ""}.`
   })
 
   const daysBefore = contractDays(before)
@@ -704,6 +784,8 @@ export function amendmentEffects(input: {
   return {
     invoicedRepriced,
     toInvoiceDelta: round2((now.toInvoice ?? 0) - (was.toInvoice ?? 0)),
+    // A rise under a running invoice is still a top-up, told once its period ends.
+    ...(provisionalDelta !== 0 && { provisionalDelta }),
     cappedAhead,
     cappedWithHours,
     daysLeftAtEnd,

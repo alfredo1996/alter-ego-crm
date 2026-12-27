@@ -109,7 +109,7 @@ const CASES = [
     ],
     sections: [
       "Ore a confronto con il fatturato · netto, IVA esclusa", "Da fatturare", "2 fatture · 96 h", "Dalle ore dei mesi conclusi.", "2.600,00 € netti + IVA 572,00 €", "Crea fattura",
-      "MeseOreValore oreFatturatoStato", "In corso", "Non ancora", "2.600,00 € da fatturare", "7/2026 scaduta", "Da luglio", "4.680,00 € ancora da fatturare",
+      "MeseOreValore oreFatturatoStato", "In corso", "Non ancora", "2.600,00 € da fatturare", "7/2026 scaduta", "Da luglio", "3.640,00 € ancora da fatturare",
       "16 h · 1.040,00 € lavorate · 0,00 € fatturati",
       "1 · aprine una per modificarla o emettere una nota di credito", "Tutte le fatture",
       "1 aperta · 1 completata", "Aggiungi attività", "In ritardo · 10 set", "Da fare", "Mostra attività completate (1)",
@@ -153,7 +153,7 @@ const CASES = [
     ],
     sections: [
       "Hours against what you invoiced · net, before VAT", "Ready to invoice", "2 invoices · 96 h", "From the hours in ended months.", "€2,600.00 net + VAT €572.00", "Create Invoice",
-      "MonthHoursHours valueInvoicedStatus", "In progress", "Not yet", "€2,600.00 to invoice", "7/2026 overdue", "Since July", "€4,680.00 still to invoice",
+      "MonthHoursHours valueInvoicedStatus", "In progress", "Not yet", "€2,600.00 to invoice", "7/2026 overdue", "Since July", "€3,640.00 still to invoice",
       "16 h · €1,040.00 worked · €0.00 invoiced",
       "1 · open one to edit it or issue a credit note", "All Invoices",
       "1 open · 1 done", "Add Task", "Overdue · 10 Sep", "To do", "Show Done Tasks (1)",

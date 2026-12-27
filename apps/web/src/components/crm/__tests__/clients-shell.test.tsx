@@ -144,6 +144,32 @@ describe("the Clients page", () => {
     expect(line).toHaveTextContent("6 open tasks")
   })
 
+  it("counts no monthly amount for a contract past its last day", async () => {
+    DATA.getEngagements = (DATA.getEngagements as { id: string }[]).map((e) => (e.id === "support" ? { ...e, endMonth: "2026-09" } : e))
+    await show()
+    const line = screen.getByText("a month at plan", { exact: false }).closest("div")!
+    expect(line).toHaveTextContent("2 active contracts · €8,660.00 a month at plan")
+    expect(card("Vela Analytics Srl")).toHaveTextContent("No active contract")
+    expect(within(card("Vela Analytics Srl")).queryByText("Monthly")).toBeNull()
+  })
+
+  it("names the main contract with the rate in force this month", async () => {
+    DATA.getEngagements = (DATA.getEngagements as { id: string }[]).map((e) =>
+      e.id === "retainer" ? { ...e, amendments: [{ from: "2026-08", dailyRate: 550, addedDays: null }, { from: "2027-01", dailyRate: 600, addedDays: null }] } : e,
+    )
+    await show()
+    expect(card("Lumen Srl")).toHaveTextContent("Retainer · 10 days/month × €550 · no end date")
+  })
+
+  it("says an unnamed contract's rate again once it has moved, priced from its start month", async () => {
+    DATA.getEngagements = [
+      contract("retainer", "lumen", "", { dailyRate: 500, defaultDaysPerMonth: 6, startMonth: "2026-11", amendments: [{ from: "2026-11", dailyRate: 550, addedDays: null }] }),
+    ]
+    await show()
+    expect(card("Lumen Srl")).toHaveTextContent("6 days/month × €500 · 6 days/month × €550 · no end date")
+    expect(card("Lumen Srl")).toHaveTextContent("€3,300.00")
+  })
+
   it("draws a client as a card: contact, status, the name as its link, the last meeting, the main contract", async () => {
     await show()
     expect(cards()).toEqual(["Lumen Srl", "Nordwind Retail S.p.A.", "Orto Foods Srl", "Vela Analytics Srl", "Ostwind Foods"])

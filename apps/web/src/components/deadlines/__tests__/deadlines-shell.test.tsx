@@ -187,6 +187,12 @@ describe("the Deadlines list", () => {
     expect(strip).toHaveTextContent("15 Oct – 14 Nov")
   })
 
+  it("takes an open credit note with no due date off what is to collect", async () => {
+    DATA.getInvoices = [...(DATA.getInvoices as Invoice[]), invoice({ id: "n1", clientId: "c1", number: "NC 1/2026", amount: -500, vat: -110 })]
+    await show()
+    expect(region("Next 30 days")).toHaveTextContent("To collect+€6,222.002 invoices")
+  })
+
   it("takes the Overdue link to the overdue rows from the calendar, and past a search that hid them", async () => {
     await show()
     const overdueLink = () => within(region("Next 30 days")).getByRole("link", { name: /^Overdue/ })

@@ -25,7 +25,7 @@ import {
   type AllocationCell,
   type RevenueSource,
 } from "@/lib/engagement-burndown"
-import { contractDays, contractUnit, engagementLabel, HOURS_PER_DAY, hoursToDays, inContractUnit, perDay, toContractUnit } from "@/lib/engagements"
+import { contractDays, contractUnit, engagementLabel, HOURS_PER_DAY, hoursToDays, inContractUnit, perDay, termsMonth, toContractUnit } from "@/lib/engagements"
 import { fileIdOf } from "@/lib/invoice-files"
 import {
   clientBilling,
@@ -670,16 +670,16 @@ export function assertFitsMonth(daysPerMonth: number, unit: Unit): void {
 /**
  * A contract's terms as a reply carries them, in its own unit. A day contract keeps the
  * day keys it always had; an hourly one says hourlyRate, the hours and rateNow in €/h,
- * so a reader never takes 75 for a day rate.
+ * so a reader never takes 75 for a day rate. rateNow of a contract not started yet is its start month's.
  */
 export function contractTerms(
-  e: Parameters<typeof toContractUnit>[0] & Parameters<typeof contractDays>[0] & Parameters<typeof rateAt>[0],
+  e: Parameters<typeof toContractUnit>[0] & Parameters<typeof contractDays>[0] & Parameters<typeof rateAt>[0] & Parameters<typeof termsMonth>[0],
   month: string,
 ) {
   const unit = contractUnit(e)
   const t = toContractUnit(e)
   const budget = contractDays(e)
-  const rateNow = round2(rateAt(e, month) / perDay(unit))
+  const rateNow = round2(rateAt(e, termsMonth(e, month)) / perDay(unit))
   const budgetInUnit = budget === null ? null : round2(budget * perDay(unit))
   return unit === "hour"
     ? { unit, hourlyRate: t.rate, rateNow, defaultHoursPerMonth: t.perMonth, contractedHours: t.contracted, budgetHours: budgetInUnit }
@@ -1189,7 +1189,9 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
     const e = engagements.find((c) => c.id === i.ref)
     if (!e) continue
     if (i.kind === "hours_outside") {
-      out.set(i, [{ app: `In the app only: Clients → ${clientName(e.clientId)}, the contract's start month. No tool sets it.` }])
+      out.set(i, [
+        { tool: "update_engagement", args: { engagementId: e.id }, note: "startMonth: the month of the first hours, once the owner confirms it. The months from then on take the contract's days per month, and a signed budget is spent from there: call get_month_end again." },
+      ])
       continue
     }
     const plan = { client: clientName(e.clientId), engagementId: e.id, month, mode: "set" }
@@ -1219,7 +1221,8 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
   for (const clientId of new Set(invoiceItems.map((i) => i.ref ?? ""))) {
     const b = billed.get(clientId)
     if (!b) continue
-    const open = b.months.filter((m) => m.yearMonth <= month && m.unbilled > 0).reverse()
+    // As month-end.ts lists them: a provisional month holds its place.
+    const open = b.months.filter((m) => m.yearMonth <= month && (m.unbilled > 0 || m.provisional > 0)).reverse()
     const client = clientName(clientId)
     invoiceItems
       .filter((i) => i.ref === clientId)

@@ -1,5 +1,6 @@
 "use client"
 
+import { isoDate } from "@alter-ego/kernel/dates"
 import { formatList } from "@alter-ego/kernel/locale"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { FilterBar } from "@alter-ego/ui/page/filter-bar"
@@ -37,6 +38,7 @@ import { useSolutions } from "@/hooks/use-solutions"
 import { useTasks } from "@/hooks/use-tasks"
 import { useTimecards } from "@/hooks/use-timecards"
 import { computeBurnDown, toRevenueSources } from "@/lib/engagement-burndown"
+import { isRunning } from "@/lib/engagements"
 import { contractUsage, runOutMonth } from "@/lib/engagements"
 import { clientDeletionBlock, eurCents, invoiceClientId, isInvoiceOverdue, outstanding } from "@/lib/invoices"
 import { sortMeetings } from "@/lib/meetings"
@@ -209,7 +211,7 @@ export function ClientsShell() {
   const openTasks = tasks.filter((task) => !task.isDone)
   const refused = deletingClient ? clientDeletionBlock(invoicesOf(deletingClient.id)) : null
   // The line on top counts the whole book; the search and the tabs narrow the cards only.
-  const active = engagements.filter((e) => e.isActive)
+  const active = engagements.filter((e) => isRunning(e, isoDate(new Date())))
   // Summed per client, as each card's Unpaid: a credit note nets within its own client.
   const owed = clients.reduce((sum, c) => sum + outstanding(invoicesOf(c.id)), 0)
   const overdue = invoices.filter((i) => isInvoiceOverdue(i)).length

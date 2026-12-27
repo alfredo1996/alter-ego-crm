@@ -9,8 +9,8 @@ import { differenceInCalendarMonths } from "date-fns"
 import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { loggedDays, marginTable } from "@/lib/assignments"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
-import { contractDays, contractEndDate, contractRemaining, contractUnit, contractUsage, inContractUnit, planGap, runOutMonth, unitNoun } from "@/lib/engagements"
-import { contractBilling, monthRun } from "@/lib/invoices"
+import { contractDays, contractRemaining, contractUnit, contractUsage, inContractUnit, isRunning, planGap, runOutMonth, unitNoun } from "@/lib/engagements"
+import { contractBilling, monthRun, provisionalOf } from "@/lib/invoices"
 import { plannableSources } from "@/lib/projections"
 import { planCells, WHOLE_PLAN_MONTHS } from "@/lib/timecards"
 import { english, say, type Translator } from "@/lib/translate"
@@ -144,10 +144,9 @@ export function contractFigures(input: {
   const total = contractDays(e)
   const usage = contractUsage({ engagement: e, timecards: input.timecards, cells: burn?.cells ?? [], today })
   const used = loggedDays(worked, e.id)
-  const endDate = contractEndDate(e)
   const state: ContractState = !e.isActive
     ? "closed"
-    : endDate !== null && endDate < today
+    : !isRunning(e, today)
       ? "ended"
       : e.startMonth !== null && e.startMonth > currentMonth
         ? "future"
@@ -155,7 +154,7 @@ export function contractFigures(input: {
 
   // From the first month anything says something about the contract to the last one.
   const logged = own.map((t) => t.date.slice(0, 7))
-  const billed = [...billing.months].filter(([, m]) => m.invoiced !== 0 || m.unbilled !== 0).map(([ym]) => ym)
+  const billed = [...billing.months].filter(([, m]) => m.invoiced !== 0 || m.unbilled !== 0 || m.provisional !== 0).map(([ym]) => ym)
   const stored = allocations.filter((a) => a.engagementId === e.id && a.days > 0).map((a) => a.yearMonth)
   const starts = [...(e.startMonth ? [e.startMonth] : []), ...logged, ...billed, ...stored].sort()
   const first = starts[0] ?? currentMonth
@@ -284,6 +283,8 @@ export function contractFigures(input: {
     toInvoice: sum.toInvoice,
     invoiced: sum.invoiced,
     bills: billing.bills,
+    /** This contract's part of what running invoices can still cover: not in toInvoice. */
+    provisional: provisionalOf([...billing.months.values()]),
     /** The ended months still holding something of this contract's, oldest first. */
     due: months
       .filter((m) => m.toInvoice > 0)

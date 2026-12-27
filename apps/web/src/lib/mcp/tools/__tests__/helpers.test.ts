@@ -13,6 +13,7 @@ import {
   appendNote,
   bookFigures,
   capacityForMonths,
+  contractTerms,
   costCentreLabel,
   figureChanges,
   figureLine,
@@ -383,6 +384,9 @@ describe("appendNote", () => {
 })
 
 describe("allocatedDaysForMonth", () => {
+  // The clock sits on the months asked: a contract with no start has no days in a past one.
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 7, 15)))
+  afterEach(() => void vi.useRealTimers())
   const engagements = [
     engagement("e1", { defaultDaysPerMonth: 10 }),
     engagement("e2", { defaultDaysPerMonth: 8, startMonth: "2026-09" }),
@@ -419,6 +423,8 @@ describe("allocatedDaysForMonth", () => {
 })
 
 describe("capacityForMonths", () => {
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 4, 15)))
+  afterEach(() => void vi.useRealTimers())
   const engagements = [engagement("e1", { defaultDaysPerMonth: 15 })]
 
   it("defaults availableDays to the weekday count", () => {
@@ -467,6 +473,8 @@ describe("capacityForMonths", () => {
 // kept taking days — and raising overbooking warnings — in months the plan does not bill.
 // "was" values are from before the fix.
 describe("capacity reads the plan (#159)", () => {
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 8, 15)))
+  afterEach(() => void vi.useRealTimers())
   const acme = [client("c1", "Acme")]
   const spent = (contractedDays: number) => [
     engagement("A", { dailyRate: 500, contractedDays, startMonth: "2026-06" }),
@@ -1191,11 +1199,13 @@ describe("monthEndNext", () => {
     })
   })
 
-  it("points at the app where no tool can fix it: hours before the contract's start month", () => {
+  it("moves the start month of a contract with hours before it", () => {
     const early = { ...data, timecards: [...data.timecards, ...hours("e1", "2026-08", 2)] }
     const m = monthEndChecklist(early, "2026-08", TODAY)
     const outside = m.steps.hours.items.find((i) => i.kind === "hours_outside")!
-    expect(monthEndNext(m, early, TODAY).get(outside)).toEqual([{ app: "In the app only: Clients → Lumen Srl, the contract's start month. No tool sets it." }])
+    expect(monthEndNext(m, early, TODAY).get(outside)).toEqual([
+      { tool: "update_engagement", args: { engagementId: "e1" }, note: "startMonth: the month of the first hours, once the owner confirms it. The months from then on take the contract's days per month, and a signed budget is spent from there: call get_month_end again." },
+    ])
   })
 })
 
@@ -1279,6 +1289,19 @@ describe("planMonths", () => {
 
   it("a payment of no estimate moves its own month", () => {
     expect(planMonths([at("2026-04-10", null)], [quarterly])).toEqual(["2026-04"])
+  })
+})
+
+describe("contractTerms", () => {
+  it("reads the rate of a contract not started yet at its start month, as list_clients does", () => {
+    const e = {
+      dailyRate: 500, defaultDaysPerMonth: 6, contractedDays: null, startMonth: "2027-02",
+      amendments: [{ from: "2027-02", dailyRate: 550, addedDays: null, lastDay: null, lastDayBefore: null, note: null }],
+    }
+    expect(contractTerms(e, "2026-12")).toMatchObject({ dailyRate: 500, rateNow: 550 })
+    // Started: the month asked.
+    expect(contractTerms({ ...e, startMonth: "2026-10" }, "2026-12").rateNow).toBe(500)
+    expect(contractTerms({ ...e, startMonth: "2026-10" }, "2027-02").rateNow).toBe(550)
   })
 })
 

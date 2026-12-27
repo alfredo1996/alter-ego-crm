@@ -2,7 +2,7 @@ import { parseYearMonth, weekdaysInMonth } from "@alter-ego/kernel/dates"
 import { addMonths, differenceInCalendarMonths, format } from "date-fns"
 
 import { liveAssignments, onContract, plannedIn } from "@/lib/assignment-plan"
-import { resolveAllocationGrid, toRevenueSources } from "@/lib/engagement-burndown"
+import { toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { english, type Translator } from "@/lib/translate"
 
 import type { Allocation, Assignment, CapacityDoc, Collaborator, Engagement } from "@/types"
@@ -88,16 +88,16 @@ function allocatedDays(
   const live = liveAssignments(people.assignments ?? [], people.collaborators ?? [])
   const sources = toRevenueSources({ engagements, opportunities: [], clients: [], scenario: "committed" })
   const stored = new Set(allocations.map((a) => `${a.engagementId}:${a.yearMonth}`))
-  // Walked from this month when the window starts later: the Plan's origin (a contract with no start
-  // and no row before the walk would otherwise get a fresh budget in every future month, #159).
+  // Walked from this month wherever the window starts, as planCells does: a contract with no start and no
+  // row would otherwise spend its budget from a different first month in each figure (#159). walkGrid
+  // still returns the past months of the contracts that have a start.
   const thisMonth = format(new Date(), "yyyy-MM")
-  const origin = from < thisMonth ? from : thisMonth
   const last = format(addMonths(parseYearMonth(from), months - 1), "yyyy-MM")
-  const cells = resolveAllocationGrid({
+  const cells = walkGrid({
     sources,
     allocations,
-    fromMonth: origin,
-    months: differenceInCalendarMonths(parseYearMonth(last), parseYearMonth(origin)) + 1,
+    fromMonth: thisMonth,
+    months: differenceInCalendarMonths(parseYearMonth(last), parseYearMonth(thisMonth)) + 1,
   }).filter((c) => c.yearMonth >= from)
   const byMonth = new Map<string, number>()
   for (const c of cells) {

@@ -105,8 +105,8 @@ export function FicBlock(props: Props) {
   const elsewhere = document.data?.state === "other_company"
   const otherCompany = <p className="text-sm">{t("invoices.fic.otherCompany")}</p>
 
-  const button = (step: "review" | "confirm", label: string) => (
-    <Button type="button" size="lg" className="self-start" disabled={dirty} onClick={() => setDialog(step)}>
+  const button = (step: "review" | "confirm", label: string, variant?: "outline") => (
+    <Button type="button" variant={variant} size="lg" className="self-start" disabled={dirty} onClick={() => setDialog(step)}>
       {label}
     </Button>
   )
@@ -165,10 +165,12 @@ export function FicBlock(props: Props) {
       </>
     )
   } else {
+    // Paid and never sent: issued by hand, so sending would make a second e-invoice for it.
+    const byHand = invoice.paidDate !== null
     body = (
       <>
-        <p className="text-sm">{t("invoices.fic.notSent")}</p>
-        {button("review", t("invoices.fic.send"))}
+        <p className="text-sm">{byHand ? t("invoices.sdi.byHand") : t("invoices.fic.notSent")}</p>
+        {button("review", t("invoices.fic.send"), byHand ? "outline" : undefined)}
       </>
     )
   }

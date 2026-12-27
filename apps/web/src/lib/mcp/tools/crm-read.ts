@@ -27,9 +27,11 @@ import {
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
-import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, runOutMonth, toContractUnit } from "@/lib/engagements"
+import { contractEndDate, contractUnit, contractUsage, engagementLabel, hoursToDays, inContractUnit, isRunning, runOutMonth, termsMonth, toContractUnit } from "@/lib/engagements"
 import {
   clientBilling,
+  coveredUntil,
+  provisionalOf,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
@@ -107,7 +109,7 @@ import { companyDeadlineKindSchema, setTimecardSchema, SOLUTION_SECTIONS, soluti
 
 import type { CashRow } from "@/lib/cash-book"
 import type { StepKey } from "@/lib/month-end"
-import type { MeetingHealth, Opportunity } from "@/types"
+import type { Invoice, MeetingHealth, Opportunity } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
@@ -116,6 +118,12 @@ const JOURNAL_LATEST = 10
 /** What one list_work reply holds at most: past this it stops and says how to get the rest. */
 const WORK_REPLY_CHARS = 30_000
 const WORK_HOUR_ROWS = 60
+
+/** What running invoices can still cover, as get_unbilled and get_engagement say it. */
+function toCome(amount: number, covering: Invoice[]): string {
+  const by = covering.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")
+  return `${eurCents(amount)} to come from ${by}, final once ${formatYearMonth(coveredUntil(covering))} ends`
+}
 
 /** How many worked days get_engagement returns; list_time has them all. */
 const ENGAGEMENT_LAST_DAYS = 10
@@ -156,7 +164,7 @@ export function registerCrmReadTools(server: McpServer): void {
       title: "List Clients",
       description:
         "Lists CRM clients with their monthly contract value (€/month from active engagements, at the day rate " +
-        "in force this month) and " +
+        "in force this month, or at the start month's for a contract not started yet) and " +
         "open opportunity count. Use to find a client's exact name/id before other calls, or to answer " +
         "'which clients do I have?'.",
       inputSchema: z.object({ includeArchived: z.boolean().optional() }),
@@ -178,8 +186,8 @@ export function registerCrmReadTools(server: McpServer): void {
           isActive: c.isActive,
           // clients-shell.tsx formula, deliberately unrounded: the rate in force this month
           activeMonthly: engagements
-            .filter((e) => e.clientId === c.id)
-            .reduce((s, e) => s + e.defaultDaysPerMonth * rateAt(e, thisMonth), 0),
+            .filter((e) => e.clientId === c.id && isRunning(e, isoDate(new Date())))
+            .reduce((s, e) => s + e.defaultDaysPerMonth * rateAt(e, termsMonth(e, thisMonth)), 0),
           openOpportunities: opportunities.filter((o) => o.clientId === c.id).length,
         }))
         return ok({ summary: `${plural(rows.length, "client", "clients")}.`, clients: rows })
@@ -268,6 +276,7 @@ export function registerCrmReadTools(server: McpServer): void {
             `${engagementLabel(e)} (${client}): ${f.state}, ${used}.` +
             (status.health ? ` Health ${status.health} since ${status.healthAsOf}.` : "") +
             (accounting && f.toInvoice > 0 ? ` To invoice: ${money(f.toInvoice, "EUR")}.` : "") +
+            (accounting && f.provisional.amount > 0 ? ` Provisional, not to invoice yet: ${toCome(f.provisional.amount, f.provisional.covering)}.` : "") +
             (openTasks.length ? ` ${plural(openTasks.length, "open task", "open tasks")}.` : "") +
             threads.said +
             unfiled,
@@ -298,6 +307,7 @@ export function registerCrmReadTools(server: McpServer): void {
             cost: f.cost,
             margin: f.margin,
             ...(accounting && { invoiced: f.invoiced, toInvoice: f.toInvoice }),
+            ...(accounting && f.provisional.amount > 0 && { provisional: f.provisional.amount, provisionalFrom: f.provisional.covering.map((i) => i.number) }),
           },
           months: f.months.map(({ invoiced, toInvoice, ...m }) => ({
             ...m,
@@ -353,7 +363,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "end month, lastDay — the last day hours can be logged — and exhaustion month: null once the days worked pass the budget), open opportunities, and recent explicit month allocations. " +
         "Each contract carries its status (health green/yellow/red, from its latest meeting that " +
         "states one; healthAsOf is the day it was stated) and lastMeetingDate; list_meetings has the " +
-        "calls. dailyRate and contractedDays are the signed terms; rateNow is the day rate in force this month, " +
+        "calls. dailyRate and contractedDays are the signed terms; rateNow is the day rate in force this month (the start month's before the contract starts), " +
         "budgetDays the signed days plus every amendment's, and amendments (when there are any) lists the dated " +
         "changes as recorded (from, dailyRate, addedDays, lastDay, note): what each addendum said. " +
         "A contract signed in hours (unit \"hour\") says hourlyRate, defaultHoursPerMonth, contractedHours and " +
@@ -400,7 +410,7 @@ export function registerCrmReadTools(server: McpServer): void {
         )
 
         return ok({
-          summary: `${client.name}: ${plural(own.filter((e) => e.isActive).length, "active contract", "active contracts")}${
+          summary: `${client.name}: ${plural(own.filter((e) => isRunning(e, today)).length, "active contract", "active contracts")}${
             alarms.length ? ` (${alarms.join(", ")})` : ""
           }, ${plural(
             opportunities.filter((o) => o.clientId === client.id && isOpen(o)).length,
@@ -710,6 +720,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "The current month is partial ('current': true), not in toInvoice and never unbilled. A client with " +
         "hoursLogged false was never logged: say so rather than calling it invoiced; notLogged names the active " +
         "contracts with no hours. Hours dated after today (scheduled with log_time) count from their day on. " +
+        "provisional: what an invoice still running into this month may yet cover, not to invoice until its period ends. " +
         "Months not yet worked: get_plan. Unpaid invoices: list_invoices unpaidOnly.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
@@ -754,17 +765,24 @@ export function registerCrmReadTools(server: McpServer): void {
             .map((e) => `${client.name} · ${engagementLabel(e)}`)
         })
         const listed = billed
-          .filter(({ b }) => filtered || (b.toInvoice ?? 0) > 0 || (b.thisMonth ?? 0) > 0)
+          .filter(({ b }) => filtered || (b.toInvoice ?? 0) > 0 || (b.thisMonth ?? 0) > 0 || provisionalOf(b.months).amount > 0)
           .sort((x, y) => (y.b.toInvoice ?? 0) - (x.b.toInvoice ?? 0))
         const vatShares = new Map<string, number[]>()
         // Numbered in turn across clients, so two suggestions never share a number.
         const drafts = invoiceDrafts({ invoices, engagements, billed: billed.map(({ b }) => b), today })
+        // Not to invoice yet: what a running invoice can still move back, in Month End's words.
+        const provisional = billed.flatMap(({ client, b }) => {
+          const { amount, covering } = provisionalOf(b.months)
+          if (amount === 0) return []
+          return [`${client.name}: ${toCome(amount, covering)}`]
+        })
         const result = listed.map(({ client, b }) => ({
           client: client.name,
           clientId: client.id,
           hoursLogged: b.loggedSince !== null,
           loggedSince: b.loggedSince,
           toInvoice: b.toInvoice,
+          ...(provisionalOf(b.months).amount > 0 && { provisional: provisionalOf(b.months).amount }),
           thisMonth: b.thisMonth,
           // The page's Ready to Invoice rows, word for word; none when nothing is owed.
           ...((b.toInvoice ?? 0) > 0 ? { suggestions: drafts.get(client.id) ?? [] } : {}),
@@ -781,6 +799,7 @@ export function registerCrmReadTools(server: McpServer): void {
                 invoiced: m.invoiced,
                 left: m.left,
                 unbilled: m.unbilled,
+                ...(m.provisional > 0 && { provisional: m.provisional, provisionalFrom: m.covering.map((i) => i.number) }),
                 partlyLogged: m.partlyLogged,
                 invoiceNumbers: m.invoices.map((i) => i.number),
                 suggestedVat: suggestedVat(m.unbilled, m.vatShare),
@@ -820,6 +839,7 @@ export function registerCrmReadTools(server: McpServer): void {
                 .join("; ") +
               "."
             : "Nothing left to invoice from logged hours.",
+          provisional.length > 0 && `Provisional, not to invoice yet: ${provisional.join("; ")}.`,
           soFar > 0 && `This month so far ${eurCents(soFar)} (${soFarDays} d).`,
           total > 0 &&
             (shares.every((v) => v === 1)
@@ -1578,12 +1598,16 @@ export function registerCrmReadTools(server: McpServer): void {
           )
           summary = [head, ...lines].join(" ")
         } else {
+          // Counted as the pages count: not the ones past their last day, listed below until closed.
+          const today = isoDate(new Date())
+          const running = new Set(scope.filter((e) => isRunning(e, today)).map((e) => e.id))
+          const counted = contracts.filter((r) => running.has(r.engagementId))
           const counts = (["red", "yellow", "green", null] as const)
-            .map((h) => [h, contracts.filter((r) => r.health === h).length] as const)
+            .map((h) => [h, counted.filter((r) => r.health === h).length] as const)
             .filter(([, n]) => n > 0)
             .map(([h, n]) => (h ? `${n} ${h}` : `${n} with no status`))
           summary =
-            `${plural(contracts.length, "active contract", "active contracts")}${counts.length ? `: ${counts.join(", ")}` : ""}. ` +
+            `${plural(counted.length, "active contract", "active contracts")}${counts.length ? `: ${counts.join(", ")}` : ""}. ` +
             (matches.length ? `${plural(matches.length, "meeting", "meetings")}${shown}.` : "No meetings.")
         }
 

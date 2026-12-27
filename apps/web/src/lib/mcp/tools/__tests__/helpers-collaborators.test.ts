@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { capacityForMonths, planFigures } from "@/lib/mcp/tools/helpers"
 
@@ -50,6 +50,9 @@ describe("planFigures", () => {
 
 // #329: capacity is the owner's own load: the contract's days less the collaborators' counted days.
 describe("capacityForMonths with collaborators", () => {
+  // The month asked is this one: a contract with no start has no days in a past one.
+  beforeEach(() => void vi.setSystemTime(new Date(2026, 7, 15)))
+  afterEach(() => void vi.useRealTimers())
   const load = (collaborators: Collaborator[], assignments: Assignment[], allocations: Allocation[] = []) =>
     capacityForMonths({ engagements: [engagement("e1")], allocations, capacityDocs: [], from: "2026-08", months: 1, collaborators, assignments })[0]
 

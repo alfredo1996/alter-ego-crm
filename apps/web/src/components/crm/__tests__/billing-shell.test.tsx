@@ -292,6 +292,47 @@ describe("BillingShell for the company", () => {
     }
   })
 
+  it("says where a month under a running invoice is to come from, with no Create Invoice for it", async () => {
+    const saved = { ...DATA }
+    DATA.getInvoices = [
+      { id: "q", userId: "u1", clientId: "c1", engagementId: null, number: "5/2026", fromMonth: "2026-08", yearMonth: "2026-09",
+        amount: 1000, vat: 0, dueDate: null, paidDate: null, createdAt: at, updatedAt: at },
+    ]
+    DATA.getTimecards = (saved.getTimecards as { engagementId: string }[]).filter((t) => t.engagementId === "e1")
+    try {
+      renderShell()
+      await screen.findByRole("heading", { name: "Invoices", level: 1 })
+      expect(card("ready")).toHaveTextContent("Acme. Provisional: €500.00 to come from 5/2026 (Aug–Sep 2026)")
+      expect(card("ready")).toHaveTextContent("Final once September 2026 ends")
+      expect(within(card("ready")).queryByRole("listitem")).toBeNull()
+      expect(card("ready")).not.toHaveTextContent("Nothing to invoice")
+      expect(figure("To invoice")).toHaveTextContent("€0.00net · from hours in ended months")
+    } finally {
+      Object.assign(DATA, saved)
+    }
+  })
+
+  it("offers the month being worked beside a provisional amount without calling ended months all invoiced", async () => {
+    const saved = { ...DATA }
+    DATA.getInvoices = [
+      ...(saved.getInvoices as { clientId?: string }[]).filter((i) => i.clientId === "c2"),
+      { id: "q", userId: "u1", clientId: "c1", engagementId: null, number: "5/2026", fromMonth: "2026-08", yearMonth: "2026-09",
+        amount: 1000, vat: 0, dueDate: null, paidDate: null, createdAt: at, updatedAt: at },
+    ]
+    DATA.getTimecards = [
+      ...(saved.getTimecards as object[]),
+      { id: "e3_2026-09-10", userId: "u1", engagementId: "e3", date: "2026-09-10", hours: 8, notes: null, createdAt: at, updatedAt: at },
+    ]
+    try {
+      renderShell()
+      await screen.findByRole("heading", { name: "Invoices", level: 1 })
+      expect(card("ready")).toHaveTextContent("September so far, net")
+      expect(card("ready")).not.toHaveTextContent("all invoiced")
+    } finally {
+      Object.assign(DATA, saved)
+    }
+  })
+
   it("says so in one line when nothing is ready", async () => {
     const saved = { ...DATA }
     DATA.getTimecards = []

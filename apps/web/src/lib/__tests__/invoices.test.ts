@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest"
+import { setAppLanguage } from "@alter-ego/kernel/locale"
+import { createTranslator } from "next-intl"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { monthsFrom } from "@/lib/engagement-burndown"
 import { fromContractUnit } from "@/lib/engagements"
 import {
   amendmentEffects,
   clientBilling,
+  contractBilling,
+  coveredUntil,
   creditsOn,
   eurCents,
   invoiceClientId,
@@ -28,7 +32,9 @@ import {
   suggestedInvoiceNumber,
   suggestedVat,
 } from "@/lib/invoices"
+import { catalogs } from "@/messages"
 
+import type { Translator } from "@/lib/translate"
 import type { Allocation, ContractAmendment, Engagement, Invoice, Timecard } from "@/types"
 
 function invoice(o: Partial<Invoice>): Invoice {
@@ -1331,5 +1337,195 @@ describe("monthInProgress", () => {
 
   it("offers nothing for a month with no row", () => {
     expect(monthInProgress(billing([]), "2026-09")).toEqual({ left: 0, covered: false })
+  })
+})
+
+// ─── A period still running: what its invoice can still move back is provisional ─
+
+describe("clientBilling: under an invoice whose period is still running", () => {
+  afterEach(() => setAppLanguage("en"))
+
+  const E2: Contract = { ...E1, id: "e2" }
+  // €5,000 in October and in November, €2,000 so far in December, over two contracts.
+  const worked = [tc("2026-10-05", 80), tc("2026-11-05", 48), tc("2026-11-06", 32, "e2"), tc("2026-12-07", 32)]
+  const quarter = (amount: number, o: Partial<Invoice> = {}) => inv("2026-12", amount, { clientId: "c", fromMonth: "2026-10", ...o })
+  const read = (invoices: Invoice[], today: string) => bill({ engagements: [E1, E2], timecards: worked, invoices, today })
+
+  it.each([
+    // [case, invoices, today, to invoice, provisional]
+    ["all of it invoiced", [quarter(12000)], "2026-12-16", 0, 2000],
+    ["all of it invoiced, period over", [quarter(12000)], "2027-01-02", 0, 0],
+    // 12,000 worked already against 9,000: 3,000 is owed whatever December adds.
+    ["a little less: what is worked beyond it is told now", [quarter(9000)], "2026-12-16", 3000, 1000],
+    ["a little less, period over: told", [quarter(9000)], "2027-01-02", 3000, 0],
+    ["far less than worked: told now", [quarter(3000)], "2026-12-16", 8000, 0],
+    // December alone gives 2,000 less back; the share it holds is what the credit note takes.
+    ["a credit note on December alone", [quarter(12000), inv("2026-12", -2000, { id: "nc", clientId: "c" })], "2026-12-16", 2000, 0],
+    ["more than worked", [quarter(15000)], "2026-12-16", 0, 0],
+    ["credit note cancelling it", [quarter(12000), quarter(-12000)], "2026-12-16", 10000, 0],
+    ["invoice deleted", [], "2026-12-16", 10000, 0],
+  ] as const)("%s", (_, invoices, today, toInvoice, provisional) => {
+    const b = read([...invoices], today)
+    expect(b.toInvoice).toBe(toInvoice)
+    expect(b.months.reduce((s, m) => s + m.provisional, 0)).toBe(provisional)
+    expect(invoiceSuggestions(b).reduce((s, d) => s + d.amount, 0)).toBe(toInvoice)
+  })
+
+  it("still tells an amendment's top-up when a running invoice makes it provisional", () => {
+    const e = { id: "e1", userId: "u", clientId: "c", dailyRate: 500, startMonth: "2026-10", endMonth: null, contractedDays: null, defaultDaysPerMonth: 10, isActive: true, vatApplicable: false } as Engagement
+    const after = { ...e, amendments: [{ from: "2026-10", dailyRate: 600, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }
+    const effects = amendmentEffects({
+      before: e, after, from: "2026-10", engagements: [e], allocations: [], timecards: [tc("2026-10-05", 80), tc("2026-11-05", 80)],
+      invoices: [quarter(12000)], today: "2026-12-16",
+    })
+    // October and November go from €5,000 to €6,000 worked, both still inside what December can move back:
+    // To invoice stays where it is, as get_unbilled says, and the rise is named as provisional.
+    expect([effects.toInvoiceDelta, effects.provisionalDelta]).toEqual([0, 2000])
+    expect(effects.warnings[0]).toContain("€1,000 more to invoice (a top-up), with €2,000 of the month provisional until Dec 2026 ends.")
+  })
+
+  it("calls a cut that only lowers what is provisional less provisional, never less to invoice", () => {
+    const e = { id: "e1", userId: "u", clientId: "c", dailyRate: 600, startMonth: "2026-10", endMonth: null, contractedDays: null, defaultDaysPerMonth: 10, isActive: true, vatApplicable: false } as Engagement
+    const after = { ...e, amendments: [{ from: "2026-11", dailyRate: 550, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }
+    const effects = amendmentEffects({
+      before: e, after, from: "2026-11", engagements: [e], allocations: [], timecards: [tc("2026-10-05", 80), tc("2026-11-05", 80)],
+      invoices: [quarter(12000)], today: "2026-12-16",
+    })
+    // November goes from €6,000 to €5,500 worked, €4,000 of it invoiced so far.
+    expect([effects.toInvoiceDelta, effects.provisionalDelta]).toEqual([0, -500])
+    expect(effects.warnings[0]).toMatch(/: €500 less provisional, with €[\d,.]+ of the month provisional until Dec 2026 ends\.$/)
+  })
+
+  it("splits an amendment's rise between what is to invoice and what is provisional, in the dialog's words too", () => {
+    const e = { id: "e1", userId: "u", clientId: "c", dailyRate: 500, startMonth: "2026-10", endMonth: null, contractedDays: null, defaultDaysPerMonth: 10, isActive: true, vatApplicable: false } as Engagement
+    const after = { ...e, amendments: [{ from: "2026-10", dailyRate: 550, addedDays: null, lastDay: null, lastDayBefore: null, note: null }] }
+    const input = {
+      before: e, after, from: "2026-10", engagements: [e], allocations: [], timecards: [tc("2026-10-05", 80), tc("2026-11-05", 80), tc("2026-12-07", 32)],
+      invoices: [quarter(9000)], today: "2026-12-16",
+    }
+    const effects = amendmentEffects(input)
+    const told = (x: Engagement) => bill({ engagements: [x], timecards: input.timecards, invoices: input.invoices, today: input.today })
+    const later = (x: Engagement) => told(x).months.reduce((s, m) => s + m.provisional, 0)
+    expect(effects.toInvoiceDelta).toBe(told(after).toInvoice! - told(e).toInvoice!)
+    expect(effects.provisionalDelta).toBe(later(after) - later(e))
+    expect([effects.toInvoiceDelta, effects.provisionalDelta]).toEqual([1200, -200])
+    const november = (locale: "en" | "it") => {
+      setAppLanguage(locale)
+      const t = createTranslator({ locale, messages: catalogs[locale] }) as unknown as Translator
+      return amendmentEffects({ ...input, t }).warnings[1].replace(/\u00a0/g, " ")
+    }
+    expect(november("en")).toContain("€500 more to invoice (a top-up), with €800 of the month provisional until Dec 2026 ends")
+    expect(november("it")).toContain("500 € in più da fatturare (un'integrazione), con 800 € del mese provvisori fino alla fine di dic 2026")
+  })
+
+  it("takes a credit note off what all the running invoices can move, whichever months it is on", () => {
+    // The note on November and December leaves 2,000 to come back out of the quarter's 3,000 and December's own 2,000.
+    const invoices = [quarter(9000), inv("2026-12", -3000, { id: "nc", clientId: "c", fromMonth: "2026-11" }), inv("2026-12", 2000, { id: "dec", clientId: "c" })]
+    const days = [tc("2026-10-05", 80), tc("2026-11-05", 80)]
+    expect(bill({ engagements: [{ ...E1, startMonth: "2026-10" }], timecards: days, invoices, today: "2026-12-16" }).toInvoice).toBe(4000)
+  })
+
+  it("is final once the last of the invoices it is to come from ends", () => {
+    expect(coveredUntil([quarter(6000), inv("2027-01", 6000, { id: "b" }), inv("2026-12", 100, { id: "d" })])).toBe("2027-01")
+  })
+
+  it("gives one split for two overlapping running invoices, whichever was recorded first", () => {
+    // October can take only from the first invoice, so November takes from the one that starts later.
+    const quarterly = quarter(6000, { id: "a", number: "7/2026" })
+    const later = inv("2027-01", 6000, { id: "b", clientId: "c", number: "8/2026", fromMonth: "2026-11" })
+    const days = [tc("2026-10-05", 96), tc("2026-11-05", 96)]
+    const splits = [[1, 2], [2, 1]].map(([a, b]) => {
+      const invoices = [{ ...quarterly, createdAt: new Date(2026, 9, a) }, { ...later, createdAt: new Date(2026, 9, b) }]
+      const billing = bill({ engagements: [{ ...E1, startMonth: "2026-10" }], timecards: days, invoices, today: "2026-12-16" })
+      return billing.months.filter((m) => m.logged).map((m) => [m.yearMonth, m.unbilled, m.provisional, m.covering.map((i) => i.number).join()])
+    })
+    expect(splits[0]).toEqual([["2026-11", 0, 2000, "8/2026"], ["2026-10", 2000, 2000, "7/2026"]])
+    expect(splits[1]).toEqual(splits[0])
+  })
+
+  it("tells €640 of a quarter at €14,000 with €14,640 worked, the client table's last row", () => {
+    // 29.28 days at €500: €5,000 in October and November, €4,640 so far in December.
+    const days = [tc("2026-10-05", 80), tc("2026-11-05", 80), tc("2026-12-07", 74.24)]
+    const b = bill({ engagements: [{ ...E1, startMonth: "2026-10" }], timecards: days, invoices: [quarter(14000)], today: "2026-12-16" })
+    expect([b.toInvoice, b.months.reduce((s, m) => s + m.provisional, 0)]).toEqual([640, 26.66])
+  })
+
+  it("never calls provisional more than the invoice can still move, over all its months together", () => {
+    // €12,000 for the year, €5,000 worked a month, read in September: €4,000 can still move, €28,000 is covered by nothing.
+    const started: Contract = { ...E1, startMonth: "2026-01" }
+    const days = Array.from({ length: 8 }, (_, k) => tc(`2026-0${k + 1}-05`, 80))
+    const year = [inv("2026-12", 12000, { clientId: "c", fromMonth: "2026-01" })]
+    const b = bill({ engagements: [started], timecards: days, invoices: year, today: "2026-09-16" })
+    expect([b.toInvoice, b.months.reduce((s, m) => s + m.provisional, 0)]).toEqual([28000, 4000])
+    // Told on the oldest months; the newest holds what can still come.
+    expect(b.months.filter((m) => m.provisional > 0).map((m) => [m.yearMonth, m.unbilled, m.provisional])).toEqual([["2026-08", 0, 4000]])
+    // Nothing more worked: once the year is over it is the same 28,000.
+    expect(bill({ engagements: [started], timecards: days, invoices: year, today: "2027-01-02" }).toInvoice).toBe(28000)
+    // Following the offers leaves nothing to offer, and no more invoiced than worked.
+    const followed = [...year, ...invoiceSuggestions(b).map((d, k) => inv(d.yearMonth, d.amount, { id: `s${k}`, clientId: "c", fromMonth: d.fromMonth }))]
+    expect(bill({ engagements: [started], timecards: days, invoices: followed, today: "2026-09-16" }).toInvoice).toBe(0)
+    expect(bill({ engagements: [started], timecards: days, invoices: followed, today: "2027-01-02" }).toInvoice).toBe(0)
+  })
+
+  it("holds over generated periods, two running invoices and credit notes included", () => {
+    // xorshift with a fixed seed: the same cases every run.
+    let seed = 123456789
+    const rnd = (n: number) => ((seed ^= seed << 13), (seed ^= seed >>> 17), (seed ^= seed << 5), (seed >>> 0) % n)
+    const ym = (k: number) => `${2026 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}`
+    const cents = (n: number) => Math.round(n * 100) / 100
+    const contract: Contract = { ...E1, startMonth: "2026-01" }
+    const broken: string[] = []
+    for (let n = 0; n < 400; n++) {
+      const now = 1 + rnd(14)
+      const days = Array.from({ length: now + 1 }, (_, k) => tc(`${ym(k)}-05`, k === 0 ? 8 * (1 + rnd(10)) : 8 * rnd(11))).filter((t) => t.hours > 0)
+      // [from, to, amount]
+      const spans = Array.from({ length: 1 + rnd(2) }, (): [number, number, number] => {
+        const length = 1 + rnd(12)
+        const to = now + rnd(length)
+        return [Math.max(0, to - length + 1), to, 250 * (1 + rnd(120))]
+      })
+      if (rnd(3) === 0) {
+        const [from, to, amount] = spans[0]
+        const at = from + rnd(to - from + 1)
+        spans.push([at, rnd(2) ? to : at, -250 * (1 + rnd(amount / 250))])
+      }
+      const invoices = spans.map(([from, to, amount], k) => inv(ym(to), amount, { id: `i${k}`, clientId: "c", fromMonth: ym(from) }))
+      const read = (list: Invoice[], today = `${ym(now)}-16`) => bill({ engagements: [contract], timecards: days, invoices: list, today })
+      const b = read(invoices)
+      const provisional = cents(b.months.reduce((s, m) => s + m.provisional, 0))
+      // The open share of the invoices still running that also sit on an ended month.
+      const movable = spans.reduce((s, [from, to, amount]) => (to >= now && from < now ? s + (amount * (to - now + 1)) / (to - from + 1) : s), 0)
+      // What the months not ended yet hold net, less what this month has logged already.
+      const runsTo = Math.max(-1, ...spans.filter(([from, to, amount]) => amount > 0 && from < now && to >= now).map(([, to]) => to))
+      const held = b.months.filter((m) => m.yearMonth >= ym(now) && m.yearMonth <= ym(Math.max(0, runsTo)) && runsTo >= 0).reduce((s, m) => s + m.invoiced - (m.yearMonth === ym(now) ? (m.logged ?? 0) : 0), 0)
+      const ended = b.months.filter((m) => m.yearMonth < ym(now)).reduce((s, m) => s + (m.left ?? 0), 0)
+      const followed = [...invoices, ...invoiceSuggestions(b).map((d, k) => inv(d.yearMonth, d.amount, { id: `s${k}`, clientId: "c", fromMonth: d.fromMonth }))]
+      const over = (list: Invoice[]) => read(list, "2030-01-02") 
+      const fails = [
+        provisional > Math.max(0, movable) + 0.02 && `provisional ${provisional} of ${movable}`,
+        provisional > Math.max(0, held) + 0.02 && `provisional ${provisional} held ${held}`,
+        Math.abs((b.toInvoice ?? 0) + provisional - ended) > 0.02 && `told ${b.toInvoice} + ${provisional} of ${ended}`,
+        b.months.some((m) => m.unbilled < 0 || m.provisional < 0) && "negative month",
+        (read(followed).toInvoice ?? 0) > 0.02 && `still offers ${read(followed).toInvoice}`,
+        over(invoices).months.some((m) => m.provisional !== 0) && "provisional after the period",
+      ].filter(Boolean)
+      if (fails.length) broken.push(`#${n} now ${now} ${JSON.stringify(spans)}: ${fails.join(", ")}`)
+    }
+    expect(broken.slice(0, 5)).toEqual([])
+  })
+
+  it("names the invoice it is to come from, and splits it over the contracts to the cent", () => {
+    const invoices = [quarter(12000, { number: "5/2026" })]
+    expect(month(read(invoices, "2026-12-16"), "2026-11")).toMatchObject({ unbilled: 0, provisional: 1000, covering: [{ number: "5/2026" }] })
+    const parts = [E1, E2].map((e) =>
+      contractBilling({
+        engagement: e, engagements: [E1, E2].map((x) => ({ ...x, endMonth: null })), timecards: worked, invoices,
+        planned: () => 0, today: "2026-12-16",
+      }).months.get("2026-11"),
+    )
+    expect(parts.map((p) => [p?.unbilled, p?.provisional, p?.covering.map((i) => i.number)])).toEqual([
+      [0, 600, ["5/2026"]],
+      [0, 400, ["5/2026"]],
+    ])
   })
 })

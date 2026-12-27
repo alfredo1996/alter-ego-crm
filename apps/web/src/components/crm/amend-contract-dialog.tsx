@@ -176,6 +176,7 @@ function AmendForm({
         run: monthRun(repriced.map((r) => r.yearMonth)),
         dir: repricedTotal === 0 ? "zero" : repricedTotal > 0 ? "more" : "less",
         amount: eurShort(Math.abs(repricedTotal)),
+        provisional: effects?.provisionalDelta ? "yes" : "no",
       })
     : null
 
