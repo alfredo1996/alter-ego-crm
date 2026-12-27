@@ -4841,7 +4841,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "open-ended), paidBy (a contract or opportunity of this client, id or name; null = none; an opportunity " +
         "follows its contract once it is won), goal and outcome (null clears). At most 20 steps and one Now: moving " +
         "a second to now is refused. Marking a step done needs its outcome; if it was the Now step, the next open " +
-        "step becomes Now. removeStep (number or title) deletes one. «siamo passati alla fase due» → mark the Now " +
+        "step becomes Now. doneOn (YYYY-MM-DD, never after today) is the day it was done: pass it when that was " +
+        "not today, or to correct it. removeStep (number or title) deletes one. «siamo passati alla fase due» → mark the Now " +
         "step done with its outcome.",
       inputSchema: z.object({
         solution: z.string().trim().min(1),
@@ -4856,6 +4857,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         paidBy: z.string().trim().min(1).nullable().optional(),
         goal: z.string().nullable().optional(),
         outcome: z.string().nullable().optional(),
+        doneOn: dayInput.optional(),
         removeStep: z.union([z.number().int().min(1), z.string().trim().min(1)]).optional(),
         section: solutionSectionKeySchema.optional(),
         // Over the cap is refused in the handler, with the length: never cut.
@@ -4876,10 +4878,10 @@ export function registerCrmWriteTools(server: McpServer): void {
       audited(ctx, "update_solution", input, async (userId) => {
         // Kept off the Zod schema for the same reason as update_task's guard.
         const { solution: query, client: clientQuery, section, text, append, ...fields } = input
-        const { step: stepRef, stepTitle, stepState, fromMonth, toMonth, paidBy, goal, outcome, removeStep, ...rest } = fields
-        const stepFields = { stepTitle, stepState, fromMonth, toMonth, paidBy, goal, outcome }
+        const { step: stepRef, stepTitle, stepState, fromMonth, toMonth, paidBy, goal, outcome, doneOn, removeStep, ...rest } = fields
+        const stepFields = { stepTitle, stepState, fromMonth, toMonth, paidBy, goal, outcome, doneOn }
         if (stepRef === undefined && Object.values(stepFields).some((v) => v !== undefined)) {
-          throw new ToolInputError("Pass step (its number, or the title of a new one) with stepTitle, stepState, fromMonth, toMonth, paidBy, goal or outcome.")
+          throw new ToolInputError("Pass step (its number, or the title of a new one) with stepTitle, stepState, fromMonth, toMonth, paidBy, goal, outcome or doneOn.")
         }
         if (stepRef !== undefined && removeStep !== undefined) throw new ToolInputError("Pass step or removeStep, not both.")
         if (section === undefined && text === undefined && stepRef === undefined && removeStep === undefined && Object.values(rest).every((v) => v === undefined)) {
@@ -4962,6 +4964,7 @@ export function registerCrmWriteTools(server: McpServer): void {
               ...(payer !== undefined && { paidBy: payer }),
               ...(goal !== undefined && { goal: goal?.trim() || null }),
               ...(outcome !== undefined && { outcome: outcome?.trim() || null }),
+              ...(doneOn !== undefined && { doneOn }),
             }
             // A completion undone takes its outcome and day with it; a Done step keeps an outcome.
             if (before.state === "done" && edited.state !== "done") Object.assign(edited, { outcome: null, doneOn: null })
@@ -4969,11 +4972,14 @@ export function registerCrmWriteTools(server: McpServer): void {
               throw new ToolInputError(`step ${at + 1} "${edited.title}" is done: it keeps its outcome. Reopen it first to clear it.`)
             }
             const label = `step ${at + 1} "${edited.title}"`
+            const today = isoDate(new Date())
+            if (doneOn && edited.state !== "done") throw new ToolInputError(`${label} is not done: doneOn goes with a done step.`)
+            if (doneOn && doneOn > today) throw new ToolInputError(`${doneOn} has not come yet: today is ${today}.`)
             if (stepState === "done" && before.state !== "done") {
               if (!edited.outcome) throw new ToolInputError(`Marking ${label} done needs its outcome: what came of it.`)
               // Kept at its former state until here, so completeStep knows whether it was the Now step.
               const staged = isNew ? [...steps, { ...edited, state: before.state }] : steps.map((x, k) => (k === at ? { ...edited, state: before.state } : x))
-              const done = completeStep(staged, at, edited.outcome, isoDate(new Date()))
+              const done = completeStep(staged, at, edited.outcome, doneOn ?? today)
               const moved = done.findIndex((x, k) => x.state === "now" && staged[k].state !== "now")
               changes.push(`${label} done` + (moved >= 0 ? `, step ${moved + 1} "${done[moved].title}" is now Now` : ""))
               steps.splice(0, steps.length, ...done)

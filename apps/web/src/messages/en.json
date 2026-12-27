@@ -3780,6 +3780,9 @@
       "delete": "Delete Step",
       "save": "Save Step",
       "needOutcome": "Say what came of it to mark the step Done",
+      "doneOn": "Done on",
+      "needDoneOn": "Say on which day it was done",
+      "futureDoneOn": "The day it was done can't be in the future.",
       "otherNow": "Step {number} is Now: mark it Done or set it to Next first"
     }
   },

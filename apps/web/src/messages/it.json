@@ -3780,6 +3780,9 @@
       "delete": "Elimina passo",
       "save": "Salva passo",
       "needOutcome": "Di' com'è andata per segnare il passo Fatto",
+      "doneOn": "Fatto il",
+      "needDoneOn": "Di' in che giorno è stato fatto",
+      "futureDoneOn": "Il giorno in cui è stato fatto non può essere futuro.",
       "otherNow": "Il passo {number} è Adesso: segnalo Fatto o impostalo a Dopo prima"
     }
   },

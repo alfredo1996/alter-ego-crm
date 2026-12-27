@@ -722,6 +722,32 @@ describe("the road", () => {
     })
   })
 
+  it("asks for the day only on Done: today for a step being closed, and what is typed is saved", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 1) })
+    await withSolution(ROAD, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /MVP on the client's server/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Step" })
+      expect(within(dialog).queryByLabelText("Done on")).not.toBeInTheDocument()
+      fireEvent.click(within(dialog).getByRole("radio", { name: "Done" }))
+      const day = within(dialog).getByLabelText("Done on")
+      expect(day).toHaveValue("2026-11-01")
+      expect(day).toHaveAttribute("max", "2026-11-01")
+      type(within(dialog).getByRole("textbox", { name: "Outcome" }), "Live")
+      type(day, "2026-10-09")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save Step" }))
+      await waitFor(() => expect(writes.updateSolution).toHaveBeenCalledTimes(1))
+      expect(wroteSteps()[1]).toMatchObject({ state: "done", doneOn: "2026-10-09" })
+    })
+  })
+
+  it("starts the day of a step already Done on the stored one", async () => {
+    await withSolution(ROAD, async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Proof of concept/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Step" })
+      expect(within(dialog).getByLabelText("Done on")).toHaveValue(ROAD.steps[0].doneOn)
+    })
+  })
+
   it("adds a step at the end", async () => {
     await withSolution(ROAD, async () => {
       fireEvent.click(button("Add Step"))

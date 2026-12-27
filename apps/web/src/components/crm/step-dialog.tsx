@@ -128,6 +128,7 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
     paidBy: step?.paidBy ?? null,
     goal: step?.goal ?? "",
     outcome: step?.outcome ?? "",
+    doneOn: step?.state === "done" ? (step.doneOn ?? "") : today,
   })
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -177,6 +178,12 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
             {t("solutionPage.step.stateHint")}
           </p>
         </div>
+        {draft.state === "done" && (
+          <div className="space-y-2">
+            <Label htmlFor="step-done-on">{t("solutionPage.step.doneOn")}</Label>
+            <Input id="step-done-on" type="date" max={today} className="w-44" value={draft.doneOn} onChange={(e) => set({ doneOn: e.target.value })} />
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div className="min-w-0 space-y-2">
             <Label htmlFor="step-from">{t("solutionPage.step.from")}</Label>

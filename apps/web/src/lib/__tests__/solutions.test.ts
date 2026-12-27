@@ -377,7 +377,7 @@ describe("stepWhen", () => {
 describe("saveStep", () => {
   const road = [stp("A", "done", { outcome: "ok", doneOn: "2026-04-02" }), stp("B", "now"), stp("C", "next")]
   const draft = (over: Partial<Parameters<typeof saveStep>[2]> = {}) => ({
-    title: "B", state: "now" as const, fromMonth: "2026-03", toMonth: "", paidBy: null, goal: "", outcome: "", ...over,
+    title: "B", state: "now" as const, fromMonth: "2026-03", toMonth: "", paidBy: null, goal: "", outcome: "", doneOn: "2026-05-20", ...over,
   })
   const steps = (r: ReturnType<typeof saveStep>) => ("steps" in r ? r.steps : [])
 
@@ -387,18 +387,31 @@ describe("saveStep", () => {
     expect(out[3]).toEqual({ title: "D", state: "later", fromMonth: "2026-03", toMonth: null, paidBy: null, goal: "Hand over", outcome: null, doneOn: null })
   })
 
-  it("marks the Now step Done with its outcome: the day is today and the next step becomes Now", () => {
-    const out = steps(saveStep(road, 1, draft({ state: "done", outcome: "Live" }), "2026-05-20"))
+  it("marks the Now step Done with its outcome: the day is the one given and the next step becomes Now", () => {
+    const out = steps(saveStep(road, 1, draft({ state: "done", outcome: "Live", doneOn: "2026-05-02" }), "2026-05-20"))
     expect(out.map((s) => s.state)).toEqual(["done", "done", "now"])
-    expect(out[1]).toMatchObject({ outcome: "Live", doneOn: "2026-05-20" })
+    expect(out[1]).toMatchObject({ outcome: "Live", doneOn: "2026-05-02" })
   })
 
   it("asks for the outcome of a step marked Done, and writes nothing without it", () => {
     expect(saveStep(road, 1, draft({ state: "done", outcome: "  " }), "2026-05-20")).toEqual({ errors: ["Say what came of it to mark the step Done"] })
   })
 
+  it.each([
+    ["", "Say on which day it was done"],
+    ["2026-05-21", "The day it was done can't be in the future."],
+  ])("refuses a Done step on the day %j", (doneOn, message) => {
+    expect(saveStep(road, 1, draft({ state: "done", outcome: "Live", doneOn }), "2026-05-20")).toEqual({ errors: [message] })
+  })
+
+  it("takes a corrected day for a step already Done, and for one added as Done", () => {
+    const done = draft({ title: "A", state: "done", outcome: "ok", doneOn: "2026-03-31" })
+    expect(steps(saveStep(road, 0, done, "2026-05-20"))[0].doneOn).toBe("2026-03-31")
+    expect(steps(saveStep(road, null, done, "2026-05-20"))[3].doneOn).toBe("2026-03-31")
+  })
+
   it("keeps the day of a step that stays Done, and clears day and outcome when it is reopened", () => {
-    const kept = steps(saveStep(road, 0, draft({ title: "A", state: "done", outcome: "Better" }), "2026-05-20"))
+    const kept = steps(saveStep(road, 0, draft({ title: "A", state: "done", outcome: "Better", doneOn: "2026-04-02" }), "2026-05-20"))
     expect(kept[0]).toMatchObject({ outcome: "Better", doneOn: "2026-04-02" })
     const reopened = steps(saveStep(road, 0, draft({ title: "A", state: "next", outcome: "Better" }), "2026-05-20"))
     expect(reopened[0]).toMatchObject({ state: "next", outcome: null, doneOn: null })
