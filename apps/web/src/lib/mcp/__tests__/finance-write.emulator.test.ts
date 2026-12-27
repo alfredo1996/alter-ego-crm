@@ -89,11 +89,11 @@ function rpcRequest(bearer: string, name: string, args: Record<string, unknown>)
   })
 }
 
-async function callTool(name: string, args: Record<string, unknown> = {}): Promise<{
+async function callTool(name: string, args: Record<string, unknown> = {}, bearer = writeBearer): Promise<{
   isError: boolean
   payload: Record<string, unknown>
 }> {
-  const res = await mcp(rpcRequest(writeBearer, name, args))
+  const res = await mcp(rpcRequest(bearer, name, args))
   expect(res.status).toBe(200)
   const text = await res.text()
   const dataLine = text.split("\n").find((l) => l.startsWith("data: "))
@@ -117,11 +117,11 @@ async function auditEntries(): Promise<{ tool: string; result: string; preview?:
   return snap.docs.map((d) => d.data() as { tool: string; result: string; preview?: boolean; documentIds?: string[]; params?: { id?: string } })
 }
 
-async function seedAccount(name: string, type: string, balance: number, currency = "EUR"): Promise<string> {
+async function seedAccount(name: string, type: string, balance: number, currency = "EUR", owner = userId): Promise<string> {
   const ref = await getAdminFirestore()
-    .collection("users").doc(userId).collection("accounts")
+    .collection("users").doc(owner).collection("accounts")
     .add({
-      userId, name, type, kind: null, currency, balance, openingBalance: balance,
+      userId: owner, name, type, kind: null, currency, balance, openingBalance: balance,
       icon: null, color: null, isArchived: false, createdAt: new Date(), updatedAt: new Date(),
     })
   return ref.id
@@ -588,6 +588,15 @@ describe("create_account", () => {
 
 describe("archive_account", () => {
   const stored = async (id: string) => (await admin.getAccount(userId, id))!
+
+  it("does not close the only account for a blank name", async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-finw-blank-${Date.now()}@example.com`, "Test1234!")
+    const bearer = await mintToken(await user.getIdToken(), "data:read data:write")
+    const id = await seedAccount("Only account", "checking", 0, "EUR", user.uid)
+    const { isError, payload } = await callTool("archive_account", { account: " ", archived: true }, bearer)
+    expect({ isError, error: payload.error }).toEqual({ isError: true, error: 'No account matches " ". Accounts: Only account.' })
+    expect((await admin.getAccount(user.uid, id))!.isArchived).toBe(false)
+  })
 
   it("closes a zero-balance account and reopens it", async () => {
     const id = await seedAccount("Revolut Chiuso", "checking", 0)

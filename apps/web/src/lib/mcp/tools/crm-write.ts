@@ -112,6 +112,7 @@ import {
   refuseDuplicate,
   refuseHiddenArchived,
   refuseTakenClientName,
+  matchesByName,
   resolveClient,
   resolveCollaborator,
   resolveCompanyAccount,
@@ -429,15 +430,11 @@ async function stillRunning(userId: string, clientId: string): Promise<string> {
 function resolveOpportunity(opportunities: Opportunity[], query: string): Opportunity {
   const byId = opportunities.find((o) => o.id === query)
   if (byId) return byId
-  const q = query.trim().toLowerCase()
-  // A blank query is inside every title: it must name nothing, not the only deal.
-  const matching = (fits: (title: string) => boolean) => opportunities.filter((o) => q !== "" && fits(o.title.toLowerCase()))
-  for (const match of [matching((t) => t === q), matching((t) => t.includes(q))]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      const listed = match.map((o) => `${o.title} (id ${o.id}, ${STAGE_LABELS[o.stage]})`)
-      throw new ToolInputError(`Several opportunities match "${query}": ${listed.join("; ")}. Pass the id.`)
-    }
+  const match = matchesByName(opportunities, query, (o) => o.title)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    const listed = match.map((o) => `${o.title} (id ${o.id}, ${STAGE_LABELS[o.stage]})`)
+    throw new ToolInputError(`Several opportunities match "${query}": ${listed.join("; ")}. Pass the id.`)
   }
   throw new ToolInputError(
     `No opportunity matches "${query}". Titles: ${opportunities.map((o) => o.title).join(", ") || "none"}. get_pipeline names each deal's client.`

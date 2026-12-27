@@ -211,6 +211,21 @@ describe("resolveTask", () => {
   })
 })
 
+// Trimmed to "", a blank name is inside every name, so one record was a unique match (#221).
+describe("a blank name in a lookup", () => {
+  const one = <T,>(record: object) => [record as T]
+  it.each([
+    ["task", (q: string) => resolveTask(one({ id: "x", title: "Report", dueDate: null }), q).id, "Report"],
+    ["invoice", (q: string) => resolveInvoice(one({ id: "x", number: "2026/14" }), q).id, "2026/14"],
+    ["deadline", (q: string) => resolveDeadline(one({ id: "x", title: "Hosting" }), q).id, "Hosting"],
+    ["recurring cost", (q: string) => resolveEstimate(one({ id: "x", description: "Office rent" }), q).id, "Office rent"],
+    ["solution", (q: string) => resolveSolution(one({ id: "x", name: "Store search", clientId: "c1" }), [], q).id, "Store search"],
+  ])("refuses it for the only %s, and still takes its name with spaces around", (what, find, name) => {
+    for (const blank of [" ", ""]) expect(() => find(blank)).toThrow(`No ${what} matches "${blank}".`)
+    expect(find(`  ${name} `)).toBe("x")
+  })
+})
+
 describe("resolveEngagement", () => {
   const clients = [client("c1", "Acme Spa"), client("c2", "Beta Srl")]
   const pool = [
@@ -854,6 +869,15 @@ describe("resolveCompanyAccount", () => {
     expect(() => resolveCompanyAccount(accounts, "Third")).toThrow(
       'No company account matches "Third". Company accounts: Main Bank, Second Bank, Cash Box.',
     )
+  })
+
+  // Only an input left out means "the only one": a blank one names nothing (#221).
+  it("refuses a blank name for the only account, and still takes its name with spaces around", () => {
+    for (const blank of [" ", ""]) {
+      expect(() => resolveCompanyAccount([accounts[0]], blank)).toThrow(`No company account matches "${blank}". Company accounts: Main Bank.`)
+    }
+    expect(resolveCompanyAccount([accounts[0]], undefined).id).toBe("a1")
+    expect(resolveCompanyAccount(accounts, "  main bank ").id).toBe("a1")
   })
 
   // A cash box never takes a payment silently: with two or more, say which.

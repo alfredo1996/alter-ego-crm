@@ -363,6 +363,15 @@ export function opportunityChangeLine({ field, before, after }: OpportunityChang
   return before === null ? `${label} added: ${after}` : `${label} ${said(before)} → ${said(after)}`
 }
 
+/** The records named exactly `query`, else those with it as part of the name, in any case. */
+export function matchesByName<T>(pool: T[], query: string, nameOf: (record: T) => string): T[] {
+  const q = query.trim().toLowerCase()
+  // A blank query is part of every name: it must match nothing, not the only record there is.
+  if (q === "") return []
+  const exact = pool.filter((r) => nameOf(r).toLowerCase() === q)
+  return exact.length > 0 ? exact : pool.filter((r) => nameOf(r).toLowerCase().includes(q))
+}
+
 /**
  * Resolves a task by id, exact title, or substring (case-insensitive) — the
  * same ladder as resolveClient. Callers pass the candidate pool (e.g. only
@@ -371,18 +380,13 @@ export function opportunityChangeLine({ field, before, after }: OpportunityChang
 export function resolveTask(tasks: Task[], query: string): Task {
   const byId = tasks.find((t) => t.id === query)
   if (byId) return byId
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    tasks.filter((t) => t.title.toLowerCase() === q),
-    tasks.filter((t) => t.title.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      const listed = match.map((t) => `${t.title} (id ${t.id}${t.dueDate ? `, due ${isoDate(t.dueDate)}` : ""})`)
-      throw new ToolInputError(
-        `Several tasks match "${query}": ${listed.join("; ")}. Pass the id; list_tasks shows the client and contract of each.`
-      )
-    }
+  const match = matchesByName(tasks, query, (t) => t.title)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    const listed = match.map((t) => `${t.title} (id ${t.id}${t.dueDate ? `, due ${isoDate(t.dueDate)}` : ""})`)
+    throw new ToolInputError(
+      `Several tasks match "${query}": ${listed.join("; ")}. Pass the id; list_tasks shows the client and contract of each.`
+    )
   }
   throw new ToolInputError(
     `No task matches "${query}". Tasks: ${tasks.map((t) => t.title).join(", ") || "none"}.`
@@ -526,17 +530,12 @@ export function resolveInvoice(invoices: Invoice[], query: string): Invoice {
   const byId = invoices.find((i) => i.id === query)
   if (byId) return byId
 
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    invoices.filter((i) => i.number.toLowerCase() === q),
-    invoices.filter((i) => i.number.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several invoices match "${query}": ${match.map((i) => i.number).join(", ")}. Be more specific.`
-      )
-    }
+  const match = matchesByName(invoices, query, (i) => i.number)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(
+      `Several invoices match "${query}": ${match.map((i) => i.number).join(", ")}. Be more specific.`
+    )
   }
   throw new ToolInputError(
     `No invoice matches "${query}". Numbers: ${invoices.map((i) => i.number).join(", ") || "none"}.`
@@ -548,17 +547,12 @@ export function resolveDeadline(deadlines: CompanyDeadline[], query: string): Co
   const byId = deadlines.find((d) => d.id === query)
   if (byId) return byId
 
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    deadlines.filter((d) => d.title.toLowerCase() === q),
-    deadlines.filter((d) => d.title.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several deadlines match "${query}": ${match.map((d) => d.title).join(", ")}. Be more specific.`
-      )
-    }
+  const match = matchesByName(deadlines, query, (d) => d.title)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(
+      `Several deadlines match "${query}": ${match.map((d) => d.title).join(", ")}. Be more specific.`
+    )
   }
   throw new ToolInputError(
     `No deadline matches "${query}". Deadlines: ${deadlines.map((d) => d.title).join(", ") || "none"}.`
@@ -585,21 +579,16 @@ export function resolveCompanyAccount(
     throw new ToolInputError(`No company account yet: add the company's bank accounts in the Cash Book first.${or}`)
   }
   const names = accounts.map((a) => a.name).join(", ")
-  const q = query?.trim().toLowerCase() ?? ""
-  if (q === "") {
+  if (query === undefined) {
     if (accounts.length === 1) return accounts[0]
     throw new ToolInputError(`Which company account? Pass ${param}: ${names}.${or}`)
   }
   const byId = accounts.find((a) => a.id === query)
   if (byId) return byId
-  for (const match of [
-    accounts.filter((a) => a.name.toLowerCase() === q),
-    accounts.filter((a) => a.name.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(`Several company accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`)
-    }
+  const match = matchesByName(accounts, query, (a) => a.name)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(`Several company accounts match "${query}": ${match.map((a) => a.name).join(", ")}. Be more specific.`)
   }
   throw new ToolInputError(`No company account matches "${query}". Company accounts: ${names}.${or}`)
 }
@@ -714,15 +703,10 @@ export const figureLine = (f: Figure) => {
 export function resolveEstimate(estimates: CompanyExpense[], query: string): CompanyExpense {
   const byId = estimates.find((e) => e.id === query)
   if (byId) return byId
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    estimates.filter((e) => e.description.toLowerCase() === q),
-    estimates.filter((e) => e.description.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(`Several recurring costs match "${query}": ${match.map((e) => e.description).join(", ")}. Be more specific.`)
-    }
+  const match = matchesByName(estimates, query, (e) => e.description)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(`Several recurring costs match "${query}": ${match.map((e) => e.description).join(", ")}. Be more specific.`)
   }
   throw new ToolInputError(
     `No recurring cost matches "${query}". Recurring costs: ${estimates.map((e) => e.description).join(", ") || "none"}. ` +
@@ -929,17 +913,12 @@ export function resolveSolution(solutions: Solution[], clients: Client[], query:
 
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name ?? id
   const describe = (s: Solution) => `${s.name} (${clientName(s.clientId)}, id ${s.id})`
-  const q = query.trim().toLowerCase()
-  for (const match of [
-    pool.filter((s) => s.name.toLowerCase() === q),
-    pool.filter((s) => s.name.toLowerCase().includes(q)),
-  ]) {
-    if (match.length === 1) return match[0]
-    if (match.length > 1) {
-      throw new ToolInputError(
-        `Several solutions match "${query}": ${match.map(describe).join("; ")}. ${clientId ? "Pass the id." : "Pass client, or the id."}`
-      )
-    }
+  const match = matchesByName(pool, query, (s) => s.name)
+  if (match.length === 1) return match[0]
+  if (match.length > 1) {
+    throw new ToolInputError(
+      `Several solutions match "${query}": ${match.map(describe).join("; ")}. ${clientId ? "Pass the id." : "Pass client, or the id."}`
+    )
   }
   throw new ToolInputError(
     `No solution matches "${query}"${clientId ? ` for ${clientName(clientId)}` : ""}. ` +

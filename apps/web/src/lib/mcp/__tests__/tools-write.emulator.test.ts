@@ -834,6 +834,38 @@ describe("update_opportunity", () => {
   })
 })
 
+// delete_task had no way back: the only task went for a blank name (#221).
+describe("a blank name in a write tool", () => {
+  it.each([
+    {
+      tool: "delete_task", arg: "task",
+      seed: (uid: string) => admin.createTask(uid, { clientId: "c1", title: "Only task" }),
+      read: (uid: string) => admin.getTasks(uid),
+      error: 'No task matches " ". Tasks: Only task.',
+    },
+    {
+      tool: "mark_invoice_paid", arg: "invoice",
+      seed: (uid: string) => admin.createInvoice(uid, { clientId: "c1", number: "BL-1", yearMonth: currentMonth, amount: 100, vat: 22 }),
+      read: (uid: string) => admin.getInvoices(uid),
+      error: 'No invoice matches " ". Numbers: BL-1.',
+    },
+    {
+      tool: "complete_deadline", arg: "deadline",
+      seed: (uid: string) => admin.createCompanyDeadline(uid, { title: "Only deadline", date: new Date(), kind: "other" }),
+      read: (uid: string) => admin.getCompanyDeadlines(uid),
+      error: 'No deadline matches " ". Deadlines: Only deadline.',
+    },
+  ])("$tool refuses a blank name and leaves the only record as stored", async ({ tool, arg, seed, read, error }) => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-blank-${tool}-${Date.now()}@example.com`, "Test1234!")
+    const bearer = await mintToken(await user.getIdToken(), "data:read data:write")
+    await seed(user.uid)
+    const before = await read(user.uid)
+    const { isError, payload } = await callTool(tool, { [arg]: " " }, bearer)
+    expect({ isError, error: payload.error }).toEqual({ isError: true, error })
+    expect(await read(user.uid)).toEqual(before)
+  })
+})
+
 describe("a contract in hours", () => {
   it("create_opportunity unit hour, then convert_to_engagement, gives an hourly contract told in €/h and hours", async () => {
     await callTool("create_client", { name: "Oraria Srl" })
