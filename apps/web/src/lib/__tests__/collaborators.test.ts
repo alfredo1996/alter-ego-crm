@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import { collaboratorFields, createCollaboratorSchema, MAX_FEE_CHANGES, normalizeCollaboratorFee } from "@/types/schemas"
 
-import { feeChangeEvents, feeIn, quarterNote, fixedCostFor, monthlyFees, quarterCost, summarizeFee } from "../collaborators"
+import { liveAssignments } from "../assignment-plan"
+import { feeChangeEvents, feeIn, plannedQuarter, quarterNote, fixedCostFor, monthlyFees, quarterCost, summarizeFee } from "../collaborators"
 
-import type { Collaborator, CollaboratorFee } from "@/types"
+import type { Assignment, Collaborator, CollaboratorFee } from "@/types"
 
 const NOW = new Date("2026-01-01")
 const fee = (o: Partial<CollaboratorFee> = {}): CollaboratorFee => ({
@@ -184,5 +185,29 @@ describe("quarterNote: the words under a card's quarter figure", () => {
     ["a fee that starts later", { fee: fee({ from: "2027-02" }) }, 2026, 4, "starts Feb 2027"],
   ])("%s", (_n, o, year, q, want) => {
     expect(quarterNote(collab(o), year, q)).toBe(want)
+  })
+})
+
+describe("plannedQuarter: the fixed fee plus their planned days, as the page and list_collaborators read it", () => {
+  const assignment = (o: Partial<Assignment>): Assignment => ({
+    id: "a1", userId: "u1", collaboratorId: "c1", engagementId: "e1", dailyRate: 300, defaultDays: 8, from: "2026-01",
+    until: null, monthDays: {}, createdAt: NOW, updatedAt: NOW, ...o,
+  })
+  const first = assignment({})
+  const second = assignment({ id: "a2", collaboratorId: "c2", dailyRate: 400, createdAt: new Date("2026-01-02") })
+  // The contract bills 10 days a month: the first takes 8, the second gets the 2 left.
+  const cells = new Map(["2026-04", "2026-05", "2026-06"].map((m) => [`e1:${m}`, { billableDays: 10 }]))
+  const changed = collab({ fee: fee({ changes: [{ from: "2026-05", amount: 3000 }] }) })
+  const other = collab({ id: "c2", fee: null })
+  const inactive = collab({ isActive: false })
+
+  it.each([
+    ["a fee that changes inside the quarter, plus work", changed, [changed, other], { fee: 8400, work: 7200, days: 24, total: 15600 }],
+    ["the second on a contract gets what is left", other, [changed, other], { fee: 0, work: 2400, days: 6, total: 2400 }],
+    ["an inactive one is 0 in both parts", inactive, [inactive, other], { fee: 0, work: 0, days: 0, total: 0 }],
+  ])("%s", (_, c, everyone, expected) => {
+    const assignments = [first, second]
+    const live = liveAssignments(assignments, everyone)
+    expect(plannedQuarter(c, { assignments, live, cells }, { year: 2026, q: 2 })).toEqual(expected)
   })
 })

@@ -14,12 +14,15 @@ import { POST as mcp } from "@/app/api/mcp/route"
 import { POST as approve } from "@/app/api/oauth/authorize/route"
 import { POST as register } from "@/app/api/oauth/register/route"
 import { POST as token } from "@/app/api/oauth/token/route"
+import { liveAssignments } from "@/lib/assignment-plan"
 import * as admin from "@/lib/backend/firebase-admin"
+import { plannedQuarter } from "@/lib/collaborators"
 import { toRevenueSources } from "@/lib/engagement-burndown"
 import { getFirebaseAuth } from "@/lib/firebase-client"
 import { monthShift } from "@/lib/mcp/tools/helpers"
 import { s256 } from "@/lib/oauth/pkce"
 import { buildProjection } from "@/lib/projection"
+import { planCells } from "@/lib/timecards"
 
 const ORIGIN = "https://mcp.test"
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback"
@@ -76,8 +79,8 @@ function rpcRequest(bearer: string, name: string, args: Record<string, unknown>)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Payload = Record<string, any>
 
-async function callTool(name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean; payload: Payload }> {
-  const res = await mcp(rpcRequest(writeBearer, name, args))
+async function callTool(name: string, args: Record<string, unknown> = {}, bearer = writeBearer): Promise<{ isError: boolean; payload: Payload }> {
+  const res = await mcp(rpcRequest(bearer, name, args))
   expect(res.status).toBe(200)
   const dataLine = (await res.text()).split("\n").find((l) => l.startsWith("data: "))!
   const rpc = JSON.parse(dataLine.slice(6)) as { result: { isError?: boolean; content: [{ text: string }] } }
@@ -374,5 +377,161 @@ describe("assignments on contracts with an end or an hourly rate", () => {
     expect(await refusal("assign_collaborator", { collaborator: "Giulia Neri", contract: "Hourly Job", month_days: [{ month: in2, days: 300 }] })).toBe(
       "A month holds at most 31 days (248 hours): 300 hours is more.",
     )
+  })
+})
+
+describe("list_collaborators", () => {
+  const year = Number(current.slice(0, 4))
+  const q = Math.ceil(Number(current.slice(5, 7)) / 3) as 1 | 2 | 3 | 4
+  // Everything is anchored on the first month of this quarter and of the next, so the figures hold on any day of the year.
+  const start = `${year}-${String(q * 3 - 2).padStart(2, "0")}`
+  const next = monthShift(start, 3)
+  const thisRef = { year, q }
+  const nextRef = q === 4 ? { year: year + 1, q: 1 as const } : { year, q: (q + 1) as 2 | 3 | 4 }
+  const label = (r: { year: number; q: number }) => `${r.year}-Q${r.q}`
+
+  let owner = ""
+  let bearer = ""
+  let reader = ""
+  let empty = ""
+  let alpha = ""
+  let beta = ""
+  let brunoId = ""
+
+  const account = async (tag: string) => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-list-${tag}-${Date.now()}@example.com`, "Test1234!")
+    return { uid: user.uid, idToken: await user.getIdToken() }
+  }
+  const list = async (args: Record<string, unknown> = {}, as = bearer) => {
+    const { isError, payload } = await callTool("list_collaborators", args, as)
+    expect(isError).toBe(false)
+    return payload
+  }
+  const row = (payload: Payload, name: string) => (payload.collaborators as Payload[]).find((c) => c.name === name)!
+  const planned = (ref: typeof thisRef, fee: number, work: number, days: number) => ({ quarter: label(ref), fee, work, days, total: fee + work })
+
+  beforeAll(async () => {
+    const me = await account("owner")
+    owner = me.uid
+    bearer = await mintToken(me.idToken, "data:read data:write")
+    reader = await mintToken(me.idToken, "data:read")
+    empty = await mintToken((await account("empty")).idToken, "data:read")
+
+    const client = (await admin.createClient(owner, { name: "Acme" })).id
+    const contract = async (name: string, more: Record<string, unknown> = {}) =>
+      (await admin.createEngagement(owner, {
+        clientId: client, name, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 10, startMonth: start, ...more,
+      })).id
+    alpha = await contract("Alpha")
+    // €50/h, 80 h a month.
+    beta = await contract("Beta", { unit: "hour", dailyRate: 400 })
+    const closed = await contract("Closed")
+    await admin.updateEngagement(owner, closed, { isActive: false })
+    const ending = await contract("Ending", { endMonth: next })
+
+    const person = async (name: string, more: Record<string, unknown> = {}) =>
+      (await admin.createCollaborator(owner, { name, type: "freelancer", ...more })).id
+    const studio = { amount: 1000, from: monthShift(start, -3), until: null, changes: [{ from: start, amount: 1200 }, { from: next, amount: 1500 }] }
+    await person("Studio Uno", { type: "company", notes: "Design", fee: studio })
+    const nico = await person("Nico", { isActive: false, fee: { amount: 900, from: start, until: null, changes: [] } })
+    const ada = await person("Ada")
+    brunoId = await person("Bruno")
+    const dora = await person("Dora")
+
+    const assign = (collaboratorId: string, engagementId: string, dailyRate: number, defaultDays: number, monthDays: Record<string, number> = {}) =>
+      admin.createAssignment(owner, { collaboratorId, engagementId, dailyRate, defaultDays, from: start, until: null, monthDays })
+    // Inactive and first on Alpha: takes nothing from the others.
+    await assign(nico, alpha, 100, 10)
+    await assign(ada, alpha, 300, 8)
+    // Beta: €30/h, 32 h a month, 16 h next quarter's first month; the month before `from` is not told.
+    await assign(ada, beta, 240, 4, { [next]: 2, [monthShift(start, -1)]: 1 })
+    // Created after Ada: Alpha bills 10 days, so 2 of the 8 are left.
+    await assign(brunoId, alpha, 400, 8)
+    await assign(dora, closed, 100, 5)
+    await assign(dora, ending, 200, 5)
+    // Next quarter's first month bills 9 days on Alpha: Bruno gets 1 there.
+    await admin.createAllocation(owner, { engagementId: alpha, yearMonth: next, days: 9 })
+  })
+
+  it("lists the active ones in the page's order, with the fee in force and its change", async () => {
+    const payload = await list()
+    expect((payload.collaborators as Payload[]).map((c) => c.name)).toEqual(["Ada", "Bruno", "Dora", "Studio Uno"])
+    expect(row(payload, "Studio Uno")).toMatchObject({
+      type: "company", notes: "Design", active: true, feeThisMonth: 1200, contracts: [],
+      fee: { amount: 1000, from: monthShift(start, -3), until: null, changes: [{ from: start, amount: 1200 }, { from: next, amount: 1500 }] },
+    })
+    expect(row(payload, "Ada")).toMatchObject({ fee: null, feeThisMonth: 0 })
+  })
+
+  it("lists every contract in its own unit, with other months, ends and closed ones", async () => {
+    const payload = await list()
+    expect(row(payload, "Ada").contracts).toEqual(
+      expect.arrayContaining([
+        { engagementId: alpha, client: "Acme", contract: "Alpha", unit: "day", dailyRate: 300, defaultDaysPerMonth: 8, from: start, until: null, contractEnds: null, contractActive: true },
+        { engagementId: beta, client: "Acme", contract: "Beta", unit: "hour", hourlyRate: 30, defaultHoursPerMonth: 32, from: start, until: null, contractEnds: null, contractActive: true, otherMonths: { [next]: 16 } },
+      ])
+    )
+    expect(row(payload, "Ada").contracts).toHaveLength(2)
+    const dora = row(payload, "Dora").contracts as Payload[]
+    expect(dora.find((c) => c.contract === "Closed")).toMatchObject({ contractActive: false, contractEnds: null })
+    expect(dora.find((c) => c.contract === "Ending")!.contractEnds!.slice(0, 7)).toBe(next)
+  })
+
+  it("plans this quarter and next as the page does, and totals the active ones", async () => {
+    const payload = await list()
+    const expected: [string, ReturnType<typeof planned>, ReturnType<typeof planned>][] = [
+      ["Studio Uno", planned(thisRef, 3600, 0, 0), planned(nextRef, 4500, 0, 0)],
+      ["Ada", planned(thisRef, 0, 10080, 36), planned(nextRef, 0, 9600, 34)],
+      ["Bruno", planned(thisRef, 0, 2400, 6), planned(nextRef, 0, 2000, 5)],
+      ["Dora", planned(thisRef, 0, 3000, 15), planned(nextRef, 0, 1000, 5)],
+    ]
+    for (const [name, thisQuarter, nextQuarter] of expected) expect(row(payload, name).planned, name).toEqual({ thisQuarter, nextQuarter })
+    expect(payload.totals).toEqual({ feeThisMonth: 1200, thisQuarter: 19080, nextQuarter: 17100 })
+    expect(payload.summary).toBe(
+      `4 collaborators: Ada, Bruno, Dora, Studio Uno. Fixed fees this month €1,200.00; planned €19,080.00 in ${label(thisRef)} and €17,100.00 in ${label(nextRef)}. ` +
+        "1 inactive not listed (includeInactive true shows them)."
+    )
+
+    // The same data through the page's own function.
+    const [collaborators, assignments, engagements, allocations] = await Promise.all([
+      admin.getCollaborators(owner), admin.getAssignments(owner), admin.getEngagements(owner), admin.getAllocations(owner),
+    ])
+    const book = { assignments, live: liveAssignments(assignments, collaborators), cells: planCells(engagements, allocations, current) }
+    for (const c of collaborators.filter((x) => x.isActive)) {
+      expect(row(payload, c.name).planned).toEqual({
+        thisQuarter: { quarter: label(thisRef), ...plannedQuarter(c, book, thisRef) },
+        nextQuarter: { quarter: label(nextRef), ...plannedQuarter(c, book, nextRef) },
+      })
+    }
+  })
+
+  it("narrowed to one who shares a contract, the row is the whole list's", async () => {
+    const all = await list()
+    for (const query of ["bruno", brunoId]) {
+      const one = await list({ collaborator: query })
+      expect(one.collaborators).toEqual([row(all, "Bruno")])
+      expect(one).not.toHaveProperty("totals")
+    }
+  })
+
+  it("gives the inactive on request or by name, at 0, and leaves them out of the totals", async () => {
+    const zero = { fee: 0, work: 0, days: 0, total: 0 }
+    const all = await list({ includeInactive: true })
+    expect((all.collaborators as Payload[]).map((c) => c.name)).toEqual(["Ada", "Bruno", "Dora", "Studio Uno", "Nico"])
+    expect(row(all, "Nico")).toMatchObject({ active: false, feeThisMonth: 900, planned: { thisQuarter: zero, nextQuarter: zero } })
+    expect(all.totals).toEqual({ feeThisMonth: 1200, thisQuarter: 19080, nextQuarter: 17100 })
+    expect(all.summary).not.toContain("not listed")
+    expect((await list({ collaborator: "Nico" })).collaborators).toEqual([row(all, "Nico")])
+  })
+
+  it("refuses an unknown name with the list, and keeps each user's own", async () => {
+    const { isError, payload } = await callTool("list_collaborators", { collaborator: "Zed" }, bearer)
+    expect(isError).toBe(true)
+    expect(payload.error).toBe('No collaborator matches "Zed". Collaborators: Ada, Bruno, Dora, Studio Uno, Nico.')
+    expect(await list({ includeInactive: true }, empty)).toEqual({ summary: "No collaborators yet.", collaborators: [] })
+  })
+
+  it("answers a read-only token", async () => {
+    expect((await list({}, reader)).collaborators).toHaveLength(4)
   })
 })

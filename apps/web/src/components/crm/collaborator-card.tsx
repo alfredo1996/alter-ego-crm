@@ -19,7 +19,7 @@ import { Fragment, useRef } from "react"
 
 import { AssignmentMeter } from "@/components/crm/assignment-meter"
 import { ClientLink, ContractLink } from "@/components/entity-link"
-import { quarterCost, quarterNote, summarizeFee } from "@/lib/collaborators"
+import { quarterNote, summarizeFee, type PlannedQuarter } from "@/lib/collaborators"
 import { contractUnit, rateIn } from "@/lib/engagements"
 import { engagementLabel } from "@/lib/engagements"
 import { english, type Translator } from "@/lib/translate"
@@ -67,12 +67,6 @@ export interface OnContract {
   client: string
   name: string
   usage: AssignmentUsage
-}
-
-/** Planned variable cost and days in a quarter, from their assignments. */
-export interface VariablePlan {
-  cost: number
-  days: number
 }
 
 /** The card's invoiced against plan: the latest quarter with ended months, a line per month and a pill. */
@@ -150,8 +144,8 @@ function InvoicedBlock({ collaborator: c, block, earlier }: { collaborator: Coll
 interface Props {
   collaborator: Collaborator
   onContracts?: OnContract[]
-  /** Their variable cost this quarter and next; the fixed fee is added to each figure. */
-  variable?: { thisQuarter: VariablePlan; nextQuarter: VariablePlan }
+  /** What they are planned to cost this quarter and next (plannedQuarter). */
+  planned: { thisQuarter: PlannedQuarter; nextQuarter: PlannedQuarter }
   /** What they invoiced against the plan in the latest quarter with ended months; null = nothing planned or invoiced. */
   invoiced?: QuarterBlock | null
   /** The quarter before it, while it still has months not invoiced. */
@@ -164,18 +158,17 @@ interface Props {
 }
 
 /** A collaborator: who and what kind, the fee today, and its fixed cost this quarter and next. */
-export function CollaboratorCard({ collaborator: c, onContracts = [], variable, invoiced, earlier, currentMonth, thisQuarter, nextQuarter, onEdit, onDelete }: Props) {
+export function CollaboratorCard({ collaborator: c, onContracts = [], planned, invoiced, earlier, currentMonth, thisQuarter, nextQuarter, onEdit, onDelete }: Props) {
   const t = useTranslations()
   const more = useRef<HTMLButtonElement>(null)
   const titleId = `collaborator-${c.id}`
   // The mockup's inactive card swaps Next quarter for its Notes, which then are not repeated below.
   const notesInPlace = !c.isActive && !!c.notes
-    const total = (r: QuarterRef, v?: VariablePlan) => quarterCost(c, r.year, r.q) + (c.isActive ? (v?.cost ?? 0) : 0)
-  const detail = (r: QuarterRef, v?: VariablePlan) =>
+  const detail = (r: QuarterRef, { days }: PlannedQuarter) =>
     t("collaborators.card.quarterDetail", {
       q: r.q,
       year: r.year,
-      note: c.isActive && v && v.days > 0 ? t("collaborators.card.daysPlanned", { n: Number(v.days.toFixed(2)) }) : quarterNote(c, r.year, r.q, t),
+      note: days > 0 ? t("collaborators.card.daysPlanned", { n: Number(days.toFixed(2)) }) : quarterNote(c, r.year, r.q, t),
     })
   return (
     <ContentCard labelledBy={titleId} className="flex min-w-0 flex-col gap-3 sm:gap-3.5">
@@ -227,14 +220,14 @@ export function CollaboratorCard({ collaborator: c, onContracts = [], variable, 
       ))}
 
       <div className="grid grid-cols-2 gap-3 border-y border-hairline py-3 sm:gap-4 sm:py-3.5">
-        <Figure label={t("collaborators.card.thisQuarter")} value={eur(total(thisQuarter, variable?.thisQuarter))} detail={detail(thisQuarter, variable?.thisQuarter)} />
+        <Figure label={t("collaborators.card.thisQuarter")} value={eur(planned.thisQuarter.total)} detail={detail(thisQuarter, planned.thisQuarter)} />
         {notesInPlace ? (
           <div className="flex min-w-0 flex-col items-start gap-1">
             <span className="text-[12.5px] text-muted-foreground">{t("collaborators.card.notes")}</span>
             <span className="text-sm leading-[1.45] text-subtle-foreground [overflow-wrap:anywhere]">{c.notes}</span>
           </div>
         ) : (
-          <Figure label={t("collaborators.card.nextQuarter")} value={eur(total(nextQuarter, variable?.nextQuarter))} detail={detail(nextQuarter, variable?.nextQuarter)} />
+          <Figure label={t("collaborators.card.nextQuarter")} value={eur(planned.nextQuarter.total)} detail={detail(nextQuarter, planned.nextQuarter)} />
         )}
       </div>
 

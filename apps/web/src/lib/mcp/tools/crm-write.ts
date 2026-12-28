@@ -82,6 +82,7 @@ import {
   normalizeMonth,
   ok,
   round2,
+  collaboratorCard,
 } from "@/lib/mcp/tools/helpers"
 import {
   amendmentView,
@@ -898,9 +899,6 @@ const collaboratorView = (c: Pick<Collaborator, "name" | "type" | "notes" | "isA
   active: c.isActive,
   fee: feeText(c.fee),
 })
-
-/** What a reply hands back for a collaborator: the fee as stored. */
-const collaboratorCard = (c: Collaborator) => ({ id: c.id, name: c.name, type: c.type, notes: c.notes, active: c.isActive, fee: c.fee })
 
 /** Two collaborators of one name would make every by-name call ambiguous. */
 function refuseTakenCollaboratorName(list: Collaborator[], name: string, self?: string): void {
@@ -5801,6 +5799,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "add_fee_changes [{from, amount}] adds a dated change, or replaces the one already in that month; remove_fee_changes " +
         "[YYYY-MM] removes the change starting then; clear_fee removes the fee. A collaborator with no fee needs fee_amount and " +
         "fee_from to start one. The app's rules apply: a change after the start and not past the end, one per month. " +
+        "list_collaborators reads the fee as it is now, so read it before replacing a change. " +
         CONFIRM_RULE +
         " The preview and the reply give the plan's collaborators cost and net over the next 12 months, before → after.",
       inputSchema: z.object({
