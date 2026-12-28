@@ -2672,8 +2672,6 @@ describe("update_deadline / delete_deadline", () => {
   })
 })
 
-// ─── Pipeline follow-ups ─────────────────────────────────────────────────────
-
 describe("a day that does not exist (#225)", () => {
   // A user of its own: the shared book's listings are counted by other tests.
   let uid = ""
@@ -2720,8 +2718,7 @@ describe("a day that does not exist (#225)", () => {
     const text = await res.text()
     expect(await books[book](name)).toEqual(before)
     expect(text).toContain('"isError":true')
-    expect(text).toContain("Invalid date: use YYYY-MM-DD")
-    expect(text).toContain(field)
+    expect(text).toContain(`${tool}: ${field}: Invalid date: use YYYY-MM-DD`)
   })
 
   it("stores a real leap day as given, on a create and on an update", async () => {
@@ -2739,6 +2736,8 @@ describe("a day that does not exist (#225)", () => {
     expect((await books.invoice("DUE-NULL"))[0].dueDate).toBeNull()
   })
 })
+
+// ─── Pipeline follow-ups ─────────────────────────────────────────────────────
 
 describe("schedule_follow_up", () => {
   it("sets, moves, and clears the next action on an open opportunity", async () => {
