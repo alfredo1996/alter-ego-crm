@@ -2674,6 +2674,72 @@ describe("update_deadline / delete_deadline", () => {
 
 // ─── Pipeline follow-ups ─────────────────────────────────────────────────────
 
+describe("a day that does not exist (#225)", () => {
+  // A user of its own: the shared book's listings are counted by other tests.
+  let uid = ""
+  let bearer = ""
+  const client = "Dates Client"
+  const run = async (tool: string, args: Record<string, unknown>) =>
+    expect((await callTool(tool, args, bearer)).isError).toBe(false)
+
+  beforeAll(async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-dates-${Date.now()}@example.com`, "Test1234!")
+    uid = user.uid
+    bearer = await mintToken(await user.getIdToken(), "data:read data:write")
+    await admin.createClient(uid, { name: client })
+  })
+
+  const books = {
+    opportunity: async (name: string) => (await admin.getOpportunities(uid)).filter((o) => o.title === name),
+    task: async (name: string) => (await admin.getTasks(uid)).filter((t) => t.title === name),
+    invoice: async (name: string) => (await admin.getInvoices(uid)).filter((i) => i.number === name),
+    deadline: async (name: string) => (await admin.getCompanyDeadlines(uid)).filter((d) => d.title === name),
+  }
+
+  let n = 0
+  const opportunityArgs = (title: string) => ({ client, title, dailyRate: 500, estimatedDaysPerMonth: 1, estimatedDurationMonths: 1 })
+  const invoiceArgs = (number: string) => ({ client, number, yearMonth: "2026-01", amount: 100, vat: 22 })
+
+  // [tool, field, book, the record an update starts from, the call without the bad day]
+  it.each<[string, string, keyof typeof books, ((name: string) => Promise<void>) | null, (name: string) => Record<string, unknown>]>([
+    ["create_opportunity", "nextActionDate", "opportunity", null, opportunityArgs],
+    ["add_task", "dueDate", "task", null, (title) => ({ client, title })],
+    ["update_task", "dueDate", "task", (title) => run("add_task", { client, title }), (task) => ({ task })],
+    ["create_invoice", "dueDate", "invoice", null, invoiceArgs],
+    ["create_invoice", "paidDate", "invoice", null, invoiceArgs],
+    ["update_invoice", "dueDate", "invoice", (number) => run("create_invoice", invoiceArgs(number)), (invoice) => ({ invoice, confirm: true })],
+    ["update_invoice", "paidDate", "invoice", (number) => run("create_invoice", invoiceArgs(number)), (invoice) => ({ invoice, confirm: true })],
+    ["add_deadline", "date", "deadline", null, (title) => ({ title, kind: "tax" })],
+    ["schedule_follow_up", "date", "opportunity", (title) => run("create_opportunity", opportunityArgs(title)), (opportunity) => ({ opportunity })],
+  ])("%s refuses 2026-02-31 as %s and writes nothing", async (tool, field, book, make, args) => {
+    const name = `Unreal ${++n} ${tool} ${field}`
+    await make?.(name)
+    const before = await books[book](name)
+    expect(before).toHaveLength(make ? 1 : 0)
+    const res = await mcp(rpcRequest(bearer, tool, { ...args(name), [field]: "2026-02-31" }))
+    const text = await res.text()
+    expect(await books[book](name)).toEqual(before)
+    expect(text).toContain('"isError":true')
+    expect(text).toContain("Invalid date: use YYYY-MM-DD")
+    expect(text).toContain(field)
+  })
+
+  it("stores a real leap day as given, on a create and on an update", async () => {
+    await run("add_deadline", { title: "Leap deadline", kind: "tax", date: "2028-02-29" })
+    await run("add_task", { client, title: "Leap task" })
+    await run("update_task", { task: "Leap task", dueDate: "2028-02-29" })
+    const leap = new Date("2028-02-29T00:00:00")
+    expect((await books.deadline("Leap deadline"))[0].date).toEqual(leap)
+    expect((await books.task("Leap task"))[0].dueDate).toEqual(leap)
+  })
+
+  it("update_invoice still clears a due date with null", async () => {
+    await run("create_invoice", { ...invoiceArgs("DUE-NULL"), dueDate: "2026-02-28" })
+    await run("update_invoice", { invoice: "DUE-NULL", dueDate: null, confirm: true })
+    expect((await books.invoice("DUE-NULL"))[0].dueDate).toBeNull()
+  })
+})
+
 describe("schedule_follow_up", () => {
   it("sets, moves, and clears the next action on an open opportunity", async () => {
     const created = await callTool("create_opportunity", {

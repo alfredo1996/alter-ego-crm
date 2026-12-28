@@ -1271,7 +1271,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         probability: z.number().min(0).max(100).optional(),
         expectedStartMonth: monthInput.optional(),
         vatApplicable: z.boolean().optional(),
-        nextActionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        nextActionDate: dayInput.optional(),
         nextActionNote: z.string().max(500).optional(),
         notes: z.string().max(1000).optional(),
       }),
@@ -2262,7 +2262,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         title: z.string().min(1).max(200),
-        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional(),
+        dueDate: dayInput.optional(),
         notes: z.string().max(1000).optional(),
         engagementId: z.string().optional(),
         labels: labelsInput.optional(),
@@ -2366,11 +2366,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       inputSchema: z.object({
         task: z.string().min(1),
         title: z.string().min(1).max(200).optional(),
-        dueDate: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
-          .nullable()
-          .optional(),
+        dueDate: dayInput.nullable().optional(),
         notes: z.string().max(1000).nullable().optional(),
         reopen: z.boolean().optional(),
         status: z.enum(["todo", "doing", "done"]).optional(),
@@ -2519,8 +2515,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         yearMonth: monthInput,
         amount: z.number().finite(),
         vat: z.number().finite(),
-        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional(),
-        paidDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").optional(),
+        dueDate: dayInput.optional(),
+        paidDate: dayInput.optional(),
       }),
     },
     async (input, ctx) =>
@@ -2734,8 +2730,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         yearMonth: monthInput.optional(),
         amount: z.number().finite().optional(),
         vat: z.number().finite().optional(),
-        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullable().optional(),
-        paidDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullable().optional(),
+        dueDate: dayInput.nullable().optional(),
+        paidDate: dayInput.nullable().optional(),
         confirm: confirmInput,
       }),
     },
@@ -2940,7 +2936,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "drift. amount is the expected cash out, when known.",
       inputSchema: z.object({
         title: z.string().min(1).max(200),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+        date: dayInput,
         kind: companyDeadlineKindSchema,
         amount: z.number().min(0).finite().nullish(),
         notes: z.string().max(1000).nullish(),
@@ -3118,7 +3114,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "date=null to drop the reminder. A won or lost deal cannot be chased.",
       inputSchema: z.object({
         opportunity: z.string().min(1),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD").nullable(),
+        date: dayInput.nullable(),
         note: z.string().max(500).optional(),
       }),
     },
