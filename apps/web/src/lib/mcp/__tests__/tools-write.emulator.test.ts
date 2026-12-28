@@ -853,7 +853,7 @@ describe("a blank name in a write tool", () => {
       tool: "complete_deadline", arg: "deadline",
       seed: (uid: string) => admin.createCompanyDeadline(uid, { title: "Only deadline", date: new Date(), kind: "other" }),
       read: (uid: string) => admin.getCompanyDeadlines(uid),
-      error: 'No deadline matches " ". Deadlines: Only deadline.',
+      error: expect.stringMatching(/^No deadline matches " "\. Deadlines: Only deadline \(id \w+, \d{4}-\d{2}-\d{2}\)\.$/),
     },
   ])("$tool refuses a blank name and leaves the only record as stored", async ({ tool, arg, seed, read, error }) => {
     const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-blank-${tool}-${Date.now()}@example.com`, "Test1234!")
@@ -2444,6 +2444,231 @@ describe("deadlines", () => {
     const rows = payload.deadlines as Record<string, unknown>[]
     expect(rows).toHaveLength(1)
     expect(rows[0].title).toBe("Rinnovo hosting")
+  })
+})
+
+describe("update_deadline / delete_deadline", () => {
+  // A user of its own: the shared book's listings are counted by other tests.
+  let uid = ""
+  let bearer = ""
+  let reader = ""
+
+  beforeAll(async () => {
+    const { user } = await createUserWithEmailAndPassword(getFirebaseAuth(), `mcp-deadlines-${Date.now()}@example.com`, "Test1234!")
+    uid = user.uid
+    const idToken = await user.getIdToken()
+    bearer = await mintToken(idToken, "data:read data:write")
+    reader = await mintToken(idToken, "data:read")
+  })
+
+  let n = 0
+  const make = (over: Partial<Parameters<typeof admin.createCompanyDeadline>[1]> = {}, owner = uid) =>
+    admin.createCompanyDeadline(owner, {
+      title: `Levy ${++n}`, date: new Date("2026-03-16T00:00:00"), kind: "tax", amount: 1200, notes: "first line", ...over,
+    })
+  const stored = async (id: string, owner = uid) => (await admin.getCompanyDeadlines(owner)).find((d) => d.id === id)
+  const raw = async (id: string) =>
+    (await getAdminFirestore().collection("users").doc(uid).collection("company_deadlines").doc(id).get()).data()
+  const update = (deadline: string, args: Record<string, unknown>) => callTool("update_deadline", { deadline, ...args }, bearer)
+  const remove = (deadline: string) => callTool("delete_deadline", { deadline }, bearer)
+
+  it("moves the date and leaves the amount, notes and done mark alone", async () => {
+    const d = await make()
+    const { isError, payload } = await update(d.title, { date: "2026-03-20" })
+    expect(isError).toBe(false)
+    expect(await stored(d.id)).toEqual({ ...d, date: new Date("2026-03-20T00:00:00"), updatedAt: expect.any(Date) })
+    expect(payload).toEqual({
+      summary: `"${d.title}": date 2026-03-16 → 2026-03-20.`,
+      deadline: { id: d.id, title: d.title, date: "2026-03-20", kind: "tax", amount: 1200, notes: "first line", isDone: false },
+      changes: [{ field: "date", before: "2026-03-16", after: "2026-03-20" }],
+    })
+  })
+
+  it.each([
+    [{ amount: null }, { amount: null }, "amount removed (was €1,200.00)"],
+    [{ amount: 0 }, { amount: 0 }, "amount €1,200.00 → €0.00"],
+    [{ amount: 2350 }, { amount: 2350 }, "amount €1,200.00 → €2,350.00"],
+    [{ notes: null }, { notes: null }, "notes removed"],
+    [{ notes: "" }, { notes: null }, "notes removed"],
+    [{ notes: " second line " }, { notes: "second line" }, "notes rewritten"],
+    [{ kind: "admin" }, { kind: "admin" }, "kind tax → admin"],
+  ])("stores %o", async (args, written, line) => {
+    const d = await make()
+    const { payload } = await update(d.id, args)
+    expect(await stored(d.id)).toEqual({ ...d, ...written, updatedAt: expect.any(Date) })
+    expect(payload.summary).toBe(`"${d.title}": ${line}.`)
+    const [field] = Object.keys(written) as (keyof typeof written)[]
+    expect(payload.changes).toEqual([{ field, before: d[field], after: written[field] }])
+  })
+
+  it("renames, trimmed, and adds an amount and notes where there were none", async () => {
+    const d = await make({ amount: null, notes: null })
+    const { payload } = await update(d.id, { title: ` ${d.title} bis `, amount: 50, notes: "new" })
+    expect(await stored(d.id)).toMatchObject({ title: `${d.title} bis`, amount: 50, notes: "new" })
+    expect(payload.summary).toBe(`"${d.title} bis": title ${d.title} → ${d.title} bis, amount added: €50.00, notes added.`)
+  })
+
+  it.each([
+    [{ title: "  " }, /title/i],
+    [{ date: "2026-02-31" }, /Invalid date: use YYYY-MM-DD/],
+    [{ amount: -1 }, /amount/],
+    [{}, /Nothing to change: pass title, date, kind, amount or notes\./],
+  ])("refuses %o and writes nothing", async (args, message) => {
+    const d = await make()
+    const before = await raw(d.id)
+    const res = await mcp(rpcRequest(bearer, "update_deadline", { deadline: d.id, ...args }))
+    const text = await res.text()
+    expect(text).toContain('"isError":true')
+    expect(text).toMatch(message)
+    expect(await raw(d.id)).toEqual(before)
+  })
+
+  it.each([["isDone", true], ["dueDate", "2026-04-01"]])("refuses the unknown argument %s and says what it takes", async (key, value) => {
+    const d = await make()
+    const before = await raw(d.id)
+    const res = await mcp(rpcRequest(bearer, "update_deadline", { deadline: d.id, amount: 1, [key]: value }))
+    expect(await res.text()).toContain(
+      `update_deadline takes no ${key}: nothing was written. It takes title, date (the day), kind, amount and notes. ` +
+        "done and isDone: complete_deadline.",
+    )
+    expect(await raw(d.id)).toEqual(before)
+  })
+
+  it("rounds an amount to the cent before comparing and storing it", async () => {
+    const d = await make({ amount: 0.1 })
+    const before = await raw(d.id)
+    const same = await update(d.id, { amount: 0.101 })
+    expect(same.payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(await raw(d.id)).toEqual(before)
+
+    await update(d.id, { amount: 12.345 })
+    expect((await stored(d.id))?.amount).toBe(12.35)
+  })
+
+  it("writes nothing when it already reads so", async () => {
+    const d = await make()
+    const before = await raw(d.id)
+    const { isError, payload } = await update(d.id, { title: ` ${d.title} `, date: "2026-03-16", kind: "tax", amount: 1200, notes: "first line" })
+    expect(isError).toBe(false)
+    expect(payload.summary).toBe(`"${d.title}": nothing to change, it already reads so.`)
+    expect(payload.changes).toEqual([])
+    expect(await raw(d.id)).toEqual(before)
+  })
+
+  it("edits a done deadline, which stays done and is marked", async () => {
+    const d = await make()
+    await admin.updateCompanyDeadline(uid, d.id, { isDone: true })
+    const { payload } = await update(d.title, { amount: 5 })
+    expect(payload.summary).toBe(`"${d.title}" (done): amount €1,200.00 → €5.00.`)
+    expect(await stored(d.id)).toMatchObject({ isDone: true, amount: 5 })
+  })
+
+  it.each([
+    ["update_deadline", { amount: 1 }],
+    ["delete_deadline", {}],
+    ["complete_deadline", {}],
+  ])("%s refuses two with one title, naming ids and dates, then reaches one by id", async (tool, args) => {
+    const title = `Twin ${tool}`
+    const a = await make({ title })
+    const b = await make({ title, date: new Date("2026-06-16T00:00:00") })
+    await admin.updateCompanyDeadline(uid, b.id, { isDone: true })
+    const before = [await raw(a.id), await raw(b.id)]
+    const refused = await callTool(tool, { deadline: title, ...args }, bearer)
+    const error = String(refused.payload.error)
+    expect(refused.isError).toBe(true)
+    expect(error).toContain(`Several deadlines match "${title}": `)
+    expect(error).toContain(`${title} (id ${a.id}, 2026-03-16)`)
+    expect(error).toContain(`${title} (id ${b.id}, 2026-06-16, done)`)
+    expect(error).toMatch(/\. Pass the id\.$/)
+    expect([await raw(a.id), await raw(b.id)]).toEqual(before)
+
+    expect((await callTool(tool, { deadline: a.id, ...args }, bearer)).isError).toBe(false)
+    expect(await raw(b.id)).toEqual(before[1])
+    expect(await raw(a.id)).not.toEqual(before[0])
+  })
+
+  it("deletes neither of two titles that differ by a stored space", async () => {
+    const spaced = await make({ title: "VAT payment " })
+    const bare = await make({ title: "VAT payment", date: new Date("2026-06-16T00:00:00") })
+    const { isError, payload } = await remove("VAT payment")
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(/^Several deadlines match "VAT payment": .*Pass the id\.$/)
+    expect(await stored(spaced.id)).toEqual(spaced)
+    expect(await stored(bare.id)).toEqual(bare)
+  })
+
+  it.each([
+    ["an amount and notes", { amount: 2350 }, ", €2,350.00"],
+    ["no amount and no notes", { amount: null, notes: null }, ""],
+  ])("deletes only that one, and the reply with %s is enough to add it again", async (_, over, said) => {
+    const d = await make(over)
+    const other = await make()
+    const { isError, payload } = await remove(d.title)
+    expect(isError).toBe(false)
+    expect(await stored(d.id)).toBeUndefined()
+    expect(await stored(other.id)).toEqual(other)
+    expect(payload.summary).toBe(`Deadline "${d.title}" (2026-03-16${said}) deleted.`)
+    const card = { id: d.id, title: d.title, date: "2026-03-16", kind: "tax", amount: d.amount, notes: d.notes, isDone: false }
+    expect(payload.deadline).toEqual(card)
+
+    const { title, date, kind, amount, notes } = payload.deadline as typeof card
+    const added = await callTool("add_deadline", { title, date, kind, amount, notes }, bearer)
+    const copy = await stored((added.payload.deadline as { id: string }).id)
+    expect(copy).toEqual({ ...d, id: copy!.id, createdAt: copy!.createdAt, updatedAt: copy!.updatedAt })
+  })
+
+  it("deletes a done one, marked, and says nothing of an amount it has not", async () => {
+    const d = await make({ amount: null })
+    await admin.updateCompanyDeadline(uid, d.id, { isDone: true })
+    const { payload } = await remove(d.title)
+    expect(payload.summary).toBe(`Deadline "${d.title}" (done) (2026-03-16) deleted.`)
+    expect(await stored(d.id)).toBeUndefined()
+  })
+
+  it("refuses to delete with a date beside the title, and deletes nothing", async () => {
+    const d = await make()
+    const res = await mcp(rpcRequest(bearer, "delete_deadline", { deadline: d.title, date: "2026-06-16" }))
+    expect(await res.text()).toContain(
+      "delete_deadline takes no date: nothing was deleted. It takes deadline alone: to pick one among namesakes, pass its id.",
+    )
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it.each([["update_deadline", { amount: 1 }], ["delete_deadline", {}]])("%s refuses a blank name", async (tool, args) => {
+    const d = await make()
+    const { isError, payload } = await callTool(tool, { deadline: " ", ...args }, bearer)
+    expect(isError).toBe(true)
+    expect(payload.error).toMatch(/^No deadline matches " "\./)
+    expect(await stored(d.id)).toEqual(d)
+  })
+
+  it("does not reach another user's deadline, by title or by id", async () => {
+    const d = await make({}, "someone-else")
+    for (const ref of [d.title, d.id]) {
+      for (const res of [await update(ref, { amount: 1 }), await remove(ref)]) {
+        expect(res.isError).toBe(true)
+        expect(res.payload.error).toContain(`No deadline matches "${ref}".`)
+      }
+    }
+    expect(await stored(d.id, "someone-else")).toEqual(d)
+  })
+
+  it.each([["update_deadline", { amount: 1 }], ["delete_deadline", {}]])("%s is audited with the deadline's id", async (tool, args) => {
+    const d = await make()
+    await callTool(tool, { deadline: d.id, ...args }, bearer)
+    await expect
+      .poll(async () => {
+        const snap = await getAdminFirestore().collection("users").doc(uid).collection("mcp_audit").get()
+        return snap.docs.map((s) => s.data()).filter((e) => e.tool === tool && e.documentIds?.includes(d.id)).map((e) => e.result)
+      })
+      .toEqual(["ok"])
+  })
+
+  it.each([["update_deadline", { amount: 1 }], ["delete_deadline", {}]])("%s is refused to a read-only token", async (tool, args) => {
+    const d = await make()
+    const res = await mcp(rpcRequest(reader, tool, { deadline: d.id, ...args }))
+    expect(res.status).toBe(403)
+    expect(await stored(d.id)).toEqual(d)
   })
 })
 

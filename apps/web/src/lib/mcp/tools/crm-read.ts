@@ -60,6 +60,7 @@ import {
   ok,
   resolveDateWindow,
   round2,
+  deadlineCard,
 } from "@/lib/mcp/tools/helpers"
 import {
   amendmentView,
@@ -908,15 +909,7 @@ export function registerCrmReadTools(server: McpServer): void {
 
         const today = isoDate(new Date())
         const rows = pool
-          .map((d) => ({
-            id: d.id,
-            title: d.title,
-            date: isoDate(d.date),
-            kind: d.kind,
-            amount: d.amount,
-            notes: d.notes,
-            isDone: d.isDone,
-          }))
+          .map(deadlineCard)
           // Open before done, then soonest first — the same order the Deadlines page uses.
           .sort((a, b) => Number(a.isDone) - Number(b.isDone) || a.date.localeCompare(b.date))
           .map((r) => ({ ...r, overdue: !r.isDone && r.date < today }))

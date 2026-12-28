@@ -118,6 +118,9 @@ import {
   resolveCompanyAccount,
   resolveContract,
   resolveDeadline,
+  deadlineCard,
+  deadlineChanges,
+  deadlineChangeLine,
   resolveEstimate,
   resolveInvoice,
   resolveInvoiceContract,
@@ -152,6 +155,7 @@ import { isModuleOn } from "@/modules"
 import {
   collaboratorFields,
   companyDeadlineKindSchema,
+  updateCompanyDeadlineSchema,
   companyExpenseCategorySchema,
   createAssignmentSchema,
   createCollaboratorSchema,
@@ -243,6 +247,8 @@ export const WRITE_TOOLS = new Set([
   "delete_invoice",
   "add_deadline",
   "complete_deadline",
+  "update_deadline",
+  "delete_deadline",
   "schedule_follow_up",
   "log_time",
   "log_meeting",
@@ -2938,8 +2944,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         title: z.string().min(1).max(200),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
         kind: companyDeadlineKindSchema,
-        amount: z.number().min(0).finite().optional(),
-        notes: z.string().max(1000).optional(),
+        amount: z.number().min(0).finite().nullish(),
+        notes: z.string().max(1000).nullish(),
       }),
     },
     async (input, ctx) =>
@@ -2999,6 +3005,104 @@ export function registerCrmWriteTools(server: McpServer): void {
             deadline: { id: updated.id, title: updated.title, isDone: updated.isDone },
           },
           documentIds: [updated.id],
+        }
+      })
+  )
+
+  server.registerTool(
+    "update_deadline",
+    {
+      title: "Edit Deadline",
+      description:
+        "Changes a stored deadline (title or id), done ones too: only the fields passed, and the done mark stays. null clears " +
+        "amount; null or an empty text clears notes. notes REPLACES the whole text: read it from list_deadlines first. To tick " +
+        "one off → complete_deadline. Invoice due dates and follow-ups are not stored here (update_invoice, schedule_follow_up). " +
+        "Applies at once; the reply carries the old values. «sposta la scadenza IVA al 20», «il commercialista dice 2.350 euro».",
+      inputSchema: z.strictObject({
+        deadline: z.string().min(1),
+        title: z.string().optional(),
+        date: dayInput.optional(),
+        kind: companyDeadlineKindSchema.optional(),
+        amount: z.number().nullable().optional(),
+        notes: z.string().nullable().optional(),
+      }, {
+        // Dropped in silence, an unknown argument reads as done.
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `update_deadline takes no ${issue.keys.join(", ")}: nothing was written. It takes title, date (the day), kind, ` +
+              "amount and notes. done and isDone: complete_deadline."
+            : undefined,
+      }),
+    },
+    async (input, ctx) =>
+      audited(ctx, "update_deadline", input, async (userId) => {
+        const { deadline: query, ...args } = input
+        const { title, date, notes } = args
+        // Spread over `args`, the trimmed texts keep the schema's field order, which the summary follows.
+        const passed = {
+          ...args,
+          ...(title !== undefined && { title: title.trim() }),
+          ...(notes !== undefined && { notes: notes?.trim() || null }),
+        }
+        if (Object.keys(passed).length === 0) {
+          throw new ToolInputError("Nothing to change: pass title, date, kind, amount or notes.")
+        }
+        // The page's own rule, on everything passed.
+        valid(updateCompanyDeadlineSchema, { ...passed, date: date === undefined ? undefined : dateOf(date) }, {})
+        // To the cent, or a change the reply shows as none is stored.
+        if (typeof passed.amount === "number") passed.amount = round2(passed.amount)
+        const deadline = resolveDeadline(await db().getCompanyDeadlines(userId), query)
+        const changes = deadlineChanges(deadline, passed)
+        const named = (d: { title: string }) => `"${d.title}"${deadline.isDone ? " (done)" : ""}`
+        if (changes.length === 0) {
+          return {
+            payload: { summary: `${named(deadline)}: nothing to change, it already reads so.`, deadline: deadlineCard(deadline), changes },
+          }
+        }
+        const updated = await db().updateCompanyDeadline(
+          userId,
+          deadline.id,
+          Object.fromEntries(changes.map(({ field, after }) => [field, field === "date" ? dateOf(String(after)) : after])),
+        )
+        return {
+          payload: {
+            summary: `${named(updated)}: ${changes.map(deadlineChangeLine).join(", ")}.`,
+            deadline: deadlineCard(updated),
+            changes,
+          },
+          documentIds: [updated.id],
+        }
+      })
+  )
+
+  server.registerTool(
+    "delete_deadline",
+    {
+      title: "Delete Deadline",
+      description:
+        "Deletes a stored deadline by title or id — for one added by mistake. Done ones are searched too. Irreversible: one " +
+        "that was paid or dealt with is closed with complete_deadline, which keeps it. The reply carries what it held.",
+      // Strict: a date passed to pick among namesakes, dropped in silence, would delete another one.
+      inputSchema: z.strictObject({ deadline: z.string().min(1) }, {
+        error: (issue) =>
+          issue.code === "unrecognized_keys"
+            ? `delete_deadline takes no ${issue.keys.join(", ")}: nothing was deleted. It takes deadline alone: ` +
+              "to pick one among namesakes, pass its id."
+            : undefined,
+      }),
+    },
+    async (input, ctx) =>
+      audited(ctx, "delete_deadline", input, async (userId) => {
+        const deadline = resolveDeadline(await db().getCompanyDeadlines(userId), input.deadline)
+        await db().deleteCompanyDeadline(userId, deadline.id)
+        const card = deadlineCard(deadline)
+        const amount = card.amount == null ? "" : `, ${eurCents(card.amount)}`
+        return {
+          payload: {
+            summary: `Deadline "${card.title}"${card.isDone ? " (done)" : ""} (${card.date}${amount}) deleted.`,
+            deadline: card,
+          },
+          documentIds: [card.id],
         }
       })
   )

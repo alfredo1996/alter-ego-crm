@@ -368,7 +368,8 @@ export function matchesByName<T>(pool: T[], query: string, nameOf: (record: T) =
   const q = query.trim().toLowerCase()
   // A blank query is part of every name: it must match nothing, not the only record there is.
   if (q === "") return []
-  const exact = pool.filter((r) => nameOf(r).toLowerCase() === q)
+  // Pages do not trim what they save: a stored space must not hide a namesake.
+  const exact = pool.filter((r) => nameOf(r).trim().toLowerCase() === q)
   return exact.length > 0 ? exact : pool.filter((r) => nameOf(r).toLowerCase().includes(q))
 }
 
@@ -549,14 +550,37 @@ export function resolveDeadline(deadlines: CompanyDeadline[], query: string): Co
 
   const match = matchesByName(deadlines, query, (d) => d.title)
   if (match.length === 1) return match[0]
+  // Deadlines repeat every quarter: the title alone would not say which one to pick.
+  const listed = (pool: CompanyDeadline[]) =>
+    pool.map((d) => `${d.title} (id ${d.id}, ${isoDate(d.date)}${d.isDone ? ", done" : ""})`).join("; ")
   if (match.length > 1) {
-    throw new ToolInputError(
-      `Several deadlines match "${query}": ${match.map((d) => d.title).join(", ")}. Be more specific.`
-    )
+    throw new ToolInputError(`Several deadlines match "${query}": ${listed(match)}. Pass the id.`)
   }
-  throw new ToolInputError(
-    `No deadline matches "${query}". Deadlines: ${deadlines.map((d) => d.title).join(", ") || "none"}.`
-  )
+  throw new ToolInputError(`No deadline matches "${query}". Deadlines: ${listed(deadlines) || "none"}.`)
+}
+
+/** A deadline as list_deadlines, update_deadline and delete_deadline show it. */
+export function deadlineCard(d: CompanyDeadline) {
+  return { id: d.id, title: d.title, date: isoDate(d.date), kind: d.kind, amount: d.amount, notes: d.notes, isDone: d.isDone }
+}
+
+type DeadlineField = "title" | "date" | "kind" | "amount" | "notes"
+export type DeadlineChange = { field: DeadlineField; before: string | number | null; after: string | number | null }
+
+/** Of the values passed (texts trimmed, the date a YYYY-MM-DD), those the deadline does not already read. */
+export function deadlineChanges(d: CompanyDeadline, passed: Partial<Record<DeadlineField, string | number | null>>): DeadlineChange[] {
+  const now = deadlineCard(d)
+  return (Object.keys(passed) as DeadlineField[])
+    .map((field) => ({ field, before: now[field], after: passed[field] ?? null }))
+    .filter(({ field, before, after }) => (field === "title" || field === "notes" ? String(before ?? "").trim() || null : before) !== after)
+}
+
+/** One change in the reply's sentence. Notes are too long to quote: `changes` carries them whole. */
+export function deadlineChangeLine({ field, before, after }: DeadlineChange): string {
+  if (field === "notes") return `notes ${after === null ? "removed" : before ? "rewritten" : "added"}`
+  const said = (v: string | number | null) => (typeof v === "number" ? eurCents(v) : v)
+  if (after === null) return `${field} removed (was ${said(before)})`
+  return before === null ? `${field} added: ${said(after)}` : `${field} ${said(before)} → ${said(after)}`
 }
 
 // ─── Cash book ───────────────────────────────────────────────────────────────

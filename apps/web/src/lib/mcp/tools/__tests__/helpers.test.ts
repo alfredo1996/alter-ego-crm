@@ -217,7 +217,7 @@ describe("a blank name in a lookup", () => {
   it.each([
     ["task", (q: string) => resolveTask(one({ id: "x", title: "Report", dueDate: null }), q).id, "Report"],
     ["invoice", (q: string) => resolveInvoice(one({ id: "x", number: "2026/14" }), q).id, "2026/14"],
-    ["deadline", (q: string) => resolveDeadline(one({ id: "x", title: "Hosting" }), q).id, "Hosting"],
+    ["deadline", (q: string) => resolveDeadline(one({ id: "x", title: "Hosting", date: new Date() }), q).id, "Hosting"],
     ["recurring cost", (q: string) => resolveEstimate(one({ id: "x", description: "Office rent" }), q).id, "Office rent"],
     ["solution", (q: string) => resolveSolution(one({ id: "x", name: "Store search", clientId: "c1" }), [], q).id, "Store search"],
   ])("refuses it for the only %s, and still takes its name with spaces around", (what, find, name) => {
@@ -414,9 +414,31 @@ describe("resolveDeadline", () => {
     expect(resolveDeadline(deadlines, "hosting").id).toBe("d2")
   })
 
-  it("throws on an ambiguous substring", () => {
-    const both = [deadline("d3", "Rinnovo dominio"), ...deadlines]
+  it("lists ids, dates and the done mark for an ambiguous substring", () => {
+    const both = [{ ...deadline("d3", "Rinnovo dominio"), isDone: true }, ...deadlines]
     expect(() => resolveDeadline(both, "Rinnovo")).toThrow(ToolInputError)
+    expect(() => resolveDeadline(both, "Rinnovo")).toThrow(
+      new ToolInputError(
+        'Several deadlines match "Rinnovo": Rinnovo dominio (id d3, 2026-07-10, done); Rinnovo hosting (id d2, 2026-07-10). Pass the id.'
+      )
+    )
+  })
+
+  it("counts a stored space as no difference between two names", () => {
+    const twins = [deadline("d5", "VAT payment "), deadline("d6", "VAT payment")]
+    expect(() => resolveDeadline(twins, "VAT payment")).toThrow(
+      new ToolInputError(
+        'Several deadlines match "VAT payment": VAT payment  (id d5, 2026-07-10); VAT payment (id d6, 2026-07-10). Pass the id.'
+      )
+    )
+  })
+
+  it("lists every deadline the same way on a miss", () => {
+    expect(() => resolveDeadline(deadlines, "affitto")).toThrow(
+      new ToolInputError(
+        'No deadline matches "affitto". Deadlines: Parcella commercialista (id d1, 2026-07-10); Rinnovo hosting (id d2, 2026-07-10).'
+      )
+    )
   })
 
   it("throws on a miss with an empty list", () => {
