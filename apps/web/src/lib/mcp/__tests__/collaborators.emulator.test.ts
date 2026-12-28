@@ -518,10 +518,16 @@ describe("list_collaborators", () => {
     const zero = { fee: 0, work: 0, days: 0, total: 0 }
     const all = await list({ includeInactive: true })
     expect((all.collaborators as Payload[]).map((c) => c.name)).toEqual(["Ada", "Bruno", "Dora", "Studio Uno", "Nico"])
-    expect(row(all, "Nico")).toMatchObject({ active: false, feeThisMonth: 900, planned: { thisQuarter: zero, nextQuarter: zero } })
+    // Nothing this month; `fee` keeps what is stored.
+    expect(row(all, "Nico")).toMatchObject({ active: false, feeThisMonth: 0, fee: { amount: 900 }, planned: { thisQuarter: zero, nextQuarter: zero } })
     expect(all.totals).toEqual({ feeThisMonth: 1200, thisQuarter: 19080, nextQuarter: 17100 })
+    expect((all.collaborators as Payload[]).reduce((sum, c) => sum + (c.feeThisMonth as number), 0)).toBe(1200)
     expect(all.summary).not.toContain("not listed")
-    expect((await list({ collaborator: "Nico" })).collaborators).toEqual([row(all, "Nico")])
+    const one = await list({ collaborator: "Nico" })
+    expect(one.collaborators).toEqual([row(all, "Nico")])
+    expect(one.summary).toBe(
+      `1 collaborator: Nico (inactive). Fixed fees this month €0.00; planned €0.00 in ${label(thisRef)} and €0.00 in ${label(nextRef)}.`
+    )
   })
 
   it("refuses an unknown name with the list, and keeps each user's own", async () => {

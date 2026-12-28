@@ -25,7 +25,7 @@ import {
   supplierDocuments,
   toChase,
 } from "@/lib/cash-book"
-import { feeIn, monthlyFees, plannedQuarter } from "@/lib/collaborators"
+import { monthlyFees, plannedQuarter } from "@/lib/collaborators"
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
@@ -366,13 +366,16 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "List Collaborators",
       description:
-        "Who works with the owner and what they cost, as the Collaborators page shows it: each one's fixed fee with its " +
-        "dated changes and the amount in force this month, the contracts they are on (rate and days a month, hours on an " +
-        "hourly one, otherMonths where a month differs) and the planned cost this quarter and next. «chi lavora con me e " +
-        "quanto mi costa?», «quanto pago Giulia al mese?». Amounts are net of VAT and are the plan for the whole quarter, " +
-        "months gone included, not what was invoiced (get_quarters has the invoices and the gaps, get_month_end the " +
-        "month's; list_time the hours). An inactive one costs 0 in the plan whatever the fee says. collaborator takes a " +
-        "name or id, inactive too; includeInactive lists those as well. To change them: update_collaborator, assign_collaborator.",
+        "Who works with the owner and what they cost, with the Collaborators page's figures. «chi lavora con me e quanto " +
+        "mi costa?», «quanto pago Giulia al mese?». Each one: the fixed fee with its dated changes, feeThisMonth, the " +
+        "contracts they are assigned to and the planned cost this quarter and next. Money is net of VAT. contracts reads " +
+        "in the contract's unit (hours on an hourly one; otherMonths = months with their own figure) and keeps past ones: " +
+        "read until (null = to the contract's end), contractEnds and contractActive. planned is the plan, not what was " +
+        "invoiced (get_quarters has, for ended months, what collaborators invoiced in total and who has not; list_time the " +
+        "hours): total = fee + work; days are 8 hours each, on hourly contracts too, and never pass the days the contract " +
+        "bills, which everyone on it shares, first assigned first. On a contract with no start month the months already " +
+        "gone may be left out. An inactive one costs 0. collaborator takes a name or id, inactive ones too; " +
+        "includeInactive adds them to the list. To change them: update_collaborator, assign_collaborator.",
       inputSchema: z.object({
         collaborator: z.string().min(1).optional(),
         includeInactive: z.boolean().optional(),
@@ -405,7 +408,7 @@ export function registerCrmReadTools(server: McpServer): void {
         })
         const rows = shown.map((c) => ({
           ...collaboratorCard(c),
-          feeThisMonth: feeIn(c.fee, month),
+          feeThisMonth: monthlyFees([c], month),
           contracts: assignments.flatMap((a) => {
             const e = engagements.find((x) => x.id === a.engagementId)
             if (a.collaboratorId !== c.id || !e) return []
