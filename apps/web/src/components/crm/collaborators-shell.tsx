@@ -1,7 +1,6 @@
 "use client"
 
 import { eur } from "@alter-ego/kernel/currency"
-import { quarterMonths } from "@alter-ego/kernel/dates"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { MetaRow } from "@alter-ego/ui/page/meta-row"
 import { PageHeader } from "@alter-ego/ui/page/page-header"
@@ -31,17 +30,17 @@ import { useCompanyExpenses } from "@/hooks/use-company-expenses"
 import { useEngagements } from "@/hooks/use-engagements"
 import { useOpportunities } from "@/hooks/use-opportunities"
 import { useTimecards } from "@/hooks/use-timecards"
-import { countedIn, liveAssignments, onContract, planOver } from "@/lib/assignment-plan"
+import { countedIn, liveAssignments, onContract } from "@/lib/assignment-plan"
 import { assignmentUsage } from "@/lib/assignments"
 import { earlierGapBlock, lastQuarterBlock } from "@/lib/collaborator-invoices"
-import { monthlyFees, quarterCost } from "@/lib/collaborators"
-import { rateAt, toRevenueSources } from "@/lib/engagement-burndown"
+import { monthlyFees, plannedQuarter } from "@/lib/collaborators"
+import { toRevenueSources } from "@/lib/engagement-burndown"
 import { engagementLabel } from "@/lib/engagements"
 import { buildProjection } from "@/lib/projection"
 import { planCells } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
 
-import type { Assignment, Collaborator, CollaboratorFee } from "@/types"
+import type { Collaborator, CollaboratorFee } from "@/types"
 
 type Filter = "all" | "active" | "inactive"
 const PLAN_MONTHS = 12
@@ -117,10 +116,6 @@ export function CollaboratorsShell() {
 
   const today = format(now, "yyyy-MM-dd")
   const cells = planCells(engagements, allocations, currentMonth)
-  const rate = (a: Assignment, m: string) => {
-    const e = engagements.find((x) => x.id === a.engagementId)
-    return e ? rateAt(e, m) : 0
-  }
   const live = liveAssignments(assignments, collaborators)
   const onContracts = (c: Collaborator): OnContract[] =>
     assignments.flatMap((a) => {
@@ -129,9 +124,8 @@ export function CollaboratorsShell() {
       const client = clients.find((x) => x.id === e.clientId)?.name
       return [{ assignment: a, engagement: e, client: client ?? "", name: `${client ?? ""} · ${engagementLabel(e)}`, usage: assignmentUsage(a, e, timecards, today, countedIn(a, onContract(live, e.id), cells, currentMonth)) }]
     })
-  const variable = (c: Collaborator) => {
-    const mine = assignments.filter((a) => a.collaboratorId === c.id)
-    const of = (r: { year: number; q: 1 | 2 | 3 | 4 }) => planOver(mine, cells, quarterMonths(r.year, r.q), rate, live)
+  const planned = (c: Collaborator) => {
+    const of = (r: { year: number; q: 1 | 2 | 3 | 4 }) => plannedQuarter(c, { assignments, live, cells }, r)
     return { thisQuarter: of(thisQuarter), nextQuarter: of(nextQuarter) }
   }
 
@@ -180,7 +174,7 @@ export function CollaboratorsShell() {
               </span>
               <span className="tabular-nums text-subtle-foreground">
                 {t.rich("collaborators.strip.quarter", {
-                  amount: eur(active.reduce((s, c) => s + quarterCost(c, thisQuarter.year, thisQuarter.q) + variable(c).thisQuarter.cost, 0)),
+                  amount: eur(active.reduce((s, c) => s + planned(c).thisQuarter.total, 0)),
                   num: (chunks) => <span className="text-foreground">{chunks}</span>,
                 })}
                 <span className="max-sm:hidden">{t("collaborators.strip.quarterOf", { q: thisQuarter.q, year: thisQuarter.year })}</span>
@@ -207,7 +201,7 @@ export function CollaboratorsShell() {
                   key={c.id}
                   collaborator={c}
                   onContracts={onContracts(c)}
-                  variable={variable(c)}
+                  planned={planned(c)}
                   invoiced={invoiced.get(c.id)}
                   earlier={earlier.get(c.id)}
                   currentMonth={currentMonth}

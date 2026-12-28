@@ -2,7 +2,7 @@ import { isoDate } from "@alter-ego/kernel/dates"
 import { endOfISOWeek, format, startOfISOWeek } from "date-fns"
 
 
-import { onContract } from "@/lib/assignment-plan"
+import { liveAssignments, onContract } from "@/lib/assignment-plan"
 import { getServerDb } from "@/lib/backend/server-db"
 import {
   COST_CATEGORY_LABELS,
@@ -25,6 +25,7 @@ import {
   supplierDocuments,
   toChase,
 } from "@/lib/cash-book"
+import { monthlyFees, plannedQuarter } from "@/lib/collaborators"
 import { contractFigures } from "@/lib/contract-page"
 import { solutionFor } from "@/lib/contract-timeline"
 import { computeBurnDown, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
@@ -64,7 +65,9 @@ import {
 } from "@/lib/mcp/tools/helpers"
 import {
   amendmentView,
+  assignmentTerms,
   capacityForMonths,
+  collaboratorCard,
   contractStatus,
   contractTerms,
   groupInvoices,
@@ -79,6 +82,7 @@ import {
   planTotals,
   plural,
   resolveClient,
+  resolveCollaborator,
   resolveCompanyAccount,
   resolveContract,
   shortened,
@@ -114,7 +118,7 @@ import { companyDeadlineKindSchema, setTimecardSchema, SOLUTION_SECTIONS, soluti
 
 import type { CashRow } from "@/lib/cash-book"
 import type { StepKey } from "@/lib/month-end"
-import type { Invoice, MeetingHealth, Opportunity } from "@/types"
+import type { Collaborator, Invoice, MeetingHealth, Opportunity } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
@@ -344,15 +348,107 @@ export function registerCrmReadTools(server: McpServer): void {
           collaborators: onContract(assignments, e.id).flatMap((a) => {
             const name = collaborators.find((c) => c.id === a.collaboratorId)?.name
             if (!name) return []
-            const t = toContractUnit({ unit: f.unit, dailyRate: a.dailyRate, defaultDaysPerMonth: a.defaultDays, contractedDays: null })
-            const terms = f.unit === "hour" ? { hourlyRate: t.rate, defaultHoursPerMonth: t.perMonth } : { dailyRate: t.rate, defaultDaysPerMonth: t.perMonth }
-            return [{ name, ...terms, from: a.from, until: a.until }]
+            return [{ name, ...assignmentTerms(f.unit, a), from: a.from, until: a.until }]
           }),
           lastMeeting: last
             ? { ...meetingCard(last, clients, engagements), text: shortened(last.text, `list_meetings with meeting "${last.id}" returns it whole`) }
             : null,
           health: status.health ? { health: status.health, asOf: status.healthAsOf } : null,
         })
+      } catch (e) {
+        return toolError(e)
+      }
+    }
+  )
+
+  server.registerTool(
+    "list_collaborators",
+    {
+      title: "List Collaborators",
+      description:
+        "Who works with the owner and what they cost, with the Collaborators page's figures. «chi lavora con me e quanto " +
+        "mi costa?», «quanto pago Giulia al mese?». Each one: the fixed fee with its dated changes, feeThisMonth, the " +
+        "contracts they are assigned to and the planned cost this quarter and next. Money is net of VAT. contracts reads " +
+        "in the contract's unit (hours on an hourly one; otherMonths = months with their own figure) and keeps past ones: " +
+        "read until (null = to the contract's end), contractEnds and contractActive. planned is the plan, not what was " +
+        "invoiced (get_quarters has, for ended months, what collaborators invoiced in total and who has not; list_time the " +
+        "hours): total = fee + work; days are 8 hours each, on hourly contracts too, and never pass the days the contract " +
+        "bills, which everyone on it shares, first assigned first. On a contract with no start month the months already " +
+        "gone may be left out. An inactive one costs 0. collaborator takes a name or id, inactive ones too; " +
+        "includeInactive adds them to the list. To change them: update_collaborator, assign_collaborator.",
+      inputSchema: z.object({
+        collaborator: z.string().min(1).optional(),
+        includeInactive: z.boolean().optional(),
+      }),
+    },
+    async ({ collaborator, includeInactive }, ctx) => {
+      try {
+        const userId = userIdOf(ctx)
+        const [collaborators, assignments, engagements, clients, allocations] = await Promise.all([
+          db().getCollaborators(userId),
+          db().getAssignments(userId),
+          db().getEngagements(userId),
+          db().getClients(userId),
+          db().getAllocations(userId),
+        ])
+        const month = currentMonth()
+        const shown = collaborator
+          ? [resolveCollaborator(collaborators, collaborator)]
+          : collaborators.filter((c) => includeInactive || c.isActive)
+        // As the page loads them: every contract and allocation, and everyone's assignments, who share the days a contract bills.
+        const cells = planCells(engagements, allocations, month)
+        const live = liveAssignments(assignments, collaborators)
+        const year = Number(month.slice(0, 4))
+        const q = Math.ceil(Number(month.slice(5, 7)) / 3) as 1 | 2 | 3 | 4
+        const thisQuarter = { year, q }
+        const nextQuarter = q === 4 ? { year: year + 1, q: 1 as const } : { year, q: (q + 1) as 2 | 3 | 4 }
+        const planned = (c: Collaborator, r: typeof thisQuarter) => ({
+          quarter: `${r.year}-Q${r.q}`,
+          ...plannedQuarter(c, { assignments, live, cells }, r),
+        })
+        const rows = shown.map((c) => ({
+          ...collaboratorCard(c),
+          feeThisMonth: monthlyFees([c], month),
+          contracts: assignments.flatMap((a) => {
+            const e = engagements.find((x) => x.id === a.engagementId)
+            if (a.collaboratorId !== c.id || !e) return []
+            const unit = contractUnit(e)
+            const otherMonths = Object.entries(a.monthDays)
+              .filter(([m]) => m >= a.from && (!a.until || m <= a.until))
+              .sort(([x], [y]) => x.localeCompare(y))
+              .map(([m, days]) => [m, toContractUnit({ unit, dailyRate: a.dailyRate, defaultDaysPerMonth: days, contractedDays: null }).perMonth])
+            return [{
+              engagementId: e.id,
+              client: clients.find((x) => x.id === e.clientId)?.name ?? "",
+              contract: engagementLabel(e),
+              unit,
+              ...assignmentTerms(unit, a),
+              from: a.from,
+              until: a.until,
+              contractEnds: contractEndDate(e),
+              contractActive: e.isActive,
+              ...(otherMonths.length ? { otherMonths: Object.fromEntries(otherMonths) } : {}),
+            }]
+          }),
+          planned: { thisQuarter: planned(c, thisQuarter), nextQuarter: planned(c, nextQuarter) },
+        }))
+
+        const on = rows.filter((r) => r.active)
+        const totals = {
+          feeThisMonth: monthlyFees(shown, month),
+          thisQuarter: round2(on.reduce((s, r) => s + r.planned.thisQuarter.total, 0)),
+          nextQuarter: round2(on.reduce((s, r) => s + r.planned.nextQuarter.total, 0)),
+        }
+        const hidden = collaborator ? 0 : collaborators.length - rows.length
+        const hiddenNote = hidden ? ` ${hidden} inactive not listed (includeInactive true shows them).` : ""
+        const summary = rows.length
+          ? `${plural(rows.length, "collaborator", "collaborators")}: ${rows.map((r) => `${r.name}${r.active ? "" : " (inactive)"}`).join(", ")}. ` +
+            `Fixed fees this month ${eurCents(totals.feeThisMonth)}; planned ${eurCents(totals.thisQuarter)} in ${thisQuarter.year}-Q${thisQuarter.q} ` +
+            `and ${eurCents(totals.nextQuarter)} in ${nextQuarter.year}-Q${nextQuarter.q}.${hiddenNote}`
+          : collaborators.length
+            ? `No active collaborators.${hiddenNote}`
+            : "No collaborators yet."
+        return ok({ summary, collaborators: rows, ...(rows.length > 1 ? { totals } : {}) })
       } catch (e) {
         return toolError(e)
       }

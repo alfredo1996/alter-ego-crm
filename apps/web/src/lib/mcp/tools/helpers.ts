@@ -58,6 +58,7 @@ import type {
   CapacityDoc,
   Client,
   Collaborator,
+  ContractUnit,
   CompanyAccount,
   CompanyDeadline,
   CompanyExpense,
@@ -750,6 +751,15 @@ export function resolveCollaborator(list: Collaborator[], query: string): Collab
   if (named.length === 1) return named[0]
   if (named.length > 1) throw new ToolInputError(`Several collaborators are named "${query.trim()}": pass an id (${named.map((c) => c.id).join(", ")}).`)
   throw new ToolInputError(`No collaborator matches "${query.trim()}". Collaborators: ${list.map((c) => c.name).join(", ") || "none"}.`)
+}
+
+/** What a reply hands back for a collaborator: the fee as stored. */
+export const collaboratorCard = (c: Collaborator) => ({ id: c.id, name: c.name, type: c.type, notes: c.notes, active: c.isActive, fee: c.fee })
+
+/** An assignment's rate and default a month as its contract reads them: €/h and hours on an hourly one. */
+export function assignmentTerms(unit: ContractUnit, a: Pick<Assignment, "dailyRate" | "defaultDays">) {
+  const t = toContractUnit({ unit, dailyRate: a.dailyRate, defaultDaysPerMonth: a.defaultDays, contractedDays: null })
+  return unit === "hour" ? { hourlyRate: t.rate, defaultHoursPerMonth: t.perMonth } : { dailyRate: t.rate, defaultDaysPerMonth: t.perMonth }
 }
 
 /**

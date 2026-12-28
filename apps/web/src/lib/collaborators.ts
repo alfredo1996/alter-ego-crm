@@ -7,11 +7,10 @@
 
 import { formatYearMonth, quarterMonths } from "@alter-ego/kernel/dates"
 
+import { planOver, round2 } from "@/lib/assignment-plan"
 import { english, type Translator } from "@/lib/translate"
 
-import type { Collaborator, CollaboratorFee, FeeChange } from "@/types"
-
-const round2 = (n: number) => Math.round(n * 100) / 100 + 0
+import type { Assignment, Collaborator, CollaboratorFee, FeeChange } from "@/types"
 
 const byFrom = (a: FeeChange, b: FeeChange) => a.from.localeCompare(b.from)
 
@@ -39,6 +38,33 @@ export const monthlyFees = fixedCostFor
 /** One collaborator's fixed cost in a calendar quarter. */
 export function quarterCost(c: Collaborator, year: number, q: 1 | 2 | 3 | 4): number {
   return c.isActive ? round2(quarterMonths(year, q).reduce((sum, m) => sum + feeIn(c.fee, m), 0)) : 0
+}
+
+/** A collaborator's plan for a quarter: the fixed fee, their planned days, what those cost, and the two together. */
+export interface PlannedQuarter {
+  fee: number
+  work: number
+  days: number
+  total: number
+}
+
+/**
+ * One collaborator's planned quarter, as the Collaborators page shows it. `live` is EVERYONE's counting
+ * assignments (liveAssignments), who share what each contract bills; `cells` is planCells'. An inactive one is 0.
+ */
+export function plannedQuarter(
+  c: Collaborator,
+  { assignments, live, cells }: {
+    assignments: readonly Assignment[]
+    live: readonly Assignment[]
+    cells: ReadonlyMap<string, { billableDays: number }>
+  },
+  { year, q }: { year: number; q: 1 | 2 | 3 | 4 },
+): PlannedQuarter {
+  const mine = assignments.filter((a) => a.collaboratorId === c.id)
+  const { days, cost: work } = planOver(mine, cells, quarterMonths(year, q), () => 0, live)
+  const fee = quarterCost(c, year, q)
+  return { fee, work, days, total: round2(fee + work) }
 }
 
 /** The words under a card's quarter figure, as the mockup's frames have them: why it is what it is. */
