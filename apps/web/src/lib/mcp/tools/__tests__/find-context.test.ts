@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from "vitest"
 
+import { engagementLabel } from "@/lib/engagements"
 import { findContext, type ContextRecords } from "@/lib/mcp/tools/find-context"
 
 import type { Client, Engagement, JournalEntry, Meeting, Opportunity, Solution, SolutionStep, Task } from "@/types/crm"
@@ -70,6 +71,9 @@ describe("words", () => {
     ["a.b", "see axb now", false],
     ["voice dictation", "about voice\n  dictation today", true],
     ["voice dictation", "voice of dictation", false],
+    ["data", "a database", true],
+    ["dat", "a database", false],
+    ["dictation", "2dictation", false],
   ])("%j in %j: %s", (word, text, expected) => {
     expect(hits([word], text)).toBe(expected)
   })
@@ -78,6 +82,7 @@ describe("words", () => {
     const out = find(["Alpha", "alpha", "àlpha", "beta", "gamma"], calls("alpha one", "beta two", "delta"))
     expect(out.matches.map((m) => [m.id, m.words])).toEqual([["m0", ["Alpha"]], ["m1", ["beta"]]])
     expect(out.missing).toEqual(["gamma"])
+    expect(find(["gamma", "beta", "delta"], calls("beta")).missing).toEqual(["gamma", "delta"])
   })
 
   it("refuses words that are cleaned to nothing", () => {
@@ -86,7 +91,6 @@ describe("words", () => {
 })
 
 describe("fields", () => {
-  const sections = { purpose: "zz-purpose", results: "zz-results" } as unknown as Solution["sections"]
   const amendments = [{ from: "2026-02", dailyRate: null, addedDays: null, lastDay: null, lastDayBefore: null, note: "zz-amend" }]
   const s = (over: Partial<Solution>) => ({ solutions: [solution("s1", over)] })
   it.each<[string, string, Partial<ContextRecords>]>([
@@ -106,8 +110,9 @@ describe("fields", () => {
     ["solution", "domain", s({ domain: "zz-x" })],
     ["solution", "target", s({ target: "zz-x" })],
     ["solution", "stack", s({ stack: ["neo4j", "zz-x"] })],
-    ["solution", "purpose", s({ sections })],
-    ["solution", "results", s({ sections })],
+    ...["purpose", "requirements", "kpis", "sources", "model", "architecture", "steps", "history", "results"].map(
+      (key): [string, string, Partial<ContextRecords>] => ["solution", key, s({ sections: { [key]: "zz-x" } as unknown as Solution["sections"] })],
+    ),
     ["solution", "step 2 title", s({ steps: [step(), step({ title: "zz-x" })] })],
     ["solution", "step 1 goal", s({ steps: [step({ goal: "zz-x" })] })],
     ["solution", "step 1 outcome", s({ steps: [step({ outcome: "zz-x" })] })],
@@ -126,8 +131,7 @@ describe("fields", () => {
     ["journal", "source", { journal: [entry("j", "J", { source: "zz-x" })] }],
     ["journal", "step title", { journal: [entry("j", "J", { stepTitle: "zz-x" })] }],
   ])("finds a %s by its %s", (kind, field, over) => {
-    const word = field === "purpose" ? "zz-purpose" : field === "results" ? "zz-results" : "zz"
-    const out = find([word], { clients: [], ...over })
+    const out = find(["zz"], { clients: [], ...over })
     expect(out.matches.map((m) => [m.kind, m.lines.map((l) => l.field)])).toEqual([[kind, [field]]])
   })
 
@@ -161,6 +165,57 @@ describe("lines", () => {
     expect(line!.text).toContain("citta\u0300")
   })
 
+  const texts = (words: string[], text: string) => lines(words, text).lines.map((l) => l.text)
+
+  it("shows every word it says a long line has", () => {
+    const m = lines(["fattura", "pagata"], `Mandata la fattura a Northgate. ${"x ".repeat(175)}Risulta pagata il 3 settembre.`)
+    expect(m.words).toEqual(["fattura", "pagata"])
+    expect(m.lines.map((l) => [/fattura/.test(l.text), /pagata/.test(l.text)])).toEqual([[true, false], [false, true]])
+    expect(m).not.toHaveProperty("moreLines")
+  })
+
+  it("counts mentions far apart in one line as separate excerpts", () => {
+    const m = lines(["needle"], Array(5).fill("needle").join(` ${"hay ".repeat(87)}`))
+    expect(m.lines).toHaveLength(3)
+    expect(m.moreLines).toBe(2)
+  })
+
+  it("gives one excerpt for words close together in a long line", () => {
+    const m = lines(["alpha", "beta"], `${"hay ".repeat(100)}alpha and beta ${"straw ".repeat(100)}`)
+    expect(m.lines).toHaveLength(1)
+    expect(m.lines[0]!.text).toContain("alpha and beta")
+    expect(m).not.toHaveProperty("moreLines")
+  })
+
+  it("shows as many different words as the three can hold", () => {
+    expect(texts(["invoiced", "paid"], "invoiced a\ninvoiced b\ninvoiced c\npaid d")).toEqual(["invoiced a", "paid d", "invoiced b"])
+  })
+
+  it("shows one stretch of text once, both sides of a phrase over a line end", () => {
+    const m = lines(["voice", "dictation", "voice dictation"], "We tried voice\ndictation today")
+    expect(m.lines).toEqual([{ field: "text", text: "We tried voice dictation today" }])
+    expect(m).not.toHaveProperty("moreLines")
+    expect(texts(["voice dictation"], "about voice\ndictation today\nbye")).toEqual(["about voice dictation today"])
+  })
+
+  it("keeps a phrase whole however much white space is inside it", () => {
+    expect(texts(["voice dictation"], `voice${" ".repeat(300)}dictation`)).toEqual(["voice dictation"])
+  })
+
+  it("keeps some text before the word in a cut", () => {
+    const [line] = texts(["needle"], `${"hay ".repeat(300)}needle ${"straw ".repeat(300)}`)
+    expect(line!.indexOf("needle")).toBeGreaterThanOrEqual(70)
+  })
+
+  it("never cuts an emoji in half, in a line or in a name", () => {
+    const halves = /\p{Surrogate}/u
+    const [line] = texts(["needle"], `a${"\u{1F600}".repeat(200)} needle ${"\u{1F600}".repeat(200)}`)
+    expect(line).toContain("needle")
+    expect(line).not.toMatch(halves)
+    const m = lines(["more"], `${"a".repeat(79)}\u{1F600} more`)
+    expect(m.name).not.toMatch(halves)
+  })
+
   it("gives three lines, those with most words first, and counts the rest", () => {
     const m = lines(["one", "two"], "one a\none b\nnothing\none c\none and two\none d")
     expect(m.lines.map((l) => l.text)).toEqual(["one and two", "one a", "one b"])
@@ -173,7 +228,33 @@ describe("lines", () => {
 })
 
 describe("order", () => {
-  it("puts two words over one, then a rare word over a common one, then the newest", () => {
+  it("puts a rare word over two common ones", () => {
+    const common = Array.from({ length: 60 }, (_, i) => call(`m${i}`, "Mandata ai clienti la voce di spesa", { date: "2026-09-09" }))
+    const meetings = [...common, call("rare", "La dettatura funziona", { date: "2026-01-01" })]
+    // A name carrying a common word does not lift it either.
+    expect(ids(["dettatura", "voce", "AI"], { meetings, engagements: [contract("Voce")] })[0]).toBe("rare")
+  })
+
+  it.each<[string, Partial<ContextRecords>]>([
+    ["a contact name", { clients: [client("aaa", { contactName: "zz" }), client("zz-b")] }],
+    ["an entity name", { solutions: [solution("aaa", { entities: [{ name: "zz", source: null, notes: null }] }), solution("zz-b")] }],
+    ["a step title", { solutions: [solution("aaa", { steps: [step({ title: "zz" })] }), solution("zz-b")] }],
+  ])("does not take %s for the record's own name", (_what, over) => {
+    expect(ids(["zz"], { clients: [], ...over })).toEqual(["zz-b", "aaa"])
+  })
+
+  it("measures how rare a word is among the client's records when kept to one", () => {
+    const meetings = [
+      call("x", "alpha"),
+      ...Array.from({ length: 4 }, (_, i) => call(`y${i}`, "beta gamma")),
+      ...Array.from({ length: 15 }, (_, i) => call(`n${i}`, "noise", { clientId: "c2" })),
+    ]
+    const words = ["alpha", "beta", "gamma"]
+    expect(ids(words, { meetings }, "c1")[0]).toBe("x")
+    expect(ids(words, { meetings })[0]).toBe("y0")
+  })
+
+  it("puts a record with more words over one with some of them, then a rare word over a common one, then the newest", () => {
     const meetings = [
       call("common", "alpha", { date: "2026-09-09" }),
       call("rare", "beta", { date: "2026-01-01" }),
@@ -228,6 +309,15 @@ describe("linked", () => {
     ["prev", []],
   ])("%s: %j", (id, expected) => {
     expect(linked(id)).toEqual(expected)
+  })
+
+  it("lists by kind, then by name", () => {
+    const over = {
+      engagements: [contract("e2", { name: "Zeta" }), contract("e1", { name: "Alpha" })],
+      opportunities: [deal("d1", { title: "Beta" })],
+      solutions: [solution("s1", { name: "Aaa" })],
+    }
+    expect(find(["northgate"], over).matches[0]!.linked!.map((l) => l.name)).toEqual(["Alpha", "Zeta", "Beta", "Aaa"])
   })
 
   it("follows a deal's contract from either side", () => {
@@ -287,6 +377,37 @@ describe("state", () => {
       old: ["decision", "new"], new: ["decision", undefined], ev: ["event", undefined],
     })
     expect(out.matches.find((m) => m.id === "e2")!.linked).toBeUndefined()
+  })
+})
+
+describe("replaced decisions", () => {
+  const decision = (id: string, over: Partial<JournalEntry> = {}) => entry(id, "zz", { kind: "decision", ...over })
+  const replacedBy = (journal: JournalEntry[]) => Object.fromEntries(find(["zz"], { clients: [], journal }).matches.map((m) => [m.id, m.replacedBy]))
+
+  it("names the decision that stands today, not the first one that took over", () => {
+    const journal = [decision("a"), decision("b", { replaces: "a", date: "2026-04-01" }), decision("c", { replaces: "b", date: "2026-05-01" })]
+    expect(replacedBy(journal)).toEqual({ a: "c", b: "c", c: undefined })
+  })
+
+  it("takes the latest of two that replace the same one", () => {
+    const journal = [decision("a"), decision("new", { replaces: "a", date: "2026-05-01" }), decision("old", { replaces: "a", date: "2026-04-01" })]
+    expect(replacedBy(journal).a).toBe("new")
+  })
+})
+
+describe("the reply's fields", () => {
+  it("gives the day of a call, an entry and a task's due date, and none where there is none", () => {
+    const out = find(["zz"], {
+      meetings: [call("m1", "zz", { date: "2026-03-02" })],
+      journal: [entry("j1", "zz", { date: "2026-03-03" })],
+      tasks: [task("t1", "zz", { dueDate: new Date(2026, 2, 4) }), task("t2", "zz")],
+    })
+    expect(Object.fromEntries(out.matches.map((m) => [m.id, m.date]))).toEqual({ m1: "2026-03-02", j1: "2026-03-03", t1: "2026-03-04", t2: undefined })
+  })
+
+  it("names a contract with no name by its label", () => {
+    const e = contract("e1", { name: null, notes: "zz" })
+    expect(find(["zz"], { engagements: [e] }).matches[0]!.name).toBe(engagementLabel(e))
   })
 })
 

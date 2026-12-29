@@ -66,6 +66,44 @@ describe("the replies stay English when the app is Italian", () => {
   })
 })
 
+describe("find_context", () => {
+  const meeting = (i: number) => ({
+    id: `m${String(i).padStart(2, "0")}`, clientId: "c1", date: "2026-03-01", text: Array(3).fill(`zz ${"word ".repeat(100)}`).join("\n"),
+  })
+  beforeEach(() => {
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    for (const read of ["getEngagements", "getOpportunities", "getSolutions", "getTasks", "getJournal"]) rows[read] = []
+    rows.getMeetings = Array.from({ length: 50 }, (_, i) => meeting(i))
+  })
+
+  it("stops a page before 30,000 characters and says where the next starts", async () => {
+    const res = await call("find_context", { words: ["zz"], limit: 50 })
+    const each = JSON.stringify(res.matches[0]).length
+    expect(res.shown).toBe(Math.floor(30_000 / each))
+    expect(res.shown).toBeLessThan(50)
+    expect(res).toMatchObject({ total: 50, nextOffset: res.shown })
+  })
+
+  it("gives at least one match, however long", async () => {
+    rows.getMeetings = []
+    rows.getTasks = ["t1", "t2"].map((id) => ({ id, clientId: "c1", engagementId: null, title: `zz ${"x".repeat(40_000)}`, labels: [] }))
+    expect(await call("find_context", { words: ["zz"] })).toMatchObject({ total: 2, shown: 1, nextOffset: 1 })
+  })
+
+  it("keeps to the limit", async () => {
+    expect(await call("find_context", { words: ["zz"], limit: 4 })).toMatchObject({ total: 50, shown: 4, nextOffset: 4 })
+  })
+
+  it.each([
+    [false, "notes on hours are in list_time, deadlines in list_deadlines, invoices in list_invoices."],
+    [true, "notes on hours are in list_time, deadlines in list_deadlines."],
+  ])("accounting off %s: says where else to look", async (isOff, tail) => {
+    if (isOff) off.add("accounting")
+    const { summary } = await call("find_context", { words: ["quantum"] })
+    expect(summary.slice(summary.indexOf("notes on hours"))).toBe(tail)
+  })
+})
+
 describe("get_unbilled under an invoice still running", () => {
   it("calls it provisional, from which invoice, and suggests no second one", async () => {
     const thisMonth = format(new Date(), "yyyy-MM")

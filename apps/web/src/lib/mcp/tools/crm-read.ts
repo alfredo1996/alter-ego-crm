@@ -2186,14 +2186,15 @@ export function registerCrmReadTools(server: McpServer): void {
     {
       title: "Find Anywhere",
       description:
-        "One call finds a word in every kind of record: clients, contracts, deals, solutions (every section), calls, " +
-        "tasks and the journal, closed and archived ones too. Send several words at once, synonyms and word starts, in " +
-        "Italian AND in English: a record matches with any of them. A phrase is taken as written; a word of up to three " +
-        "letters matches only whole. Pass client when working for one client, so another client's text does not end up " +
-        "in their document. Each match gives the lines with the word, not the whole record; linked are records one step " +
-        "away, not matches. Read them whole with get_engagement, get_solution, list_work with entry, list_meetings, " +
-        "list_tasks. Not searched: notes on hours, invoices, cash, personal finance. It computes no amounts. «dove " +
-        "abbiamo parlato di dettatura?», «cosa abbiamo con Umbrella?»",
+        "Finds words in clients, contracts, deals, solutions, calls, tasks and the journal, " +
+        "closed and archived too. Send several, synonyms and word starts of ONE thing (no general words like " +
+        "client or contract), in Italian AND in English: a record matches with any of them. Phrases are taken as " +
+        "written; words up to three letters match only whole. Pass client when working for one client, so " +
+        "another's text stays out of their document. Matches show lines, not records; linked are one step " +
+        "away, not matches. Read one whole with get_client, get_pipeline, get_engagement, get_solution, " +
+        "list_meetings with meeting, list_tasks with includeDone, list_work with entry. Not searched: notes on " +
+        "hours, deadlines, collaborators, invoices, cash, personal finance. No amounts. «dove abbiamo parlato di " +
+        "dettatura?», «cosa abbiamo con Umbrella?»",
       inputSchema: z.object({
         words: z.array(z.string().trim().min(2).max(60)).min(1).max(20),
         client: z.string().min(1).optional(),
@@ -2244,7 +2245,8 @@ export function registerCrmReadTools(server: McpServer): void {
               (nextOffset !== null ? ` More: call again with offset ${nextOffset}.` : "") +
               ` Searched ${where}${missing.length ? `; nothing for ${quoted(missing)}` : ""}.`
             : `Nothing found for ${quoted(words)} in ${where}. That is not proof it never happened: try synonyms, in Italian ` +
-              `and in English; notes on hours are in list_time${isModuleOn("accounting") ? ", invoices in list_invoices" : ""}.`,
+              `and in English; notes on hours are in list_time, deadlines in list_deadlines` +
+              `${isModuleOn("accounting") ? ", invoices in list_invoices" : ""}.`,
           words,
           searched,
           found,
@@ -2274,7 +2276,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "and missingSections, the sections its kind asks for that are not written yet. «cosa abbiamo fatto " +
         "con Neo4j?» → stack 'neo4j' (one technology, any case); «le soluzioni per Acme» → client; 'have we built " +
         "anything for recommendations?' → query, matched in the name, domain, stack and every section's text. " +
-        "status keeps one status. get_solution reads one whole; find_context searches every kind of record.",
+        "status keeps one status. get_solution reads one whole; find_context searches calls, tasks, contracts and the rest at once.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         status: solutionStatusSchema.optional(),
@@ -2411,7 +2413,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "earlier to stay readable: total, shown and nextOffset say what is left. Long texts come shortened, with their " +
         "length; entry (an id, or words that fit one) returns that one whole. Hours cover from..to, else the days " +
         "shown, and are left out under kind, search or open without dates. Scheduled hours are not counted. " +
-        "Calls are not here: list_meetings has them; notes on hours are in list_time; find_context searches every kind.",
+        "Calls are not here: list_meetings has them; notes on hours are in list_time; find_context searches calls, tasks, contracts and the rest at once.",
       inputSchema: z.object({
         entry: z.string().trim().min(1).optional(),
         client: z.string().min(1).optional(),

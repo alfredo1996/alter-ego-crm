@@ -102,6 +102,14 @@ beforeAll(async () => {
   await admin.createMeeting(u, { clientId: harbor.id, engagementId: old.id, date: "2026-02-01", time: null, health: null, text: "Dictation in the warehouse." })
   await admin.updateClient(u, harbor.id, { isActive: false })
 
+  await admin.createOpportunity(u, {
+    clientId: north.id, title: "Telemetry rollout", stage: "lead", probability: 10, dailyRate: 500, estimatedDaysPerMonth: 5,
+    estimatedDurationMonths: 1, vatApplicable: true,
+  })
+  const decision = { clientId: north.id, engagementId: umbrella.id, kind: "decision" as const }
+  const first = await admin.createJournalEntry(u, { ...decision, date: "2026-03-05", text: "Telemetry goes to a queue." })
+  await admin.createJournalEntry(u, { ...decision, date: "2026-03-06", text: "Telemetry goes to a table.", replaces: first.id })
+
   for (let i = 1; i <= 25; i++) await admin.createTask(u, { clientId: north.id, engagementId: null, title: `Pallet count ${i}` })
 
   // Another user's records, with the same words.
@@ -124,6 +132,15 @@ describe("find_context", () => {
     })
   })
 
+  it("finds a deal and the journal, a replaced decision naming the one that stands", async () => {
+    const out = await find({ words: ["telemetry"] })
+    expect(out.found).toEqual({ deal: 1, journal: 2 })
+    const byName = new Map<string, Payload>(out.matches.map((m: Payload) => [m.name, m]))
+    expect(byName.get("Telemetry goes to a queue.")!.replacedBy).toBe(byName.get("Telemetry goes to a table.")!.id)
+    expect(byName.get("Telemetry goes to a table.")!.replacedBy).toBeUndefined()
+    expect(byName.get("Telemetry rollout")!.state).toBe("Lead")
+  })
+
   it("finds one word in a solution, the calls and a task, a closed contract's call included", async () => {
     const out = await find({ words: ["dictation"] })
     expect(names(out)).toEqual([
@@ -133,7 +150,7 @@ describe("find_context", () => {
       "task Try dictation with one user",
     ])
     expect(out.found).toEqual({ solution: 1, call: 2, task: 1 })
-    expect(out.searched).toEqual({ client: 2, contract: 2, deal: 0, solution: 1, call: 2, task: 26, journal: 0 })
+    expect(out.searched).toEqual({ client: 2, contract: 2, deal: 1, solution: 1, call: 2, task: 26, journal: 2 })
     expect(out.matches.find((m: Payload) => m.name === "Dictation in the warehouse.").linked).toEqual([
       { kind: "contract", id: expect.any(String), name: "Warehouse feed", state: "closed" },
     ])
@@ -161,8 +178,8 @@ describe("find_context", () => {
     const out = await find({ words: ["quantum", "secret"] })
     expect(out.matches).toEqual([])
     expect(out.summary).toBe(
-      'Nothing found for "quantum", "secret" in 2 clients, 2 contracts, 0 deals, 1 solution, 2 calls, 26 tasks, 0 journal entries. ' +
-        "That is not proof it never happened: try synonyms, in Italian and in English; notes on hours are in list_time, invoices in list_invoices."
+      'Nothing found for "quantum", "secret" in 2 clients, 2 contracts, 1 deal, 1 solution, 2 calls, 26 tasks, 2 journal entries. ' +
+        "That is not proof it never happened: try synonyms, in Italian and in English; notes on hours are in list_time, deadlines in list_deadlines, invoices in list_invoices."
     )
   })
 
@@ -170,8 +187,8 @@ describe("find_context", () => {
     const first = await find({ words: ["pallet", "quantum"] })
     expect(first).toMatchObject({ total: 25, shown: 20, offset: 0, nextOffset: 20 })
     expect(first.summary).toBe(
-      '20 of 25 matching records (25 tasks). More: call again with offset 20. Searched 2 clients, 2 contracts, 0 deals, ' +
-        '1 solution, 2 calls, 26 tasks, 0 journal entries; nothing for "quantum".'
+      '20 of 25 matching records (25 tasks). More: call again with offset 20. Searched 2 clients, 2 contracts, 1 deal, ' +
+        '1 solution, 2 calls, 26 tasks, 2 journal entries; nothing for "quantum".'
     )
     const rest = await find({ words: ["pallet", "quantum"], offset: 20 })
     expect(rest).toMatchObject({ total: 25, shown: 5, nextOffset: null })
