@@ -19,8 +19,9 @@ Poi collegala e prendi il token:
 
 1. Apri **Impostazioni → Applicazioni collegate** e scegli **Collega una nuova applicazione** con quel Client ID.
 2. Scegli l'azienda che fattura.
-3. Assegnale questi tre permessi:
+3. Assegnale questi quattro permessi:
    - `issued_documents.invoices:a`
+   - `issued_documents.credit_notes:a`
    - `entity.clients:r`
    - `settings:r`
 4. Copia il token. Non scade; puoi revocarlo dallo stesso posto.
@@ -43,11 +44,13 @@ Fuori da App Hosting, imposta `FIC_ACCESS_TOKEN` (e `FIC_COMPANY_ID`) come varia
 
 Ripeti il deploy, poi apri **Impostazioni → Dati**. La riga **Fatture in Cloud** mostra **Collegato** con il nome dell'azienda; **Verifica connessione** controlla di nuovo. Se il token è stato revocato, la riga dice che è stato rifiutato.
 
-La verifica legge anche un cliente, una fattura e le aliquote IVA: un token a cui manca un permesso di lettura viene rifiutato e la riga dice quale. La scrittura non si può provare senza creare qualcosa: `issued_documents.invoices:a` viene verificato solo quando crei per la prima volta dall'app una fattura in Fatture in Cloud.
+La verifica legge anche un cliente, una fattura, una nota di credito e le aliquote IVA: un token a cui manca un permesso di lettura viene rifiutato e la riga dice quale. La scrittura non si può provare senza creare qualcosa: i due permessi di scrittura, `issued_documents.invoices:a` e `issued_documents.credit_notes:a`, si verificano solo quando crei per la prima volta dall'app una fattura e una nota di credito in Fatture in Cloud.
+
+Un token creato prima che l'app potesse inviare note di credito non ha `issued_documents.credit_notes:a`: la verifica lo rifiuta, e non si possono inviare nemmeno le fatture finché il token non ha tutti e quattro i permessi.
 
 ## Invia una fattura
 
-Apri una fattura (non una nota di credito) e cerca **Fatture in Cloud** nel suo pannello.
+Apri una fattura e cerca **Fatture in Cloud** nel suo pannello.
 
 1. **Invia a Fatture in Cloud** apre un riepilogo: il cliente trovato lì per partita IVA, la data, una riga per contratto, il tipo di IVA e il pagamento. Non viene ancora scritto nulla.
 2. **Crea in Fatture in Cloud** crea la fattura elettronica ed esegue i controlli senza inviarla. Il numero lo assegna Fatture in Cloud, e l'app lo scrive sulla fattura.
@@ -56,6 +59,18 @@ Apri una fattura (non una nota di credito) e cerca **Fatture in Cloud** nel suo 
 Il cliente deve già esistere in Fatture in Cloud, con la stessa partita IVA, l'indirizzo e il codice SDI o la PEC: l'app non lo crea mai. Se due clienti lì hanno quella partita IVA, l'app li nomina e si ferma finché non li unisci. Se serve il bollo o una ritenuta, aggiungili in Fatture in Cloud prima di inviare. Se la fattura non ha una scadenza, l'unica rata scade alla data fattura.
 
 Dopo la creazione il pannello ha due collegamenti. **Vedi PDF** apre il PDF del documento, con un link temporaneo letto ogni volta che apri il pannello. **Apri Fatture in Cloud** apre l'applicazione web; lì cerca il numero del documento indicato sotto i collegamenti.
+
+## Invia una nota di credito
+
+Una nota di credito ha lo stesso blocco **Fatture in Cloud** e gli stessi tre passi. Il riepilogo cambia in questo:
+
+- **Fattura che corregge**: una delle fatture del cliente. Quelle che hanno un mese in comune con la nota di credito vengono prima, e una è già scelta quando è la sola. Il suo numero e la sua data vanno sulla fattura elettronica.
+- Per una fattura creata dall'app, numero e data sono quelli che ha in Fatture in Cloud. Altrimenti la data è quella nell'XML FatturaPA (o `.p7m`) conservato con la fattura, altrimenti la scrivi tu. Non può essere successiva a quella della nota di credito.
+- Si ferma quando quella fattura non è mai arrivata allo SDI, perché creata lì e non inviata, o scartata dallo SDI: non c'è nulla da stornare. **Invia allo SDI** lo controlla di nuovo, e trattiene anche una nota di credito il cui documento in Fatture in Cloud non dice quale fattura corregge.
+- Una sola riga, di cui puoi cambiare le parole, con l'imponibile e l'IVA della nota di credito.
+- Il numero lo assegna Fatture in Cloud, come per una fattura, e l'app lo scrive sulla nota di credito.
+
+Fatture in Cloud non documenta come tratta gli importi e la numerazione di una nota di credito. Controlla lì la prima prima di premere **Invia allo SDI**.
 
 ## Cosa ha detto lo SDI
 

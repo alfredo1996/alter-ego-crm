@@ -1,14 +1,36 @@
 /** What an app invoice becomes in Fatture in Cloud. Pure: no token, no network, used by both sides. */
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 
-import { periodMonths, type ClientBilling } from "@/lib/invoices"
+import { creditsOn, invoiceClientId, periodMonths, type ClientBilling } from "@/lib/invoices"
 
-import type { Invoice } from "@/types"
+import type { Engagement, Invoice } from "@/types"
 import type { FicVatType } from "@/types/fic"
 
 type Period = Pick<Invoice, "fromMonth" | "yearMonth">
 
 const cents = (n: number) => Math.round(n * 100)
+
+/**
+ * An invoice as Fatture in Cloud reads it: a credit note (a negative one here) is a document type there, with
+ * its signs flipped, so one whose VAT has the other sign stays wrong and is held. `|| 0`: never -0.
+ */
+export function positive<T extends Pick<Invoice, "amount" | "vat">>(invoice: T): T & { credit: boolean } {
+  const credit = invoice.amount < 0
+  return { ...invoice, amount: Math.abs(invoice.amount), vat: credit ? -invoice.vat || 0 : invoice.vat, credit }
+}
+
+/**
+ * The invoices a credit note may correct: the customer's, those sharing a month with it first, then the others
+ * (it may have been recorded for a later month), newest first in both. One is chosen only when it alone shares a month.
+ */
+export function creditOffers(credit: Invoice, invoices: Invoice[], engagements: Pick<Engagement, "id" | "clientId">[]) {
+  const clientId = invoiceClientId(credit, engagements)
+  const all = invoices
+    .filter((i) => i.amount > 0 && clientId !== null && invoiceClientId(i, engagements) === clientId)
+    .sort((a, b) => b.yearMonth.localeCompare(a.yearMonth) || b.createdAt.getTime() - a.createdAt.getTime())
+  const covering = all.filter((i) => creditsOn(i, invoices, engagements).some((c) => c.id === credit.id))
+  return { offers: [...covering, ...all.filter((i) => !covering.includes(i))], covering, chosen: covering.length === 1 ? covering[0].id : "" }
+}
 
 /** "December 2026", "October–December 2026": the period as the lines word it. */
 export function periodWords(invoice: Period): string {
@@ -76,6 +98,8 @@ export function toIssuedDocument(input: {
   vatTypeId: number
   method: { id: number; ei_payment_method?: string | null; bank_iban?: string | null; bank_name?: string | null; bank_beneficiary?: string | null }
   accountId: number | null
+  /** For a credit note, the invoice it corrects; its date is "YYYY-MM-DD". */
+  corrects?: { number: string; date: string }
 }) {
   const { method } = input
   const bank = Object.fromEntries(
@@ -83,12 +107,16 @@ export function toIssuedDocument(input: {
   )
   return {
     data: {
-      type: "invoice",
+      type: input.corrects ? "credit_note" : "invoice",
       // Fatture in Cloud wants the customer marked for e-invoicing too.
       entity: { ...input.client, e_invoice: true },
       date: input.date,
       e_invoice: true,
-      ei_data: { ...(method.ei_payment_method && { payment_method: method.ei_payment_method }), ...bank },
+      ei_data: {
+        ...(method.ei_payment_method && { payment_method: method.ei_payment_method }),
+        ...bank,
+        ...(input.corrects && { invoice_number: input.corrects.number, invoice_date: input.corrects.date }),
+      },
       payment_method: { id: method.id },
       items_list: input.lines.map((l) => ({ name: l.name, net_price: l.net, qty: 1, vat: { id: input.vatTypeId } })),
       payments_list: [

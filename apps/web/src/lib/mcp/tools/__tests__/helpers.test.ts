@@ -297,9 +297,14 @@ describe("resolveInvoice", () => {
     expect(resolveInvoice(invoices, "140").id).toBe("i2")
   })
 
+  it("names each by id, a credit note as one, when two share a number", () => {
+    const shared = [invoice("i9", "15"), { ...invoice("i8", "15"), amount: -100 }]
+    expect(() => resolveInvoice(shared, "15")).toThrow('Several invoices match "15": 15 (id i9), credit note 15 (id i8). Pass the id of the one you mean.')
+  })
+
   it("throws on an ambiguous substring, listing the candidates", () => {
     expect(() => resolveInvoice(invoices, "2026")).toThrow(ToolInputError)
-    expect(() => resolveInvoice(invoices, "2026")).toThrow(/2026\/14, 2026\/140/)
+    expect(() => resolveInvoice(invoices, "2026")).toThrow(/2026\/14 \(id i1\), 2026\/140 \(id i2\)/)
   })
 
   it("throws on a miss, listing what exists", () => {

@@ -1,11 +1,13 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
+import { downloadInvoiceFile } from "@/hooks/use-company-files"
+import { readInvoiceBytes } from "@/lib/fattura-pa"
 import { z } from "@/lib/zod"
-import { ficCreateSchema, ficDocumentSchema, ficOptionsSchema, ficRefreshSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
+import { ficCreateSchema, ficDay, ficDocumentSchema, ficOptionsSchema, ficRefreshSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
 
 import type { Invoice, InvoiceFic } from "@/types"
 
@@ -50,8 +52,9 @@ function usePatchInvoice() {
   )
 }
 
-// Every ask is a call against Fatture in Cloud's quota: one try, none on focus.
-const ONCE = { retry: false, refetchOnWindowFocus: false, gcTime: 0 } as const
+// Every ask is a call against Fatture in Cloud's quota: one try, none on focus or reconnect (which would also
+// reset a review being filled in).
+const ONCE = { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, gcTime: 0 } as const
 
 export function useFicOptions(invoiceId: string) {
   const call = useFicCall()
@@ -71,6 +74,48 @@ export function useFicDocument(invoiceId: string, enabled: boolean) {
     },
     enabled,
     ...ONCE,
+  })
+}
+
+/** The date on the XML kept with an invoice: of the file that is this invoice, never a credit note's or another number's. */
+async function keptDate(invoice: Invoice): Promise<string | null> {
+  for (const file of invoice.files) {
+    try {
+      const read = readInvoiceBytes(new Uint8Array(await (await downloadInvoiceFile(file)).arrayBuffer()), file.kind)
+      const own = read.number.trim().toLowerCase() === invoice.number.trim().toLowerCase() && read.docType !== "TD04" && read.docType !== "TD08"
+      const date = read.date.slice(0, 10)
+      if (own && ficDay.safeParse(date).success) return date
+    } catch {
+      // A PDF, or a file that can't be read: no date from it.
+    }
+  }
+  return null
+}
+
+/**
+ * What a credit note needs of each invoice it may correct: its date, and why SDI never issued it. Fatture in
+ * Cloud's document for a linked one, else the kept XML's date (read here: the parser needs the browser).
+ */
+export function useFicCorrected(invoices: Invoice[]) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  return useQueries({
+    queries: invoices.map((invoice) => ({
+      queryKey: ["fic-corrected", invoice.id],
+      queryFn: async (): Promise<Pick<Extract<FicDocument, { state: "linked" }>, "number" | "date" | "notIssued">> => {
+        let notIssued = null
+        if (invoice.fic) {
+          const document = await call(`/api/fic/invoices/${invoice.id}`, ficDocumentSchema)
+          if (document.state === "linked") return { number: document.number, date: document.date, notIssued: document.notIssued }
+          // Another company's: nothing is read there, and the date is typed.
+          if (document.state === "other_company") return { number: null, date: null, notIssued: document.notIssued }
+          notIssued = document.notIssued
+          patch(invoice.id, { fic: null })
+        }
+        return { number: null, date: await keptDate(invoice), notIssued }
+      },
+      ...ONCE,
+    })),
   })
 }
 
@@ -117,7 +162,8 @@ export function useFicCreate(invoiceId: string) {
     meta: { silent: true },
     onSuccess: (result) => {
       if (result.state !== "created") return
-      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url: result.url, vatMismatch: result.vatMismatch })
+      const { url, vatMismatch, corrects, number } = result
+      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url, vatMismatch, corrects, number, date: null, notIssued: null })
       patch(invoiceId, { fic: result.fic, number: result.number })
     },
   })
@@ -134,7 +180,7 @@ export function useFicSend(invoiceId: string) {
       // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
       if (result.state === "sent") patch(invoiceId, { fic: result.fic })
       if (result.state === "gone") patch(invoiceId, { fic: null })
-      if (result.state === "vat_mismatch" || result.state === "other_company") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
+      if (result.state === "vat_mismatch" || result.state === "other_company" || result.state === "no_reference") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
     },
   })
 }

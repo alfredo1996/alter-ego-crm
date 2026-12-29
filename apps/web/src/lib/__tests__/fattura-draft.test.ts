@@ -90,6 +90,9 @@ describe("invoiceDraft", () => {
       credit: true, number: "NC-7", net: "208.00", vat: "45.76", corrects: original,
     })
     expect(invoiceDraft(read("stated-rows.xml"), { clients, invoices: [] }).corrects).toBeNull()
+    // A credit note may carry the same number as the invoice: it is not what is corrected.
+    const note = { ...invoice("cn", "112/2026"), amount: -1000 }
+    for (const invoices of [[note, original], [original, note]]) expect(invoiceDraft(read("stated-rows.xml"), { clients, invoices }).corrects).toBe(original)
   })
 
   it("finds the invoice a TD04 corrects only among its customer's invoices: another client's 112/2026 is not it", () => {

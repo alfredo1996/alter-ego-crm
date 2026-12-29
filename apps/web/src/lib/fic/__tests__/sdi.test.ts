@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
-import { sdiLabel, sdiStatus, sdiToRead } from "@/lib/fic/sdi"
+import { notIssued, sdiLabel, sdiStatus, sdiToRead } from "@/lib/fic/sdi"
 import en from "@/messages/en.json"
 import it_ from "@/messages/it.json"
 
@@ -9,6 +9,29 @@ import type { Invoice, InvoiceFic } from "@/types"
 
 const say = (locale: "en" | "it", status: string) =>
   (createTranslator({ locale, messages: locale === "en" ? en : it_ }) as unknown as (key: string, values: { date: string }) => string)(sdiLabel(status).key, { date: "30 Nov" })
+
+describe("notIssued", () => {
+  const at = new Date(2026, 11, 31)
+  const link = (sentAt: Date | null, status?: string): InvoiceFic => ({
+    documentId: 1, createdAt: at, sentAt, ...(status && { sdi: { status, reason: null, code: null, date: null, checkedAt: at } }),
+  })
+  it.each([
+    ["created, not sent", link(null), undefined, "not_sent"],
+    ["sent, not read yet", link(at), undefined, null],
+    ["stored as discarded", link(at, "discarded"), undefined, "rejected"],
+    ["discarded live, stored as sent", link(at, "sent"), "discarded", "rejected"],
+    ["sent live, stored as discarded", link(at, "discarded"), "sent", null],
+    ["sent from their site", link(null), "sent", null],
+    ["an error", link(at), "error", "not_sent"],
+    ["missing", link(at), "missing", "not_sent"],
+    ["not_sent live", link(at), "not_sent", "not_sent"],
+    ["still waiting", link(at), "attempt", null],
+    ["a word not known", link(at), "brand_new", null],
+    ["no live status", link(null), null, "not_sent"],
+  ])("%s", (_name, fic, live, expected) => {
+    expect(notIssued(fic, live)).toBe(expected)
+  })
+})
 
 describe("sdiLabel", () => {
   it.each([

@@ -19,8 +19,9 @@ Then connect it and take the token:
 
 1. Open **Settings → Connected Applications** (Impostazioni → Applicazioni collegate) and connect a new application ("Collega una nuova applicazione") with that Client ID.
 2. Pick the company that invoices.
-3. Give it these three permissions:
+3. Give it these four permissions:
    - `issued_documents.invoices:a`
+   - `issued_documents.credit_notes:a`
    - `entity.clients:r`
    - `settings:r`
 4. Copy the token. It doesn't expire; you can revoke it in the same place.
@@ -43,11 +44,13 @@ Outside App Hosting, set `FIC_ACCESS_TOKEN` (and `FIC_COMPANY_ID`) as environmen
 
 Redeploy, then open **Settings → Data**. The **Fatture in Cloud** row shows **Connected** with the company's name; **Check Connection** asks again. If the token is revoked, the row says it was refused.
 
-The check also reads one client, one invoice and the VAT types, so a token missing a read permission is refused and the row names the permission. It can't test writing without creating something: `issued_documents.invoices:a` is only checked when you first create an invoice in Fatture in Cloud from the app.
+The check also reads one client, one invoice, one credit note and the VAT types, so a token missing a read permission is refused and the row names the permission. It can't test writing without creating something: the two write permissions, `issued_documents.invoices:a` and `issued_documents.credit_notes:a`, are only proven when you first create an invoice and a credit note in Fatture in Cloud from the app.
+
+A token made before the app could send credit notes lacks `issued_documents.credit_notes:a`: the check refuses it, and invoices can't be sent either until the token has all four permissions.
 
 ## Send an Invoice
 
-Open an invoice (not a credit note) and look for **Fatture in Cloud** in its sheet.
+Open an invoice and look for **Fatture in Cloud** in its sheet.
 
 1. **Send to Fatture in Cloud** opens a review: the customer found there by VAT number, the date, one line per contract, the VAT type and the payment. Nothing is written yet.
 2. **Create in Fatture in Cloud** creates the e-invoice and runs its checks without sending it. Fatture in Cloud gives the number, and the app writes it onto the invoice.
@@ -56,6 +59,18 @@ Open an invoice (not a credit note) and look for **Fatture in Cloud** in its she
 The customer must already be a client in Fatture in Cloud, with the same VAT number and its address and SDI code or PEC: the app never creates one. If two clients there carry that VAT number, the app names them and stops until you merge them. If stamp duty or a withholding applies, add it in Fatture in Cloud before sending. With no due date on the invoice, the single instalment is due on the invoice date.
 
 Once created, the sheet has two links. **View PDF** opens the document's PDF, through a temporary link read each time you open the sheet. **Open Fatture in Cloud** opens the web app; look there for the document number shown under the links.
+
+## Send a Credit Note
+
+A credit note has the same **Fatture in Cloud** block and the same three steps. The review differs in this:
+
+- **Invoice it corrects**: one of the customer's invoices. Those that share a month with the credit note come first, and one is already chosen when only one does. Its number and date go on the e-invoice.
+- For an invoice created from the app, the number and date are the ones it has in Fatture in Cloud. Else the date is the one in the FatturaPA XML (or `.p7m`) kept with it, else you type it. It can't be after the credit note's.
+- It stops when that invoice never reached SDI, because it was created there and not sent, or SDI rejected it: there is nothing to credit. **Send to SDI** checks this again, and also holds a credit note whose document in Fatture in Cloud doesn't say which invoice it corrects.
+- One line, whose words you can change, with the credit note's own net and VAT.
+- Fatture in Cloud gives the number, as for an invoice, and the app writes it onto the credit note.
+
+Fatture in Cloud does not document how it treats a credit note's amounts and numbering. Check your first one there before **Send to SDI**.
 
 ## What SDI Said
 

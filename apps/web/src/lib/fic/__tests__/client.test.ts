@@ -167,6 +167,7 @@ describe("ficCheck", () => {
   const PROBES = [
     ["entity.clients:r", "/c/11/entities/clients?fields=id&per_page=1"],
     ["issued_documents.invoices:a", "/c/11/issued_documents?type=invoice&fields=id&per_page=1"],
+    ["issued_documents.credit_notes:a", "/c/11/issued_documents?type=credit_note&fields=id&per_page=1"],
     ["settings:r", "/c/11/info/vat_types?fieldset=basic"],
   ]
   const paths = () => fetchMock.mock.calls.map(([url]) => String(url).replace("https://api-v2.fattureincloud.it", ""))

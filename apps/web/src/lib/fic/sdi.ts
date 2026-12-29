@@ -56,6 +56,16 @@ export function sdiLabel(status: string) {
 /** Where a document created there stands: not sent, or what SDI said last (sent and never read = waiting). */
 export const sdiStatus = ({ sentAt, sdi }: InvoiceFic) => (sentAt ? (sdi?.status ?? "pending") : "not_sent")
 
+/**
+ * Why an invoice SDI never issued can't be credited, or null: `live` is Fatture in Cloud's `ei_status` read now,
+ * else what is stored here stands. Waiting or an unknown word counts as issued.
+ */
+export function notIssued(fic: InvoiceFic, live?: string | null): "rejected" | "not_sent" | null {
+  const status = live ?? sdiStatus(fic)
+  if (status === "discarded") return "rejected"
+  return status === "not_sent" || status === "error" || status === "missing" ? "not_sent" : null
+}
+
 const FRESH_MS = 5 * 60 * 1000
 /** How long after it was sent a `sent` one is read again. */
 const SENT_FOR_MS = 15 * 24 * 60 * 60 * 1000

@@ -518,6 +518,8 @@ export interface InvoiceFic {
   sentAt: Date | null
   /** What SDI said, as last read; absent = never read. */
   sdi?: InvoiceSdi | null
+  /** For a credit note, the id of the invoice here it was created against. */
+  corrects?: string
 }
 
 export interface InvoiceSdi {

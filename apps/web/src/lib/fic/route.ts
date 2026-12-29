@@ -1,12 +1,15 @@
 /** What every `/api/fic/*` route does: the owner check, the answers, the invoice it is about. */
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficToken } from "@/lib/fic/client"
+import { ficDocument } from "@/lib/fic/documents"
+import { positive, printedNumber } from "@/lib/fic/invoice"
+import { notIssued } from "@/lib/fic/sdi"
 import { getAdminAuth } from "@/lib/firebase-admin-client"
 import { invoiceClientId } from "@/lib/invoices"
 import { isOwner } from "@/lib/owner-uid"
 import { isModuleOn } from "@/modules"
 
-import type { InvoiceFic } from "@/types"
+import type { Invoice, InvoiceFic } from "@/types"
 
 export const ficReply = (body: object, status = 200, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } })
@@ -58,14 +61,17 @@ export function ficMessages(error: FicError): string[] {
   return said.length > 0 ? [...new Set(said)] : [error.message]
 }
 
-/** The invoice the route is about, its customer included; null when there is none, or it is a credit note. */
+/**
+ * The invoice the route is about, its customer included; null when there is none, or its amount is 0. A credit
+ * note comes positive and says so (`credit`): every route reads it through here, so none deals with signs.
+ */
 export async function ficInvoice(userId: string, invoiceId: string) {
   const db = getServerDb()
   const invoice = (await db.getInvoices(userId)).find((i) => i.id === invoiceId)
-  if (!invoice || invoice.amount <= 0) return null
+  if (!invoice || invoice.amount === 0) return null
   const [clients, engagements] = await Promise.all([db.getClients(userId), db.getEngagements(userId)])
   const clientId = invoiceClientId(invoice, engagements)
-  return { invoice, client: clients.find((c) => c.id === clientId) ?? null }
+  return { invoice: positive(invoice), client: clients.find((c) => c.id === clientId) ?? null }
 }
 
 /** The answer that stops a review: no client there has the VAT number, or more than one does. */
@@ -76,8 +82,27 @@ export function clientStop(matches: { name: string }[], name: string, vatNumber:
 /** Whether the link names a company that is not the connected one. */
 export const otherCompany = (fic: InvoiceFic, companyId: number) => fic.companyId !== undefined && fic.companyId !== companyId
 
-/** The recorded VAT against Fatture in Cloud's, when they differ by more than a cent or it gave none. */
-export function vatMismatch(recorded: number, fic: number | null | undefined) {
+/**
+ * May this invoice be credited, and as what: why SDI never issued it (null: it did), and the number and date
+ * the credit note names. Fatture in Cloud's when it is linked in the connected company and still there; one
+ * deleted there, or another company's, is judged by what is stored.
+ */
+export async function creditable(companyId: number, original: Invoice) {
+  const { fic } = original
+  const theirs = fic && !otherCompany(fic, companyId) ? await ficDocument(companyId, fic.documentId) : null
+  return {
+    reason: fic ? notIssued(fic, theirs?.ei_status) : null,
+    number: theirs ? printedNumber(theirs) : original.number,
+    date: theirs?.date ?? null,
+  }
+}
+
+/**
+ * The recorded VAT (as `positive` gives it) against Fatture in Cloud's, when they differ by more than a cent or it
+ * gave none. A credit note's sign there is dropped: Fatture in Cloud doesn't document the sign of its `amount_vat`.
+ */
+export function vatMismatch({ vat: recorded, credit }: { vat: number; credit: boolean }, amountVat: number | null | undefined) {
+  const fic = amountVat == null ? null : credit ? Math.abs(amountVat) : amountVat
   const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
-  return same ? null : { recorded, fic: fic ?? null }
+  return same ? null : { recorded, fic }
 }

@@ -32,11 +32,20 @@ export type FicOptions = z.infer<typeof ficOptionsSchema>
 
 const date = z.string().transform((s) => new Date(s))
 const sdi = z.object({ status: z.string(), reason: z.string().nullable(), code: z.string().nullable(), date: z.string().nullable(), checkedAt: date })
-const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable(), sdi: sdi.nullable().optional() })
+const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable(), sdi: sdi.nullable().optional(), corrects: z.string().optional() })
+
+/** A document's day as the app takes one: "YYYY-MM-DD", a real one, from 2000 on. */
+export const ficDay = z.iso.date().refine((day) => day >= "2000-01-01")
+
+/** Why SDI never issued an invoice: nothing to credit on it. */
+const notIssued = z.enum(["rejected", "not_sent"]).nullable().default(null)
 
 /** The VAT recorded in the app and the one Fatture in Cloud computed (null: it gave none), when they differ. */
 const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
 export type FicVatMismatch = z.infer<typeof vatMismatch>
+
+/** The invoice a credit note corrects, as the document names it; `date` is "YYYY-MM-DD". */
+const corrects = z.object({ number: z.string(), date: z.string() }).nullable().default(null)
 
 /** `POST /api/fic/invoices/:id/create`. */
 export const ficCreateSchema = z.discriminatedUnion("state", [
@@ -48,6 +57,7 @@ export const ficCreateSchema = z.discriminatedUnion("state", [
     url: z.string().nullable(),
     checks: z.object({ passed: z.boolean(), messages: z.array(z.string()) }),
     vatMismatch,
+    corrects,
   }),
 ])
 export type FicCreated = z.infer<typeof ficCreateSchema>
@@ -57,9 +67,19 @@ const otherCompany = z.object({ state: z.literal("other_company") })
 
 /** `GET /api/fic/invoices/:id`: the document behind the link, `gone` when it was deleted there (the link is cleared). */
 export const ficDocumentSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("gone") }),
-  z.object({ state: z.literal("linked"), url: z.string().nullable(), vatMismatch }),
-  otherCompany,
+  // `gone` and another company's: why SDI never issued it, by what is stored.
+  z.object({ state: z.literal("gone"), notIssued }),
+  z.object({
+    state: z.literal("linked"),
+    url: z.string().nullable(),
+    vatMismatch,
+    corrects,
+    // For a credit note that corrects this one: the document's number and date, and why SDI never issued it.
+    number: z.string().nullable().default(null),
+    date: z.string().nullable().default(null),
+    notIssued,
+  }),
+  otherCompany.extend({ notIssued }),
 ])
 export type FicDocument = z.infer<typeof ficDocumentSchema>
 
@@ -71,6 +91,9 @@ export const ficSendSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("failed"), messages: z.array(z.string()) }),
   z.object({ state: z.literal("vat_mismatch"), vatMismatch }),
   z.object({ state: z.literal("gone") }),
+  // A credit note held: its document names no invoice, or the one it names here was never issued.
+  z.object({ state: z.literal("no_reference") }),
+  z.object({ state: z.literal("nothing_to_credit"), reason: z.enum(["rejected", "not_sent"]), number: z.string() }),
 ])
 export type FicSent = z.infer<typeof ficSendSchema>
 
@@ -82,7 +105,9 @@ export const ficRefreshSchema = z.object({ invoices: z.array(z.object({ id: z.st
 
 /** The body of `create`: what the review decided. The amounts are the invoice's, checked against the lines. */
 export const ficCreateBodySchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: ficDay,
+  // For a credit note, the invoice it corrects; `date` is that invoice's, when the page knows it.
+  corrects: z.object({ invoiceId: z.string().min(1), date: ficDay.nullable() }).optional(),
   lines: z.array(z.object({ name: z.string().trim().min(1).max(1000), net: z.number() })).min(1).max(100),
   vatTypeId: z.number().int(),
   paymentMethodId: z.number().int(),

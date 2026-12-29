@@ -536,7 +536,7 @@ export function resolveInvoice(invoices: Invoice[], query: string): Invoice {
   if (match.length === 1) return match[0]
   if (match.length > 1) {
     throw new ToolInputError(
-      `Several invoices match "${query}": ${match.map((i) => i.number).join(", ")}. Be more specific.`
+      `Several invoices match "${query}": ${match.map((i) => `${i.amount < 0 ? "credit note " : ""}${i.number} (id ${i.id})`).join(", ")}. Pass the id of the one you mean.`
     )
   }
   throw new ToolInputError(

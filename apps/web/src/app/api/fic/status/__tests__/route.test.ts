@@ -69,6 +69,14 @@ describe("GET /api/fic/status", () => {
     expect((await get()).body).toMatchObject({ state: "refused", reason: "scope", scope: "entity.clients:r" })
   })
 
+  it("refuses a token without the credit note permission, naming it", async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith("/user/companies")) return Response.json({ data: { companies: [{ id: 11, name: "Lumen Data S.r.l." }] } })
+      return url.includes("type=credit_note") ? new Response("{}", { status: 403 }) : Response.json({ data: [] })
+    })
+    expect((await get()).body).toMatchObject({ state: "refused", reason: "scope", scope: "issued_documents.credit_notes:a" })
+  })
+
   it("answers connected with the company's name", async () => {
     connected(() => Response.json({ data: [] }))
     expect((await get()).body).toEqual({ state: "connected", company: "Lumen Data S.r.l." })

@@ -413,7 +413,7 @@ export function invoiceDraft(f: FatturaPA, { clients, invoices }: { clients: Cli
   const credit = f.docType === "TD04"
   const client = clientWith(clients, f.customer.vat) ?? null
   // Only the customer's own invoices: supplier and company numbers both read N/YYYY.
-  const corrected = (number: string) => invoices.find((i) => i.clientId === client?.id && i.number.trim().toLowerCase() === number.trim().toLowerCase())
+  const corrected = (number: string) => invoices.find((i) => i.amount > 0 && i.clientId === client?.id && i.number.trim().toLowerCase() === number.trim().toLowerCase())
   return {
     client,
     number: f.number,

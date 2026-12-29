@@ -26,6 +26,7 @@ async function call(name: string, input: Record<string, unknown>) {
   return { isError: result.isError === true, text: result.content[0].text }
 }
 
+const said = ({ text }: { text: string }) => String(JSON.parse(text).error)
 const db = () => getServerDb()
 const stored = async (number: string) => (await db().getInvoices(USER)).filter((i) => i.number === number)
 let id: string
@@ -59,6 +60,34 @@ describe("an invoice in Fatture in Cloud", () => {
   it("can still be marked paid", async () => {
     expect((await call("mark_invoice_paid", { invoice: "14", paidDate: "2027-01-20" })).isError).toBe(false)
     expect((await call("update_invoice", { invoice: "14", paidDate: null, confirm: true })).isError).toBe(false)
+  })
+})
+
+describe("a credit note with an invoice's number", () => {
+  let note: string
+  beforeEach(async () => {
+    const [{ clientId }] = await db().getInvoices(USER)
+    note = (await db().createInvoice(USER, { clientId: clientId!, number: "R15", yearMonth: "2026-12", amount: -40, vat: 0 })).id
+  })
+
+  it("is named a credit note when it is refused", async () => {
+    const again = await call("create_invoice", { client: "Acme", number: "R15", yearMonth: "2026-12", amount: -1, vat: 0 })
+    expect(said(again)).toContain('A credit note numbered "R15" already exists.')
+    await db().createInvoice(USER, { clientId: "c", number: "R16", yearMonth: "2026-12", amount: -1, vat: 0 })
+    const renamed = await call("update_invoice", { invoice: "R15", number: "R16" })
+    expect(said(renamed)).toContain('A credit note numbered "R16" already exists.')
+    await db().setInvoiceFic(USER, note, { documentId: 902, companyId: 1, createdAt: new Date(), sentAt: null })
+    const locked = await call("update_invoice", { invoice: "R15", amount: -41 })
+    expect(said(locked)).toContain("Credit note R15's months, number, net and VAT are locked.")
+    const gone = await call("delete_invoice", { invoice: "R15", confirm: true })
+    expect(said(gone)).toContain("Credit note R15 can't be deleted.")
+  })
+
+  it("claims no bank fee booked on the invoice of that number", async () => {
+    await db().createCompanyExpense(USER, { description: "Bank fee on invoice R15", category: "bank_fees", amount: 2, date: new Date() } as never)
+    const reply = await call("delete_invoice", { invoice: note })
+    expect(reply.isError).toBe(false)
+    expect(reply.text).not.toContain("bank fee")
   })
 })
 
