@@ -717,4 +717,73 @@ test.describe("Invoice to Fatture in Cloud", () => {
     await expect(page.getByText(/SDI status from Fatture in Cloud, read when this page opened/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   })
+
+  test("sends a credit note with the invoice it corrects, from a phone too", async ({ page }) => {
+    const link = { documentId: 902, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
+    let creditId = ""
+    let body: { corrects?: { invoiceId: string; date: string | null } } = {}
+    await page.route("**/api/fic/**", (route) => {
+      const { pathname } = new URL(route.request().url())
+      const sentFic = { ...link, sentAt: "2026-12-31T11:00:00.000Z" }
+      if (pathname.endsWith("/refresh")) {
+        const sdi = { status: "pending", reason: null, code: null, date: null, checkedAt: "2026-12-31T12:00:00.000Z" }
+        return route.fulfill({ json: { invoices: creditId ? [{ id: creditId, fic: { ...sentFic, sdi } }] : [] } })
+      }
+      if (pathname.endsWith("/status")) return route.fulfill({ json: { state: "connected", company: "Lumen Data" } })
+      if (pathname.endsWith("/options")) {
+        return route.fulfill({
+          json: {
+            state: "ready",
+            client: { name: "Lumen Srl", vatNumber: "IT01234567890" },
+            vatTypes: [{ id: 0, value: 22, description: "", eiType: null }],
+            methods: [{ id: 4, name: "Bank transfer", isDefault: true, defaultAccountId: 7 }],
+            accounts: [{ id: 7, name: "Main Account" }],
+          },
+        })
+      }
+      if (pathname.endsWith("/create")) {
+        creditId = pathname.split("/").at(-2)!
+        body = route.request().postDataJSON()
+        return route.fulfill({
+          json: { state: "created", fic: link, number: "F15", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null, corrects: { number: "F14", date: "2026-11-30" } },
+        })
+      }
+      if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "sent", fic: sentFic } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+    })
+    await signIn(page)
+
+    await seed(page, { client: uniqueName("Lumen"), invoices: [{ number: "F14", yearMonth: "2026-11", amount: 1000, vat: 220 }] })
+    await navigateTo(page, "Invoices", "/invoices")
+    await invoiceRow(page, "F14").getByRole("button", { name: "F14", exact: true }).click()
+    await sheetMenu(page, page.getByRole("dialog", { name: "Invoice F14" }), "Issue Credit Note")
+    const issue = page.getByRole("dialog", { name: "Credit Note for F14" })
+    await issue.getByLabel("Credit note number").fill("NC 1")
+    await issue.getByRole("button", { name: "Record Credit Note" }).click()
+    await expect(issue).toBeHidden()
+
+    await invoiceRow(page, "NC 1").getByRole("button", { name: "NC 1", exact: true }).click()
+    const sheet = page.getByRole("dialog", { name: "Credit Note NC 1" })
+    await sheet.getByRole("button", { name: "Send to Fatture in Cloud" }).click()
+    const dialog = page.getByRole("dialog", { name: "Send to Fatture in Cloud" })
+    await expect(dialog.getByRole("combobox", { name: "Invoice it corrects" })).toContainText("F14 · €1,220.00")
+    await page.setViewportSize({ width: 375, height: 812 })
+    await dialog.getByLabel("Its date").fill("2026-11-30")
+    await expect(dialog.getByLabel("Line 1 description")).toHaveValue("Credit on invoice F14 of 30 Nov 2026: consulting services, November 2026")
+    const fits = async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+      expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    }
+    await fits()
+
+    await dialog.getByRole("button", { name: "Create in Fatture in Cloud" }).click()
+    await expect(dialog.getByText("Invoice F14 of 30 Nov 2026")).toBeVisible()
+    await fits()
+    expect(body.corrects).toEqual({ invoiceId: expect.any(String), date: "2026-11-30" })
+    await dialog.getByRole("button", { name: "Send to SDI" }).click()
+    await expect(dialog).toBeHidden()
+    const opened = page.getByRole("dialog", { name: "Credit Note F15" })
+    await opened.getByRole("button", { name: "Close" }).click()
+    await expect(invoiceRow(page, "F15").getByText("SDI · Waiting for SDI").filter({ visible: true })).toBeVisible()
+  })
 })

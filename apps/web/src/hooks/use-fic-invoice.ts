@@ -1,9 +1,11 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
 import { useAuth } from "@/hooks/use-auth"
+import { downloadInvoiceFile } from "@/hooks/use-company-files"
+import { readInvoiceBytes } from "@/lib/fattura-pa"
 import { z } from "@/lib/zod"
 import { ficCreateSchema, ficDocumentSchema, ficOptionsSchema, ficRefreshSchema, ficSendSchema, type FicCreateBody, type FicDocument } from "@/types/fic"
 
@@ -74,6 +76,46 @@ export function useFicDocument(invoiceId: string, enabled: boolean) {
   })
 }
 
+/** The date on the XML kept with an invoice: of the file that is this invoice, never a credit note's or another number's. */
+async function keptDate(invoice: Invoice): Promise<string | null> {
+  for (const file of invoice.files) {
+    try {
+      const read = readInvoiceBytes(new Uint8Array(await (await downloadInvoiceFile(file)).arrayBuffer()), file.kind)
+      const own = read.number.trim().toLowerCase() === invoice.number.trim().toLowerCase() && read.docType !== "TD04" && read.docType !== "TD08"
+      const date = read.date.slice(0, 10)
+      if (own && z.iso.date().safeParse(date).success) return date
+    } catch {
+      // A PDF, or a file that can't be read: no date from it.
+    }
+  }
+  return null
+}
+
+/**
+ * What a credit note needs of each invoice it may correct: its date, and why SDI never issued it. Fatture in
+ * Cloud's document for a linked one, else the kept XML's date (read here: the parser needs the browser).
+ */
+export function useFicCorrected(invoices: Invoice[]) {
+  const call = useFicCall()
+  const patch = usePatchInvoice()
+  return useQueries({
+    queries: invoices.map((invoice) => ({
+      queryKey: ["fic-corrected", invoice.id],
+      queryFn: async (): Promise<Pick<Extract<FicDocument, { state: "linked" }>, "date" | "notIssued">> => {
+        if (invoice.fic) {
+          const document = await call(`/api/fic/invoices/${invoice.id}`, ficDocumentSchema)
+          if (document.state === "linked") return { date: document.date, notIssued: document.notIssued }
+          // Another company's: nothing is read there, and the date is typed.
+          if (document.state === "other_company") return { date: null, notIssued: null }
+          patch(invoice.id, { fic: null })
+        }
+        return { date: await keptDate(invoice), notIssued: null }
+      },
+      ...ONCE,
+    })),
+  })
+}
+
 /** Until when Fatture in Cloud asked to be left alone. */
 const heldUntil = new WeakMap<QueryClient, number>()
 
@@ -117,7 +159,8 @@ export function useFicCreate(invoiceId: string) {
     meta: { silent: true },
     onSuccess: (result) => {
       if (result.state !== "created") return
-      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url: result.url, vatMismatch: result.vatMismatch })
+      const { url, vatMismatch, corrects } = result
+      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url, vatMismatch, corrects, date: null, notIssued: null })
       patch(invoiceId, { fic: result.fic, number: result.number })
     },
   })

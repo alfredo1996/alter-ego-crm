@@ -144,12 +144,13 @@ export async function ficCompany(): Promise<{ id: number; name: string }> {
 }
 
 // One cheap read for each scope the app reads with. Writing invoices can't be tried without writing one, so
-// write permission is only checked by the first create; the invoice read is named after the `:a` scope the setup asks
-// for, since that is the one to grant. The payment method and account lists need no scope, so the VAT types stand for
+// write permission is only checked by the first create; the invoice and credit note reads are named after the `:a`
+// scopes the setup asks for, since those are the ones to grant. The payment method and account lists need no scope, so the VAT types stand for
 // `settings:r`.
 const PROBES = [
   ["entity.clients:r", "entities/clients?fields=id&per_page=1"],
   ["issued_documents.invoices:a", "issued_documents?type=invoice&fields=id&per_page=1"],
+  ["issued_documents.credit_notes:a", "issued_documents?type=credit_note&fields=id&per_page=1"],
   ["settings:r", "info/vat_types?fieldset=basic"],
 ] as const
 

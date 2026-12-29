@@ -1003,16 +1003,22 @@ describe("invoiceNumberTaken", () => {
   const history = [linv("2026-09", 1000, { id: "a", number: "18/2026" }), linv("2026-07", -700, { id: "b", number: "NC 2/2026" })]
 
   it("matches trimmed and case-insensitive, leaving the invoice being edited aside", () => {
-    expect(invoiceNumberTaken(history, " 18/2026 ")?.id).toBe("a")
-    expect(invoiceNumberTaken(history, "nc 2/2026")?.id).toBe("b")
-    expect(invoiceNumberTaken(history, "18/2026", "a")).toBeUndefined()
-    expect(invoiceNumberTaken(history, "19/2026")).toBeUndefined()
+    expect(invoiceNumberTaken(history, " 18/2026 ", false)?.id).toBe("a")
+    expect(invoiceNumberTaken(history, "nc 2/2026", true)?.id).toBe("b")
+    expect(invoiceNumberTaken(history, "18/2026", false, "a")).toBeUndefined()
+    expect(invoiceNumberTaken(history, "19/2026", false)).toBeUndefined()
+  })
+
+  // Fatture in Cloud may number credit notes on their own.
+  it("compares like with like: a credit note's number is free for an invoice, and the reverse", () => {
+    expect(invoiceNumberTaken(history, "18/2026", true)).toBeUndefined()
+    expect(invoiceNumberTaken(history, "NC 2/2026", false)).toBeUndefined()
   })
 
   // Numbering restarts every year, and Fatture in Cloud gives bare numbers back.
   it("compares within the invoice's year when one is given", () => {
-    expect(invoiceNumberTaken(history, "18/2026", undefined, "2026")?.id).toBe("a")
-    expect(invoiceNumberTaken(history, "18/2026", undefined, "2027")).toBeUndefined()
+    expect(invoiceNumberTaken(history, "18/2026", false, undefined, "2026")?.id).toBe("a")
+    expect(invoiceNumberTaken(history, "18/2026", false, undefined, "2027")).toBeUndefined()
   })
 })
 

@@ -8,7 +8,6 @@ import type { FicVatType } from "@/types/fic"
 const text = z.string().nullish()
 const list = <T>(item: z.ZodType<T>) => z.object({ data: z.array(item) })
 
-const WRITE_SCOPE = "issued_documents.invoices:a"
 
 // What the document's `entity` takes from the client: Fatture in Cloud doesn't fill it in itself.
 const ficClient = z.object({
@@ -64,17 +63,29 @@ export const ficPaymentMethods = async (companyId: number) =>
 export const ficPaymentAccounts = async (companyId: number) =>
   (await ficFetch(`/c/${companyId}/info/payment_accounts`, list(account))).data
 
+// What only a credit note reads never makes another answer unreadable: `.catch`.
 const issued = z.object({
-  data: z.object({ id: z.number().int(), number: z.number().int(), numeration: text, amount_vat: z.number().nullish(), url: text }),
+  data: z.object({
+    id: z.number().int(),
+    number: z.number().int(),
+    numeration: text,
+    amount_vat: z.number().nullish(),
+    url: text,
+    date: text.catch(null),
+    ei_status: text.catch(null),
+    // For a credit note, the invoice it corrects.
+    ei_data: z.object({ invoice_number: text, invoice_date: text }).nullish().catch(null),
+  }),
 })
 
-export async function ficCreateDocument(companyId: number, body: unknown) {
+export async function ficCreateDocument(companyId: number, body: { data: { type: string } }) {
   try {
     return (await ficFetch(`/c/${companyId}/issued_documents`, issued, post(body))).data
   } catch (error) {
     // The first write: the only place a token without the write scope shows.
     if (error instanceof FicRefusedError && error.status === 403) {
-      throw new FicRefusedError(error.message, "scope", WRITE_SCOPE, error.status, error.apiMessage)
+      const scope = body.data.type === "credit_note" ? "issued_documents.credit_notes:a" : "issued_documents.invoices:a"
+      throw new FicRefusedError(error.message, "scope", scope, error.status, error.apiMessage)
     }
     throw error
   }

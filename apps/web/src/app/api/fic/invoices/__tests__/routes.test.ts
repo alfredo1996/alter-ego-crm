@@ -29,6 +29,8 @@ const fic = {
   /** By document id, what a status read answers instead of `eiStatus`. */
   statusAnswers: {} as Record<string, [number, unknown]>,
   rejection: null as null | [number, unknown],
+  /** By document id, the other documents there: a credit note's own is 901, the invoice it corrects another. */
+  documents: {} as Record<string, Record<string, unknown>>,
   posts: [] as { path: string; body: { data: Record<string, unknown>; options?: { dry_run?: boolean; fix_payments?: boolean } } }[],
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -69,6 +71,8 @@ async function ficApi(input: string, init: RequestInit = {}): Promise<Response> 
     if (fic.limited) return new Response("{}", { status: 429, headers: { "retry-after": "120" } })
     return fic.gone ? json({ error: { message: "Not found" } }, 404) : json({ data: { id: 901, ei_status: fic.eiStatus } })
   }
+  const own = fic.documents[path.split("/")[1]]
+  if (path.startsWith("issued_documents/") && own) return json({ data: own })
   if (path === "issued_documents/901") return fic.gone ? json({ error: { message: "Not found" } }, 404) : json(document())
   throw new Error(`unexpected ${input}`)
 }
@@ -79,7 +83,7 @@ const db = () => getBackend().db
 
 beforeEach(async () => {
   __resetMockState()
-  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null })
+  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null, documents: {} })
   verifyIdToken.mockReset().mockResolvedValue({ uid: userId })
   vi.stubGlobal("fetch", vi.fn(ficApi))
   vi.stubEnv("FIC_ACCESS_TOKEN", "a/synthetic-token")
@@ -248,10 +252,107 @@ describe("the Fatture in Cloud invoice routes", () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it("refuse a credit note", async () => {
-    const credit = await db().createInvoice(userId, { clientId: "c", number: "NC1", yearMonth: "2026-12", amount: -100, vat: -22 })
-    expect((await doCreate({ ...review, lines: [{ name: "x", net: -100 }] }, credit.id)).status).toBe(400)
+  it("refuse an invoice of 0", async () => {
+    const empty = await db().createInvoice(userId, { clientId: "c", number: "0", yearMonth: "2026-12", amount: 0, vat: 0 })
+    expect((await doCreate({ ...review, lines: [{ name: "x", net: 0 }] }, empty.id)).status).toBe(400)
     expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe("a credit note", () => {
+  let creditId: string
+  beforeEach(async () => {
+    const [{ clientId }] = await db().getInvoices(userId)
+    creditId = (await db().createInvoice(userId, { clientId: clientId!, number: "NC1", yearMonth: "2026-12", amount: -100, vat: -22 })).id
+  })
+  const body = (date: string | null = "2026-11-30", id = invoiceId) => ({ ...review, date: "2027-01-08", corrects: { invoiceId: id, date } })
+  const issue = (b: unknown = body()) => doCreate(b, creditId)
+  const creditRead = async () => answer(await read(request(), params(creditId)))
+  const creditStored = async () => (await getServerDb().getInvoices(userId)).find((i) => i.id === creditId)!
+  /** The corrected invoice, linked: document 800 there. */
+  const linked = async (over: Record<string, unknown> = {}, sentAt: Date | null = new Date()) => {
+    await getServerDb().setInvoiceFic(userId, invoiceId, { documentId: 800, companyId: 1, createdAt: new Date(), sentAt })
+    fic.documents["800"] = { id: 800, number: 14, amount_vat: 22, date: "2026-12-15", ei_status: "sent", ...over }
+  }
+  const nothingMade = async () => {
+    expect(fic.posts).toEqual([])
+    expect((await creditStored()).fic ?? null).toBeNull()
+  }
+
+  it("goes as positive amounts with the invoice it corrects, is linked, checked and sent", async () => {
+    const res = await issue()
+    expect(res).toMatchObject({ state: "created", number: "14", corrects: { number: "14/2026", date: "2026-11-30" }, vatMismatch: null })
+    expect(fic.posts[0].body.data).toMatchObject({
+      type: "credit_note",
+      ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" },
+      items_list: [{ net_price: 100 }],
+      payments_list: [{ amount: 122, due_date: "2027-01-08" }],
+    })
+    expect(sends().map((p) => p.body.options)).toEqual([{ dry_run: true }])
+    expect(await creditStored()).toMatchObject({ number: "14", amount: -100, fic: { documentId: 901 } })
+    // Read again after a reload: the reference comes from the document, whatever the sign of its VAT there.
+    fic.documents["901"] = { id: 901, number: 14, amount_vat: -22, date: "2027-01-08", ei_status: "not_sent", ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" } }
+    expect(await creditRead()).toMatchObject({ state: "linked", vatMismatch: null, corrects: { number: "14/2026", date: "2026-11-30" } })
+    expect((await answer(await send(request({}), params(creditId)))).state).toBe("sent")
+    expect((await creditStored()).fic?.sentAt).toBeInstanceOf(Date)
+    await refresh(request({ invoiceId: creditId }))
+    expect((await creditStored()).fic?.sdi?.status).toBe("sent")
+  })
+
+  it("takes Fatture in Cloud's date of a linked invoice over the one sent", async () => {
+    await linked()
+    expect(await doRead()).toMatchObject({ date: "2026-12-15", notIssued: null, corrects: null })
+    expect((await issue(body(null))).corrects).toEqual({ number: "14/2026", date: "2026-12-15" })
+  })
+
+  it("uses the date sent when the linked invoice is another company's", async () => {
+    await linked()
+    await getServerDb().setInvoiceFic(userId, invoiceId, { documentId: 800, companyId: 2, createdAt: new Date(), sentAt: null })
+    expect((await issue()).corrects).toEqual({ number: "14/2026", date: "2026-11-30" })
+  })
+
+  it("ignores what an invoice's own create says it corrects", async () => {
+    expect((await doCreate({ ...review, corrects: { invoiceId: creditId, date: "2026-11-30" } })).corrects).toBeNull()
+    expect(fic.posts[0].body.data).toMatchObject({ type: "invoice" })
+    expect(fic.posts[0].body.data.ei_data).not.toHaveProperty("invoice_number")
+  })
+
+  it.each([
+    ["no reference", () => ({ ...review, date: "2027-01-08" })],
+    ["no date for one with none there", () => body(null)],
+    ["a date after the credit note's", () => body("2027-01-09")],
+    ["a date that doesn't exist", () => body("2026-11-31")],
+    ["a credit note as the reference", () => body("2026-11-30", creditId)],
+  ])("refuses %s, and creates nothing", async (_name, make) => {
+    expect((await issue(make())).status).toBe(400)
+    await nothingMade()
+  })
+
+  it("refuses another customer's invoice", async () => {
+    const other = await db().createInvoice(userId, { clientId: "someone", number: "9", yearMonth: "2026-12", amount: 100, vat: 22 })
+    expect(await issue(body("2026-11-30", other.id))).toEqual({ status: 400, error: "invalid" })
+    await nothingMade()
+  })
+
+  it.each([
+    ["created and not sent", { ei_status: "not_sent" }, null, "not_sent"],
+    ["rejected by SDI", { ei_status: "discarded" }, new Date(), "rejected"],
+  ])("refuses one %s: nothing to credit", async (_name, document, sentAt, reason) => {
+    await linked(document, sentAt)
+    expect((await doRead()).notIssued).toBe(reason)
+    expect(await issue()).toEqual({ status: 409, error: "nothing_to_credit", reason })
+    await nothingMade()
+  })
+
+  it("takes what SDI says now over what is stored", async () => {
+    // Stored as never sent, sent from Fatture in Cloud's own site since.
+    await linked({ ei_status: "sent" }, null)
+    expect((await issue()).state).toBe("created")
+  })
+
+  it("names the credit note permission when the create is refused", async () => {
+    fic.createStatus = [403, { error: { message: "Forbidden" } }]
+    expect(await issue()).toMatchObject({ status: 422, error: "refused", reason: "scope", scope: "issued_documents.credit_notes:a" })
   })
 })
 

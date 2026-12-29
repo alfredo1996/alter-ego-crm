@@ -2504,7 +2504,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         "the client is named. yearMonth is the accrual month «competenza» (the months the days were worked), " +
         "which is NOT necessarily the issue month. amount is the net amount «imponibile», before VAT; vat is " +
         "what was actually charged, so pass 0 for reverse charge or exempt «esente» rather than computing " +
-        "22%. Both go negative for a credit note «nota di credito». Fails on a duplicate number. The amount, " +
+        "22%. Both go negative for a credit note «nota di credito». Fails on a number another of its kind (invoice or credit note) holds. The amount, " +
         "yearMonth and vat usually come from get_unbilled's suggestions. An invoice " +
         "covering several months names the first in fromMonth and the last in yearMonth: «la fattura copre " +
         "aprile–giugno» → fromMonth 2026-04, yearMonth 2026-06 (at most 12 months); omit fromMonth for one month.",
@@ -2523,7 +2523,7 @@ export function registerCrmWriteTools(server: McpServer): void {
       audited(ctx, "create_invoice", input, async (userId) => {
         const [clients, invoices] = await Promise.all([db().getClients(userId), db().getInvoices(userId)])
         const number = input.number.trim()
-        const duplicate = invoiceNumberTaken(invoices, number, undefined, normalizeMonth(input.yearMonth).slice(0, 4))
+        const duplicate = invoiceNumberTaken(invoices, number, input.amount < 0, undefined, normalizeMonth(input.yearMonth).slice(0, 4))
         if (duplicate) {
           throw new ToolInputError(
             `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before recording it again.`
@@ -2752,7 +2752,11 @@ export function registerCrmWriteTools(server: McpServer): void {
           const invoice = resolveInvoice(b.invoices, query)
           const { number } = input
           const year = (input.yearMonth ? normalizeMonth(input.yearMonth) : invoice.yearMonth).slice(0, 4)
-          const duplicate = number !== undefined && number !== invoice.number.trim() && invoiceNumberTaken(b.invoices, number, invoice.id, year)
+          // Judged by the kind it will be: turning the sign round can collide with no new number.
+          const credit = (input.amount ?? invoice.amount) < 0
+          const renamed = number !== undefined && number !== invoice.number.trim()
+          const duplicate =
+            (renamed || credit !== invoice.amount < 0) && invoiceNumberTaken(b.invoices, number ?? invoice.number, credit, invoice.id, year)
           if (duplicate) {
             throw new ToolInputError(
               `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before renumbering.`

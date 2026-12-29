@@ -1,4 +1,6 @@
 /** The invoice sheet's Fatture in Cloud block: the review, the missing-client stop, the created step, the locked fields. */
+import { readFileSync } from "node:fs"
+
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
@@ -19,9 +21,13 @@ const invoice: Invoice = {
   dueDate: new Date(2027, 0, 30), paidDate: null, paidAccountId: null, files: [], createdAt: at, updatedAt: at,
 }
 const data: Record<string, unknown[]> = {}
+/** The stored files by path, as their text. */
+const stored: Record<string, string> = {}
 
 vi.mock("@/lib/backend", () => ({
-  getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(data[String(method)] ?? []) }), files: {} }),
+  getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => () => Promise.resolve(data[String(method)] ?? []) }),
+    files: { download: async ({ path }: { path: string }) => ({ arrayBuffer: async () => new TextEncoder().encode(stored[path]).buffer }) },
+  }),
 }))
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "id-token" }) }))
 
@@ -234,5 +240,128 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const block = await open()
     expect(await within(block).findByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings")
     expect(within(block).queryByRole("button")).toBeNull()
+  })
+})
+
+describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
+  const note: Invoice = { ...invoice, number: "NC 1/2026", yearMonth: "2026-12", amount: -1000, vat: -220, dueDate: null }
+  const original = (id: string, number: string, over: Partial<Invoice> = {}): Invoice => ({ ...invoice, id, number, yearMonth: "2026-12", ...over })
+  const linked = { documentId: 800, createdAt: at, sentAt: at }
+  const theirs = (date: string, notIssued: string | null = null) => ({ state: "linked", url: null, vatMismatch: null, date, notIssued })
+  async function review(...originals: Invoice[]) {
+    data.getInvoices = [note, ...originals]
+    render(
+      <QueryClientProvider client={newClient()}>
+        <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
+      </QueryClientProvider>,
+    )
+    await click("Send to Fatture in Cloud", await screen.findByRole("region", { name: "Fatture in Cloud" }))
+    const found = await dialog()
+    await within(found).findByText(/found in Fatture in Cloud|has no invoice here|nothing to credit/)
+    return found
+  }
+  const line = (box: HTMLElement) => within(box).getByLabelText("Line 1 description")
+  const set = (box: HTMLElement, label: string, value: string) => fireEvent.change(within(box).getByLabelText(label), { target: { value } })
+  const corrects = (box: HTMLElement) => within(box).getByRole("combobox", { name: "Invoice it corrects" })
+  async function pick(box: HTMLElement, name: string) {
+    fireEvent.keyDown(corrects(box), { key: "Enter" })
+    fireEvent.keyDown(await screen.findByRole("option", { name }), { key: "Enter" })
+  }
+  const posted = () => JSON.parse(vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/create"))![1]!.body as string)
+  const createButton = (box: HTMLElement) => within(box).getByRole("button", { name: "Create in Fatture in Cloud" })
+
+  it("picks the only invoice of its month, takes its typed date, and posts both", async () => {
+    answers.create = { ...created, number: "15", corrects: { number: "14/2026", date: "2026-12-05" } }
+    const box = await review(original("o14", "14/2026"), original("o9", "9/2026", { yearMonth: "2026-10" }))
+    expect(corrects(box)).toHaveTextContent("14/2026 · €6,100.00")
+    expect(await within(box).findByText("The only invoice to this customer for December 2026. Its number and date go on the e-invoice.")).toBeInTheDocument()
+    expect(await within(box).findByText("Recorded by hand, with no file: type the date printed on it.")).toBeInTheDocument()
+    expect(within(box).getByText("Total credited (incl. VAT)")).toBeInTheDocument()
+    expect(line(box)).toHaveValue("Credit on invoice 14/2026: consulting services, December 2026")
+    set(box, "Credit note date", "2027-01-08")
+    fireEvent.click(createButton(box))
+    expect(within(box).getByRole("alert")).toHaveTextContent("Fill in the invoice it corrects and its date")
+
+    set(box, "Its date", "2027-01-09")
+    expect(within(box).getByText("The invoice can't be dated after the credit note.")).toBeInTheDocument()
+    fireEvent.click(createButton(box))
+    expect(calls.filter((c) => c.startsWith("POST"))).toEqual([])
+
+    set(box, "Its date", "2026-12-05")
+    expect(line(box)).toHaveValue("Credit on invoice 14/2026 of 5 Dec 2026: consulting services, December 2026")
+    fireEvent.change(line(box), { target: { value: "Discount" } })
+    set(box, "Its date", "2026-12-06")
+    expect(line(box)).toHaveValue("Discount")
+    set(box, "Its date", "2026-12-05")
+    fireEvent.click(createButton(box))
+    expect(await within(box).findByText("Invoice 14/2026 of 5 Dec 2026")).toBeInTheDocument()
+    expect(posted()).toEqual({
+      date: "2027-01-08", lines: [{ name: "Discount", net: 1000 }], vatTypeId: 0, paymentMethodId: 4, paymentAccountId: 7,
+      corrects: { invoiceId: "o14", date: "2026-12-05" },
+    })
+    expect(within(box).getByText("Total credited")).toBeInTheDocument()
+    expect(within(box).getByText("€1,220.00 incl. VAT 22%")).toBeInTheDocument()
+    expect(within(box).getByText("Once SDI has it, it can't be withdrawn. Check the invoice it corrects and the amount.")).toBeInTheDocument()
+  })
+
+  it("asks which when two share its month, and follows the pick until the line is edited", async () => {
+    answers.o14 = theirs("2026-12-31")
+    answers.o9 = theirs("2026-12-02", "not_sent")
+    const box = await review(original("o14", "14/2026", { fic: linked }), original("o9", "9/2026", { fic: linked }))
+    expect(within(box).getByText("2 invoices cover December 2026: pick the one this corrects.")).toBeInTheDocument()
+    expect(line(box)).toHaveValue("Consulting services, December 2026")
+    await pick(box, "14/2026 of 31 Dec 2026 · €6,100.00")
+    expect(line(box)).toHaveValue("Credit on invoice 14/2026 of 31 Dec 2026: consulting services, December 2026")
+    expect(within(box).queryByLabelText("Its date")).toBeNull()
+    expect(createButton(box)).toBeEnabled()
+
+    await pick(box, "9/2026 of 2 Dec 2026 · €6,100.00")
+    expect(line(box)).toHaveValue("Credit on invoice 9/2026 of 2 Dec 2026: consulting services, December 2026")
+    expect(within(box).getByRole("alert")).toHaveTextContent("Invoice 9/2026 hasn't reached SDI, so there is nothing to credit")
+    expect(createButton(box)).toBeDisabled()
+    // One call each, however often they are picked.
+    expect(calls.filter((c) => c.includes("/invoices/o"))).toEqual(["GET /api/fic/invoices/o14", "GET /api/fic/invoices/o9"])
+  })
+
+  it("replaces the form when the only invoice of its month was rejected", async () => {
+    answers.o14 = theirs("2026-12-31", "rejected")
+    const box = await review(original("o14", "14/2026", { fic: linked }))
+    expect(await within(box).findByText("SDI rejected invoice 14/2026, so there is nothing to credit")).toBeInTheDocument()
+    expect(within(box).getByText(/A rejected invoice counts as never issued/)).toBeInTheDocument()
+    expect(within(box).queryByRole("button", { name: "Create in Fatture in Cloud" })).toBeNull()
+    expect(within(box).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0)
+  })
+
+  it("reads the date from the XML kept with the invoice, not from another document's", async () => {
+    const xml = (number: string, date: string) =>
+      readFileSync("src/lib/__tests__/fixtures/fattura-pa/standard.xml", "utf-8")
+        .replace("<Numero>112/2026</Numero>", `<Numero>${number}</Numero>`)
+        .replace(/<Data>[^<]*<\/Data>/, `<Data>${date}</Data>`)
+    Object.assign(stored, { other: xml("99/2026", "2026-12-01"), own: xml("14/2026", "2026-12-20") })
+    const file = (path: string) => ({ path, name: `${path}.xml`, kind: "xml" as const, size: 1, uploadedAt: at })
+    const box = await review(original("o14", "14/2026", { files: [file("other"), file("own")] }))
+    expect(await within(box).findByRole("combobox", { name: "Invoice it corrects" })).toBeInTheDocument()
+    await vi.waitFor(() => expect(corrects(box)).toHaveTextContent("14/2026 of 20 Dec 2026 · €6,100.00"))
+    expect(within(box).queryByLabelText("Its date")).toBeNull()
+  })
+
+  it("has nothing to correct with no invoice to the customer", async () => {
+    const box = await review(original("x", "3/2026", { clientId: "c2" }))
+    expect(within(box).getByText("Nordwind Retail has no invoice here to correct. Record it first.")).toBeInTheDocument()
+    expect(within(box).queryByRole("button", { name: "Create in Fatture in Cloud" })).toBeNull()
+  })
+
+  it("shows the reference again before Send to SDI after a reload", async () => {
+    answers.i1 = { state: "linked", url: null, vatMismatch: null, corrects: { number: "14/2026", date: "2026-12-31" } }
+    data.getInvoices = [{ ...note, number: "15", fic: { documentId: 901, createdAt: at, sentAt: null } }]
+    render(
+      <QueryClientProvider client={newClient()}>
+        <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
+      </QueryClientProvider>,
+    )
+    await click("Send to SDI", await screen.findByRole("region", { name: "Fatture in Cloud" }))
+    const box = await dialog()
+    expect(within(box).getByText("Invoice 14/2026 of 31 Dec 2026")).toBeInTheDocument()
+    expect(within(box).getByText("€1,220.00 incl. VAT €220.00")).toBeInTheDocument()
   })
 })

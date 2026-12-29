@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { invoiceLines, matchVatType, periodWords, printedNumber, toIssuedDocument } from "../invoice"
+import { creditOffers, invoiceLines, matchVatType, periodWords, positive, printedNumber, toIssuedDocument } from "../invoice"
 
 import type { BillingMonth } from "@/lib/invoices"
+import type { Invoice } from "@/types"
 
 const month = (yearMonth: string, logged: Record<string, number>) =>
   ({ yearMonth, contracts: Object.entries(logged).map(([engagementId, value]) => ({ engagementId, logged: value })) }) as unknown as BillingMonth
@@ -93,5 +94,67 @@ describe("toIssuedDocument", () => {
       payments_list: [{ amount: 122, due_date: "2027-01-30", status: "not_paid", payment_account: { id: 7 } }],
     })
     expect(data).not.toHaveProperty("number")
+  })
+
+  const input = {
+    client: { id: 54 },
+    date: "2027-01-08",
+    dueDate: "2027-01-08",
+    amount: 10,
+    vat: 2.2,
+    lines: [{ name: "Part of it", net: 10 }],
+    vatTypeId: 0,
+    method: { id: 4, ei_payment_method: "MP05" },
+    accountId: null,
+  }
+
+  it("builds a partial credit note: its type, positive amounts and the invoice it corrects", () => {
+    expect(toIssuedDocument({ ...input, corrects: { number: "14", date: "2026-12-31" } }).data).toEqual({
+      type: "credit_note",
+      entity: { id: 54, e_invoice: true },
+      date: "2027-01-08",
+      e_invoice: true,
+      ei_data: { payment_method: "MP05", invoice_number: "14", invoice_date: "2026-12-31" },
+      payment_method: { id: 4 },
+      items_list: [{ name: "Part of it", net_price: 10, qty: 1, vat: { id: 0 } }],
+      payments_list: [{ amount: 12.2, due_date: "2027-01-08", status: "not_paid" }],
+    })
+  })
+})
+
+describe("positive", () => {
+  it.each([
+    ["a credit note", -1000, -220, { amount: 1000, vat: 220, credit: true }],
+    ["a 0% credit note", -200, -0, { amount: 200, vat: 0, credit: true }],
+    ["an invoice", 5000, 1100, { amount: 5000, vat: 1100, credit: false }],
+  ])("reads %s with positive amounts", (_name, amount, vat, expected) => {
+    expect(positive({ amount, vat })).toStrictEqual(expected)
+  })
+
+  it("lets the VAT rate of a credit note be matched", () => {
+    expect(matchVatType(positive({ amount: -1000, vat: -220 }), [{ id: 0, value: 22, description: null, eiType: null }])?.id).toBe(0)
+  })
+})
+
+describe("creditOffers", () => {
+  const row = (id: string, yearMonth: string, amount: number, over: Partial<Invoice> = {}) =>
+    ({ id, clientId: "c", engagementId: null, fromMonth: null, yearMonth, amount, vat: 0, createdAt: new Date(2026, 0, 1), ...over }) as Invoice
+  const credit = row("cn", "2026-12", -100)
+  const others = [row("other-credit", "2026-12", -5), row("not-his", "2026-12", 100, { clientId: "d" }), credit]
+  const offered = (...invoices: Invoice[]) => {
+    const { offers, covering, chosen } = creditOffers(credit, [...invoices, ...others], [])
+    return { offers: offers.map((i) => i.id), covering: covering.map((i) => i.id), chosen }
+  }
+
+  it.each([
+    ["none shares a month", [row("a", "2026-10", 1), row("b", "2026-11", 1)], { offers: ["b", "a"], covering: [], chosen: "" }],
+    ["one does", [row("jan", "2027-01", 1), row("dec", "2026-12", 1)], { offers: ["dec", "jan"], covering: ["dec"], chosen: "dec" }],
+    [
+      "two do",
+      [row("q4", "2026-12", 1, { fromMonth: "2026-10" }), row("late", "2027-02", 1), row("dec", "2026-12", 1, { createdAt: new Date(2026, 1, 1) })],
+      { offers: ["dec", "q4", "late"], covering: ["dec", "q4"], chosen: "" },
+    ],
+  ])("offers the customer's invoices, those of its months first: %s", (_name, invoices, expected) => {
+    expect(offered(...invoices)).toEqual(expected)
   })
 })

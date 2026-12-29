@@ -38,6 +38,9 @@ const link = z.object({ documentId: z.number().int(), companyId: z.number().int(
 const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
 export type FicVatMismatch = z.infer<typeof vatMismatch>
 
+/** The invoice a credit note corrects, as the document names it; `date` is "YYYY-MM-DD". */
+const corrects = z.object({ number: z.string(), date: z.string() }).nullable().default(null)
+
 /** `POST /api/fic/invoices/:id/create`. */
 export const ficCreateSchema = z.discriminatedUnion("state", [
   clientMissing,
@@ -48,6 +51,7 @@ export const ficCreateSchema = z.discriminatedUnion("state", [
     url: z.string().nullable(),
     checks: z.object({ passed: z.boolean(), messages: z.array(z.string()) }),
     vatMismatch,
+    corrects,
   }),
 ])
 export type FicCreated = z.infer<typeof ficCreateSchema>
@@ -58,7 +62,15 @@ const otherCompany = z.object({ state: z.literal("other_company") })
 /** `GET /api/fic/invoices/:id`: the document behind the link, `gone` when it was deleted there (the link is cleared). */
 export const ficDocumentSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("gone") }),
-  z.object({ state: z.literal("linked"), url: z.string().nullable(), vatMismatch }),
+  z.object({
+    state: z.literal("linked"),
+    url: z.string().nullable(),
+    vatMismatch,
+    corrects,
+    // For a credit note that corrects this one: the document's date, and why SDI never issued it.
+    date: z.string().nullable().default(null),
+    notIssued: z.enum(["rejected", "not_sent"]).nullable().default(null),
+  }),
   otherCompany,
 ])
 export type FicDocument = z.infer<typeof ficDocumentSchema>
@@ -82,7 +94,9 @@ export const ficRefreshSchema = z.object({ invoices: z.array(z.object({ id: z.st
 
 /** The body of `create`: what the review decided. The amounts are the invoice's, checked against the lines. */
 export const ficCreateBodySchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.iso.date(),
+  // For a credit note, the invoice it corrects; `date` is that invoice's, when the page knows it.
+  corrects: z.object({ invoiceId: z.string().min(1), date: z.iso.date().nullable() }).optional(),
   lines: z.array(z.object({ name: z.string().trim().min(1).max(1000), net: z.number() })).min(1).max(100),
   vatTypeId: z.number().int(),
   paymentMethodId: z.number().int(),

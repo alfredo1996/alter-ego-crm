@@ -2192,12 +2192,12 @@ describe("create_invoice", () => {
   // lib/invoices' invoiceNumberTaken, the rule the invoice sheet checks as you type.
   it("refuses a duplicate whatever its spacing and case, even one stored untrimmed", async () => {
     const stored = await admin.createInvoice(userId, {
-      clientId: acmeId, number: "NC 18/2026 ", yearMonth: currentMonth, amount: -100, vat: -22,
+      clientId: acmeId, number: "NC 18/2026 ", yearMonth: currentMonth, amount: 100, vat: 22,
     })
     try {
       for (const number of ["NC 18/2026", " nc 18/2026 "]) {
         const { isError, payload } = await callTool("create_invoice", {
-          client: "Acme", number, yearMonth: currentMonth, amount: -100, vat: -22,
+          client: "Acme", number, yearMonth: currentMonth, amount: 100, vat: 22,
         })
         expect(isError, number).toBe(true)
         expect(String(payload.error)).toContain('An invoice numbered "NC 18/2026 " already exists.')
@@ -2208,6 +2208,30 @@ describe("create_invoice", () => {
       expect((await admin.getInvoices(userId)).filter((i) => /18\/2026/.test(i.number))).toHaveLength(1)
     } finally {
       await getAdminFirestore().collection("users").doc(userId).collection("invoices").doc(stored.id).delete()
+    }
+  })
+
+  // Fatture in Cloud may number credit notes on their own: only two of a kind may not share a number.
+  it("lets an invoice and a credit note share a number, and names each by id when it matches both", async () => {
+    const record = (amount: number) =>
+      callTool("create_invoice", { client: "Acme", number: "77", yearMonth: currentMonth, amount, vat: 0 })
+    const made: string[] = []
+    try {
+      for (const amount of [100, -40]) {
+        const { isError, payload } = await record(amount)
+        expect(isError, String(amount)).toBe(false)
+        made.push((payload.invoice as { id: string }).id)
+      }
+      for (const amount of [1, -1]) expect((await record(amount)).isError, String(amount)).toBe(true)
+      const several = await callTool("update_invoice", { invoice: "77", dueDate: "2027-01-31" })
+      expect(String(several.payload.error)).toContain(`credit note 77 (id ${made[1]})`)
+      expect((await callTool("update_invoice", { invoice: made[1], dueDate: "2027-01-31" })).isError).toBe(false)
+      // Turning the credit note into an invoice would make two invoices 77.
+      const turned = await callTool("update_invoice", { invoice: made[1], amount: 40 })
+      expect(String(turned.payload.error)).toContain('An invoice numbered "77" already exists.')
+    } finally {
+      const invoices = getAdminFirestore().collection("users").doc(userId).collection("invoices")
+      await Promise.all(made.map((id) => invoices.doc(id).delete()))
     }
   })
 

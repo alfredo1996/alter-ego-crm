@@ -2,16 +2,18 @@ import { isoDateInRome } from "@alter-ego/kernel/dates"
 
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRefusedError, ficCompany } from "@/lib/fic/client"
-import { ficClientsByVat, ficCreateDocument, ficPaymentMethods, ficSendEInvoice } from "@/lib/fic/documents"
+import { ficClientsByVat, ficCreateDocument, ficDocument, ficPaymentMethods, ficSendEInvoice } from "@/lib/fic/documents"
 import { printedNumber, toIssuedDocument } from "@/lib/fic/invoice"
-import { clientStop, ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, vatMismatch } from "@/lib/fic/route"
+import { clientStop, ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
+import { notIssued } from "@/lib/fic/sdi"
 import { ficCreateBodySchema } from "@/types/fic"
 
 export const runtime = "nodejs"
 
 /**
  * Creates the e-invoice in Fatture in Cloud, links it, writes back the number it was given, and runs the
- * checks a send would (a dry run). Nothing reaches SDI here. Owner only.
+ * checks a send would (a dry run). Nothing reaches SDI here. Owner only. A credit note names the invoice it
+ * corrects, which is checked here again: the page is not trusted on it.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const userId = await ficCaller(request)
@@ -28,12 +30,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const net = review.lines.reduce((sum, l) => sum + Math.round(l.net * 100), 0)
     if (net !== Math.round(invoice.amount * 100)) return ficReply({ error: "invalid" }, 400)
 
+    // The invoice a credit note corrects: one of the same customer's, never another credit note.
+    let original: NonNullable<Awaited<ReturnType<typeof ficInvoice>>>["invoice"] | null = null
+    if (invoice.credit) {
+      const other = review.corrects && (await ficInvoice(userId, review.corrects.invoiceId))
+      if (!other || other.invoice.credit || !client || other.client?.id !== client.id) return ficReply({ error: "invalid" }, 400)
+      original = other.invoice
+    }
+
     const { id: companyId } = await ficCompany()
     const matches = await ficClientsByVat(companyId, client?.vatNumber ?? null)
     if (matches.length !== 1) return ficReply(clientStop(matches, client?.name ?? "", client?.vatNumber ?? null))
     const [ficClient] = matches
     const method = (await ficPaymentMethods(companyId)).find((m) => m.id === review.paymentMethodId)
     if (!method) return ficReply({ error: "invalid" }, 400)
+
+    let corrects: { number: string; date: string } | undefined
+    if (original) {
+      let date = review.corrects!.date
+      // One linked in the connected company is read again; one deleted there reads as recorded by hand.
+      if (original.fic && !otherCompany(original.fic, companyId)) {
+        const theirs = await ficDocument(companyId, original.fic.documentId)
+        if (theirs) {
+          const reason = notIssued(original.fic, theirs.ei_status)
+          if (reason) return ficReply({ error: "nothing_to_credit", reason }, 409)
+          date = theirs.date ?? date
+        }
+      }
+      if (!date || date > review.date) return ficReply({ error: "invalid" }, 400)
+      corrects = { number: original.number, date }
+    }
 
     let document
     try {
@@ -49,6 +75,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           vatTypeId: review.vatTypeId,
           method,
           accountId: review.paymentAccountId,
+          corrects,
         }),
       )
     } catch (error) {
@@ -77,7 +104,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (!(error instanceof FicError)) throw error
       checks = { passed: false, messages: ficMessages(error) }
     }
-    return ficReply({ state: "created", fic, number, url: document.url ?? null, checks, vatMismatch: vatMismatch(invoice.vat, document.amount_vat) })
+    return ficReply({ state: "created", fic, number, url: document.url ?? null, checks, vatMismatch: vatMismatch(invoice.vat, document.amount_vat), corrects: corrects ?? null })
   } catch (error) {
     return ficFailure(error)
   }

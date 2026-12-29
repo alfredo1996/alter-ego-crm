@@ -14,10 +14,11 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState, type ReactNode } from "react"
 
+import { CorrectsFields, isoWords, NotIssued, useCorrects, type CreditOffers } from "@/components/crm/fic-corrects"
 import { SdiChip, SdiReadLine } from "@/components/crm/fic-sdi"
 import { useFicCreate, useFicDocument, useFicOptions, useFicRefresh, useFicSend, FicCallError } from "@/hooks/use-fic-invoice"
 import { useFicStatus } from "@/hooks/use-fic-status"
-import { invoiceLines, matchVatType } from "@/lib/fic/invoice"
+import { invoiceLines, matchVatType, periodWords, positive } from "@/lib/fic/invoice"
 import { eurCents, invoiceTotal, type ClientBilling } from "@/lib/invoices"
 
 import type { Client, Invoice } from "@/types"
@@ -28,8 +29,12 @@ const PAYMENT_KEY = "fic.payment"
 
 const day = (d: Date) => formatDate(d, "d MMM yyyy")
 
+type Kind = "invoice" | "credit"
+/** Which document the sentences are about: a credit note is stored as a negative invoice. */
+const kindOf = (invoice: Invoice): Kind => (invoice.amount < 0 ? "credit" : "invoice")
+
 /** What a failed call says, in the dialog or under the block. */
-function FicProblem({ error }: { error: Error }) {
+function FicProblem({ error, kind }: { error: Error; kind: Kind }) {
   const t = useTranslations()
   const body = error instanceof FicCallError ? error.body : null
   const code = (chunks: ReactNode) => <code className="font-mono text-xs">{chunks}</code>
@@ -38,9 +43,9 @@ function FicProblem({ error }: { error: Error }) {
   else if (body?.error === "fic") text = body.messages?.map((m) => <span key={m} className="block">{m}</span>)
   else if (body?.error === "rate_limited") text = t("invoices.fic.errors.rateLimited")
   else if (body?.error === "unreachable") text = t("invoices.fic.errors.unreachable")
-  else if (body?.error === "maybe_created") text = t("invoices.fic.errors.maybeCreated")
-  else if (body?.error === "already_created") text = t("invoices.fic.errors.alreadyCreated")
-  else if (body?.error === "already_sent") text = t("invoices.fic.errors.alreadySent")
+  else if (body?.error === "maybe_created") text = t("invoices.fic.errors.maybeCreated", { kind })
+  else if (body?.error === "already_created") text = t("invoices.fic.errors.alreadyCreated", { kind })
+  else if (body?.error === "already_sent") text = t("invoices.fic.errors.alreadySent", { kind })
   else text = t("invoices.fic.errors.generic")
   return <p role="alert" className="text-sm text-destructive">{text}</p>
 }
@@ -79,7 +84,7 @@ function Mismatch({ value }: { value: NonNullable<FicVatMismatch> }) {
 }
 
 type Props = {
-  /** The stored invoice, not a credit note. */
+  /** The stored invoice or credit note. */
   invoice: Invoice
   client: Client | null
   /** A contract as the lines name it. */
@@ -88,6 +93,8 @@ type Props = {
   billing: ClientBilling
   /** The sheet holds unsaved edits, which Fatture in Cloud would not get. */
   dirty: boolean
+  /** For a credit note, the invoices it may correct. */
+  offers: CreditOffers | null
 }
 
 /** Where the invoice stands with Fatture in Cloud and SDI, and the dialog that moves it on. */
@@ -95,6 +102,7 @@ export function FicBlock(props: Props) {
   const { invoice, dirty } = props
   const t = useTranslations()
   const fic = invoice.fic ?? null
+  const kind = kindOf(invoice)
   const status = useFicStatus()
   const connected = status.data?.state === "connected"
   const document = useFicDocument(invoice.id, connected && fic !== null)
@@ -103,7 +111,7 @@ export function FicBlock(props: Props) {
   const [dialog, setDialog] = useState<"review" | "confirm" | null>(null)
   const linked = fic && document.data?.state === "linked" ? document.data : null
   const elsewhere = document.data?.state === "other_company"
-  const otherCompany = <p className="text-sm">{t("invoices.fic.otherCompany")}</p>
+  const otherCompany = <p className="text-sm">{t("invoices.fic.otherCompany", { kind })}</p>
 
   const button = (step: "review" | "confirm", label: string, variant?: "outline") => (
     <Button type="button" variant={variant} size="lg" className="self-start" disabled={dirty} onClick={() => setDialog(step)}>
@@ -121,7 +129,7 @@ export function FicBlock(props: Props) {
           {date && <span className="text-meta text-muted-foreground">{day(new Date(`${date}T00:00:00`))}</span>}
         </div>
         {reason && <p className="text-sm">{code ? t("invoices.sdi.codeReason", { code, reason }) : reason}</p>}
-        <p className="text-sm text-muted-foreground">{t("invoices.sdi.rejectedHint")}</p>
+        <p className="text-sm text-muted-foreground">{t("invoices.sdi.rejectedHint", { kind })}</p>
         {elsewhere && otherCompany}
         <div>
           <a href={FIC_WEB} target="_blank" rel="noreferrer" className={LINK}>
@@ -158,7 +166,7 @@ export function FicBlock(props: Props) {
       <>
         <p className="text-sm">{t("invoices.fic.created")}</p>
         {elsewhere && otherCompany}
-        {document.error && <FicProblem error={document.error} />}
+        {document.error && <FicProblem error={document.error} kind={kind} />}
         {linked?.vatMismatch && <Mismatch value={linked.vatMismatch} />}
         {linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))}
         <DocumentLinks url={linked?.url} number={invoice.number} />
@@ -186,23 +194,32 @@ export function FicBlock(props: Props) {
       {body}
       {refresh.error && <SdiReadLine refresh={refresh} invoices={[invoice]} />}
       {dirty && !fic?.sentAt && connected && <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.saveFirst")}</p>}
-      {dialog && <SendDialog {...props} step={dialog} onClose={() => setDialog(null)} />}
+      {dialog && <SendDialog {...props} step={dialog} linkedCorrects={linked?.corrects ?? null} onClose={() => setDialog(null)} />}
     </section>
   )
 }
 
 /** The review, then the created-and-checked step; `confirm` opens straight on the send of a created one. */
-function SendDialog({ invoice, client, contractName, billing, step, onClose }: Props & { step: "review" | "confirm"; onClose: () => void }) {
+function SendDialog({ invoice, client, contractName, billing, offers, step, linkedCorrects, onClose }: Props & {
+  step: "review" | "confirm"
+  /** What the linked credit note's document says it corrects. */
+  linkedCorrects: Extract<FicCreated, { state: "created" }>["corrects"]
+  onClose: () => void
+}) {
   const t = useTranslations()
+  const { amount, vat, credit } = positive(invoice)
+  const kind = kindOf(invoice)
   const create = useFicCreate(invoice.id)
   const send = useFicSend(invoice.id)
   const [created, setCreated] = useState<Extract<FicCreated, { state: "created" }> & { rate: number; date: string } | null>(null)
   const missing = create.data?.state === "client_missing" ? create.data : null
   const sendable = created ? created.checks.passed && !created.vatMismatch : step === "confirm"
   const summary = step === "confirm" || created !== null
-  const total = eurCents(invoiceTotal(invoice))
+  const total = eurCents(invoiceTotal({ ...invoice, amount, vat }))
+  const corrects = created ? created.corrects : linkedCorrects
   // With no due date recorded, the instalment of the one just created falls on its own date.
-  const due = invoice.dueDate ?? (created ? new Date(`${created.date}T00:00:00`) : null)
+  // A credit note has none: its total is said without one.
+  const due = credit ? null : (invoice.dueDate ?? (created ? new Date(`${created.date}T00:00:00`) : null))
   const unsaved = send.data?.state === "sent" && send.data.saved === false
 
   const sendNow = () =>
@@ -238,7 +255,7 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
                 {sendable ? <Check aria-hidden className="size-4 shrink-0" /> : <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />}
                 <div className="flex flex-col gap-1">
                   <p className="font-medium">
-                    {t(!created.checks.passed ? "invoices.fic.failed" : created.vatMismatch ? "invoices.fic.createdMismatch" : "invoices.fic.passed", { number: created.number })}
+                    {t(!created.checks.passed ? "invoices.fic.failed" : created.vatMismatch ? "invoices.fic.createdMismatch" : "invoices.fic.passed", { number: created.number, kind })}
                   </p>
                   {created.checks.messages.map((m) => (
                     <p key={m} className="text-destructive">{m}</p>
@@ -250,12 +267,13 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
             )}
             <dl className="flex flex-col gap-2">
               {row(t("invoices.fic.customer"), [client?.name, client?.vatNumber].filter(Boolean).join(" · "))}
-              {row(t("invoices.fic.numberRow"), created ? t("invoices.fic.numberGiven", { number: created.number }) : invoice.number)}
+              {corrects && row(t("invoices.fic.correctsRow"), t("invoices.fic.correctsValue", { number: corrects.number, date: isoWords(corrects.date) }))}
+              {row(t("invoices.fic.numberRow"), created ? t("invoices.fic.numberGiven", { number: created.number, kind }) : invoice.number)}
               {row(
-                t("invoices.fic.total"),
+                t(credit ? "invoices.fic.totalCreditedRow" : "invoices.fic.total"),
                 due
-                  ? t("invoices.fic.totalDue", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat), date: day(due) })
-                  : t("invoices.fic.totalLine", { total, vat: created ? `${created.rate}%` : eurCents(invoice.vat) }),
+                  ? t("invoices.fic.totalDue", { total, vat: created ? `${created.rate}%` : eurCents(vat), date: day(due) })
+                  : t("invoices.fic.totalLine", { total, vat: created ? `${created.rate}%` : eurCents(vat) }),
               )}
             </dl>
             {unsaved && <p role="alert" className="text-destructive">{t("invoices.fic.sentUnsaved")}</p>}
@@ -263,13 +281,13 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
               <>
                 <p className="flex gap-2">
                   <AlertTriangle aria-hidden className="size-4 shrink-0" />
-                  {t("invoices.fic.warning")}
+                  {t("invoices.fic.warning", { kind })}
                 </p>
-                {send.error && <FicProblem error={send.error} />}
+                {send.error && <FicProblem error={send.error} kind={kind} />}
                 {send.data?.state === "failed" && send.data.messages.map((m) => <p key={m} role="alert" className="text-destructive">{m}</p>)}
                 {send.data?.state === "vat_mismatch" && send.data.vatMismatch && <Mismatch value={send.data.vatMismatch} />}
-                {send.data?.state === "other_company" && <p role="alert" className="text-destructive">{t("invoices.fic.otherCompany")}</p>}
-                {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError")}</p>}
+                {send.data?.state === "other_company" && <p role="alert" className="text-destructive">{t("invoices.fic.otherCompany", { kind })}</p>}
+                {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError", { kind })}</p>}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>
                   <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("invoices.fic.notNow")}</Button>
@@ -283,6 +301,8 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
         ) : (
           <Review
             invoice={invoice}
+            client={client}
+            offers={offers}
             contractName={contractName}
             billing={billing}
             missing={missing}
@@ -300,7 +320,7 @@ function SendDialog({ invoice, client, contractName, billing, step, onClose }: P
   )
 }
 
-type ReviewProps = Pick<Props, "invoice" | "contractName" | "billing"> & {
+type ReviewProps = Pick<Props, "invoice" | "client" | "contractName" | "billing" | "offers"> & {
   missing: Extract<FicOptions, { state: "client_missing" }> | null
   pending: boolean
   error: Error | null
@@ -344,7 +364,7 @@ function Review(props: ReviewProps) {
   if (options.data?.state !== "ready" || options.isFetching) {
     return options.error && !options.isFetching ? (
       <>
-        <FicProblem error={options.error} />
+        <FicProblem error={options.error} kind={kindOf(props.invoice)} />
         <Button type="button" size="lg" className="self-end" onClick={retry}>{t("invoices.fic.tryAgain")}</Button>
       </>
     ) : (
@@ -354,18 +374,33 @@ function Review(props: ReviewProps) {
   return <ReviewForm {...props} options={options.data} />
 }
 
-function ReviewForm({ invoice, contractName, billing, pending, error, onClose, onCreate, options }: ReviewProps & { options: Extract<FicOptions, { state: "ready" }> }) {
+function ReviewForm({ invoice, client: ours, offers, contractName, billing, pending, error, onClose, onCreate, options }: ReviewProps & { options: Extract<FicOptions, { state: "ready" }> }) {
   const t = useTranslations()
   const { client, vatTypes, methods, accounts } = options
+  const doc = positive(invoice)
+  const { credit } = doc
+  const kind = kindOf(invoice)
+  const corrects = useCorrects(offers)
+  const { picked } = corrects
+  const period = periodWords(invoice)
 
-  const [lines, setLines] = useState(() =>
-    invoiceLines(invoice, billing, {
-      all: (period) => t("invoices.fic.lineAll", { period }),
-      contract: (period, id) => t("invoices.fic.lineContract", { period, contract: contractName(id) }),
-    }),
+  // A credit note goes as one line, whose words follow the invoice picked until they are edited.
+  const [edited, setLines] = useState<{ name: string; net: number }[] | null>(() =>
+    credit
+      ? null
+      : invoiceLines(invoice, billing, {
+          all: (period) => t("invoices.fic.lineAll", { period }),
+          contract: (period, id) => t("invoices.fic.lineContract", { period, contract: contractName(id) }),
+        }),
   )
+  const creditWords = () => {
+    if (!picked) return t("invoices.fic.lineAll", { period })
+    const { date } = corrects
+    return t("invoices.fic.lineCredit", { number: picked.number, dated: date ? "yes" : "no", date: date ? isoWords(date) : "", period })
+  }
+  const lines = edited ?? [{ name: creditWords(), net: doc.amount }]
   const [date, setDate] = useState(() => isoDate(new Date()))
-  const matched = matchVatType(invoice, vatTypes)
+  const matched = matchVatType(doc, vatTypes)
   const [vatType, setVatType] = useState(() => String(matched?.id ?? ""))
 
   // One entry per method and account, as the mockup lists them.
@@ -386,13 +421,41 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
   const submit = () => {
     const [method, account] = payment.split(":")
     if (!date || !vatType || !payment || lines.some((l) => !l.name.trim())) return setIncomplete(true)
+    if (credit && (!picked || !corrects.date)) return setIncomplete(true)
     setIncomplete(false)
+    // Said under the field.
+    if (credit && corrects.date! > date) return
     localStorage.setItem(PAYMENT_KEY, payment)
     onCreate(
-      { date, lines, vatTypeId: Number(vatType), paymentMethodId: Number(method), paymentAccountId: account ? Number(account) : null },
+      {
+        date,
+        lines,
+        vatTypeId: Number(vatType),
+        paymentMethodId: Number(method),
+        paymentAccountId: account ? Number(account) : null,
+        ...(picked && { corrects: { invoiceId: picked.id, date: corrects.date } }),
+      },
       vatTypes.find((v) => String(v.id) === vatType)?.value ?? 0,
     )
   }
+
+  const stop = (children: ReactNode) => (
+    <>
+      <div role="alert" className="flex gap-2 text-sm">
+        <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />
+        {children}
+      </div>
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.close")}</Button>
+      </div>
+    </>
+  )
+  if (offers?.offers.length === 0) return stop(<p>{t("invoices.fic.noInvoice", { name: ours?.name ?? client.name })}</p>)
+  // The only one of its months was never issued: there is nothing to pick instead.
+  if (corrects.notIssued && offers?.covering.length === 1 && picked?.id === offers.covering[0].id) {
+    return stop(<NotIssued reason={corrects.notIssued} number={picked.number} />)
+  }
+  const refused = error instanceof FicCallError && error.body.error === "nothing_to_credit" ? error.body.reason : null
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -404,14 +467,26 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
         </div>
       </div>
 
+      {offers && (
+        <>
+          <CorrectsFields offers={offers} corrects={corrects} period={period} creditDate={date} />
+          {corrects.read?.error && !corrects.read.isFetching && (
+            <div className="flex flex-col gap-2">
+              <FicProblem error={corrects.read.error} kind={kind} />
+              <Button type="button" variant="outline" size="lg" className="self-end" onClick={() => void corrects.read?.refetch()}>{t("invoices.fic.tryAgain")}</Button>
+            </div>
+          )}
+        </>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <p className="font-medium">{t("invoices.fic.number")}</p>
+          <p className="font-medium">{t("invoices.fic.number", { kind })}</p>
           <p className="flex min-h-11 items-center">{t("invoices.fic.assigned")}</p>
-          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.numberHint", { number: invoice.number })}</p>
+          <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.numberHint", { number: invoice.number, kind })}</p>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="fic-date">{t("invoices.fic.date")}</Label>
+          <Label htmlFor="fic-date">{t("invoices.fic.date", { kind })}</Label>
           <Input id="fic-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.dateHint")}</p>
         </div>
@@ -430,7 +505,7 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
             <span className="text-right tabular-nums">{eurCents(line.net)}</span>
           </div>
         ))}
-        <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.linesHint")}</p>
+        <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.linesHint", { kind })}</p>
       </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -448,8 +523,8 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
             </SelectContent>
           </Select>
           <p className="text-[0.8rem] text-muted-foreground">{matched
-              ? t("invoices.fic.vatMatched", { amount: eurCents(invoice.vat), rate: matched.value })
-              : t("invoices.fic.vatHint", { amount: eurCents(invoice.vat) })}</p>
+              ? t("invoices.fic.vatMatched", { amount: eurCents(doc.vat), rate: matched.value, kind })
+              : t("invoices.fic.vatHint", { amount: eurCents(doc.vat), kind })}</p>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor="fic-payment">{t("invoices.fic.payment")}</Label>
@@ -462,22 +537,32 @@ function ReviewForm({ invoice, contractName, billing, pending, error, onClose, o
             </SelectContent>
           </Select>
           <p className="text-[0.8rem] text-muted-foreground">
-            {invoice.dueDate ? t("invoices.fic.due", { date: day(invoice.dueDate) }) : t("invoices.fic.dueNone", { date: date ? day(new Date(`${date}T00:00:00`)) : "" })}
+            {credit
+              ? t("invoices.fic.paymentBack")
+              : invoice.dueDate
+                ? t("invoices.fic.due", { date: day(invoice.dueDate) })
+                : t("invoices.fic.dueNone", { date: date ? isoWords(date) : "" })}
           </p>
         </div>
       </div>
 
       <div className="flex justify-between gap-4 font-semibold">
-        <span>{t("invoices.fic.total")}</span>
-        <span className="tabular-nums">{eurCents(invoiceTotal(invoice))}</span>
+        <span>{t(credit ? "invoices.fic.totalCredited" : "invoices.fic.total")}</span>
+        <span className="tabular-nums">{eurCents(invoiceTotal({ ...invoice, ...doc }))}</span>
       </div>
 
-      {incomplete && <p role="alert" className="text-destructive">{t("invoices.fic.incomplete")}</p>}
-      {error && <FicProblem error={error} />}
+      {incomplete && <p role="alert" className="text-destructive">{t("invoices.fic.incomplete", { kind })}</p>}
+      {refused && picked ? (
+        <div role="alert" className="text-destructive">
+          <NotIssued reason={refused} number={picked.number} />
+        </div>
+      ) : (
+        error && <FicProblem error={error} kind={kind} />
+      )}
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint")}</p>
+        <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint", { kind })}</p>
         <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.cancel")}</Button>
-        <Button type="button" size="lg" disabled={pending} onClick={submit}>
+        <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued} onClick={submit}>
           {pending ? t("invoices.fic.creating") : t("invoices.fic.create")}
         </Button>
       </div>
