@@ -46,6 +46,8 @@ Redeploy, then open **Settings → Data**. The **Fatture in Cloud** row shows **
 
 The check also reads one client, one invoice, one credit note and the VAT types, so a token missing a read permission is refused and the row names the permission. It can't test writing without creating something: the two write permissions, `issued_documents.invoices:a` and `issued_documents.credit_notes:a`, are only proven when you first create an invoice and a credit note in Fatture in Cloud from the app.
 
+A token made before the app could send credit notes lacks `issued_documents.credit_notes:a`: the check refuses it, and invoices can't be sent either until the token has all four permissions.
+
 ## Send an Invoice
 
 Open an invoice and look for **Fatture in Cloud** in its sheet.
@@ -63,8 +65,8 @@ Once created, the sheet has two links. **View PDF** opens the document's PDF, th
 A credit note has the same **Fatture in Cloud** block and the same three steps. The review differs in this:
 
 - **Invoice it corrects**: one of the customer's invoices. Those that share a month with the credit note come first, and one is already chosen when only one does. Its number and date go on the e-invoice.
-- Its date is Fatture in Cloud's for an invoice created from the app, else the one in the FatturaPA XML (or `.p7m`) kept with it, else you type it. It can't be after the credit note's.
-- It stops when that invoice never reached SDI, because it was created there and not sent, or SDI rejected it: there is nothing to credit.
+- For an invoice created from the app, the number and date are the ones it has in Fatture in Cloud. Else the date is the one in the FatturaPA XML (or `.p7m`) kept with it, else you type it. It can't be after the credit note's.
+- It stops when that invoice never reached SDI, because it was created there and not sent, or SDI rejected it: there is nothing to credit. **Send to SDI** checks this again, and also holds a credit note whose document in Fatture in Cloud doesn't say which invoice it corrects.
 - One line, whose words you can change, with the credit note's own net and VAT.
 - Fatture in Cloud gives the number, as for an invoice, and the app writes it onto the credit note.
 

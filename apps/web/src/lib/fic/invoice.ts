@@ -11,11 +11,12 @@ type Period = Pick<Invoice, "fromMonth" | "yearMonth">
 const cents = (n: number) => Math.round(n * 100)
 
 /**
- * An invoice as Fatture in Cloud reads it: a credit note (a negative one here) is a document type there,
- * with positive amounts. `Math.abs` also turns a 0% credit note's -0 into 0.
+ * An invoice as Fatture in Cloud reads it: a credit note (a negative one here) is a document type there, with
+ * its signs flipped, so one whose VAT has the other sign stays wrong and is held. `|| 0`: never -0.
  */
 export function positive<T extends Pick<Invoice, "amount" | "vat">>(invoice: T): T & { credit: boolean } {
-  return { ...invoice, amount: Math.abs(invoice.amount), vat: Math.abs(invoice.vat), credit: invoice.amount < 0 }
+  const credit = invoice.amount < 0
+  return { ...invoice, amount: Math.abs(invoice.amount), vat: credit ? -invoice.vat || 0 : invoice.vat, credit }
 }
 
 /**

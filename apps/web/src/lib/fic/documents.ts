@@ -7,7 +7,12 @@ import type { FicVatType } from "@/types/fic"
 
 const text = z.string().nullish()
 const list = <T>(item: z.ZodType<T>) => z.object({ data: z.array(item) })
-
+// The first 10 characters when they are a real day, else none: never a throw further on.
+const day = z
+  .string()
+  .nullish()
+  .transform((s) => (z.iso.date().safeParse(s?.slice(0, 10)).success ? s!.slice(0, 10) : null))
+  .catch(null)
 
 // What the document's `entity` takes from the client: Fatture in Cloud doesn't fill it in itself.
 const ficClient = z.object({
@@ -71,10 +76,10 @@ const issued = z.object({
     numeration: text,
     amount_vat: z.number().nullish(),
     url: text,
-    date: text.catch(null),
+    date: day,
     ei_status: text.catch(null),
     // For a credit note, the invoice it corrects.
-    ei_data: z.object({ invoice_number: text, invoice_date: text }).nullish().catch(null),
+    ei_data: z.object({ invoice_number: text, invoice_date: day }).nullish().catch(null),
   }),
 })
 

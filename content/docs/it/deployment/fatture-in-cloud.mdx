@@ -46,6 +46,8 @@ Ripeti il deploy, poi apri **Impostazioni → Dati**. La riga **Fatture in Cloud
 
 La verifica legge anche un cliente, una fattura, una nota di credito e le aliquote IVA: un token a cui manca un permesso di lettura viene rifiutato e la riga dice quale. La scrittura non si può provare senza creare qualcosa: i due permessi di scrittura, `issued_documents.invoices:a` e `issued_documents.credit_notes:a`, si verificano solo quando crei per la prima volta dall'app una fattura e una nota di credito in Fatture in Cloud.
 
+Un token creato prima che l'app potesse inviare note di credito non ha `issued_documents.credit_notes:a`: la verifica lo rifiuta, e non si possono inviare nemmeno le fatture finché il token non ha tutti e quattro i permessi.
+
 ## Invia una fattura
 
 Apri una fattura e cerca **Fatture in Cloud** nel suo pannello.
@@ -63,8 +65,8 @@ Dopo la creazione il pannello ha due collegamenti. **Vedi PDF** apre il PDF del 
 Una nota di credito ha lo stesso blocco **Fatture in Cloud** e gli stessi tre passi. Il riepilogo cambia in questo:
 
 - **Fattura che corregge**: una delle fatture del cliente. Quelle che hanno un mese in comune con la nota di credito vengono prima, e una è già scelta quando è la sola. Il suo numero e la sua data vanno sulla fattura elettronica.
-- La data è quella di Fatture in Cloud per una fattura creata dall'app, altrimenti quella nell'XML FatturaPA (o `.p7m`) conservato con la fattura, altrimenti la scrivi tu. Non può essere successiva a quella della nota di credito.
-- Si ferma quando quella fattura non è mai arrivata allo SDI, perché creata lì e non inviata, o scartata dallo SDI: non c'è nulla da stornare.
+- Per una fattura creata dall'app, numero e data sono quelli che ha in Fatture in Cloud. Altrimenti la data è quella nell'XML FatturaPA (o `.p7m`) conservato con la fattura, altrimenti la scrivi tu. Non può essere successiva a quella della nota di credito.
+- Si ferma quando quella fattura non è mai arrivata allo SDI, perché creata lì e non inviata, o scartata dallo SDI: non c'è nulla da stornare. **Invia allo SDI** lo controlla di nuovo, e trattiene anche una nota di credito il cui documento in Fatture in Cloud non dice quale fattura corregge.
 - Una sola riga, di cui puoi cambiare le parole, con l'imponibile e l'IVA della nota di credito.
 - Il numero lo assegna Fatture in Cloud, come per una fattura, e l'app lo scrive sulla nota di credito.
 

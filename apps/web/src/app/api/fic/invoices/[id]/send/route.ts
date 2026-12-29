@@ -1,11 +1,14 @@
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficCompany } from "@/lib/fic/client"
 import { ficDocument, ficSendEInvoice } from "@/lib/fic/documents"
-import { ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
+import { creditable, ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
 
 export const runtime = "nodejs"
 
-/** Sends the created e-invoice to SDI. It can't be withdrawn, so it checks the document again first. Owner only. */
+/**
+ * Sends the created e-invoice to SDI. It can't be withdrawn, so it checks the document again first, and for a
+ * credit note the invoice it corrects. Owner only.
+ */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const userId = await ficCaller(request)
   if (typeof userId !== "string") return userId
@@ -23,8 +26,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await getServerDb().setInvoiceFic(userId, invoice.id, null)
       return ficReply({ state: "gone" })
     }
-    const mismatch = vatMismatch(invoice.vat, document.amount_vat)
+    const mismatch = vatMismatch(invoice, document.amount_vat)
     if (mismatch) return ficReply({ state: "vat_mismatch", vatMismatch: mismatch })
+    if (invoice.credit) {
+      if (!document.ei_data?.invoice_number || !document.ei_data.invoice_date) return ficReply({ state: "no_reference" })
+      // SDI may have rejected it, or it may have been deleted there, since the credit note was created.
+      const original = (await getServerDb().getInvoices(userId)).find((i) => i.id === invoice.fic!.corrects)
+      if (original) {
+        const { reason, number } = await creditable(companyId, original)
+        if (reason) return ficReply({ state: "nothing_to_credit", reason, number })
+      }
+    }
 
     try {
       await ficSendEInvoice(companyId, document.id, false)

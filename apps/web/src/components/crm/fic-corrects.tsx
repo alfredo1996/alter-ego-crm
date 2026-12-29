@@ -10,22 +10,30 @@ import { useState } from "react"
 
 import { useFicCorrected } from "@/hooks/use-fic-invoice"
 import { eurCents, invoiceTotal } from "@/lib/invoices"
+import { ficDay } from "@/types/fic"
 
 import type { creditOffers } from "@/lib/fic/invoice"
 import type { Invoice } from "@/types"
 
 export type CreditOffers = ReturnType<typeof creditOffers>
 
-/** "31 Dec 2026" of a "YYYY-MM-DD". */
-export const isoWords = (date: string) => formatDate(new Date(`${date}T00:00:00`), "d MMM yyyy")
+/** "31 Dec 2026" of a "YYYY-MM-DD"; a date input also lets through a five-figure year, which is left as typed. */
+export const isoWords = (date: string) => {
+  const day = new Date(`${date}T00:00:00`)
+  return Number.isNaN(day.getTime()) ? date : formatDate(day, "d MMM yyyy")
+}
+
+/** A typed date whose year can't be right. */
+export const badYear = (date: string) => date !== "" && !ficDay.safeParse(date).success
 
 /** Why there is nothing to credit: SDI never issued that invoice. */
-export function NotIssued({ reason, number }: { reason: string; number: string }) {
+export function NotIssued({ reason, number, created }: { reason: string; number: string; created?: boolean }) {
   const t = useTranslations()
   return (
     <div className="flex flex-col gap-1">
       <p className="font-medium">{t("invoices.fic.notIssuedTitle", { reason, number })}</p>
-      <p>{t("invoices.fic.notIssuedText", { reason })}</p>
+      {/* Once the credit note is in Fatture in Cloud it can't be deleted here: the text says to send it after. */}
+      <p>{t(created ? "invoices.fic.notIssuedSendText" : "invoices.fic.notIssuedText", { reason })}</p>
     </div>
   )
 }
@@ -54,6 +62,8 @@ export function useCorrects(offers: CreditOffers | null) {
     known,
     /** Fatture in Cloud's or the kept file's, else the one typed. */
     date: known ?? (read?.data ? typed || null : null),
+    /** Fatture in Cloud's once read, else the app's: the one in Fatture in Cloud may have been changed there. */
+    number: read?.data?.number ?? picked?.number ?? "",
     notIssued: read?.data?.notIssued ?? null,
   }
 }
@@ -69,20 +79,26 @@ type Props = {
 
 export function CorrectsFields({ offers, corrects, period, creditDate }: Props) {
   const t = useTranslations()
-  const { id, setId, typed, setTyped, picked, read, readOf, known, date, notIssued } = corrects
+  const { id, setId, typed, setTyped, picked, read, readOf, known, date, number, notIssued } = corrects
   const byHand = !!read?.data && !known
   const { covering } = offers
   const hint =
-    covering.length === 1 && picked?.id === covering[0].id
-      ? t("invoices.fic.correctsOnly", { period })
-      : picked && covering.length === 1
-        ? t("invoices.fic.correctsPicked")
-        : covering.length > 1
-          ? t("invoices.fic.correctsSeveral", { count: covering.length, period })
-          : t("invoices.fic.correctsNone", { period })
+    picked && covering.length === 1
+      ? t(picked.id === covering[0].id ? "invoices.fic.correctsOnly" : "invoices.fic.correctsPicked", { period })
+      : covering.length > 0
+        ? t("invoices.fic.correctsSeveral", { count: covering.length, period })
+        : t("invoices.fic.correctsNone", { period })
+  const problem =
+    byHand && badYear(typed)
+      ? t("invoices.fic.yearCheck")
+      : date && creditDate && date > creditDate
+        ? t("invoices.fic.correctsAfter")
+        : null
+  const said = problem && <p id="fic-corrects-date-error" role="alert" className="text-sm text-destructive">{problem}</p>
   const option = (invoice: Invoice) => {
-    const values = { number: invoice.number, total: eurCents(invoiceTotal(invoice)) }
-    const of = readOf(invoice)?.data?.date
+    const read = readOf(invoice)?.data
+    const values = { number: read?.number ?? invoice.number, total: eurCents(invoiceTotal(invoice)) }
+    const of = read?.date
     return of ? t("invoices.fic.correctsOptionDated", { ...values, date: isoWords(of) }) : t("invoices.fic.correctsOption", values)
   }
 
@@ -107,17 +123,25 @@ export function CorrectsFields({ offers, corrects, period, creditDate }: Props) 
         {byHand && (
           <div className="flex min-w-0 flex-col gap-1.5">
             <Label htmlFor="fic-corrects-date">{t("invoices.fic.correctsDate")}</Label>
-            <Input id="fic-corrects-date" type="date" max={creditDate} value={typed} onChange={(e) => setTyped(e.target.value)} />
-            <p className="text-[0.8rem] text-muted-foreground">
-              {t(picked && !picked.fic && picked.files.length === 0 ? "invoices.fic.correctsByHand" : "invoices.fic.correctsNoDate")}
-            </p>
+            <Input
+              id="fic-corrects-date"
+              type="date"
+              min="2000-01-01"
+              max={creditDate}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              aria-invalid={!!problem}
+              aria-describedby={problem ? "fic-corrects-date-error" : undefined}
+            />
+            {said}
+            <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.correctsNoDate")}</p>
           </div>
         )}
       </div>
-      {date && creditDate && date > creditDate && <p role="alert" className="text-destructive">{t("invoices.fic.correctsAfter")}</p>}
+      {!byHand && said}
       {notIssued && picked && (
         <div role="alert" className="text-destructive">
-          <NotIssued reason={notIssued} number={picked.number} />
+          <NotIssued reason={notIssued} number={number} />
         </div>
       )}
     </div>

@@ -163,7 +163,7 @@ describe("tools served per module set", () => {
 
 describe("the bank fee Mark Paid booked, found by its description", () => {
   const fee = (id: string, description: string, category = "bank_fees") => ({ id, description, category }) as CompanyExpense
-  const invoice = { id: "i1", number: "14/2026" } as Invoice
+  const invoice = { id: "i1", number: "14/2026", amount: 100 } as Invoice
   it.each([
     ["English, saved by the MCP or the English app", "Bank fee on invoice 14/2026"],
     ["Italian, saved by the Italian app", "Commissione su incasso fattura 14/2026"],

@@ -2222,13 +2222,20 @@ describe("create_invoice", () => {
         expect(isError, String(amount)).toBe(false)
         made.push((payload.invoice as { id: string }).id)
       }
-      for (const amount of [1, -1]) expect((await record(amount)).isError, String(amount)).toBe(true)
+      for (const [amount, noun] of [[1, "An invoice"], [-1, "A credit note"]] as const) {
+        expect(String((await record(amount)).payload.error)).toContain(`${noun} numbered "77" already exists.`)
+      }
       const several = await callTool("update_invoice", { invoice: "77", dueDate: "2027-01-31" })
       expect(String(several.payload.error)).toContain(`credit note 77 (id ${made[1]})`)
       expect((await callTool("update_invoice", { invoice: made[1], dueDate: "2027-01-31" })).isError).toBe(false)
       // Turning the credit note into an invoice would make two invoices 77.
       const turned = await callTool("update_invoice", { invoice: made[1], amount: 40 })
       expect(String(turned.payload.error)).toContain('An invoice numbered "77" already exists.')
+      // Renamed and turned round in one call: judged by the number and the kind it will have.
+      const other = await callTool("create_invoice", { client: "Acme", number: "78", yearMonth: currentMonth, amount: -5, vat: 0 })
+      made.push((other.payload.invoice as { id: string }).id)
+      const both = await callTool("update_invoice", { invoice: "78", number: "77", amount: 5 })
+      expect(String(both.payload.error)).toContain('An invoice numbered "77" already exists.')
     } finally {
       const invoices = getAdminFirestore().collection("users").doc(userId).collection("invoices")
       await Promise.all(made.map((id) => invoices.doc(id).delete()))

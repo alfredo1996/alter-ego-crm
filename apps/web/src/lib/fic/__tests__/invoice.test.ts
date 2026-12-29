@@ -126,7 +126,10 @@ describe("positive", () => {
   it.each([
     ["a credit note", -1000, -220, { amount: 1000, vat: 220, credit: true }],
     ["a 0% credit note", -200, -0, { amount: 200, vat: 0, credit: true }],
+    ["a 0% credit note stored with 0", -200, 0, { amount: 200, vat: 0, credit: true }],
+    ["a credit note with a positive VAT", -100, 22, { amount: 100, vat: -22, credit: true }],
     ["an invoice", 5000, 1100, { amount: 5000, vat: 1100, credit: false }],
+    ["an invoice with a negative VAT", 100, -22, { amount: 100, vat: -22, credit: false }],
   ])("reads %s with positive amounts", (_name, amount, vat, expected) => {
     expect(positive({ amount, vat })).toStrictEqual(expected)
   })
@@ -145,6 +148,12 @@ describe("creditOffers", () => {
     const { offers, covering, chosen } = creditOffers(credit, [...invoices, ...others], [])
     return { offers: offers.map((i) => i.id), covering: covering.map((i) => i.id), chosen }
   }
+
+  it("offers an older row that names only the customer's contract", () => {
+    const old = row("old", "2026-12", 1, { clientId: null, engagementId: "e" })
+    const { offers, chosen } = creditOffers(credit, [old, credit], [{ id: "e", clientId: "c" }])
+    expect([offers.map((i) => i.id), chosen]).toEqual([["old"], "old"])
+  })
 
   it.each([
     ["none shares a month", [row("a", "2026-10", 1), row("b", "2026-11", 1)], { offers: ["b", "a"], covering: [], chosen: "" }],

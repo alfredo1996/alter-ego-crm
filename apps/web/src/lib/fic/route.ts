@@ -1,13 +1,15 @@
 /** What every `/api/fic/*` route does: the owner check, the answers, the invoice it is about. */
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficToken } from "@/lib/fic/client"
-import { positive } from "@/lib/fic/invoice"
+import { ficDocument } from "@/lib/fic/documents"
+import { positive, printedNumber } from "@/lib/fic/invoice"
+import { notIssued } from "@/lib/fic/sdi"
 import { getAdminAuth } from "@/lib/firebase-admin-client"
 import { invoiceClientId } from "@/lib/invoices"
 import { isOwner } from "@/lib/owner-uid"
 import { isModuleOn } from "@/modules"
 
-import type { InvoiceFic } from "@/types"
+import type { Invoice, InvoiceFic } from "@/types"
 
 export const ficReply = (body: object, status = 200, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { ...headers, "Cache-Control": "no-store" } })
@@ -81,11 +83,26 @@ export function clientStop(matches: { name: string }[], name: string, vatNumber:
 export const otherCompany = (fic: InvoiceFic, companyId: number) => fic.companyId !== undefined && fic.companyId !== companyId
 
 /**
- * The recorded VAT against Fatture in Cloud's, when they differ by more than a cent or it gave none. Its sign is
- * dropped: Fatture in Cloud doesn't document the sign of a credit note's `amount_vat`.
+ * May this invoice be credited, and as what: why SDI never issued it (null: it did), and the number and date
+ * the credit note names. Fatture in Cloud's when it is linked in the connected company and still there; one
+ * deleted there, or another company's, is judged by what is stored.
  */
-export function vatMismatch(recorded: number, amountVat: number | null | undefined) {
-  const fic = amountVat == null ? null : Math.abs(amountVat)
+export async function creditable(companyId: number, original: Invoice) {
+  const { fic } = original
+  const theirs = fic && !otherCompany(fic, companyId) ? await ficDocument(companyId, fic.documentId) : null
+  return {
+    reason: fic ? notIssued(fic, theirs?.ei_status) : null,
+    number: theirs ? printedNumber(theirs) : original.number,
+    date: theirs?.date ?? null,
+  }
+}
+
+/**
+ * The recorded VAT (as `positive` gives it) against Fatture in Cloud's, when they differ by more than a cent or it
+ * gave none. A credit note's sign there is dropped: Fatture in Cloud doesn't document the sign of its `amount_vat`.
+ */
+export function vatMismatch({ vat: recorded, credit }: { vat: number; credit: boolean }, amountVat: number | null | undefined) {
+  const fic = amountVat == null ? null : credit ? Math.abs(amountVat) : amountVat
   const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
   return same ? null : { recorded, fic }
 }

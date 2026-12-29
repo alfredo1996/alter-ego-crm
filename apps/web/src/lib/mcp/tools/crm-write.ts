@@ -635,12 +635,15 @@ function beforeOpening(a: CompanyAccount, day: string, deposit = false): string 
     : ` Before ${a.name} opened (${dayLabel(opening)}): it stays out of the balance and shows in To Chase. Change the date, or the account's opening date.`
 }
 
-/** The fee Mark Paid books, by chat (its fixed id), on the web or by the import (by its description). */
+/**
+ * The fee Mark Paid books, by chat (its fixed id), on the web or by the import (by its description). Neither books
+ * one on a credit note, so one with an invoice's number claims none by it.
+ */
 export function bankFeeOn(expenses: CompanyExpense[], invoice: Invoice): CompanyExpense | undefined {
   return expenses.find(
     (e) =>
       e.id === `bank-fee-${invoice.id}` ||
-      (e.category === "bank_fees" && bankFeeNumbers(e.description)?.includes(invoice.number)),
+      (invoice.amount > 0 && e.category === "bank_fees" && bankFeeNumbers(e.description)?.includes(invoice.number)),
   )
 }
 
@@ -2526,7 +2529,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         const duplicate = invoiceNumberTaken(invoices, number, input.amount < 0, undefined, normalizeMonth(input.yearMonth).slice(0, 4))
         if (duplicate) {
           throw new ToolInputError(
-            `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before recording it again.`
+            `${duplicate.amount < 0 ? "A credit note" : "An invoice"} numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before recording it again.`
           )
         }
         const client = resolveClient(clients, input.client)
@@ -2759,7 +2762,7 @@ export function registerCrmWriteTools(server: McpServer): void {
             (renamed || credit !== invoice.amount < 0) && invoiceNumberTaken(b.invoices, number ?? invoice.number, credit, invoice.id, year)
           if (duplicate) {
             throw new ToolInputError(
-              `An invoice numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before renumbering.`
+              `${credit ? "A credit note" : "An invoice"} numbered "${duplicate.number}" already exists. The accountant assigns the numbers: check before renumbering.`
             )
           }
           // The period is checked merged with what is stored: passing one end moves only that end.
@@ -2785,7 +2788,8 @@ export function registerCrmWriteTools(server: McpServer): void {
           const updated: Invoice = { ...invoice, ...set }
           const locked = ["number", "fromMonth", "yearMonth", "amount", "vat"] as const
           if (invoice.fic && locked.some((k) => updated[k] !== invoice[k])) {
-            throw new ToolInputError(`Invoice ${invoice.number}'s months, number, net and VAT are locked. In Fatture in Cloud: change it there.`)
+            const kind = invoice.amount < 0 ? "Credit note" : "Invoice"
+            throw new ToolInputError(`${kind} ${invoice.number}'s months, number, net and VAT are locked. In Fatture in Cloud: change it there.`)
           }
           const invoices = b.invoices.map((i) => (i.id === invoice.id ? updated : i))
           const today = isoDate(new Date())
@@ -2857,7 +2861,8 @@ export function registerCrmWriteTools(server: McpServer): void {
           const [b, timecards] = await Promise.all([loadBook(userId), db().getTimecards(userId)])
           const invoice = resolveInvoice(b.invoices, input.invoice)
           if (invoice.fic) {
-            throw new ToolInputError(`Invoice ${invoice.number} can't be deleted. In Fatture in Cloud: change it there.`)
+            const kind = invoice.amount < 0 ? "Credit note" : "Invoice"
+            throw new ToolInputError(`${kind} ${invoice.number} can't be deleted. In Fatture in Cloud: change it there.`)
           }
           const credit = invoice.amount < 0
           const noun = credit ? "credit note" : "invoice"

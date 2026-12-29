@@ -1,6 +1,7 @@
 import { getServerDb } from "@/lib/backend/server-db"
 import { ficCompany } from "@/lib/fic/client"
 import { ficDocument } from "@/lib/fic/documents"
+import { printedNumber } from "@/lib/fic/invoice"
 import { ficCaller, ficFailure, ficInvoice, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
 import { notIssued } from "@/lib/fic/sdi"
 
@@ -16,18 +17,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { invoice } = found
     const { id: companyId } = await ficCompany()
     // Another company's "not found" says nothing about this document: the link stays.
-    if (otherCompany(invoice.fic!, companyId)) return ficReply({ state: "other_company" })
+    if (otherCompany(invoice.fic!, companyId)) return ficReply({ state: "other_company", notIssued: notIssued(invoice.fic!) })
     const document = await ficDocument(companyId, invoice.fic!.documentId)
     if (!document) {
+      // Read before the link goes: after that it looks recorded by hand.
+      const reason = notIssued(invoice.fic!)
       await getServerDb().setInvoiceFic(userId, invoice.id, null)
-      return ficReply({ state: "gone" })
+      return ficReply({ state: "gone", notIssued: reason })
     }
     const { invoice_number: number, invoice_date: date } = document.ei_data ?? {}
     return ficReply({
       state: "linked",
       url: document.url ?? null,
-      vatMismatch: vatMismatch(invoice.vat, document.amount_vat),
+      vatMismatch: vatMismatch(invoice, document.amount_vat),
       corrects: invoice.credit && number && date ? { number, date } : null,
+      number: printedNumber(document),
       date: document.date ?? null,
       notIssued: notIssued(invoice.fic!, document.ei_status),
     })

@@ -14,7 +14,7 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { useState, type ReactNode } from "react"
 
-import { CorrectsFields, isoWords, NotIssued, useCorrects, type CreditOffers } from "@/components/crm/fic-corrects"
+import { badYear, CorrectsFields, isoWords, NotIssued, useCorrects, type CreditOffers } from "@/components/crm/fic-corrects"
 import { SdiChip, SdiReadLine } from "@/components/crm/fic-sdi"
 import { useFicCreate, useFicDocument, useFicOptions, useFicRefresh, useFicSend, FicCallError } from "@/hooks/use-fic-invoice"
 import { useFicStatus } from "@/hooks/use-fic-status"
@@ -168,7 +168,11 @@ export function FicBlock(props: Props) {
         {elsewhere && otherCompany}
         {document.error && <FicProblem error={document.error} kind={kind} />}
         {linked?.vatMismatch && <Mismatch value={linked.vatMismatch} />}
-        {linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))}
+        {kind === "credit" && linked && !linked.corrects ? (
+          <p role="alert" className="text-sm text-destructive">{t("invoices.fic.noReference")}</p>
+        ) : (
+          linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))
+        )}
         <DocumentLinks url={linked?.url} number={invoice.number} />
       </>
     )
@@ -213,10 +217,12 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
   const send = useFicSend(invoice.id)
   const [created, setCreated] = useState<Extract<FicCreated, { state: "created" }> & { rate: number; date: string } | null>(null)
   const missing = create.data?.state === "client_missing" ? create.data : null
-  const sendable = created ? created.checks.passed && !created.vatMismatch : step === "confirm"
   const summary = step === "confirm" || created !== null
   const total = eurCents(invoiceTotal({ ...invoice, amount, vat }))
   const corrects = created ? created.corrects : linkedCorrects
+  const noReference = credit && !corrects
+  const sendable = !noReference && (created ? created.checks.passed && !created.vatMismatch : step === "confirm")
+  const held = send.data?.state === "no_reference" || send.data?.state === "nothing_to_credit"
   // With no due date recorded, the instalment of the one just created falls on its own date.
   // A credit note has none: its total is said without one.
   const due = credit ? null : (invoice.dueDate ?? (created ? new Date(`${created.date}T00:00:00`) : null))
@@ -277,6 +283,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
               )}
             </dl>
             {unsaved && <p role="alert" className="text-destructive">{t("invoices.fic.sentUnsaved")}</p>}
+            {noReference && <p role="alert" className="text-destructive">{t("invoices.fic.noReference")}</p>}
             {sendable && !unsaved && (
               <>
                 <p className="flex gap-2">
@@ -288,10 +295,16 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
                 {send.data?.state === "vat_mismatch" && send.data.vatMismatch && <Mismatch value={send.data.vatMismatch} />}
                 {send.data?.state === "other_company" && <p role="alert" className="text-destructive">{t("invoices.fic.otherCompany", { kind })}</p>}
                 {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError", { kind })}</p>}
+                {send.data?.state === "no_reference" && <p role="alert" className="text-destructive">{t("invoices.fic.noReference")}</p>}
+                {send.data?.state === "nothing_to_credit" && (
+                  <div role="alert" className="text-destructive">
+                    <NotIssued reason={send.data.reason} number={send.data.number} created />
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>
                   <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("invoices.fic.notNow")}</Button>
-                  <Button type="button" size="lg" disabled={send.isPending} onClick={sendNow}>
+                  <Button type="button" size="lg" disabled={send.isPending || held} onClick={sendNow}>
                     {send.isPending ? t("invoices.fic.sending") : t("invoices.fic.sendSdi")}
                   </Button>
                 </div>
@@ -308,6 +321,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
             missing={missing}
             pending={create.isPending}
             error={create.error}
+            errorFor={create.variables?.corrects?.invoiceId}
             onRetry={() => create.reset()}
             onClose={onClose}
             onCreate={(body, rate) =>
@@ -324,6 +338,8 @@ type ReviewProps = Pick<Props, "invoice" | "client" | "contractName" | "billing"
   missing: Extract<FicOptions, { state: "client_missing" }> | null
   pending: boolean
   error: Error | null
+  /** The invoice the last create named: a "nothing to credit" is about that one only. */
+  errorFor: string | undefined
   onRetry: () => void
   onClose: () => void
   onCreate: (body: Parameters<ReturnType<typeof useFicCreate>["mutate"]>[0], rate: number) => void
@@ -374,7 +390,7 @@ function Review(props: ReviewProps) {
   return <ReviewForm {...props} options={options.data} />
 }
 
-function ReviewForm({ invoice, client: ours, offers, contractName, billing, pending, error, onClose, onCreate, options }: ReviewProps & { options: Extract<FicOptions, { state: "ready" }> }) {
+function ReviewForm({ invoice, client: ours, offers, contractName, billing, pending, error, errorFor, onClose, onCreate, options }: ReviewProps & { options: Extract<FicOptions, { state: "ready" }> }) {
   const t = useTranslations()
   const { client, vatTypes, methods, accounts } = options
   const doc = positive(invoice)
@@ -395,8 +411,8 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
   )
   const creditWords = () => {
     if (!picked) return t("invoices.fic.lineAll", { period })
-    const { date } = corrects
-    return t("invoices.fic.lineCredit", { number: picked.number, dated: date ? "yes" : "no", date: date ? isoWords(date) : "", period })
+    const { date, number } = corrects
+    return t("invoices.fic.lineCredit", { number, dated: date ? "yes" : "no", date: date ? isoWords(date) : "", period })
   }
   const lines = edited ?? [{ name: creditWords(), net: doc.amount }]
   const [date, setDate] = useState(() => isoDate(new Date()))
@@ -423,8 +439,8 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
     if (!date || !vatType || !payment || lines.some((l) => !l.name.trim())) return setIncomplete(true)
     if (credit && (!picked || !corrects.date)) return setIncomplete(true)
     setIncomplete(false)
-    // Said under the field.
-    if (credit && corrects.date! > date) return
+    // Said under the fields.
+    if (badYear(date) || (credit && (badYear(corrects.date!) || corrects.date! > date))) return
     localStorage.setItem(PAYMENT_KEY, payment)
     onCreate(
       {
@@ -439,13 +455,14 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
     )
   }
 
-  const stop = (children: ReactNode) => (
+  const stop = (children: ReactNode, more?: ReactNode) => (
     <>
       <div role="alert" className="flex gap-2 text-sm">
         <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />
         {children}
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        {more}
         <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.close")}</Button>
       </div>
     </>
@@ -453,9 +470,15 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
   if (offers?.offers.length === 0) return stop(<p>{t("invoices.fic.noInvoice", { name: ours?.name ?? client.name })}</p>)
   // The only one of its months was never issued: there is nothing to pick instead.
   if (corrects.notIssued && offers?.covering.length === 1 && picked?.id === offers.covering[0].id) {
-    return stop(<NotIssued reason={corrects.notIssued} number={picked.number} />)
+    return stop(
+      <NotIssued reason={corrects.notIssued} number={corrects.number} />,
+      offers.offers.length > 1 && (
+        <Button type="button" size="lg" onClick={() => corrects.setId("")}>{t("invoices.fic.pickAnother")}</Button>
+      ),
+    )
   }
-  const refused = error instanceof FicCallError && error.body.error === "nothing_to_credit" ? error.body.reason : null
+  const nothing = error instanceof FicCallError && error.body.error === "nothing_to_credit" ? error.body.reason : null
+  const refused = picked?.id === errorFor ? nothing : null
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -487,7 +510,16 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="fic-date">{t("invoices.fic.date", { kind })}</Label>
-          <Input id="fic-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input
+            id="fic-date"
+            type="date"
+            min="2000-01-01"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            aria-invalid={badYear(date)}
+            aria-describedby={badYear(date) ? "fic-date-error" : undefined}
+          />
+          {badYear(date) && <p id="fic-date-error" role="alert" className="text-destructive">{t("invoices.fic.yearCheck")}</p>}
           <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.dateHint")}</p>
         </div>
       </div>
@@ -505,6 +537,9 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
             <span className="text-right tabular-nums">{eurCents(line.net)}</span>
           </div>
         ))}
+        {credit && edited && picked && !edited[0].name.includes(corrects.number) && (
+          <p role="status" className="text-[0.8rem]">{t("invoices.fic.lineNoNumber", { number: corrects.number })}</p>
+        )}
         <p className="text-[0.8rem] text-muted-foreground">{t("invoices.fic.linesHint", { kind })}</p>
       </fieldset>
 
@@ -552,17 +587,16 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
       </div>
 
       {incomplete && <p role="alert" className="text-destructive">{t("invoices.fic.incomplete", { kind })}</p>}
-      {refused && picked ? (
+      {refused && (
         <div role="alert" className="text-destructive">
-          <NotIssued reason={refused} number={picked.number} />
+          <NotIssued reason={refused} number={corrects.number} />
         </div>
-      ) : (
-        error && <FicProblem error={error} kind={kind} />
       )}
+      {error && !nothing && <FicProblem error={error} kind={kind} />}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint", { kind })}</p>
         <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.cancel")}</Button>
-        <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued} onClick={submit}>
+        <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued || !!refused} onClick={submit}>
           {pending ? t("invoices.fic.creating") : t("invoices.fic.create")}
         </Button>
       </div>
