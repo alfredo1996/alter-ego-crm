@@ -64,10 +64,10 @@ describe("tool module registrations", () => {
 
   // The README's count went stale once: it is checked here now. ping is not counted.
   it("the README counts every tool served, ping excluded", () => {
-    expect(all.length).toBe(91)
-    expect(all.length - financeTools.length).toBe(80)
+    expect(all.length).toBe(92)
+    expect(all.length - financeTools.length).toBe(81)
     expect(financeTools).toHaveLength(11)
-    expect(readFileSync("../../README.md", "utf8")).toContain("- 91 tools: 80 over the company data and 11 over Personal Finance")
+    expect(readFileSync("../../README.md", "utf8")).toContain("- 92 tools: 81 over the company data and 11 over Personal Finance")
   })
 })
 

@@ -44,6 +44,7 @@ const PATH_MAP: [RegExp, Plugin][] = [
     "accounting",
   ],
   [/^lib\/mcp\/tools\/rent\.ts$/, "rent"],
+  [/^lib\/mcp\/tools\/find-context\.ts$/, "consulting"],
   // Fatture in Cloud: its client, route and hook. Its Settings row is host, like Settings.
   [/^(lib|app\/api)\/fic\//, "accounting"],
   [/^hooks\/use-fic-(status|invoice)\./, "accounting"],

@@ -48,6 +48,7 @@ import { IVA_RATE } from "@/lib/italian-tax"
 import { byMoment, openThreads } from "@/lib/journal-threads"
 import { money, monthInput, toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { formatYearMonth } from "@/lib/mcp/tools/english"
+import { CONTEXT_KINDS, findContext, type ContextKind } from "@/lib/mcp/tools/find-context"
 import {
   ToolInputError,
   entryCard,
@@ -127,6 +128,17 @@ const JOURNAL_LATEST = 10
 /** What one list_work reply holds at most: past this it stops and says how to get the rest. */
 const WORK_REPLY_CHARS = 30_000
 const WORK_HOUR_ROWS = 60
+
+/** find_context's kinds, one and many. */
+const CONTEXT_NOUNS: Record<ContextKind, [one: string, many: string]> = {
+  client: ["client", "clients"],
+  contract: ["contract", "contracts"],
+  deal: ["deal", "deals"],
+  solution: ["solution", "solutions"],
+  call: ["call", "calls"],
+  task: ["task", "tasks"],
+  journal: ["journal entry", "journal entries"],
+}
 
 /** What running invoices can still cover, as get_unbilled and get_engagement say it. */
 function toCome(amount: number, covering: Invoice[]): string {
@@ -2170,6 +2182,85 @@ export function registerCrmReadTools(server: McpServer): void {
   // ─── Solutions ─────────────────────────────────────────────────────────────
 
   server.registerTool(
+    "find_context",
+    {
+      title: "Find Anywhere",
+      description:
+        "One call finds a word in every kind of record: clients, contracts, deals, solutions (every section), calls, " +
+        "tasks and the journal, closed and archived ones too. Send several words at once, synonyms and word starts, in " +
+        "Italian AND in English: a record matches with any of them. A phrase is taken as written; a word of up to three " +
+        "letters matches only whole. Pass client when working for one client, so another client's text does not end up " +
+        "in their document. Each match gives the lines with the word, not the whole record; linked are records one step " +
+        "away, not matches. Read them whole with get_engagement, get_solution, list_work with entry, list_meetings, " +
+        "list_tasks. Not searched: notes on hours, invoices, cash, personal finance. It computes no amounts. «dove " +
+        "abbiamo parlato di dettatura?», «cosa abbiamo con Umbrella?»",
+      inputSchema: z.object({
+        words: z.array(z.string().trim().min(2).max(60)).min(1).max(20),
+        client: z.string().min(1).optional(),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+    },
+    async (input, ctx) => {
+      try {
+        const userId = userIdOf(ctx)
+        // ponytail: every record is read at each question, as list_work does; an index when it is slow, some thousands of entries.
+        const [clients, engagements, opportunities, solutions, meetings, tasks, journal] = await Promise.all([
+          db().getClients(userId),
+          db().getEngagements(userId),
+          db().getOpportunities(userId),
+          db().getSolutions(userId),
+          db().getMeetings(userId),
+          db().getTasks(userId),
+          db().getJournal(userId),
+        ])
+        const client = input.client ? resolveClient(clients, input.client, true) : null
+        const { words, missing, searched, found, matches } = findContext(
+          { clients, engagements, opportunities, solutions, meetings, tasks, journal },
+          { words: input.words, clientId: client?.id },
+        )
+
+        const offset = input.offset ?? 0
+        const page: typeof matches = []
+        let size = 0
+        for (const match of matches.slice(offset, offset + (input.limit ?? 20))) {
+          size += JSON.stringify(match).length
+          if (page.length && size > WORK_REPLY_CHARS) break
+          page.push(match)
+        }
+        const nextOffset = offset + page.length < matches.length ? offset + page.length : null
+
+        const kinds = (counts: Partial<Record<ContextKind, number>>) =>
+          CONTEXT_KINDS.flatMap((k) => (counts[k] === undefined ? [] : plural(counts[k], ...CONTEXT_NOUNS[k]))).join(", ")
+        const where = `${kinds(searched)}${client ? ` of ${client.name}` : ""}`
+        const quoted = (list: string[]) => list.map((w) => `"${w}"`).join(", ")
+        const count =
+          page.length === matches.length
+            ? plural(matches.length, "record matches", "records match")
+            : `${page.length} of ${matches.length} matching records`
+        return ok({
+          summary: matches.length
+            ? `${count} (${kinds(found)}).` +
+              (nextOffset !== null ? ` More: call again with offset ${nextOffset}.` : "") +
+              ` Searched ${where}${missing.length ? `; nothing for ${quoted(missing)}` : ""}.`
+            : `Nothing found for ${quoted(words)} in ${where}. That is not proof it never happened: try synonyms, in Italian ` +
+              `and in English; notes on hours are in list_time${isModuleOn("accounting") ? ", invoices in list_invoices" : ""}.`,
+          words,
+          searched,
+          found,
+          total: matches.length,
+          shown: page.length,
+          offset,
+          nextOffset,
+          matches: page,
+        })
+      } catch (e) {
+        return toolError(e)
+      }
+    }
+  )
+
+  server.registerTool(
     "list_solutions",
     {
       title: "List Solutions",
@@ -2183,7 +2274,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "and missingSections, the sections its kind asks for that are not written yet. «cosa abbiamo fatto " +
         "con Neo4j?» → stack 'neo4j' (one technology, any case); «le soluzioni per Acme» → client; 'have we built " +
         "anything for recommendations?' → query, matched in the name, domain, stack and every section's text. " +
-        "status keeps one status. get_solution reads one whole.",
+        "status keeps one status. get_solution reads one whole; find_context searches every kind of record.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         status: solutionStatusSchema.optional(),
@@ -2320,7 +2411,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "earlier to stay readable: total, shown and nextOffset say what is left. Long texts come shortened, with their " +
         "length; entry (an id, or words that fit one) returns that one whole. Hours cover from..to, else the days " +
         "shown, and are left out under kind, search or open without dates. Scheduled hours are not counted. " +
-        "Calls are not here: list_meetings has them; notes on hours are in list_time.",
+        "Calls are not here: list_meetings has them; notes on hours are in list_time; find_context searches every kind.",
       inputSchema: z.object({
         entry: z.string().trim().min(1).optional(),
         client: z.string().min(1).optional(),
