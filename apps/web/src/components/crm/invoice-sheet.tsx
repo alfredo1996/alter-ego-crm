@@ -668,8 +668,9 @@ function InvoiceForm({
     if (!target || seenDocument.current === documentId) return
     seenDocument.current = documentId
     form.resetField("number", { defaultValue: target.number })
-    if (documentId) form.resetField("vat", { defaultValue: String(target.vat) })
-  }, [documentId, target, form])
+    // A credit note's fields show positive amounts, as `initial` gives them.
+    if (documentId) form.resetField("vat", { defaultValue: String(credit ? Math.abs(target.vat) : target.vat) })
+  }, [documentId, target, credit, form])
   // The stored number: Fatture in Cloud may have given one since the sheet opened.
   const storedNumber = opened ? (target?.number ?? opened.number) : ""
   const { suggestion, amount, vat, vatSuggested } = resolve(values)

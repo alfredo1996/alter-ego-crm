@@ -308,6 +308,11 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
     expect(within(box).getByText("Total credited")).toBeInTheDocument()
     expect(within(box).getByText("€1,220.00 incl. VAT 22%")).toBeInTheDocument()
     expect(within(box).getByText("Once SDI has it, it can't be withdrawn. Check the invoice it corrects and the amount.")).toBeInTheDocument()
+
+    // The sheet behind took the stored VAT again: as a credit note's fields show it, not with its sign.
+    const sheet = screen.getByLabelText("Credit note number").closest("form")!
+    expect(within(sheet).getByLabelText("VAT")).toHaveValue(220)
+    expect(within(sheet).getByText("-€1,220.00")).toBeInTheDocument()
   })
 
   it("asks which when two share its month, and follows the pick until the line is edited", async () => {
