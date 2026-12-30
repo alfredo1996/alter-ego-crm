@@ -1278,7 +1278,7 @@ describe("update_expense and delete_expense", () => {
 
   it("refuses what the Costs form refuses", async () => {
     expect(await refusal("update_expense", { id: estimateId, total: 1 })).toBe(
-      '"Bookkeeping" is a recurring estimate in the Plan, not a Cash Book entry: edit it on Costs in the web app.',
+      '"Bookkeeping" is a recurring estimate in the Plan, not a Cash Book entry: update_recurring_cost changes it.',
     )
     expect(await refusal("update_expense", { id: gasId, refund: true, paidFrom: "owner" })).toBe(
       "A refund is money back into a company account: pass paidFrom with the account.",

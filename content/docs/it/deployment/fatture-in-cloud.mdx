@@ -84,6 +84,10 @@ Aprendo **Fatture**, o il pannello di una fattura inviata, l'app legge da Fattur
 
 Una non consegnata o accettata non viene riletta, una inviata viene riletta fino a 15 giorni dal giorno in cui è stata inviata o rilevata, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture: quella con il pannello aperto, poi quelle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
 
+## Dal connettore
+
+Gli stessi tre passi si fanno da un assistente collegato all'app, solo per il proprietario: `create_in_fatture_in_cloud` mostra il riepilogo e crea quando dai l'ok, `send_to_sdi` mostra cosa partirebbe e invia solo dopo un secondo sì, `refresh_sdi_status` chiede cosa ha risposto lo SDI. La conferma ripete quello che l'anteprima ha restituito, la fattura con il suo id e il totale compresi, ed è rifiutata se nel frattempo le cifre sono cambiate. Le righe sono scritte in italiano, a meno che tu non chieda l'inglese o dia parole tue. Una nota di credito su una fattura che non è in Fatture in Cloud ha bisogno della data di quella fattura: il connettore non la legge dall'XML conservato.
+
 ## Cosa è bloccato
 
 Finché il documento esiste lì, cliente, mesi, numero, imponibile e IVA della fattura si modificano in Fatture in Cloud, non nell'app, e la fattura non si può eliminare, e nemmeno il suo cliente. Vale anche per il connettore: `update_invoice` e `delete_invoice` rifiutano. Lo stato di pagamento resta modificabile. Se l'IVA calcolata da Fatture in Cloud differisce di più di un centesimo da quella registrata, l'app le mostra entrambe e non propone l'invio.

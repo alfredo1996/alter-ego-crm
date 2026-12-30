@@ -84,6 +84,10 @@ Opening **Invoices**, or the sheet of a sent invoice, reads from Fatture in Clou
 
 One that is not delivered or accepted is not read again, a sent one is read again until 15 days after the day it was sent or noticed, and one read in the last 5 minutes is skipped. One opening reads at most 40 invoices: the one whose sheet is open, then the most recently sent. When Fatture in Cloud can't be reached, the last status stays and a line says how old it is. SDI's answer never changes whether the invoice is paid: that stays **Mark Paid** and **Check Balance**.
 
+## Over the Connector
+
+The same three steps work from an assistant connected to the app, for the owner only: `create_in_fatture_in_cloud` shows the review and creates once you agree, `send_to_sdi` shows what would go and sends only after a second yes, and `refresh_sdi_status` asks what SDI answered. A confirm repeats what the preview returned, the invoice by its id and its total included, and is refused if the figures have changed since. The words of the lines are in Italian unless you ask for English or give your own. A credit note on an invoice that is not in Fatture in Cloud needs that invoice's date: the connector doesn't read it from the kept XML.
+
 ## What Is Locked
 
 While the document exists there, the invoice's customer, months, number, net and VAT are changed in Fatture in Cloud, not in the app, and the invoice can't be deleted, nor can its client. The same holds over the connector: `update_invoice` and `delete_invoice` refuse. Paid status stays editable. If the VAT Fatture in Cloud computes differs from the one you recorded by more than a cent, the app shows both and doesn't offer to send.

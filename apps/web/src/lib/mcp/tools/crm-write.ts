@@ -343,7 +343,7 @@ const quotedLabels = (labels: string[]) => labels.map((l) => `"${l}"`).join(", "
  * never fails the tool. A preview (a confirm tool called without confirm) is
  * audited too, marked preview: it shows what Claude was about to do.
  */
-async function audited(
+export async function audited(
   ctx: { http?: { authInfo?: { clientId?: string; extra?: Record<string, unknown> } } },
   tool: string,
   params: unknown,
@@ -946,7 +946,7 @@ const CONFIRM_RULE =
  * `write` runs, and the reply says what changed and each touched account's
  * balance read back after it.
  */
-async function previewOrApply(
+export async function previewOrApply(
   userId: string,
   confirm: boolean | undefined,
   change: {
@@ -957,6 +957,8 @@ async function previewOrApply(
     before: Record<string, unknown>
     after: Record<string, unknown> | null
     figures: Figure[]
+    /** The sentence for what moves, when `figureLine` and "No balance or total moves." don't fit. */
+    moves?: string
     notes: string[]
     touched: CompanyAccount[]
     id: string
@@ -971,7 +973,7 @@ async function previewOrApply(
         .map((k) => `${k} ${show(change.before[k])} → ${show(change.after![k])}`)
     : []
   const listed = change.after ? ` Changes: ${changes.join(", ") || "none, it already reads so"}.` : ""
-  const moves = change.figures.length ? ` ${change.figures.map(figureLine).join(". ")}.` : " No balance or total moves."
+  const moves = change.moves ?? (change.figures.length ? ` ${change.figures.map(figureLine).join(". ")}.` : " No balance or total moves.")
   const notes = change.notes.length ? ` ${change.notes.join(" ")}` : ""
   const shown = {
     before: change.before,
@@ -3788,7 +3790,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "supplierInvoice (its document number or id) and paidFrom the account; it records the payment, never a second " +
         "cost, and never more than is owed. refund true: money a supplier gave back into a company account, never " +
         "with supplierInvoice. " +
-        "paysRecurring names the recurring estimate this payment stands for (its description or id, or \"none\"): the " +
+        "paysRecurring names the recurring estimate this payment stands for (its description or id, list_recurring_costs " +
+        "lists them, or \"none\"): the " +
         "Plan then counts the payment instead of the estimate that month; when a recurring cost of the same category " +
         "exists and the description does not clearly name it, the call is refused until you say which. category is " +
         "required (not for supplierInvoice): it picks the estimate. A collaborator's invoice, such as recording " +
@@ -4412,8 +4415,8 @@ export function registerCrmWriteTools(server: McpServer): void {
           : "") +
         "A supplier invoice with payments recorded against it stays one: it can't move to an " +
         "account or the card, lose its document or become a refund until those payments are deleted (delete_movement). " +
-        "The preview says what moves in the balances, You Owe Suppliers, SRL Owes You and the Plan. Recurring estimates " +
-        "are edited on Costs in the web app. " +
+        "The preview says what moves in the balances, You Owe Suppliers, SRL Owes You and the Plan. A recurring estimate " +
+        "is changed with update_recurring_cost (list_recurring_costs gives the ids, for paysRecurring too). " +
         CONFIRM_RULE,
       inputSchema: z.object({
         id: z.string().min(1),
@@ -4451,7 +4454,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           const all = (await loadCollaborators(userId)).collaborators
           const e = entryOf(b.expenses, b, id, "expense")
           if (e.isRecurring) {
-            throw new ToolInputError(`"${e.description}" is a recurring estimate in the Plan, not a Cash Book entry: edit it on Costs in the web app.`)
+            throw new ToolInputError(`"${e.description}" is a recurring estimate in the Plan, not a Cash Book entry: update_recurring_cost changes it.`)
           }
           const how = input.paidFrom?.trim().toLowerCase()
           const owner = how === undefined ? e.paidByOwner : how === "owner"
@@ -4602,7 +4605,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "in rows or otherEntries): «cancella la spesa doppia del 5/10». A supplier invoice with payments recorded against " +
         "it is refused until those payments are deleted (delete_movement), as on the web. The preview says what moves in " +
         "the balances, You Owe Suppliers, SRL Owes You and the Plan (a payment that stood for a recurring estimate gives " +
-        "the month back to it). Recurring estimates are deleted on Costs in the web app. " +
+        "the month back to it). Recurring estimates are deleted on Costs in the web app; one that ended gets an endMonth " +
+        "with update_recurring_cost. " +
         CONFIRM_RULE,
       inputSchema: z.object({ id: z.string().min(1), confirm: confirmInput }),
     },
@@ -4615,7 +4619,7 @@ export function registerCrmWriteTools(server: McpServer): void {
           const b = await loadBook(userId)
           const e = entryOf(b.expenses, b, input.id, "expense")
           if (e.isRecurring) {
-            throw new ToolInputError(`"${e.description}" is a recurring estimate in the Plan, not a Cash Book entry: delete it on Costs in the web app.`)
+            throw new ToolInputError(`"${e.description}" is a recurring estimate in the Plan, not a Cash Book entry: delete it on Costs in the web app, or end it with update_recurring_cost (endMonth).`)
           }
           const payments = b.movements.filter((m) => m.expenseId === e.id)
           if (payments.length > 0) {

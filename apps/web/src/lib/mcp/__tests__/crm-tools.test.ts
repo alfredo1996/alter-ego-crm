@@ -64,10 +64,10 @@ describe("tool module registrations", () => {
 
   // The README's count went stale once: it is checked here now. ping is not counted.
   it("the README counts every tool served, ping excluded", () => {
-    expect(all.length).toBe(92)
-    expect(all.length - financeTools.length).toBe(81)
+    expect(all.length).toBe(98)
+    expect(all.length - financeTools.length).toBe(87)
     expect(financeTools).toHaveLength(11)
-    expect(readFileSync("../../README.md", "utf8")).toContain("- 92 tools: 81 over the company data and 11 over Personal Finance")
+    expect(readFileSync("../../README.md", "utf8")).toContain("- 98 tools: 87 over the company data and 11 over Personal Finance")
   })
 })
 
@@ -144,6 +144,14 @@ describe("tools served per module set", () => {
     expect(rentTools.filter((t) => names.has(t))).toEqual([])
     expect(["create_client", "list_solutions", "log_work"].filter((t) => names.has(t))).toEqual(["create_client", "list_solutions", "log_work"])
     expect(names.size).toBe(enabledToolNames(resolveModules("consulting").enabled).size)
+  })
+
+  it("serves the Fatture in Cloud and recurring cost tools only with Accounting, all but the list behind the write scope", () => {
+    const writes = ["create_in_fatture_in_cloud", "send_to_sdi", "refresh_sdi_status", "add_recurring_cost", "update_recurring_cost"]
+    const six = [...writes, "list_recurring_costs"]
+    expect(six.filter((t) => served("consulting,accounting").includes(t))).toEqual(six)
+    expect(six.filter((t) => served("finance,consulting").includes(t))).toEqual([])
+    expect(six.filter((t) => WRITE_TOOL_NAMES.has(t))).toEqual(writes)
   })
 
   it("leaves out the rent tools when Rent is not listed, and keeps Accounting's", () => {

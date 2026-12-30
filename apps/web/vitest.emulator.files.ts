@@ -28,6 +28,7 @@ export const parallelFiles = [
   "src/lib/mcp/__tests__/finance-write.emulator.test.ts",
   "src/lib/mcp/__tests__/invoice-files.emulator.test.ts",
   "src/lib/mcp/__tests__/find-context.emulator.test.ts",
+  "src/lib/mcp/__tests__/recurring-costs.emulator.test.ts",
 ] as string[]
 
 // Files that replace the Storage rules of the WHOLE emulator (no per-project isolation).

@@ -24,7 +24,7 @@ OAuth grants two scopes, which the consent screen shows:
 
 A token without `data:write` gets a clear refusal on a write tool, and a client can ask again for the missing scope. An API key carries both scopes. Which tools exist also depends on the plugins the deployment lists in `NEXT_PUBLIC_PLUGINS`: the tools of a plugin that is not listed are not offered. `get_quarters` is offered only when Accounting is on as well.
 
-Some write tools **preview first**, as the tables below mark: called without `confirm` they change nothing and say exactly what would change, and the assistant is told to show that to you; only a second call with `confirm: true` writes.
+Some write tools **preview first**, as the tables below mark: called without `confirm` they change nothing and say exactly what would change, and the assistant is told to show that to you; only a second call with `confirm: true` writes. For Fatture in Cloud, SDI and recurring costs that second call repeats what the preview returned (the record by its id, and for an invoice the amounts and the total): without it, or if the figures have changed, nothing is written.
 
 ## Tools
 
@@ -120,6 +120,12 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `mark_invoice_paid` | write | Stamps the cash date on an invoice. |
 | `update_invoice` | write | Edits an invoice or credit note; previews first. |
 | `delete_invoice` | write | Deletes an invoice or credit note recorded by mistake; previews first. |
+| `create_in_fatture_in_cloud` | write | Creates an invoice or credit note in Fatture in Cloud and runs its e-invoice checks; nothing reaches SDI; owner only; previews first. |
+| `send_to_sdi` | write | Sends a created e-invoice to SDI, which can't be withdrawn; owner only; previews first. |
+| `refresh_sdi_status` | write | Asks what SDI and the customer answered, and stores it; owner only. |
+| `list_recurring_costs` | read | The recurring costs of the Plan, with their ids, price changes, last month and where each stands. |
+| `add_recurring_cost` | write | Adds a recurring cost, as the Costs form does. |
+| `update_recurring_cost` | write | Changes a recurring cost, sets new prices from a month or ends it; previews first. |
 | `add_movement` | write | Records money in or out of a company account that is not an invoice, a cost or a loan. |
 | `add_expense` | write | Records a company cost, a supplier invoice to pay later, or a refund. |
 | `record_loan` | write | Records a shareholder loan or its repayment. |
