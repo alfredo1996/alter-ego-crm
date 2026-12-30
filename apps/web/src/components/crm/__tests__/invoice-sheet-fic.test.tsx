@@ -1,6 +1,7 @@
 /** The invoice sheet's Fatture in Cloud block: the review, the missing-client stop, the created step, the locked fields. */
 import { readFileSync } from "node:fs"
 
+import { setAppLanguage } from "@alter-ego/kernel/locale"
 import { Toaster } from "@alter-ego/ui/ui/toaster"
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
@@ -71,8 +72,11 @@ beforeEach(() => {
   }))
 })
 afterEach(() => {
+  // Before the fetch stub goes: a page still mounted would read again, from the network.
+  cleanup()
   vi.unstubAllGlobals()
   useSettingsStore.setState({ language: "en" })
+  setAppLanguage("en")
 })
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
