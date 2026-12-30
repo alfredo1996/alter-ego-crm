@@ -18,7 +18,7 @@ vi.mock("@/lib/owner-uid", () => ({ isOwner: (uid: string) => uid === "owner" })
 /** A stubbed Fatture in Cloud: what it holds, and the writes it received. */
 const fic = {
   clients: [] as Record<string, unknown>[],
-  vat: 22,
+  vat: 22 as number | null,
   /** The net the document computed; null: its answer has none. */
   net: 100 as number | null,
   /** What else document 901 says of itself. */
@@ -58,7 +58,7 @@ async function ficApi(input: string, init: RequestInit = {}): Promise<Response> 
       if (fic.createStatus) return json(fic.createStatus[1], fic.createStatus[0])
       // As the real API: the instalments add up to the document's own total, unless it may fix the last one.
       const { items_list, payments_list } = body.data as { items_list: { net_price: number }[]; payments_list: { amount: number }[] }
-      const total = items_list.reduce((sum, i) => sum + i.net_price, fic.vat)
+      const total = items_list.reduce((sum, i) => sum + i.net_price, fic.vat ?? 0)
       const paid = payments_list.reduce((sum, p) => sum + p.amount, 0)
       if (Math.abs(total - paid) > 0.001 && !body.options?.fix_payments) return json({ error: { message: "Payments don't match the total" } }, 422)
       return json(document())
@@ -181,7 +181,7 @@ describe("the Fatture in Cloud invoice routes", () => {
   })
 
   const net = (fic: number | null) => ({ what: "net", recorded: 100, fic })
-  const vat = (fic: number) => ({ what: "vat", recorded: 22, fic })
+  const vat = (fic: number | null) => ({ what: "vat", recorded: 22, fic })
   it.each([
     ["a VAT two cents off", { vat: 22.02 }, [vat(22.02)]],
     ["a VAT one cent off", { vat: 22.01 }, []],
@@ -191,12 +191,14 @@ describe("the Fatture in Cloud invoice routes", () => {
     ["a net two cents under", { net: 99.98 }, [net(99.98)]],
     ["no net", { net: null }, [net(null)]],
     ["both off", { net: 150, vat: 33 }, [net(150), vat(33)]],
+    ["no VAT", { vat: null }, [vat(null)]],
+    ["a negative net on an invoice", { net: -100 }, [net(-100)]],
     ["a stamp duty and other totals", { extra: { stamp_duty: 2, amount_gross: 124, amount_due: 104 } }, []],
   ])("show %s and send accordingly", async (_name, there, mismatch) => {
     Object.assign(fic, there)
     expect((await doCreate()).amountMismatch).toEqual(mismatch)
     expect((await doRead()).amountMismatch).toEqual(mismatch)
-    expect((await doSend()).state).toBe(mismatch.length ? "amount_mismatch" : "sent")
+    expect(await doSend()).toMatchObject(mismatch.length ? { state: "amount_mismatch", amountMismatch: mismatch } : { state: "sent" })
     expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(mismatch.length ? 0 : 1)
   })
 

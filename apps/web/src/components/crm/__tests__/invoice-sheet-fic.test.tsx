@@ -6,6 +6,9 @@ import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { LocaleProvider } from "@/components/locale-provider"
+import { useSettingsStore } from "@/stores/settings-store"
+
 import { InvoiceSheet } from "../invoice-sheet"
 
 import type { Invoice } from "@/types"
@@ -67,7 +70,10 @@ beforeEach(() => {
     return new Response(JSON.stringify(answers[key]), { status: failing[key] ?? 200 })
   }))
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useSettingsStore.setState({ language: "en" })
+})
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 async function open(over: Partial<Invoice> = {}, client = newClient()) {
@@ -224,21 +230,52 @@ describe("Invoice sheet: Fatture in Cloud", () => {
 
   it("says the amounts differ once created, a line for each, and offers no send", async () => {
     answers.create = { ...created, amountMismatch: differing }
+    waiting.i1 = new Promise(() => {})
     await click("Send to Fatture in Cloud", await open())
     const review = await dialog()
     await click("Create in Fatture in Cloud", review)
     expect(await within(review).findByText("Created in Fatture in Cloud as number 14. Its amounts differ from the invoice's.")).toBeInTheDocument()
     expect(within(review).getAllByRole("alert").map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l)))
     expect(within(review).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+
+    // The sheet behind knows it from the create, with the read of the document still to come.
+    fireEvent.keyDown(review, { key: "Escape" })
+    const block = await screen.findByRole("region", { name: "Fatture in Cloud" })
+    await vi.waitFor(() => expect(within(block).getAllByRole("alert").map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l))))
+    expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
   })
 
   it("says both on a held send", async () => {
     answers.send = { state: "amount_mismatch", amountMismatch: differing }
-    await click("Send to Fatture in Cloud", await open())
+    const block = await open()
+    await click("Send to Fatture in Cloud", block)
     const review = await dialog()
     await click("Create in Fatture in Cloud", review)
+    await within(review).findByRole("button", { name: "Send to SDI" })
+    // Changed there since it was created.
+    answers.i1 = { state: "linked", url: null, amountMismatch: differing }
     await click("Send to SDI", review)
     await vi.waitFor(() => expect(within(review).getAllByRole("alert").map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l))))
+    // The sheet behind reads the document again.
+    await vi.waitFor(() => expect(within(block).getAllByRole("alert", { hidden: true }).map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l))))
+    expect(within(block).queryByRole("button", { name: "Send to SDI", hidden: true })).toBeNull()
+  })
+
+  it.each([
+    ["net", 5000, "Imponibile diverso: 5.000,00 € qui, non indicato in Fatture in Cloud. Correggilo lì prima di inviare."],
+    ["vat", 1100, "IVA diversa: 1.100,00 € qui, non indicata in Fatture in Cloud. Correggila lì prima di inviare."],
+  ])("says in Italian that no %s was given there", async (what, recorded, line) => {
+    useSettingsStore.setState({ language: "it" })
+    answers.i1 = { state: "linked", url: null, amountMismatch: [{ what, recorded, fic: null }] }
+    data.getInvoices = [{ ...invoice, fic: { documentId: 901, createdAt: at, sentAt: null } }]
+    render(
+      <LocaleProvider>
+        <QueryClientProvider client={newClient()}>
+          <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
+        </QueryClientProvider>
+      </LocaleProvider>,
+    )
+    expect((await screen.findByRole("alert")).textContent!.replace(/\s/g, " ")).toBe(line)
   })
 
   it("calls a paid one never sent recorded by hand, sending it second", async () => {
