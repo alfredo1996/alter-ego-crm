@@ -5,6 +5,7 @@ import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@alter-ego/ui/ui/select"
 import { cn } from "@alter-ego/ui/utils"
+import { AlertTriangle } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
@@ -75,9 +76,13 @@ type Props = {
   period: string
   /** The credit note's date, "YYYY-MM-DD": the invoice can't be dated after it. */
   creditDate: string
+  /** The credit note's total with VAT, positive. */
+  creditTotal: number
+  /** The create was refused for the invoice picked: nothing to credit. */
+  refused: boolean
 }
 
-export function CorrectsFields({ offers, corrects, period, creditDate }: Props) {
+export function CorrectsFields({ offers, corrects, period, creditDate, creditTotal, refused }: Props) {
   const t = useTranslations()
   const { id, setId, typed, setTyped, picked, read, readOf, known, date, number, notIssued } = corrects
   const byHand = !!read?.data && !known
@@ -139,6 +144,14 @@ export function CorrectsFields({ offers, corrects, period, creditDate }: Props) 
         )}
       </div>
       {!byHand && said}
+      {/* A warning only: a larger credit note can be right. Never issued already stops the create.
+          Waits for the read, which gives the number and may say never issued. */}
+      {picked && read?.data && !notIssued && !refused && creditTotal > invoiceTotal(picked) && (
+        <p role="status" className="flex gap-2 rounded-md border border-info/50 bg-info-soft px-3 py-2 text-[0.8rem] text-info-soft-foreground">
+          <AlertTriangle aria-hidden className="size-4 shrink-0" />
+          {t("invoices.fic.correctsLarger", { credit: eurCents(creditTotal), number, total: eurCents(invoiceTotal(picked)) })}
+        </p>
+      )}
       {notIssued && picked && (
         <div role="alert" className="text-destructive">
           <NotIssued reason={notIssued} number={number} />

@@ -96,6 +96,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     expect(within(review).getByRole("combobox", { name: "VAT" })).toHaveTextContent("22%")
     expect(within(review).getByRole("combobox", { name: "Payment" })).toHaveTextContent("Bank transfer to Main Account")
     expect(within(review).getByText("€6,100.00")).toBeInTheDocument()
+    expect(within(review).queryByText(/is larger than invoice/)).toBeNull()
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual([])
 
     await click("Create in Fatture in Cloud", review)
@@ -474,8 +475,8 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
   const linked = { documentId: 800, createdAt: at, sentAt: at }
   const theirs = (date: string, notIssued: string | null = null) => ({ state: "linked", url: null, vatMismatch: null, date, notIssued })
   const review = (...originals: Invoice[]) => reviewWith(newClient(), originals)
-  async function reviewWith(client: QueryClient, originals: Invoice[]) {
-    data.getInvoices = [note, ...originals]
+  async function reviewWith(client: QueryClient, originals: Invoice[], doc = note) {
+    data.getInvoices = [doc, ...originals]
     render(
       <QueryClientProvider client={client}>
         <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
@@ -554,6 +555,76 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
     expect(calls.filter((c) => c.includes("/invoices/o"))).toEqual(["GET /api/fic/invoices/o14", "GET /api/fic/invoices/o9"])
   })
 
+  // The note credits €1,220.00 (1,000 net).
+  const larger = (number: string, total: string) => `This credit note (€1,220.00) is larger than invoice ${number} (${total}). Check the amount and the invoice.`
+  const warning = (box: HTMLElement) => within(box).queryByText(/is larger than invoice/)
+
+  it("warns that the credit note is larger than its invoice, and still creates it", async () => {
+    answers.create = created
+    answers.o14 = { ...theirs("2026-12-05"), number: "14/FIC" }
+    const box = await review(original("o14", "14/2026", { amount: 999.99, vat: 220, fic: linked }))
+    const said = await within(box).findByText(larger("14/FIC", "€1,219.99"))
+    expect(said.closest("[role=status]")).not.toBeNull()
+    expect(createButton(box)).toBeEnabled()
+    fireEvent.click(createButton(box))
+    await vi.waitFor(() => expect(posted().corrects.invoiceId).toBe("o14"))
+  })
+
+  // [case, the invoice's net and VAT, the total warned about, the note's amounts if not those above]
+  it.each([
+    ["equal", 1000, 220, null],
+    // 3.30 + 0.73 is 4.029999999999999 before rounding to cents.
+    ["equal once rounded to cents", 3.3, 0.73, null, { amount: -3.3, vat: -0.73 }],
+    ["smaller by one cent", 1000.01, 220, null],
+    ["of a lower net but a higher total", 900, 400, null],
+    ["of a higher net but a lower total", 1100, 0, "€1,100.00"],
+  ])("compares the totals with VAT: a note %s", async (_, amount, vat, total, own?: Partial<Invoice>) => {
+    const box = await reviewWith(newClient(), [original("o14", "14/2026", { amount, vat })], { ...note, ...own })
+    await within(box).findByText("The app has no date for it: type the one printed on it.")
+    expect(warning(box)?.textContent ?? null).toBe(total && larger("14/2026", total))
+  })
+
+  it.each([
+    ["says it with Fatture in Cloud's number once it answers", null, larger("14/FIC", "€610.00")],
+    ["never says it of one SDI rejected", "rejected", null],
+  ])("says nothing of the size before the invoice is read, and %s", async (_, notIssued, said) => {
+    let done = () => {}
+    waiting.o14 = new Promise((r) => (done = r))
+    answers.o14 = { ...theirs("2026-12-05", notIssued), number: "14/FIC" }
+    const box = await review(original("o14", "14/2026", { amount: 500, vat: 110, fic: linked }))
+    expect(warning(box)).toBeNull()
+    done()
+    await within(box).findByText(notIssued ? "SDI rejected invoice 14/FIC, so there is nothing to credit" : said!)
+    expect(warning(box)?.textContent ?? null).toBe(said)
+  })
+
+  it("follows the invoice picked", async () => {
+    answers.o14 = theirs("2026-12-31")
+    answers.o9 = theirs("2026-12-02")
+    answers.o8 = theirs("2026-12-01")
+    const box = await review(
+      original("o14", "14/2026", { fic: linked }),
+      original("o9", "9/2026", { amount: 500, vat: 110, fic: linked }),
+      original("o8", "8/2026", { amount: 100, vat: 22, fic: linked }),
+    )
+    expect(warning(box)).toBeNull()
+    await pick(box, "9/2026 of 2 Dec 2026 · €610.00")
+    expect(warning(box)).toHaveTextContent(larger("9/2026", "€610.00"))
+    await pick(box, "8/2026 of 1 Dec 2026 · €122.00")
+    expect(warning(box)).toHaveTextContent(larger("8/2026", "€122.00"))
+    await pick(box, "14/2026 of 31 Dec 2026 · €6,100.00")
+    expect(warning(box)).toBeNull()
+  })
+
+  it("says only that an invoice never issued has nothing to credit, whatever its size", async () => {
+    answers.o14 = theirs("2026-12-31")
+    answers.o9 = theirs("2026-12-02", "not_sent")
+    const box = await review(original("o14", "14/2026", { fic: linked }), original("o9", "9/2026", { amount: 500, vat: 110, fic: linked }))
+    await pick(box, "9/2026 of 2 Dec 2026 · €610.00")
+    expect(within(box).getByRole("alert")).toHaveTextContent("Invoice 9/2026 hasn't reached SDI")
+    expect(warning(box)).toBeNull()
+  })
+
   it("replaces the form when the only invoice of its month was rejected", async () => {
     answers.o14 = theirs("2026-12-31", "rejected")
     const box = await review(original("o14", "14/2026", { fic: linked }))
@@ -612,6 +683,23 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
     await pick(box, "14/2026 of 31 Dec 2026 · €6,100.00")
     expect(within(box).getByRole("alert")).toHaveTextContent("Invoice 14/2026")
     expect(createButton(box)).toBeDisabled()
+  })
+
+  it("drops the size warning for an invoice the create refused, and only for that one", async () => {
+    answers.o14 = theirs("2026-12-31")
+    answers.o9 = theirs("2026-12-02")
+    answers.create = { error: "nothing_to_credit", reason: "not_sent" }
+    failing.create = 409
+    const small = (id: string, number: string) => original(id, number, { amount: 500, vat: 110, fic: linked })
+    const box = await review(small("o14", "14/2026"), small("o9", "9/2026"))
+    set(box, "Credit note date", "2027-01-08")
+    await pick(box, "14/2026 of 31 Dec 2026 · €610.00")
+    await vi.waitFor(() => expect(warning(box)).toHaveTextContent(larger("14/2026", "€610.00")))
+    fireEvent.click(createButton(box))
+    expect(await within(box).findByRole("alert")).toHaveTextContent("Invoice 14/2026 hasn't reached SDI")
+    expect(warning(box)).toBeNull()
+    await pick(box, "9/2026 of 2 Dec 2026 · €610.00")
+    expect(warning(box)).toHaveTextContent(larger("9/2026", "€610.00"))
   })
 
   it("records that the invoice it corrects had already gone", async () => {

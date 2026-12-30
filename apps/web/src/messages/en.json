@@ -465,6 +465,7 @@
       "correctsNone": "No invoice to this customer covers {period}: pick the one this corrects.",
       "correctsNoDate": "The app has no date for it: type the one printed on it.",
       "correctsAfter": "The invoice can't be dated after the credit note.",
+      "correctsLarger": "This credit note ({credit}) is larger than invoice {number} ({total}). Check the amount and the invoice.",
       "noReference": "The credit note in Fatture in Cloud doesn't say which invoice it corrects. Add it there, then send it.",
       "yearCheck": "Check the year of this date.",
       "lineNoNumber": "This line doesn't name invoice {number}.",
