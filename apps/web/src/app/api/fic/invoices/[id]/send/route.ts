@@ -20,8 +20,8 @@ function reply(result: FicSendResult): Response {
       return ficReply({ error: "not_found" }, 404)
     case "not_created":
       return ficReply({ error: "not_created" }, 409)
+    // The page's sentence says to check there first, which is right while the other call is under way.
     case "in_flight":
-      return ficReply({ error: "being_sent" }, 409)
     case "maybe_sent":
       return ficReply({ error: "maybe_sent" }, 502)
     case "sent":

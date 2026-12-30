@@ -11,7 +11,9 @@ export async function POST(request: Request): Promise<Response> {
   const body = ficRefreshBodySchema.safeParse(await request.json().catch(() => ({})))
   if (!body.success) return ficReply({ error: "invalid" }, 400)
   try {
-    return ficReply({ invoices: (await ficRefresh(userId, body.data.invoiceId)).written })
+    const { written, stopped } = await ficRefresh(userId, body.data.invoiceId)
+    if (stopped) throw stopped
+    return ficReply({ invoices: written })
   } catch (error) {
     return ficFailure(error)
   }

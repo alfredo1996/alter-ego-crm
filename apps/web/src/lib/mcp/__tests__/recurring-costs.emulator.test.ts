@@ -79,7 +79,7 @@ describe("recurring costs over MCP", () => {
     const added = await call(tools, "add_recurring_cost", { description: "Accountant", amount: 300, vat: 66, category: "accountant", date: isoDate(start), everyMonths: 3 })
     expect(added.isError).toBe(false)
     const changed = await call(tools, "update_recurring_cost", {
-      cost: "Accountant", priceChanges: [{ from: month(5), amount: 360 }], endMonth: month(9), confirm: true,
+      cost: added.payload.id, priceChanges: [{ from: month(5), amount: 360 }], endMonth: month(9), confirm: true,
     })
     expect(changed.isError).toBe(false)
 
@@ -102,7 +102,9 @@ describe("recurring costs over MCP", () => {
   it("writes nothing for an end before the start or two changes in one month", async () => {
     const before = await admin.getCompanyExpenses(tools.uid)
     for (const input of [{ endMonth: month(-1) }, { priceChanges: [{ from: month(2), amount: 1 }, { from: month(2), amount: 2 }] }]) {
-      expect((await call(tools, "update_recurring_cost", { cost: "Accountant", ...input, confirm: true })).isError).toBe(true)
+      const refused = await call(tools, "update_recurring_cost", { cost: before[0].id, ...input, confirm: true })
+      expect(refused.isError).toBe(true)
+      expect(refused.payload.error).not.toContain("Preview first")
       expect((await call(tools, "add_recurring_cost", { description: "Other", amount: 1, category: "other", date: isoDate(start), ...input })).isError).toBe(true)
     }
     expect(await admin.getCompanyExpenses(tools.uid)).toEqual(before)

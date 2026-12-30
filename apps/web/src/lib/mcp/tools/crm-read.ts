@@ -757,9 +757,9 @@ export function registerCrmReadTools(server: McpServer): void {
         "Invoices belong to a client, not a contract. fromMonth, when set, is the first accrual month of an " +
         "invoice covering several, and yearMonth (which the filter reads) is the last; null = one month. " +
         "sdi is where the invoice stands with SDI as last read (null = not created in Fatture in Cloud from here; " +
-        "checkedAt gives its age, and the Invoices page reads it again when it opens, while it can still change; " +
+        "checkedAt gives its age; refresh_sdi_status reads it again, as the Invoices page does when it opens, while it can still change; " +
         "sentAt is null for a send the app only noticed). " +
-        "One not sent, in error or rejected by SDI is not issued yet, so say what it needs, not only that it is unpaid.",
+        "One not sent, in error or rejected by SDI is not issued yet, so say what it needs (send_to_sdi sends one never sent), not only that it is unpaid.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
         unpaidOnly: z.boolean().optional(),

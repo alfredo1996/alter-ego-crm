@@ -24,7 +24,7 @@ OAuth grants two scopes, which the consent screen shows:
 
 A token without `data:write` gets a clear refusal on a write tool, and a client can ask again for the missing scope. An API key carries both scopes. Which tools exist also depends on the plugins the deployment lists in `NEXT_PUBLIC_PLUGINS`: the tools of a plugin that is not listed are not offered. `get_quarters` is offered only when Accounting is on as well.
 
-Some write tools **preview first**, as the tables below mark: called without `confirm` they change nothing and say exactly what would change, and the assistant is told to show that to you; only a second call with `confirm: true` writes.
+Some write tools **preview first**, as the tables below mark: called without `confirm` they change nothing and say exactly what would change, and the assistant is told to show that to you; only a second call with `confirm: true` writes. For Fatture in Cloud, SDI and recurring costs that second call repeats what the preview returned (the record by its id, and for an invoice the amounts and the total): without it, or if the figures have changed, nothing is written.
 
 ## Tools
 

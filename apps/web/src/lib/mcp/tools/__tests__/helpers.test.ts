@@ -1228,6 +1228,7 @@ describe("monthEndNext", () => {
           args: { description: "Cloud plan", total: 50, category: "software", paysRecurring: "cloud-est", date: "2026-09-30" },
           note: expect.stringMatching(/^If it was paid in September: paidFrom/),
         },
+        { tool: "update_recurring_cost", args: { cost: "cloud-est" }, note: "If it has stopped: pass endMonth, its last month, which ends it." },
       ],
     ])
   })
@@ -1246,6 +1247,7 @@ describe("monthEndNext", () => {
     const [it] = m.steps.recurring.items
     expect(monthEndNext(m, priced, TODAY).get(it)).toEqual([
       { tool: "add_expense", args: { description: "Cloud plan", total: 71, vat: 11, category: "software", paysRecurring: "cloud-est", date: "2026-09-30" }, note: expect.any(String) },
+      { tool: "update_recurring_cost", args: { cost: "cloud-est" }, note: expect.stringContaining("endMonth") },
     ])
   })
 

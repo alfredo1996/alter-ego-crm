@@ -10,8 +10,7 @@ import { estimateFacts, nextPaymentsLine, recurringStatus } from "@/lib/cash-boo
 import { eurCents } from "@/lib/invoices"
 import { toolError, userIdOf } from "@/lib/mcp/tools/context"
 import { audited, previewOrApply } from "@/lib/mcp/tools/crm-write"
-import { costCentreLabel, foldText, monthShift, ok, resolveEstimate, round2, ToolInputError } from "@/lib/mcp/tools/helpers"
-import { costsFor, countedWhenPaid, priceIn } from "@/lib/projection"
+import { costCentreLabel, countsWhenPaid, foldText, monthShift, ok, recurringCounted, recurringPrice, resolveEstimate, round2, ToolInputError } from "@/lib/mcp/tools/helpers"
 import { english } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { companyExpenseCategorySchema, createCompanyExpenseSchema } from "@/types/schemas"
@@ -118,7 +117,7 @@ function planOf(cost: CompanyExpense, expenses: CompanyExpense[]) {
   const rows = [cost, ...expenses.filter((x) => !x.isRecurring && x.recurringExpenseId === cost.id)]
   return Array.from({ length: 12 }, (_, k) => {
     const ym = monthShift(thisMonth(), k)
-    return { month: ym, amount: costsFor(rows, ym) }
+    return { month: ym, amount: recurringCounted(rows, ym) }
   })
 }
 const total = (plan: { amount: number }[]) => round2(plan.reduce((sum, m) => sum + m.amount, 0))
@@ -193,7 +192,8 @@ async function addCost(userId: string, input: z.infer<typeof addInput>) {
     countedWhenPaid: input.countedInPaidMonths ?? true,
   })
   const created = await db.createCompanyExpense(userId, set)
-  const next = nextPaymentsLine(created, [...expenses, created], thisMonth())
+  // Against the costs before it: a new one "was" nothing.
+  const next = nextPaymentsLine(created, expenses, thisMonth())
   return {
     payload: {
       summary:
@@ -214,6 +214,10 @@ async function updateCost(userId: string, input: z.infer<typeof updateInput>) {
   }
   const db = getServerDb()
   const [expenses, movements] = await Promise.all([db.getCompanyExpenses(userId), db.getCompanyMovements(userId)])
+  // A confirm takes the id its preview gave: a description may by now name another one.
+  if (confirm && !expenses.some((x) => x.id === cost)) {
+    throw new ToolInputError("Preview first: call without confirm, then repeat the arguments it returns. Nothing was written.")
+  }
   const e = recurring(expenses, cost)
   const centre = changes.costCentre === undefined ? null : costCentreLabel(changes.costCentre, { expenses, movements })
   // Only what was passed, "" clearing a text.
@@ -241,15 +245,17 @@ async function updateCost(userId: string, input: z.infer<typeof updateInput>) {
   const moved = after.flatMap((m, k) => (m.amount === before[k].amount ? [] : [`${monthWords(m.month)} ${eurCents(before[k].amount)} → ${eurCents(m.amount)}`]))
   const kept = new Set(changesOf(updated).map((c) => c.from))
   const dropped = changesOf(e).filter((c) => !kept.has(c.from))
+  const line = countsWhenPaid(updated) ? nextPaymentsLine(updated, expenses, thisMonth()) : null
   const notes = [
     patch.amount !== undefined && patch.amount !== e.amount
       ? "amount changes the price from the start, past months included: for a new price from a month on, pass priceChanges instead."
       : null,
     dropped.length ? `Drops the ${dropped.length === 1 ? "change" : "changes"} from ${dropped.map(changeWords).join(", ")}.` : null,
-    countedWhenPaid(updated) ? nextPaymentsLine(updated, expenses, thisMonth()) : null,
+    line && (line.endsWith(".") ? line : `${line}.`),
     centre?.isNew ? `${centre.label} is a new cost centre.` : null,
+    confirm ? null : `Confirm with cost: "${e.id}", not the description.`,
   ].filter((n): n is string => !!n)
-  return previewOrApply(userId, confirm, {
+  const result = await previewOrApply(userId, confirm, {
     action: `edit the recurring cost ${costLine(e)} → ${costLine(updated)}`,
     done: `Updated the recurring cost ${costLine(updated)}`,
     before: card(e),
@@ -261,6 +267,8 @@ async function updateCost(userId: string, input: z.infer<typeof updateInput>) {
     id: e.id,
     write: () => db.updateCompanyExpense(userId, e.id, patch),
   })
+  if (confirm) return result
+  return { ...result, payload: { ...(result.payload as object), arguments: { ...changes, cost: e.id, confirm: true } } }
 }
 
 export function registerRecurringCostTools(server: McpServer): void {
@@ -279,7 +287,7 @@ export function registerRecurringCostTools(server: McpServer): void {
         const expenses = await getServerDb().getCompanyExpenses(userIdOf(ctx))
         const costs = expenses
           .filter((e) => e.isRecurring)
-          .map((e) => ({ id: e.id, ...card(e), priceChanges: changesOf(e), priceNow: priceIn(e, thisMonth()), ...cardWords(e, expenses) }))
+          .map((e) => ({ id: e.id, ...card(e), priceChanges: changesOf(e), priceNow: recurringPrice(e, thisMonth()), ...cardWords(e, expenses) }))
           .sort((a, b) => Number(a.ended) - Number(b.ended) || a.description.localeCompare(b.description))
         const ended = costs.filter((c) => c.ended).length
         return ok({ summary: `${costs.length} recurring ${costs.length === 1 ? "cost" : "costs"}${ended ? `, ${ended} ended` : ""}.`, costs })
@@ -313,7 +321,7 @@ export function registerRecurringCostTools(server: McpServer): void {
         "→ priceChanges. priceChanges is the WHOLE list ([] removes all); amount changes the price from the start, past " +
         "months too; endMonth null removes the end; \"\" clears a text. Preview first: without confirm nothing changes and " +
         "the reply says what the Plan counts before and after; show it and only once the owner agrees call again with " +
-        "confirm: true. list_recurring_costs gives the ids; deleting one stays in the app.",
+        "the arguments it returns (cost by id, confirm: true). list_recurring_costs gives the ids; deleting one stays in the app.",
       inputSchema: updateInput,
     },
     async (input, ctx) => audited(ctx, "update_recurring_cost", input, (userId) => updateCost(userId, input), !input.confirm),

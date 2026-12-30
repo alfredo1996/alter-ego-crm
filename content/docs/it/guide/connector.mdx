@@ -24,7 +24,7 @@ OAuth concede due scope, che la schermata di consenso mostra:
 
 Un token senza `data:write` riceve un rifiuto chiaro su uno strumento di scrittura, e il client può chiedere di nuovo lo scope mancante. Una chiave API porta entrambi gli scope. Gli strumenti disponibili dipendono anche dai plugin che l'installazione elenca in `NEXT_PUBLIC_PLUGINS`: quelli di un plugin non elencato non vengono offerti. `get_quarters` è offerto solo se è attivo anche Accounting.
 
-Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le tabelle sotto: chiamati senza `confirm` non cambiano nulla e dicono esattamente cosa cambierebbe, e all'assistente è detto di mostrartelo; solo una seconda chiamata con `confirm: true` scrive.
+Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le tabelle sotto: chiamati senza `confirm` non cambiano nulla e dicono esattamente cosa cambierebbe, e all'assistente è detto di mostrartelo; solo una seconda chiamata con `confirm: true` scrive. Per Fatture in Cloud, SDI e costi ricorrenti la seconda chiamata ripete quello che l'anteprima ha restituito (il record con il suo id e, per una fattura, importi e totale): senza, o se le cifre sono cambiate, non viene scritto nulla.
 
 ## Strumenti
 
@@ -125,7 +125,7 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `refresh_sdi_status` | scrittura | Chiede cosa hanno risposto lo SDI e il cliente, e lo salva; solo per il proprietario. |
 | `list_recurring_costs` | lettura | I costi ricorrenti del piano, con i loro id, i cambi di prezzo, l'ultimo mese e la situazione di ciascuno. |
 | `add_recurring_cost` | scrittura | Aggiunge un costo ricorrente, come il modulo dei costi. |
-| `update_recurring_cost` | scrittura | Modifica un costo ricorrente, fissa nuovi prezzi da un mese o lo fa terminare; prima mostra l'anteprima. |
+| `update_recurring_cost` | scrittura | Modifica un costo ricorrente, imposta nuovi prezzi da un certo mese o lo fa terminare; prima mostra l'anteprima. |
 | `add_movement` | scrittura | Registra denaro in entrata o uscita da un conto aziendale che non è fattura, costo o finanziamento. |
 | `add_expense` | scrittura | Registra un costo aziendale, una fattura fornitore da pagare o un rimborso. |
 | `record_loan` | scrittura | Registra un finanziamento soci o il suo rimborso. |

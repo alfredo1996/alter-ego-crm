@@ -25,6 +25,8 @@ describe("which plugin a file belongs to", () => {
     ["lib/quarters.ts", "consulting"],
     ["lib/mcp/tools/rent.ts", "rent"],
     ["lib/mcp/tools/invoice-files.ts", "accounting"],
+    ["lib/mcp/tools/fic.ts", "accounting"],
+    ["lib/mcp/tools/recurring-costs.ts", "accounting"],
     ["app/(viewer)/costs/[id]/file/page.tsx", "accounting"],
     ["app/(viewer)/invoices/[id]/file/page.tsx", "accounting"],
     ["lib/mcp/tools/crm-write.ts", "host"],

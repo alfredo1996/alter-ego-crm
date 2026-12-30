@@ -9,7 +9,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (typeof userId !== "string") return userId
   try {
     const linked = await ficLinked(userId, (await params).id)
-    return linked.state === "not_found" ? ficReply({ error: "not_found" }, 404) : ficReply(linked)
+    if (linked.state === "not_found") return ficReply({ error: "not_found" }, 404)
+    // `status` is the connector's: not part of what the page reads.
+    return ficReply(linked.state === "linked" ? { ...linked, status: undefined } : linked)
   } catch (error) {
     return ficFailure(error)
   }

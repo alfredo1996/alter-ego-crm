@@ -95,6 +95,14 @@ describe("add_recurring_cost", () => {
   })
 })
 
+describe("the first cost", () => {
+  it("is not said to have been counted before", async () => {
+    const { said } = await add({ everyMonths: 3 })
+    expect(said).toContain("Next payments")
+    expect(said).not.toContain("(was")
+  })
+})
+
 describe("list_recurring_costs", () => {
   it("lists every one with its id, its price now and where it stands", async () => {
     await add({ date: "2026-10-05", priceChanges: [{ from: "2026-12", amount: 120 }] })
@@ -124,8 +132,48 @@ describe("update_recurring_cost", () => {
     expect(preview.said).toContain("next 12 months: €1,220.00 → €1,270.00")
     expect(preview.said).not.toContain("No balance or total moves")
     expect(await only()).toEqual(before)
-    await update({ amount: 110, endMonth: null, notes: "", confirm: true })
+    await update({ cost: before.id, amount: 110, endMonth: null, notes: "", confirm: true })
     expect(await only()).toMatchObject({ amount: 110, endMonth: null, notes: null, priceChanges: [{ from: "2027-06", amount: 120 }], countedWhenPaid: true })
+  })
+
+  it("confirms by the id the preview gives, never by description", async () => {
+    const { id } = await only()
+    const preview = await update({ amount: 110 })
+    expect(preview.said).toContain(`cost: "${id}"`)
+    expect(preview.payload.arguments).toEqual({ cost: id, amount: 110, confirm: true })
+    const byName = await update({ amount: 110, confirm: true })
+    expect(byName.said).toContain("Preview first: call without confirm, then repeat the arguments it returns")
+    expect((await only()).amount).toBe(100)
+  })
+
+  it.each([
+    [{ description: "Bookkeeper" }, { description: "Bookkeeper" }],
+    [{ amount: 90.004 }, { amount: 90 }],
+    [{ vat: 19.8 }, { vat: 19.8 }],
+    [{ category: "software" }, { category: "software" }],
+    [{ date: "2027-02-01" }, { date: new Date("2027-02-01T00:00:00") }],
+    [{ everyMonths: 2 }, { recurrenceMonths: 2 }],
+    [{ endMonth: "2029-01" }, { endMonth: "2029-01" }],
+    [{ priceChanges: [] }, { priceChanges: [] }],
+    [{ countedInPaidMonths: false }, { countedWhenPaid: false }],
+    [{ documentRef: "F-1" }, { documentRef: "F-1" }],
+    [{ costCentre: "Office" }, { project: "Office" }],
+    [{ notes: "Other" }, { notes: "Other" }],
+  ])("writes %o", async (input, written) => {
+    const { id } = await only()
+    await update({ cost: id, ...input, confirm: true })
+    expect(await only()).toMatchObject(written)
+  })
+
+  it("counts the payments linked to it in the 12 months", async () => {
+    const { id } = await only()
+    await getServerDb().createCompanyExpense(USER, { description: "Paid", category: "accountant", amount: 70, date: new Date("2027-01-20T00:00:00"), isRecurring: false, recurringExpenseId: id })
+    // January is the 70 paid, not the estimate's 100.
+    expect((await update({ amount: 110 })).said).toContain("next 12 months: €1,190.00 → €1,230.00")
+  })
+
+  it("ends the next payments with a full stop", async () => {
+    expect((await update({ everyMonths: 3 })).said).toMatch(/\(was €[\d.,]+\)\. Confirm/)
   })
 
   it("names the price change it drops", async () => {
@@ -143,7 +191,7 @@ describe("update_recurring_cost", () => {
   ])("refuses %s before the preview, writing nothing", async (_, input, words) => {
     const before = await only()
     for (const confirm of [false, true]) {
-      const reply = await update({ ...input, confirm })
+      const reply = await update({ cost: before.id, ...input, confirm })
       expect(reply.isError).toBe(true)
       expect(reply.said).toContain(words)
     }

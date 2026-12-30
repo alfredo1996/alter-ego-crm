@@ -741,6 +741,12 @@ export function resolveEstimate(estimates: CompanyExpense[], query: string, { fo
   )
 }
 
+/** What Accounting's own tool modules need of the Plan and the contracts, through the host. */
+export const contractName = (e: Engagement) => engagementLabel(e)
+export const recurringCounted = (expenses: CompanyExpense[], yearMonth: string) => costsFor(expenses, yearMonth)
+export const recurringPrice = (e: CompanyExpense, yearMonth: string) => priceIn(e, yearMonth)
+export const countsWhenPaid = (e: CompanyExpense) => countedWhenPaid(e)
+
 /** "Nordwind · Product Graph": a contract with its client, as the pages name it. */
 export const contractLabel = (e: Engagement, clients: Client[]) => `${clients.find((x) => x.id === e.clientId)?.name ?? ""} · ${engagementLabel(e)}`
 
@@ -1476,7 +1482,8 @@ export function monthEndNext(checklist: MonthEnd, data: MonthEndData, today: str
       : late
         ? [{ tool: "update_expense", args: { id: late.id, date: end }, note: `If the ${dayLabel(isoDate(late.date))} payment was for ${monthName}.` }]
         : []
-    out.set(i, [...fix, pay])
+    const stopped: MonthEndNext = { tool: "update_recurring_cost", args: { cost: e.id }, note: "If it has stopped: pass endMonth, its last month, which ends it." }
+    out.set(i, [...fix, pay, stopped])
   }
 
   for (const i of steps.bank.items) {

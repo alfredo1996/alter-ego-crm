@@ -140,9 +140,10 @@ export async function ficReview(userId: string, invoiceId: string) {
 // ─── Create ──────────────────────────────────────────────────────────────────
 
 /**
- * ponytail: one server process, so a set holds what is being written: a second create or send of the same invoice
- * meanwhile (a client that timed out and calls again) is refused. A claim on the link in a transaction if there
- * are more processes.
+ * What is being written by THIS process: a second create or send of the same invoice meanwhile (a client that
+ * timed out and calls again) is refused. It does not cover another instance of the server, nor the stdio server,
+ * nor a restart, nor a retry after the first call ended without an answer.
+ * ponytail: a claim on the link in a transaction covers the other processes.
  */
 const writing = new Set<string>()
 
@@ -351,7 +352,8 @@ export type FicLinked =
   | { state: "not_found" }
   | { state: "gone"; notIssued: Extract<FicDocument, { state: "gone" }>["notIssued"] }
   | { state: "other_company"; notIssued: Extract<FicDocument, { state: "gone" }>["notIssued"]; fic?: InvoiceFic }
-  | (Omit<Extract<FicDocument, { state: "linked" }>, "fic"> & { fic?: InvoiceFic })
+  /** `status`: the live `ei_status`, for the connector's words; the route leaves it out. */
+  | (Omit<Extract<FicDocument, { state: "linked" }>, "fic"> & { fic?: InvoiceFic; status: string | null })
 
 /** The linked document; one deleted in Fatture in Cloud clears the link, one found sent is recorded so. */
 export async function ficLinked(userId: string, invoiceId: string): Promise<FicLinked> {
@@ -375,6 +377,7 @@ export async function ficLinked(userId: string, invoiceId: string): Promise<FicL
   const { invoice_number: number, invoice_date: date } = document.ei_data ?? {}
   return {
     state: "linked",
+    status: document.ei_status ?? null,
     url: document.url ?? null,
     vatMismatch: vatMismatch(invoice, document.amount_vat),
     corrects: invoice.credit && number && date ? { number, date } : null,
@@ -387,18 +390,19 @@ export async function ficLinked(userId: string, invoiceId: string): Promise<FicL
 
 /**
  * What SDI says of the sent invoices, read and stored on each: one at a time, `first` ahead. What was not read
- * keeps its last status: one document's failure is passed over, any other stops there.
+ * keeps its last status and is listed in `unread`: one document's failure is passed over, any other stops there.
+ * `stopped` is that other one, or the last when nothing at all was read: the caller says it, after what was written.
  */
 export async function ficRefresh(userId: string, first?: string) {
   const db = getServerDb()
   const invoices = await db.getInvoices(userId)
   const now = new Date()
   const written: { id: string; fic: InvoiceFic | null }[] = []
+  const unread: { id: string; error: FicError }[] = []
+  let stopped: FicError | undefined
   // With nothing that could be read, not even the company is asked for.
-  if (sdiToRead(invoices, now).length === 0) return { invoices, written, failed: 0 }
+  if (sdiToRead(invoices, now).length === 0) return { invoices, written, unread, stopped }
   const { id: companyId } = await ficCompany()
-  let failed = 0
-  let failure: unknown
   for (const invoice of sdiToRead(invoices, now, companyId, first)) {
     const { documentId } = invoice.fic!
     // Gone in Fatture in Cloud: the link is cleared, as when its sheet finds it gone.
@@ -409,15 +413,16 @@ export async function ficRefresh(userId: string, first?: string) {
         fic = { ...invoice.fic!, sdi: await ficSdi(companyId, documentId, status) }
       }
     } catch (error) {
-      if (!ficAboutOne(error)) throw error
-      failed += 1
-      failure = error
-      continue
+      if (!(error instanceof FicError)) throw error
+      unread.push({ id: invoice.id, error })
+      if (ficAboutOne(error)) continue
+      stopped = error
+      break
     }
     await db.setInvoiceFic(userId, invoice.id, fic)
     written.push({ id: invoice.id, fic })
   }
   // Nothing read at all: the page must not say it was.
-  if (failure && written.length === 0) throw failure
-  return { invoices, written, failed }
+  if (written.length === 0) stopped ??= unread.at(-1)?.error
+  return { invoices, written, unread, stopped }
 }

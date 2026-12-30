@@ -86,7 +86,7 @@ One that is not delivered or accepted is not read again, a sent one is read agai
 
 ## Over the Connector
 
-The same three steps work from an assistant connected to the app, for the owner only: `create_in_fatture_in_cloud` shows the review and creates once you agree, `send_to_sdi` shows what would go and sends only after a second yes, and `refresh_sdi_status` asks what SDI answered. The words of the lines are in Italian unless you ask for English or give your own. A credit note on an invoice that is not in Fatture in Cloud needs that invoice's date: the connector doesn't read it from the kept XML.
+The same three steps work from an assistant connected to the app, for the owner only: `create_in_fatture_in_cloud` shows the review and creates once you agree, `send_to_sdi` shows what would go and sends only after a second yes, and `refresh_sdi_status` asks what SDI answered. A confirm repeats what the preview returned, the invoice by its id and its total included, and is refused if the figures have changed since. The words of the lines are in Italian unless you ask for English or give your own. A credit note on an invoice that is not in Fatture in Cloud needs that invoice's date: the connector doesn't read it from the kept XML.
 
 ## What Is Locked
 
