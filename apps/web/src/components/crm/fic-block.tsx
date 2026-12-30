@@ -501,7 +501,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
 
       {offers && (
         <>
-          <CorrectsFields offers={offers} corrects={corrects} period={period} creditDate={date} creditTotal={total} />
+          <CorrectsFields offers={offers} corrects={corrects} period={period} creditDate={date} creditTotal={total} refused={!!refused} />
           {corrects.read?.error && !corrects.read.isFetching && (
             <div className="flex flex-col gap-2">
               <FicProblem error={corrects.read.error} kind={kind} />

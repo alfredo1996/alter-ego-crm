@@ -78,9 +78,11 @@ type Props = {
   creditDate: string
   /** The credit note's total with VAT, positive. */
   creditTotal: number
+  /** The create was refused for the invoice picked: nothing to credit. */
+  refused: boolean
 }
 
-export function CorrectsFields({ offers, corrects, period, creditDate, creditTotal }: Props) {
+export function CorrectsFields({ offers, corrects, period, creditDate, creditTotal, refused }: Props) {
   const t = useTranslations()
   const { id, setId, typed, setTyped, picked, read, readOf, known, date, number, notIssued } = corrects
   const byHand = !!read?.data && !known
@@ -142,8 +144,9 @@ export function CorrectsFields({ offers, corrects, period, creditDate, creditTot
         )}
       </div>
       {!byHand && said}
-      {/* A warning only: a larger credit note can be right. Never issued already stops the create. */}
-      {picked && !notIssued && creditTotal > invoiceTotal(picked) && (
+      {/* A warning only: a larger credit note can be right. Never issued already stops the create.
+          Waits for the read, which gives the number and may say never issued. */}
+      {picked && read?.data && !notIssued && !refused && creditTotal > invoiceTotal(picked) && (
         <p role="status" className="flex gap-2 rounded-md border border-info/50 bg-info-soft px-3 py-2 text-[0.8rem] text-info-soft-foreground">
           <AlertTriangle aria-hidden className="size-4 shrink-0" />
           {t("invoices.fic.correctsLarger", { credit: eurCents(creditTotal), number, total: eurCents(invoiceTotal(picked)) })}
