@@ -56,6 +56,11 @@ export function sdiLabel(status: string) {
 /** Where a document created there stands: not sent, or what SDI said last (sent and never read = waiting). */
 export const sdiStatus = ({ sentAt, sdi }: InvoiceFic) => (sentAt ? (sdi?.status ?? "pending") : "not_sent")
 
+const neverReached = (status: string) => status === "not_sent" || status === "error" || status === "missing"
+
+/** Whether a live `ei_status` says the document already went to SDI, rejected or not. An unknown word doesn't. */
+export const wentToSdi = (status: string | null | undefined) => !!status && Object.hasOwn(STATUS, status) && !neverReached(status)
+
 /**
  * Why an invoice SDI never issued can't be credited, or null: `live` is Fatture in Cloud's `ei_status` read now,
  * else what is stored here stands. Waiting or an unknown word counts as issued.
@@ -63,7 +68,7 @@ export const sdiStatus = ({ sentAt, sdi }: InvoiceFic) => (sentAt ? (sdi?.status
 export function notIssued(fic: InvoiceFic, live?: string | null): "rejected" | "not_sent" | null {
   const status = live ?? sdiStatus(fic)
   if (status === "discarded") return "rejected"
-  return status === "not_sent" || status === "error" || status === "missing" ? "not_sent" : null
+  return neverReached(status) ? "not_sent" : null
 }
 
 const FRESH_MS = 5 * 60 * 1000

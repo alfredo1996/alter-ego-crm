@@ -119,7 +119,7 @@ import { companyDeadlineKindSchema, setTimecardSchema, SOLUTION_SECTIONS, soluti
 
 import type { CashRow } from "@/lib/cash-book"
 import type { StepKey } from "@/lib/month-end"
-import type { Collaborator, Invoice, MeetingHealth, Opportunity } from "@/types"
+import type { Collaborator, Invoice, InvoiceFic, MeetingHealth, Opportunity } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
 
 /** How many journal entries get_solution returns. */
@@ -139,6 +139,9 @@ const CONTEXT_NOUNS: Record<ContextKind, [one: string, many: string]> = {
   task: ["task", "tasks"],
   journal: ["journal entry", "journal entries"],
 }
+
+/** The day it was sent to SDI, when the app knows it: one only noticed has none. */
+const sentDay = ({ sentAt, noticed }: InvoiceFic) => (sentAt && !noticed ? isoDate(sentAt) : null)
 
 /** What running invoices can still cover, as get_unbilled and get_engagement say it. */
 function toCome(amount: number, covering: Invoice[]): string {
@@ -754,7 +757,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "Invoices belong to a client, not a contract. fromMonth, when set, is the first accrual month of an " +
         "invoice covering several, and yearMonth (which the filter reads) is the last; null = one month. " +
         "sdi is where the invoice stands with SDI as last read (null = not created in Fatture in Cloud from here; " +
-        "checkedAt gives its age, and the Invoices page reads it again when it opens, while it can still change). " +
+        "checkedAt gives its age, and the Invoices page reads it again when it opens, while it can still change; " +
+        "sentAt is null for a send the app only noticed). " +
         "One not sent, in error or rejected by SDI is not issued yet, so say what it needs, not only that it is unpaid.",
       inputSchema: z.object({
         client: z.string().min(1).optional(),
@@ -801,8 +805,8 @@ export function registerCrmReadTools(server: McpServer): void {
           sdi: i.fic
             ? {
                 // The page's words, from its own catalog.
-                status: english(sdiLabel(sdiStatus(i.fic)).key, { date: i.fic.sentAt ? isoDate(i.fic.sentAt) : "" }),
-                sentAt: i.fic.sentAt ? isoDate(i.fic.sentAt) : null,
+                status: english(sdiLabel(sdiStatus(i.fic)).key, { date: sentDay(i.fic) ?? "" }).trim(),
+                sentAt: sentDay(i.fic),
                 reason: i.fic.sdi?.reason ?? null,
                 code: i.fic.sdi?.code ?? null,
                 checkedAt: i.fic.sdi?.checkedAt.toISOString() ?? null,

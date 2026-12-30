@@ -1,9 +1,9 @@
 /** What every `/api/fic/*` route does: the owner check, the answers, the invoice it is about. */
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficToken } from "@/lib/fic/client"
-import { ficDocument } from "@/lib/fic/documents"
+import { ficDocument, ficRejection } from "@/lib/fic/documents"
 import { positive, printedNumber } from "@/lib/fic/invoice"
-import { notIssued } from "@/lib/fic/sdi"
+import { notIssued, wentToSdi } from "@/lib/fic/sdi"
 import { getAdminAuth } from "@/lib/firebase-admin-client"
 import { invoiceClientId } from "@/lib/invoices"
 import { isOwner } from "@/lib/owner-uid"
@@ -105,4 +105,38 @@ export function vatMismatch({ vat: recorded, credit }: { vat: number; credit: bo
   const fic = amountVat == null ? null : credit ? Math.abs(amountVat) : amountVat
   const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
   return same ? null : { recorded, fic }
+}
+
+/** The status just read, as stored: a discarded one with SDI's reason. */
+export async function ficSdi(companyId: number, documentId: number, status: string) {
+  const why = status === "discarded" ? await ficRejection(companyId, documentId) : { reason: null, code: null, date: null }
+  return { status, ...why, checkedAt: new Date() }
+}
+
+/**
+ * Records a send the app only noticed: the document went to SDI and the link has no day. Gives the link as it
+ * now stands, or null when there is nothing to notice. The document went, so nothing that fails here hides it.
+ */
+export async function ficNotice(userId: string, invoiceId: string, companyId: number, fic: InvoiceFic, status: string | null | undefined): Promise<InvoiceFic | null> {
+  if (fic.sentAt || !wentToSdi(status)) return null
+  // SDI's reason is a second call: without it the status is stored all the same, and the refresh reads it again.
+  const sdi = await ficSdi(companyId, fic.documentId, status!).catch((error: unknown) => {
+    if (!(error instanceof FicError)) throw error
+    return { status: status!, reason: null, code: null, date: null, checkedAt: new Date() }
+  })
+  const noticed: InvoiceFic = { ...fic, sentAt: new Date(), noticed: true, sdi }
+  try {
+    const db = getServerDb()
+    // ponytail: the app's own send can still land between this read and the write; a transaction if that shows.
+    const now = (await db.getInvoices(userId)).find((i) => i.id === invoiceId)?.fic
+    // Unlinked or linked to another document meanwhile: nothing is written there. The one read did go, so it is
+    // still said: a send must not follow.
+    if (now?.documentId !== fic.documentId) return noticed
+    // The app's own send got there first: its day stands.
+    if (now.sentAt) return now
+    await db.setInvoiceFic(userId, invoiceId, noticed)
+  } catch (error) {
+    console.error("[fic] send not stored", error instanceof Error ? error.name : typeof error)
+  }
+  return noticed
 }

@@ -1,12 +1,13 @@
 // @vitest-environment node
 /**
- * create_invoice, update_invoice and delete_invoice on the mock backend: what a Fatture in Cloud link locks,
+ * create_invoice, update_invoice, delete_invoice and list_invoices on the mock backend: what a Fatture in Cloud link locks,
  * the duplicate number rule, which holds within a year, and the provisional amount an edit's preview names.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { __resetMockState } from "@/lib/backend/mock"
 import { getServerDb } from "@/lib/backend/server-db"
+import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
 import { registerCrmWriteTools } from "@/lib/mcp/tools/crm-write"
 import { type z } from "@/lib/zod"
 
@@ -16,9 +17,11 @@ const USER = "user-1"
 
 type Run = (input: unknown, ctx: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>
 const registered = new Map<string, { schema: z.ZodType; run: Run }>()
-registerCrmWriteTools({
+const server = {
   registerTool: (name: string, config: { inputSchema: z.ZodType }, run: Run) => void registered.set(name, { schema: config.inputSchema, run }),
-} as unknown as McpServer)
+} as unknown as McpServer
+registerCrmReadTools(server)
+registerCrmWriteTools(server)
 
 async function call(name: string, input: Record<string, unknown>) {
   const tool = registered.get(name)!
@@ -55,6 +58,23 @@ describe("an invoice in Fatture in Cloud", () => {
     expect(reply.isError).toBe(true)
     expect(reply.text).toContain("In Fatture in Cloud: change it there.")
     expect(await db().getInvoices(USER)).toEqual(before)
+  })
+
+  it.each([
+    ["sent", "Sent"],
+    ["discarded", "Rejected by SDI · fix it in Fatture in Cloud"],
+  ])("lists a %s one whose sending was only noticed with no day", async (status, words) => {
+    const sdi = { status, reason: null, code: null, date: null, checkedAt: new Date() }
+    await db().setInvoiceFic(USER, id, { documentId: 901, companyId: 1, createdAt: new Date(), sentAt: new Date(), noticed: true, sdi })
+    const { text } = await call("list_invoices", {})
+    expect(JSON.parse(text).invoices[0].sdi).toMatchObject({ status: words, sentAt: null })
+  })
+
+  it("lists a sent one with the day the app sent it", async () => {
+    const sentAt = new Date("2026-12-20T11:00:00.000Z")
+    await db().setInvoiceFic(USER, id, { documentId: 901, companyId: 1, createdAt: new Date("2026-12-01T11:00:00.000Z"), sentAt })
+    const { text } = await call("list_invoices", {})
+    expect(JSON.parse(text).invoices[0].sdi).toMatchObject({ sentAt: "2026-12-20" })
   })
 
   it("can still be marked paid", async () => {

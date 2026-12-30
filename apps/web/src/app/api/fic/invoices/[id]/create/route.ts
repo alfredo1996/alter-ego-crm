@@ -1,8 +1,8 @@
 import { isoDateInRome } from "@alter-ego/kernel/dates"
 
 import { getServerDb } from "@/lib/backend/server-db"
-import { FicError, FicRefusedError, ficCompany } from "@/lib/fic/client"
-import { ficClientsByVat, ficCreateDocument, ficPaymentMethods, ficSendEInvoice } from "@/lib/fic/documents"
+import { FicError, ficCompany } from "@/lib/fic/client"
+import { ficClientsByVat, ficCreateDocument, ficPaymentMethods, ficSendEInvoice, ficUnanswered } from "@/lib/fic/documents"
 import { printedNumber, toIssuedDocument } from "@/lib/fic/invoice"
 import { clientStop, creditable, ficCaller, ficFailure, ficInvoice, ficMessages, ficReply, vatMismatch } from "@/lib/fic/route"
 import { ficCreateBodySchema } from "@/types/fic"
@@ -73,10 +73,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }),
       )
     } catch (error) {
-      // No answer, a server error or one we can't read: the document may exist, and a retry would make a second.
-      if (error instanceof FicError && !(error instanceof FicRefusedError) && (error.status === null || error.status < 400 || error.status >= 500)) {
-        return ficReply({ error: "maybe_created" }, 502)
-      }
+      // The document may exist, and a retry would make a second.
+      if (ficUnanswered(error)) return ficReply({ error: "maybe_created" }, 502)
       throw error
     }
 

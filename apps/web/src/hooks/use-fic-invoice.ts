@@ -28,17 +28,38 @@ export class FicCallError extends Error {
 function useFicCall() {
   const { getIdToken } = useAuth()
   return useCallback(
-    async <S extends z.ZodType>(path: string, schema: S, body?: unknown): Promise<z.output<S>> => {
+    // `lost`: the error when the call left and nothing readable came back.
+    async <S extends z.ZodType>(path: string, schema: S, body?: unknown, lost?: string): Promise<z.output<S>> => {
       const idToken = await getIdToken()
-      const res = await fetch(path, {
-        headers: { authorization: `Bearer ${idToken}` },
-        ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
-      })
-      const json: unknown = await res.json().catch(() => null)
-      if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: "unreachable" }, Number(res.headers.get("retry-after")) || 0)
-      return schema.parse(json)
+      try {
+        const res = await fetch(path, {
+          headers: { authorization: `Bearer ${idToken}` },
+          ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
+        })
+        const json: unknown = await res.json().catch(() => null)
+        if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: lost ?? "unreachable" }, Number(res.headers.get("retry-after")) || 0)
+        return schema.parse(json)
+      } catch (error) {
+        if (!lost || error instanceof FicCallError) throw error
+        throw new FicCallError({ error: lost })
+      }
     },
     [getIdToken],
+  )
+}
+
+const saidOf = (error: unknown) => (error instanceof FicCallError ? error.body.error : null)
+
+/**
+ * A page that didn't know an invoice went catches up with the document's answer. One that did keeps what it
+ * has: the refresh runs beside that read and may hold a newer SDI status.
+ */
+function useCatchUp() {
+  const queryClient = useQueryClient()
+  return useCallback(
+    (id: string, fic: InvoiceFic) =>
+      queryClient.setQueriesData<Invoice[]>({ queryKey: ["invoices"] }, (list) => list?.map((i) => (i.id === id && !i.fic?.sentAt ? { ...i, fic } : i))),
+    [queryClient],
   )
 }
 
@@ -65,11 +86,13 @@ export function useFicOptions(invoiceId: string) {
 export function useFicDocument(invoiceId: string, enabled: boolean) {
   const call = useFicCall()
   const patch = usePatchInvoice()
+  const catchUp = useCatchUp()
   return useQuery({
     queryKey: ["fic-document", invoiceId],
     queryFn: async (): Promise<FicDocument> => {
       const document = await call(`/api/fic/invoices/${invoiceId}`, ficDocumentSchema)
       if (document.state === "gone") patch(invoiceId, { fic: null })
+      if (document.state !== "gone" && document.fic) catchUp(invoiceId, document.fic)
       return document
     },
     enabled,
@@ -99,6 +122,7 @@ async function keptDate(invoice: Invoice): Promise<string | null> {
 export function useFicCorrected(invoices: Invoice[]) {
   const call = useFicCall()
   const patch = usePatchInvoice()
+  const catchUp = useCatchUp()
   return useQueries({
     queries: invoices.map((invoice) => ({
       queryKey: ["fic-corrected", invoice.id],
@@ -106,7 +130,10 @@ export function useFicCorrected(invoices: Invoice[]) {
         let notIssued = null
         if (invoice.fic) {
           const document = await call(`/api/fic/invoices/${invoice.id}`, ficDocumentSchema)
-          if (document.state === "linked") return { number: document.number, date: document.date, notIssued: document.notIssued }
+          if (document.state !== "gone" && document.fic) catchUp(invoice.id, document.fic)
+          if (document.state === "linked") {
+            return { number: document.number, date: document.date, notIssued: document.notIssued }
+          }
           // Another company's: nothing is read there, and the date is typed.
           if (document.state === "other_company") return { number: null, date: null, notIssued: document.notIssued }
           notIssued = document.notIssued
@@ -157,9 +184,15 @@ export function useFicCreate(invoiceId: string) {
   const patch = usePatchInvoice()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: FicCreateBody) => call(`/api/fic/invoices/${invoiceId}/create`, ficCreateSchema, body),
+    mutationFn: (body: FicCreateBody) => call(`/api/fic/invoices/${invoiceId}/create`, ficCreateSchema, body, "maybe_created"),
+    // With no connection it fails at once: it must not go out later by itself.
+    networkMode: "always",
     // The sheet says what went wrong itself.
     meta: { silent: true },
+    // The link may be stored all the same.
+    onError: (error) => {
+      if (saidOf(error) === "maybe_created") void queryClient.invalidateQueries({ queryKey: ["invoices"] })
+    },
     onSuccess: (result) => {
       if (result.state !== "created") return
       const { url, vatMismatch, corrects, number } = result
@@ -174,11 +207,16 @@ export function useFicSend(invoiceId: string) {
   const patch = usePatchInvoice()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => call(`/api/fic/invoices/${invoiceId}/send`, ficSendSchema, {}),
+    mutationFn: () => call(`/api/fic/invoices/${invoiceId}/send`, ficSendSchema, {}, "maybe_sent"),
+    networkMode: "always",
     meta: { silent: true },
+    // One that did go is noticed by reading the document again.
+    onError: (error) => {
+      if (saidOf(error) === "maybe_sent") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
+    },
     onSuccess: (result) => {
       // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
-      if (result.state === "sent") patch(invoiceId, { fic: result.fic })
+      if (result.state === "sent" || result.state === "already_sent") patch(invoiceId, { fic: result.fic })
       if (result.state === "gone") patch(invoiceId, { fic: null })
       if (result.state === "vat_mismatch" || result.state === "other_company" || result.state === "no_reference") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
     },

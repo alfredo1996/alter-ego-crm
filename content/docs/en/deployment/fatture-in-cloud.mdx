@@ -54,7 +54,7 @@ Open an invoice and look for **Fatture in Cloud** in its sheet.
 
 1. **Send to Fatture in Cloud** opens a review: the customer found there by VAT number, the date, one line per contract, the VAT type and the payment. Nothing is written yet.
 2. **Create in Fatture in Cloud** creates the e-invoice and runs its checks without sending it. Fatture in Cloud gives the number, and the app writes it onto the invoice.
-3. **Send to SDI** sends it. It can't be withdrawn: a mistake is fixed with a credit note.
+3. **Send to SDI** sends it. It can't be withdrawn: a mistake is fixed with a credit note. If Fatture in Cloud shows it as already sent, or on its way, opening its sheet or pressing the button records that and sends nothing; the sheet then gives the day the app noticed, not the sending day. If a send gets no answer, the app says so: check in Fatture in Cloud before trying again.
 
 The customer must already be a client in Fatture in Cloud, with the same VAT number and its address and SDI code or PEC: the app never creates one. If two clients there carry that VAT number, the app names them and stops until you merge them. If stamp duty or a withholding applies, add it in Fatture in Cloud before sending. With no due date on the invoice, the single instalment is due on the invoice date.
 
@@ -74,15 +74,15 @@ Fatture in Cloud does not document how it treats a credit note's amounts and num
 
 ## What SDI Said
 
-Opening **Invoices**, or the sheet of a sent invoice, reads from Fatture in Cloud what SDI said about each invoice sent from here, and keeps it on the invoice. Under each invoice's paid status a label says it in words:
+Opening **Invoices**, or the sheet of a sent invoice, reads from Fatture in Cloud what SDI said about each invoice sent from here, or noticed as sent, and keeps it on the invoice. Under each invoice's paid status a label says it in words:
 
-- **SDI · Waiting for SDI**, **SDI · Sent** with the date it was sent from here, or **SDI · Not delivered: in the customer's cassetto fiscale**.
+- **SDI · Waiting for SDI**, **SDI · Sent** with the date it was sent from here (no date for one only noticed), or **SDI · Not delivered: in the customer's cassetto fiscale**.
 - **Rejected by SDI · fix it in Fatture in Cloud**: the sheet shows SDI's code and reason. Correct the invoice there and send it again there; the label follows.
 - **SDI · Accepted by the customer**, **SDI · Rejected by the customer · fix it in Fatture in Cloud** or **SDI · No answer from the customer · ask them**.
 - **SDI · Error · send it again from Fatture in Cloud** or **SDI · Invoice missing · check it in Fatture in Cloud**.
 - **Not sent** for one created there but not sent, and **Recorded by hand, not sent from here** for the others.
 
-One that is not delivered or accepted is not read again, a sent one is read again until 15 days after it was sent, and one read in the last 5 minutes is skipped. One opening reads at most 40 invoices: the one whose sheet is open, then the most recently sent. When Fatture in Cloud can't be reached, the last status stays and a line says how old it is. SDI's answer never changes whether the invoice is paid: that stays **Mark Paid** and **Check Balance**.
+One that is not delivered or accepted is not read again, a sent one is read again until 15 days after the day it was sent or noticed, and one read in the last 5 minutes is skipped. One opening reads at most 40 invoices: the one whose sheet is open, then the most recently sent. When Fatture in Cloud can't be reached, the last status stays and a line says how old it is. SDI's answer never changes whether the invoice is paid: that stays **Mark Paid** and **Check Balance**.
 
 ## What Is Locked
 

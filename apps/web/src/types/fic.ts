@@ -32,7 +32,7 @@ export type FicOptions = z.infer<typeof ficOptionsSchema>
 
 const date = z.string().transform((s) => new Date(s))
 const sdi = z.object({ status: z.string(), reason: z.string().nullable(), code: z.string().nullable(), date: z.string().nullable(), checkedAt: date })
-const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable(), sdi: sdi.nullable().optional(), corrects: z.string().optional() })
+const link = z.object({ documentId: z.number().int(), companyId: z.number().int().optional(), createdAt: date, sentAt: date.nullable(), noticed: z.literal(true).optional(), sdi: sdi.nullable().optional(), corrects: z.string().optional() })
 
 /** A document's day as the app takes one: "YYYY-MM-DD", a real one, from 2000 on. */
 export const ficDay = z.iso.date().refine((day) => day >= "2000-01-01")
@@ -78,8 +78,10 @@ export const ficDocumentSchema = z.discriminatedUnion("state", [
     number: z.string().nullable().default(null),
     date: z.string().nullable().default(null),
     notIssued,
+    // The link, when it has already gone to SDI: as stored, or as this read found.
+    fic: link.optional(),
   }),
-  otherCompany.extend({ notIssued }),
+  otherCompany.extend({ notIssued, fic: link.optional() }),
 ])
 export type FicDocument = z.infer<typeof ficDocumentSchema>
 
@@ -87,6 +89,8 @@ export type FicDocument = z.infer<typeof ficDocumentSchema>
 export const ficSendSchema = z.discriminatedUnion("state", [
   // `saved: false`: SDI has it, but the app couldn't record that.
   z.object({ state: z.literal("sent"), fic: link, saved: z.boolean().optional() }),
+  // It had already gone: nothing was sent now.
+  z.object({ state: z.literal("already_sent"), fic: link }),
   otherCompany,
   z.object({ state: z.literal("failed"), messages: z.array(z.string()) }),
   z.object({ state: z.literal("vat_mismatch"), vatMismatch }),

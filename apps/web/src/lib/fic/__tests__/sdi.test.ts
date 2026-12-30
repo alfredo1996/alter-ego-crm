@@ -1,7 +1,7 @@
 import { createTranslator } from "next-intl"
 import { describe, expect, it } from "vitest"
 
-import { notIssued, sdiLabel, sdiStatus, sdiToRead } from "@/lib/fic/sdi"
+import { notIssued, sdiLabel, sdiStatus, sdiToRead, wentToSdi } from "@/lib/fic/sdi"
 import en from "@/messages/en.json"
 import it_ from "@/messages/it.json"
 
@@ -110,4 +110,14 @@ describe("sdiToRead", () => {
     const fifty = Array.from({ length: 50 }, (_, n) => invoice(`i${n}`, { sentAt: ago(1000 - n) }))
     expect(ids(fifty)).toEqual(Array.from({ length: 40 }, (_, n) => `i${49 - n}`))
   })
+})
+
+describe("wentToSdi", () => {
+  it.each(["attempt", "pending", "processing", "sent", "not_delivered", "discarded", "accepted", "manual_accepted", "rejected", "manual_rejected", "no_response"])(
+    "says %s went",
+    (status) => expect(wentToSdi(status)).toBe(true),
+  )
+  it.each(["not_sent", "error", "missing", "brand_new", "unknown", "toString", "", null, undefined])("says %s did not", (status) =>
+    expect(wentToSdi(status)).toBe(false),
+  )
 })
