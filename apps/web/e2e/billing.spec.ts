@@ -753,9 +753,9 @@ test.describe("Invoice to Fatture in Cloud", () => {
     await dialog.getByRole("button", { name: "Send to SDI" }).click()
 
     await expect(dialog).toBeHidden()
-    await expect(page.getByText("F16 was already sent to SDI. Nothing was sent now.", { exact: true })).toBeVisible()
+    await expect(page.getByText("Fatture in Cloud had already sent F16, or was sending it. Nothing was sent now.", { exact: true })).toBeVisible()
     const block = page.getByRole("dialog", { name: "Invoice F16" }).getByRole("region", { name: "Fatture in Cloud" })
-    await expect(block.getByText("Fatture in Cloud says it was already sent to SDI. Noticed here on 31 Dec 2026.")).toBeVisible()
+    await expect(block.getByText("Fatture in Cloud had already sent it, or was sending it, when the app looked on 31 Dec 2026.")).toBeVisible()
     await expect(block.getByText("SDI · Sent", { exact: true })).toBeVisible()
     await expect(block.getByRole("button", { name: "Send to SDI" })).toHaveCount(0)
   })

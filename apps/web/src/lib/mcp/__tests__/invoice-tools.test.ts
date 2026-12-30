@@ -70,6 +70,13 @@ describe("an invoice in Fatture in Cloud", () => {
     expect(JSON.parse(text).invoices[0].sdi).toMatchObject({ status: words, sentAt: null })
   })
 
+  it("lists a sent one with the day the app sent it", async () => {
+    const sentAt = new Date("2026-12-20T11:00:00.000Z")
+    await db().setInvoiceFic(USER, id, { documentId: 901, companyId: 1, createdAt: new Date("2026-12-01T11:00:00.000Z"), sentAt })
+    const { text } = await call("list_invoices", {})
+    expect(JSON.parse(text).invoices[0].sdi).toMatchObject({ sentAt: "2026-12-20" })
+  })
+
   it("can still be marked paid", async () => {
     expect((await call("mark_invoice_paid", { invoice: "14", paidDate: "2027-01-20" })).isError).toBe(false)
     expect((await call("update_invoice", { invoice: "14", paidDate: null, confirm: true })).isError).toBe(false)

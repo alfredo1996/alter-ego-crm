@@ -124,6 +124,10 @@ const rejection = z.object({ data: z.object({ reason: text, code: text, date: te
 export const ficAboutOne = (error: unknown) =>
   error instanceof FicError && !(error instanceof FicRateLimitError) && !(error instanceof FicRefusedError) && error.status !== null && error.status < 500
 
+/** A write with no answer, a server error or one we can't read: it may have happened all the same. */
+export const ficUnanswered = (error: unknown) =>
+  error instanceof FicError && !(error instanceof FicRefusedError) && (error.status === null || error.status < 400 || error.status >= 500)
+
 /** Why SDI rejected it. Nulls when Fatture in Cloud has no reason to give: the status is worth storing all the same. */
 export async function ficRejection(companyId: number, documentId: number) {
   try {
@@ -138,7 +142,7 @@ export async function ficRejection(companyId: number, documentId: number) {
 
 /** The e-invoice to SDI; a dry run does every check and sends nothing. */
 export async function ficSendEInvoice(companyId: number, documentId: number, dryRun: boolean): Promise<void> {
-  await ficFetch(`/c/${companyId}/issued_documents/${documentId}/e_invoice/send`, z.unknown(), post({ data: {}, options: { dry_run: dryRun } }))
+  await ficFetch(`/c/${companyId}/issued_documents/${documentId}/e_invoice/send`, z.object({}), post({ data: {}, options: { dry_run: dryRun } }))
 }
 
 const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })

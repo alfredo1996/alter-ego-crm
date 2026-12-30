@@ -78,10 +78,10 @@ export const ficDocumentSchema = z.discriminatedUnion("state", [
     number: z.string().nullable().default(null),
     date: z.string().nullable().default(null),
     notIssued,
-    // The link, when this read found it had already gone to SDI.
+    // The link, when it has already gone to SDI: as stored, or as this read found.
     fic: link.optional(),
   }),
-  otherCompany.extend({ notIssued }),
+  otherCompany.extend({ notIssued, fic: link.optional() }),
 ])
 export type FicDocument = z.infer<typeof ficDocumentSchema>
 

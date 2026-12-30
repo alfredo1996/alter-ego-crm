@@ -113,8 +113,30 @@ export async function ficSdi(companyId: number, documentId: number, status: stri
   return { status, ...why, checkedAt: new Date() }
 }
 
-/** The link to store for a document that went to SDI without the app recording it, or null when there is none. */
-export async function ficNoticedSend(companyId: number, fic: InvoiceFic, status: string | null | undefined): Promise<InvoiceFic | null> {
+/**
+ * Records a send the app only noticed: the document went to SDI and the link has no day. Gives the link as it
+ * now stands, or null when there is nothing to notice. The document went, so nothing that fails here hides it.
+ */
+export async function ficNotice(userId: string, invoiceId: string, companyId: number, fic: InvoiceFic, status: string | null | undefined): Promise<InvoiceFic | null> {
   if (fic.sentAt || !wentToSdi(status)) return null
-  return { ...fic, sentAt: new Date(), noticed: true, sdi: await ficSdi(companyId, fic.documentId, status!) }
+  // SDI's reason is a second call: without it the status is stored all the same, and the refresh reads it again.
+  const sdi = await ficSdi(companyId, fic.documentId, status!).catch((error: unknown) => {
+    if (!(error instanceof FicError)) throw error
+    return { status: status!, reason: null, code: null, date: null, checkedAt: new Date() }
+  })
+  const noticed: InvoiceFic = { ...fic, sentAt: new Date(), noticed: true, sdi }
+  try {
+    const db = getServerDb()
+    // ponytail: the app's own send can still land between this read and the write; a transaction if that shows.
+    const now = (await db.getInvoices(userId)).find((i) => i.id === invoiceId)?.fic
+    // Unlinked or linked to another document meanwhile: nothing is written there. The one read did go, so it is
+    // still said: a send must not follow.
+    if (now?.documentId !== fic.documentId) return noticed
+    // The app's own send got there first: its day stands.
+    if (now.sentAt) return now
+    await db.setInvoiceFic(userId, invoiceId, noticed)
+  } catch (error) {
+    console.error("[fic] send not stored", error instanceof Error ? error.name : typeof error)
+  }
+  return noticed
 }

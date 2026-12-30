@@ -45,7 +45,7 @@ function FicProblem({ error, kind }: { error: Error; kind: Kind }) {
   else if (body?.error === "unreachable") text = t("invoices.fic.errors.unreachable")
   else if (body?.error === "maybe_created") text = t("invoices.fic.errors.maybeCreated", { kind })
   else if (body?.error === "already_created") text = t("invoices.fic.errors.alreadyCreated", { kind })
-  else if (body?.error === "already_sent") text = t("invoices.fic.errors.alreadySent", { kind })
+  else if (body?.error === "maybe_sent") text = t("invoices.fic.errors.maybeSent", { kind })
   else text = t("invoices.fic.errors.generic")
   return <p role="alert" className="text-sm text-destructive">{text}</p>
 }
@@ -227,6 +227,12 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
   // A credit note has none: its total is said without one.
   const due = credit ? null : (invoice.dueDate ?? (created ? new Date(`${created.date}T00:00:00`) : null))
   const unsaved = send.data?.state === "sent" && send.data.saved === false
+  // It may have gone: said, and no second send, until the dialog is opened again.
+  const maybeSent = send.error instanceof FicCallError && send.error.body.error === "maybe_sent"
+  // A running create or send can't be left, so it can't be started twice.
+  const close = () => {
+    if (!create.isPending && !send.isPending) onClose()
+  }
 
   const sendNow = () =>
     send.mutate(undefined, {
@@ -245,7 +251,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
   )
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent size="xl" className="max-h-[92dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("invoices.fic.send")}</DialogTitle>
@@ -283,8 +289,8 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
               )}
             </dl>
             {unsaved && <p role="alert" className="text-destructive">{t("invoices.fic.sentUnsaved")}</p>}
-            {noReference && <p role="alert" className="text-destructive">{t("invoices.fic.noReference")}</p>}
-            {sendable && !unsaved && (
+            {noReference && !maybeSent && <p role="alert" className="text-destructive">{t("invoices.fic.noReference")}</p>}
+            {(sendable || maybeSent) && !unsaved && (
               <>
                 <p className="flex gap-2">
                   <AlertTriangle aria-hidden className="size-4 shrink-0" />
@@ -302,9 +308,9 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
                   </div>
                 )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>
-                  <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("invoices.fic.notNow")}</Button>
-                  <Button type="button" size="lg" disabled={send.isPending || held} onClick={sendNow}>
+                  {!maybeSent && <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>}
+                  <Button type="button" variant="outline" size="lg" disabled={send.isPending} onClick={close}>{t("invoices.fic.notNow")}</Button>
+                  <Button type="button" size="lg" disabled={send.isPending || held || maybeSent} onClick={sendNow}>
                     {send.isPending ? t("invoices.fic.sending") : t("invoices.fic.sendSdi")}
                   </Button>
                 </div>
@@ -323,7 +329,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
             error={create.error}
             errorFor={create.variables?.corrects?.invoiceId}
             onRetry={() => create.reset()}
-            onClose={onClose}
+            onClose={close}
             onCreate={(body, rate) =>
               create.mutate(body, { onSuccess: (result) => result.state === "created" && setCreated({ ...result, rate, date: body.date }) })
             }
@@ -597,7 +603,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
       {error && !nothing && <FicProblem error={error} kind={kind} />}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint", { kind })}</p>
-        <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.cancel")}</Button>
+        <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onClose}>{t("kit.cancel")}</Button>
         <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued || !!refused || unconfirmed} onClick={submit}>
           {pending ? t("invoices.fic.creating") : t("invoices.fic.create")}
         </Button>

@@ -54,7 +54,7 @@ Apri una fattura e cerca **Fatture in Cloud** nel suo pannello.
 
 1. **Invia a Fatture in Cloud** apre un riepilogo: il cliente trovato lì per partita IVA, la data, una riga per contratto, il tipo di IVA e il pagamento. Non viene ancora scritto nulla.
 2. **Crea in Fatture in Cloud** crea la fattura elettronica ed esegue i controlli senza inviarla. Il numero lo assegna Fatture in Cloud, e l'app lo scrive sulla fattura.
-3. **Invia allo SDI** la invia. Non si può ritirare: un errore si corregge con una nota di credito. Se era già stata inviata dal sito di Fatture in Cloud, o da una pressione precedente rimasta senza risposta, l'apertura del pannello o il pulsante lo registrano e non inviano nulla; non viene mostrata la data di invio, solo il giorno in cui l'app se n'è accorta.
+3. **Invia allo SDI** la invia. Non si può ritirare: un errore si corregge con una nota di credito. Se Fatture in Cloud la dà già come inviata, o in corso di invio, l'apertura del pannello o il pulsante lo registrano e non inviano nulla; il pannello mostra allora il giorno in cui l'app se n'è accorta, non quello dell'invio. Se un invio resta senza risposta, l'app lo dice: controlla in Fatture in Cloud prima di riprovare.
 
 Il cliente deve già esistere in Fatture in Cloud, con la stessa partita IVA, l'indirizzo e il codice SDI o la PEC: l'app non lo crea mai. Se due clienti lì hanno quella partita IVA, l'app li nomina e si ferma finché non li unisci. Se serve il bollo o una ritenuta, aggiungili in Fatture in Cloud prima di inviare. Se la fattura non ha una scadenza, l'unica rata scade alla data fattura.
 
@@ -74,15 +74,15 @@ Fatture in Cloud non documenta come tratta gli importi e la numerazione di una n
 
 ## Cosa ha detto lo SDI
 
-Aprendo **Fatture**, o il pannello di una fattura inviata, l'app legge da Fatture in Cloud cosa ha detto lo SDI di ogni fattura inviata da qui, e lo conserva sulla fattura. Sotto lo stato di pagamento di ogni fattura un'etichetta lo dice a parole:
+Aprendo **Fatture**, o il pannello di una fattura inviata, l'app legge da Fatture in Cloud cosa ha detto lo SDI di ogni fattura inviata da qui, o rilevata come inviata, e lo conserva sulla fattura. Sotto lo stato di pagamento di ogni fattura un'etichetta lo dice a parole:
 
-- **SDI · In attesa dello SDI**, **SDI · Inviata** con la data in cui è stata inviata da qui, o **SDI · Non consegnata: nel cassetto fiscale del cliente**.
+- **SDI · In attesa dello SDI**, **SDI · Inviata** con la data in cui è stata inviata da qui (senza data per una solo rilevata), o **SDI · Non consegnata: nel cassetto fiscale del cliente**.
 - **Scartata dallo SDI · correggila in Fatture in Cloud**: il pannello mostra il codice e il motivo dello SDI. Correggi la fattura lì e inviala di nuovo da lì; l'etichetta si aggiorna.
 - **SDI · Accettata dal cliente**, **SDI · Rifiutata dal cliente · correggila in Fatture in Cloud** o **SDI · Nessuna risposta dal cliente · chiedi al cliente**.
 - **SDI · Errore · inviala di nuovo da Fatture in Cloud** o **SDI · Fattura mancante · controllala in Fatture in Cloud**.
 - **Non inviata** per una creata lì ma non inviata, e **Registrata a mano, non inviata da qui** per le altre.
 
-Una non consegnata o accettata non viene riletta, una inviata viene riletta fino a 15 giorni dopo l'invio, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture: quella con il pannello aperto, poi quelle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
+Una non consegnata o accettata non viene riletta, una inviata viene riletta fino a 15 giorni dal giorno in cui è stata inviata o rilevata, e una letta negli ultimi 5 minuti viene saltata. Un'apertura legge al massimo 40 fatture: quella con il pannello aperto, poi quelle inviate più di recente. Quando Fatture in Cloud non è raggiungibile, resta l'ultimo stato e una riga dice a quando risale. La risposta dello SDI non cambia il pagamento: restano **Segna come pagata** e **Controlla saldo**.
 
 ## Cosa è bloccato
 

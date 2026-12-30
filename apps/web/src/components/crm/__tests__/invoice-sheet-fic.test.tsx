@@ -32,7 +32,8 @@ vi.mock("@/lib/backend", () => ({
     files: { download: async ({ path }: { path: string }) => ({ arrayBuffer: async () => new TextEncoder().encode(stored[path]).buffer }) },
   }),
 }))
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken: async () => "id-token" }) }))
+const getIdToken = vi.fn(async () => "id-token")
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ getIdToken }) }))
 
 const ready = {
   state: "ready",
@@ -48,6 +49,7 @@ let answers: Record<string, unknown>
 const calls: string[] = []
 beforeEach(() => {
   calls.length = 0
+  getIdToken.mockReset().mockResolvedValue("id-token")
   failing = {}
   waiting = {}
   localStorage.clear()
@@ -234,7 +236,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
   })
 
   const noticedSdi = { status: "sent", reason: null, code: null, date: null, checkedAt: at }
-  const noticedLine = /^Fatture in Cloud says it was already sent to SDI\. Noticed here on 31 Dec 2026\.$/
+  const noticedLine = /^Fatture in Cloud had already sent it, or was sending it, when the app looked on 31 Dec 2026\.$/
 
   it("says of a send it only noticed when it noticed, with no sending day and no Send", async () => {
     const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, noticed: true, sdi: noticedSdi } })
@@ -265,7 +267,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } })
     await click("Send to SDI", block)
     await click("Send to SDI", await dialog())
-    expect(await screen.findByText("14 was already sent to SDI. Nothing was sent now.")).toBeInTheDocument()
+    expect(await screen.findByText("Fatture in Cloud had already sent 14, or was sending it. Nothing was sent now.")).toBeInTheDocument()
     expect(await within(block).findByText(noticedLine)).toBeInTheDocument()
     expect(screen.queryByRole("dialog", { name: "Send to Fatture in Cloud" })).toBeNull()
   })
@@ -291,6 +293,150 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     await click("Cancel", review)
     await click("Send to Fatture in Cloud", block)
     expect(await within(await dialog()).findByRole("button", { name: "Create in Fatture in Cloud" })).toBeEnabled()
+  })
+
+  const sends = () => calls.filter((c) => c.endsWith("/send"))
+  const notSent = { number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } }
+  /** A request that answers only when `release` is called. */
+  const hold = (key: string) => {
+    let release = () => {}
+    waiting[key] = new Promise<void>((resolve) => (release = resolve))
+    return () => release()
+  }
+  async function confirmSend() {
+    const block = await open(notSent)
+    await click("Send to SDI", block)
+    return { block, box: await dialog() }
+  }
+  function leave(box: HTMLElement) {
+    fireEvent.keyDown(box, { key: "Escape" })
+    fireEvent.click(within(box).getByRole("button", { name: "Close" }))
+  }
+
+  it("can't be left while a send is running", async () => {
+    const release = hold("send")
+    const { box } = await confirmSend()
+    await click("Send to SDI", box)
+    const notNow = within(box).getByRole("button", { name: "Not Now" })
+    await vi.waitFor(() => expect(notNow).toBeDisabled())
+    expect(within(box).getByRole("button", { name: "Sending..." })).toBeDisabled()
+    fireEvent.click(notNow)
+    leave(box)
+    expect(screen.getByRole("dialog", { name: "Send to Fatture in Cloud" })).toBeInTheDocument()
+    expect(sends()).toHaveLength(1)
+    await act(async () => release())
+  })
+
+  it("can't be left while a create is running", async () => {
+    const release = hold("create")
+    await click("Send to Fatture in Cloud", await open())
+    const box = await dialog()
+    await click("Create in Fatture in Cloud", box)
+    const cancel = within(box).getByRole("button", { name: "Cancel" })
+    await vi.waitFor(() => expect(cancel).toBeDisabled())
+    expect(within(box).getByRole("button", { name: "Creating..." })).toBeDisabled()
+    fireEvent.click(cancel)
+    leave(box)
+    expect(screen.getByRole("dialog", { name: "Send to Fatture in Cloud" })).toBeInTheDocument()
+    expect(creates()).toHaveLength(1)
+    await act(async () => release())
+  })
+
+  it("fails a send with no connection at once, and never sends it later", async () => {
+    const { box } = await confirmSend()
+    act(() => onlineManager.setOnline(false))
+    try {
+      waiting.send = Promise.reject(new TypeError("Failed to fetch"))
+      waiting.send.catch(() => {})
+      await click("Send to SDI", box)
+      expect(await within(box).findByRole("alert")).toHaveTextContent("didn't confirm the sending")
+      delete waiting.send
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    await act(async () => {})
+    expect(sends()).toHaveLength(1)
+  })
+
+  const maybeSent = "Fatture in Cloud didn't confirm the sending. Check there before trying again: the invoice may have gone to SDI."
+
+  it.each([
+    ["the route says it may have gone", () => { answers.send = { error: "maybe_sent" }; failing.send = 502 }],
+    ["the fetch fails", () => { waiting.send = Promise.reject(new TypeError("Failed to fetch")); waiting.send.catch(() => {}) }],
+  ])("says so and offers no second send when %s, reading the document again", async (_name, lose) => {
+    lose()
+    const { block, box } = await confirmSend()
+    const reads = () => calls.filter((c) => c === "GET /api/fic/invoices/i1").length
+    const before = reads()
+    await click("Send to SDI", box)
+    expect(await within(box).findByRole("alert")).toHaveTextContent(maybeSent)
+    expect(within(box).queryByText("Not now keeps it in Fatture in Cloud, unsent.")).toBeNull()
+    const button = within(box).getByRole("button", { name: "Send to SDI" })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(sends()).toHaveLength(1)
+    await vi.waitFor(() => expect(reads()).toBe(before + 1))
+    await click("Not Now", box)
+    await click("Send to SDI", block)
+    expect(within(await dialog()).getByRole("button", { name: "Send to SDI" })).toBeEnabled()
+  })
+
+  it.each([
+    ["had gone", { state: "linked", url: null, vatMismatch: null, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true } }],
+    ["was deleted there", { state: "gone" }],
+  ])("keeps saying it may have gone when the read finds it %s", async (_name, found) => {
+    answers.send = { error: "maybe_sent" }
+    failing.send = 502
+    const { block, box } = await confirmSend()
+    answers.i1 = found
+    await click("Send to SDI", box)
+    await within(block).findByText(found.state === "gone" ? /^Not sent yet\./ : noticedLine)
+    expect(within(box).getByRole("alert")).toHaveTextContent(maybeSent)
+    expect(within(box).getByRole("button", { name: "Send to SDI" })).toBeDisabled()
+  })
+
+  it.each(["create", "send"])("says nothing may have happened when no sign-in token could be had for the %s", async (step) => {
+    if (step === "send") {
+      const { box } = await confirmSend()
+      getIdToken.mockRejectedValueOnce(new Error("auth/network-request-failed"))
+      await click("Send to SDI", box)
+      expect(await within(box).findByRole("alert")).toHaveTextContent("Something went wrong")
+      expect(within(box).getByRole("button", { name: "Send to SDI" })).toBeEnabled()
+      return
+    }
+    await click("Send to Fatture in Cloud", await open())
+    const box = await dialog()
+    await within(box).findByRole("button", { name: "Create in Fatture in Cloud" })
+    getIdToken.mockRejectedValueOnce(new Error("auth/network-request-failed"))
+    await click("Create in Fatture in Cloud", box)
+    expect(await within(box).findByRole("alert")).toHaveTextContent("Something went wrong")
+    expect(within(box).getByRole("button", { name: "Create in Fatture in Cloud" })).toBeEnabled()
+  })
+
+  it("reads the invoices again after a create that may have happened, and still offers none", async () => {
+    answers.create = { error: "maybe_created" }
+    failing.create = 502
+    const client = newClient()
+    const block = await open({}, client)
+    await click("Send to Fatture in Cloud", block)
+    const box = await dialog()
+    await within(box).findByRole("button", { name: "Create in Fatture in Cloud" })
+    // The link was stored: the list comes back with it.
+    data.getInvoices = [{ ...invoice, ...notSent }]
+    await click("Create in Fatture in Cloud", box)
+    expect(await within(block).findByText("In Fatture in Cloud, not sent.")).toBeInTheDocument()
+    expect(within(box).getByText(/it may have been created/)).toBeInTheDocument()
+    expect(within(box).getByRole("button", { name: "Create in Fatture in Cloud" })).toBeDisabled()
+  })
+
+  it("keeps the newer SDI status on screen when the document's answer carries an older one", async () => {
+    const older = { ...noticedSdi, status: "attempt", checkedAt: at.toISOString() }
+    const release = hold("i1")
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, sdi: { ...noticedSdi, checkedAt: at } } })
+    answers.i1 = { state: "linked", url: "https://fic.test/d", vatMismatch: null, fic: { ...link, sentAt: at.toISOString(), sdi: older } }
+    await act(async () => release())
+    await within(block).findByRole("link", { name: "View PDF" })
+    expect(within(block).getByText("SDI · Sent 31 Dec")).toBeInTheDocument()
   })
 
   it("keeps Create on when the route says Fatture in Cloud couldn't be reached", async () => {
