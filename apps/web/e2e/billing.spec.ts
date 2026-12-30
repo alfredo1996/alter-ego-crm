@@ -664,10 +664,10 @@ test.describe("Invoice to Fatture in Cloud", () => {
       }
       if (pathname.endsWith("/create")) {
         invoiceId = pathname.split("/").at(-2)!
-        return route.fulfill({ json: { state: "created", fic: link, number: "F14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null } })
+        return route.fulfill({ json: { state: "created", fic: link, number: "F14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, amountMismatch: [] } })
       }
       if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } } })
-      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", amountMismatch: [] } })
     })
     await signIn(page)
 
@@ -737,9 +737,9 @@ test.describe("Invoice to Fatture in Cloud", () => {
           },
         })
       }
-      if (pathname.endsWith("/create")) return route.fulfill({ json: { state: "created", fic: link, number: "F16", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null } })
+      if (pathname.endsWith("/create")) return route.fulfill({ json: { state: "created", fic: link, number: "F16", url: "https://fic.test/d", checks: { passed: true, messages: [] }, amountMismatch: [] } })
       if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "already_sent", fic: noticed } })
-      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", amountMismatch: [] } })
     })
     await signIn(page)
 
@@ -787,11 +787,11 @@ test.describe("Invoice to Fatture in Cloud", () => {
         creditId = pathname.split("/").at(-2)!
         body = route.request().postDataJSON()
         return route.fulfill({
-          json: { state: "created", fic: link, number: "F15", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null, corrects: { number: "F14", date: "2026-11-30" } },
+          json: { state: "created", fic: link, number: "F15", url: "https://fic.test/d", checks: { passed: true, messages: [] }, amountMismatch: [], corrects: { number: "F14", date: "2026-11-30" } },
         })
       }
       if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "sent", fic: sentFic } })
-      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", amountMismatch: [] } })
     })
     await signIn(page)
 

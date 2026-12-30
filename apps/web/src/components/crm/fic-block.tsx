@@ -22,7 +22,7 @@ import { invoiceLines, matchVatType, periodWords, positive } from "@/lib/fic/inv
 import { eurCents, invoiceTotal, type ClientBilling } from "@/lib/invoices"
 
 import type { Client, Invoice } from "@/types"
-import type { FicCreated, FicOptions, FicVatMismatch } from "@/types/fic"
+import type { FicCreated, FicOptions, FicAmountMismatch } from "@/types/fic"
 
 /** The last method and account picked, on this device. */
 const PAYMENT_KEY = "fic.payment"
@@ -74,13 +74,17 @@ function DocumentLinks({ url, number }: { url: string | null | undefined; number
   )
 }
 
-function Mismatch({ value }: { value: NonNullable<FicVatMismatch> }) {
+/** One line for each amount that differs. */
+function Mismatch({ value }: { value: FicAmountMismatch }) {
   const t = useTranslations()
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {t("invoices.fic.mismatch", { recorded: eurCents(value.recorded), fic: value.fic === null ? t("invoices.fic.noVat") : eurCents(value.fic) })}
+  return value.map(({ what, recorded, fic }) => (
+    <p key={what} role="alert" className="text-sm text-destructive">
+      {t(what === "net" ? "invoices.fic.netMismatch" : "invoices.fic.mismatch", {
+        recorded: eurCents(recorded),
+        fic: fic === null ? t(what === "net" ? "invoices.fic.noNet" : "invoices.fic.noVat") : eurCents(fic),
+      })}
     </p>
-  )
+  ))
 }
 
 type Props = {
@@ -167,11 +171,11 @@ export function FicBlock(props: Props) {
         <p className="text-sm">{t("invoices.fic.created")}</p>
         {elsewhere && otherCompany}
         {document.error && <FicProblem error={document.error} kind={kind} />}
-        {linked?.vatMismatch && <Mismatch value={linked.vatMismatch} />}
+        {linked && <Mismatch value={linked.amountMismatch} />}
         {kind === "credit" && linked && !linked.corrects ? (
           <p role="alert" className="text-sm text-destructive">{t("invoices.fic.noReference")}</p>
         ) : (
-          linked && !linked.vatMismatch && button("confirm", t("invoices.fic.sendSdi"))
+          linked?.amountMismatch.length === 0 && button("confirm", t("invoices.fic.sendSdi"))
         )}
         <DocumentLinks url={linked?.url} number={invoice.number} />
       </>
@@ -221,7 +225,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
   const total = eurCents(invoiceTotal({ ...invoice, amount, vat }))
   const corrects = created ? created.corrects : linkedCorrects
   const noReference = credit && !corrects
-  const sendable = !noReference && (created ? created.checks.passed && !created.vatMismatch : step === "confirm")
+  const sendable = !noReference && (created ? created.checks.passed && created.amountMismatch.length === 0 : step === "confirm")
   const held = send.data?.state === "no_reference" || send.data?.state === "nothing_to_credit"
   // With no due date recorded, the instalment of the one just created falls on its own date.
   // A credit note has none: its total is said without one.
@@ -267,12 +271,12 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
                 {sendable ? <Check aria-hidden className="size-4 shrink-0" /> : <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />}
                 <div className="flex flex-col gap-1">
                   <p className="font-medium">
-                    {t(!created.checks.passed ? "invoices.fic.failed" : created.vatMismatch ? "invoices.fic.createdMismatch" : "invoices.fic.passed", { number: created.number, kind })}
+                    {t(!created.checks.passed ? "invoices.fic.failed" : created.amountMismatch.length ? "invoices.fic.createdMismatch" : "invoices.fic.passed", { number: created.number, kind })}
                   </p>
                   {created.checks.messages.map((m) => (
                     <p key={m} className="text-destructive">{m}</p>
                   ))}
-                  {created.vatMismatch && <Mismatch value={created.vatMismatch} />}
+                  <Mismatch value={created.amountMismatch} />
                   <DocumentLinks url={created.url} number={created.number} />
                 </div>
               </div>
@@ -298,7 +302,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
                 </p>
                 {send.error && <FicProblem error={send.error} kind={kind} />}
                 {send.data?.state === "failed" && send.data.messages.map((m) => <p key={m} role="alert" className="text-destructive">{m}</p>)}
-                {send.data?.state === "vat_mismatch" && send.data.vatMismatch && <Mismatch value={send.data.vatMismatch} />}
+                {send.data?.state === "amount_mismatch" && <Mismatch value={send.data.amountMismatch} />}
                 {send.data?.state === "other_company" && <p role="alert" className="text-destructive">{t("invoices.fic.otherCompany", { kind })}</p>}
                 {send.data?.state === "gone" && <p role="alert" className="text-destructive">{t("invoices.fic.goneError", { kind })}</p>}
                 {send.data?.state === "no_reference" && <p role="alert" className="text-destructive">{t("invoices.fic.noReference")}</p>}

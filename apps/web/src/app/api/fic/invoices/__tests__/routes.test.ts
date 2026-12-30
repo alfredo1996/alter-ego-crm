@@ -19,6 +19,10 @@ vi.mock("@/lib/owner-uid", () => ({ isOwner: (uid: string) => uid === "owner" })
 const fic = {
   clients: [] as Record<string, unknown>[],
   vat: 22,
+  /** The net the document computed; null: its answer has none. */
+  net: 100 as number | null,
+  /** What else document 901 says of itself. */
+  extra: {},
   dryRun: null as null | [number, unknown],
   createStatus: null as null | [number, unknown],
   gone: false,
@@ -42,7 +46,7 @@ const fic = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 // As the real one, the document keeps the `ei_data` it was posted.
 const posted = () => fic.posts.find((p) => p.path === "issued_documents")?.body.data.ei_data
-const document = () => ({ data: { id: 901, number: 14, numeration: "", amount_vat: fic.vat, url: "https://fic.test/doc.pdf", ei_status: fic.live, ...(!fic.noReference && { ei_data: posted() }) } })
+const document = () => ({ data: { id: 901, number: 14, numeration: "", amount_vat: fic.vat, ...(fic.net !== null && { amount_net: fic.net }), ...fic.extra, url: "https://fic.test/doc.pdf", ei_status: fic.live, ...(!fic.noReference && { ei_data: posted() }) } })
 
 async function ficApi(input: string, init: RequestInit = {}): Promise<Response> {
   const { pathname, searchParams } = new URL(input)
@@ -95,7 +99,7 @@ const db = () => getBackend().db
 
 beforeEach(async () => {
   __resetMockState()
-  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null, documents: {}, noReference: false, live: null, sendAnswer: undefined })
+  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, net: 100, extra: {}, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null, documents: {}, noReference: false, live: null, sendAnswer: undefined })
   verifyIdToken.mockReset().mockResolvedValue({ uid: userId })
   vi.stubGlobal("fetch", vi.fn(ficApi))
   vi.stubEnv("FIC_ACCESS_TOKEN", "a/synthetic-token")
@@ -155,7 +159,7 @@ describe("the Fatture in Cloud invoice routes", () => {
 
   it("create without a number, write back the one given, and run the checks only", async () => {
     const res = await doCreate()
-    expect(res).toMatchObject({ status: 200, state: "created", number: "14", url: "https://fic.test/doc.pdf", checks: { passed: true, messages: [] }, vatMismatch: null })
+    expect(res).toMatchObject({ status: 200, state: "created", number: "14", url: "https://fic.test/doc.pdf", checks: { passed: true, messages: [] }, amountMismatch: [] })
     expect(fic.posts[0].body.data).not.toHaveProperty("number")
     expect(fic.posts[0].body.data).toMatchObject({
       entity: { id: 54, name: "Nordwind", ei_code: "ABC1234" },
@@ -176,15 +180,36 @@ describe("the Fatture in Cloud invoice routes", () => {
     expect(sends()).toHaveLength(1)
   })
 
+  const net = (fic: number | null) => ({ what: "net", recorded: 100, fic })
+  const vat = (fic: number) => ({ what: "vat", recorded: 22, fic })
   it.each([
-    [22.02, { recorded: 22, fic: 22.02 }],
-    [22.01, null],
-  ])("show a VAT of %s against 22 and send accordingly", async (vat, mismatch) => {
-    fic.vat = vat
-    expect((await doCreate()).vatMismatch).toEqual(mismatch)
-    expect((await doRead()).vatMismatch).toEqual(mismatch)
-    expect((await doSend()).state).toBe(mismatch ? "vat_mismatch" : "sent")
-    expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(mismatch ? 0 : 1)
+    ["a VAT two cents off", { vat: 22.02 }, [vat(22.02)]],
+    ["a VAT one cent off", { vat: 22.01 }, []],
+    ["a net one cent over", { net: 100.01 }, []],
+    ["a net one cent under", { net: 99.99 }, []],
+    ["a net two cents over", { net: 100.02 }, [net(100.02)]],
+    ["a net two cents under", { net: 99.98 }, [net(99.98)]],
+    ["no net", { net: null }, [net(null)]],
+    ["both off", { net: 150, vat: 33 }, [net(150), vat(33)]],
+    ["a stamp duty and other totals", { extra: { stamp_duty: 2, amount_gross: 124, amount_due: 104 } }, []],
+  ])("show %s and send accordingly", async (_name, there, mismatch) => {
+    Object.assign(fic, there)
+    expect((await doCreate()).amountMismatch).toEqual(mismatch)
+    expect((await doRead()).amountMismatch).toEqual(mismatch)
+    expect((await doSend()).state).toBe(mismatch.length ? "amount_mismatch" : "sent")
+    expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(mismatch.length ? 0 : 1)
+  })
+
+  it("hold an invoice with no VAT whose net was changed there", async () => {
+    const row = await db().createInvoice(userId, { clientId: (await stored()).clientId!, number: "Z1", yearMonth: "2026-12", amount: 1000, vat: 0 })
+    Object.assign(fic, { vat: 0, net: 1500 })
+    const mismatch = [{ what: "net", recorded: 1000, fic: 1500 }]
+    const made = await doCreate({ ...review, lines: [{ name: "Consulting", net: 1000 }] }, row.id)
+    const sent = await answer(await send(request({}), params(row.id)))
+    expect(sends().filter((p) => !p.body.options?.dry_run)).toEqual([])
+    expect(sent).toEqual({ status: 200, state: "amount_mismatch", amountMismatch: mismatch })
+    expect(made.amountMismatch).toEqual(mismatch)
+    expect((await answer(await read(request(), params(row.id)))).amountMismatch).toEqual(mismatch)
   })
 
   it("send only what was created, once", async () => {
@@ -466,7 +491,7 @@ describe("a credit note", () => {
   /** The corrected invoice, linked: document 800 there. */
   const linked = async (over: Record<string, unknown> = {}, sentAt: Date | null = new Date()) => {
     await getServerDb().setInvoiceFic(userId, invoiceId, { documentId: 800, companyId: 1, createdAt: new Date(), sentAt })
-    fic.documents["800"] = { id: 800, number: 14, amount_vat: 22, date: "2026-12-15", ei_status: "sent", ...over }
+    fic.documents["800"] = { id: 800, number: 14, amount_net: 100, amount_vat: 22, date: "2026-12-15", ei_status: "sent", ...over }
   }
   const nothingMade = async () => {
     expect(fic.posts).toEqual([])
@@ -475,7 +500,7 @@ describe("a credit note", () => {
 
   it("goes as positive amounts with the invoice it corrects, is linked, checked and sent", async () => {
     const res = await issue()
-    expect(res).toMatchObject({ state: "created", number: "14", corrects: { number: "14/2026", date: "2026-11-30" }, vatMismatch: null })
+    expect(res).toMatchObject({ state: "created", number: "14", corrects: { number: "14/2026", date: "2026-11-30" }, amountMismatch: [] })
     expect(fic.posts[0].body.data).toMatchObject({
       type: "credit_note",
       ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" },
@@ -485,8 +510,8 @@ describe("a credit note", () => {
     expect(sends().map((p) => p.body.options)).toEqual([{ dry_run: true }])
     expect(await creditStored()).toMatchObject({ number: "14", amount: -100, fic: { documentId: 901 } })
     // Read again after a reload: the reference comes from the document, whatever the sign of its VAT there.
-    fic.documents["901"] = { id: 901, number: 14, amount_vat: -22, date: "2027-01-08", ei_status: "not_sent", ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" } }
-    expect(await creditRead()).toMatchObject({ state: "linked", vatMismatch: null, corrects: { number: "14/2026", date: "2026-11-30" } })
+    fic.documents["901"] = { id: 901, number: 14, amount_net: -100, amount_vat: -22, date: "2027-01-08", ei_status: "not_sent", ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" } }
+    expect(await creditRead()).toMatchObject({ state: "linked", amountMismatch: [], corrects: { number: "14/2026", date: "2026-11-30" } })
     expect((await answer(await send(request({}), params(creditId)))).state).toBe("sent")
     expect((await creditStored()).fic?.sentAt).toBeInstanceOf(Date)
     await refresh(request({ invoiceId: creditId }))
@@ -603,8 +628,18 @@ describe("a credit note", () => {
     await linked({ date: theirs, ei_data: { invoice_number: "7", invoice_date: theirs } })
     expect((await doRead()).date).toBe(day)
     await issue(body("2026-11-30"))
-    fic.documents["901"] = { id: 901, number: 14, amount_vat: 22, ei_data: { invoice_number: "7", invoice_date: theirs } }
+    fic.documents["901"] = { id: 901, number: 14, amount_net: 100, amount_vat: 22, ei_data: { invoice_number: "7", invoice_date: theirs } }
     expect((await creditRead()).corrects).toEqual(day && { number: "7", date: day })
+  })
+
+  it("holds one whose net comes back negative and different, both said as positive amounts", async () => {
+    await linked()
+    await issue()
+    fic.documents["901"] = { id: 901, number: 14, amount_net: -150, amount_vat: -22, ei_data: { invoice_number: "14/2026", invoice_date: "2026-11-30" } }
+    const amountMismatch = [{ what: "net", recorded: 100, fic: 150 }]
+    expect((await creditRead()).amountMismatch).toEqual(amountMismatch)
+    expect(await answer(await send(request({}), params(creditId)))).toEqual({ status: 200, state: "amount_mismatch", amountMismatch })
+    expect(realSends()).toEqual([])
   })
 
   it("answers 400 to an invoice's create that says it corrects one: the row was turned round", async () => {
@@ -618,8 +653,8 @@ describe("a credit note", () => {
   ])("holds %s", async (_name, amount, vat) => {
     const row = await db().createInvoice(userId, { clientId: (await stored()).clientId!, number: "M1", yearMonth: "2026-12", amount, vat })
     const res = await doCreate(amount < 0 ? body() : review, row.id)
-    expect(res.vatMismatch).toEqual({ recorded: -22, fic: 22 })
-    expect((await answer(await send(request({}), params(row.id)))).state).toBe("vat_mismatch")
+    expect(res.amountMismatch).toEqual([{ what: "vat", recorded: -22, fic: 22 }])
+    expect((await answer(await send(request({}), params(row.id)))).state).toBe("amount_mismatch")
     expect(realSends()).toEqual([])
   })
 

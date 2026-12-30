@@ -76,7 +76,9 @@ async function ficApi(input: string, init: RequestInit = {}): Promise<Response> 
     fic.posts.push({ path, body })
     if (path === "issued_documents") {
       if (fic.createAnswer !== undefined) return answered(fic.createAnswer)
-      const made = { id: 901, number: 15, numeration: "", amount_vat: 22, ei_status: null, date: body.data.date, ei_data: body.data.ei_data }
+      // The net of the lines it was posted, as the real one computes.
+      const net = (body.data.items_list as { net_price: number }[]).reduce((sum, i) => sum + Math.round(i.net_price * 100), 0) / 100
+      const made = { id: 901, number: 15, numeration: "", amount_net: net, amount_vat: 22, ei_status: null, date: body.data.date, ei_data: body.data.ei_data }
       fic.documents["901"] = { ...made, ...fic.documents["901"] }
       return json({ data: fic.documents["901"] })
     }
@@ -107,7 +109,7 @@ const invoice = async (id = invoiceId) => (await db().getInvoices("owner")).find
 const link = (over: Record<string, unknown> = {}, id = invoiceId) =>
   db().setInvoiceFic("owner", id, { documentId: 901, companyId: 1, createdAt: new Date("2026-12-31T10:00:00Z"), sentAt: null, ...over })
 const created = (over: Doc = {}) => {
-  fic.documents["901"] = { id: 901, number: 15, numeration: "", amount_vat: 22, ei_status: null, date: "2026-12-31", ...over }
+  fic.documents["901"] = { id: 901, number: 15, numeration: "", amount_net: 100, amount_vat: 22, ei_status: null, date: "2026-12-31", ...over }
 }
 
 beforeEach(async () => {
@@ -271,6 +273,11 @@ describe("what create refuses or asks, posting nothing", () => {
     expect(done.said).toContain("checks did not pass: Validation XML; CAP missing")
     expect(done.said).toContain("€22.00 here, €21.00 in Fatture in Cloud")
   })
+
+  it("says both differences once created, net first, and that the send is held", async () => {
+    created({ amount_net: 150, amount_vat: 33 })
+    expect((await createNow()).said).toContain(`${NET_DIFFERS} VAT differs: €22.00 here, €33.00 in Fatture in Cloud. Correct it there before sending. The send is held until it is corrected there.`)
+  })
 })
 
 describe("the lines", () => {
@@ -348,6 +355,8 @@ describe("a credit note", () => {
   })
 })
 
+const NET_DIFFERS = "Net differs: €100.00 here, €150.00 in Fatture in Cloud. Correct it there before sending."
+
 describe("what send holds", () => {
   const cases: [string, () => unknown, string[]][] = [
     ["not created", () => undefined, ["create_in_fatture_in_cloud"]],
@@ -356,12 +365,20 @@ describe("what send holds", () => {
     ["another company", () => link({ companyId: 2 }), ["another Fatture in Cloud company"]],
     ["gone there", () => link(), ["deleted in Fatture in Cloud"]],
     ["another VAT", async () => (await link(), created({ amount_vat: 21 })), ["€22.00 here, €21.00"]],
+    ["another net", async () => (await link(), created({ amount_net: 150 })), [NET_DIFFERS]],
   ]
 
   it.each(cases)("%s", async (_, arrange, words) => {
     await arrange()
     const reply = await send({ invoice: invoiceId, total: 122, confirm: true })
     for (const w of words) expect(reply.said).toContain(w)
+    expect(fic.posts).toEqual([])
+  })
+
+  it("gives both nets on the preview too, and sends nothing", async () => {
+    await link()
+    created({ amount_net: 150 })
+    expect((await send()).said).toContain(`${NET_DIFFERS} Nothing was sent.`)
     expect(fic.posts).toEqual([])
   })
 
@@ -488,6 +505,7 @@ describe("refresh", () => {
   it.each([
     ["not linked", () => undefined, "has no Fatture in Cloud document linked"],
     ["created and not sent", async () => (await link(), created()), "doesn't show it as sent: Not sent"],
+    ["changed there", async () => (await link(), created({ amount_net: 150 })), "Net differs: €100.00 here, €150.00 in Fatture in Cloud."],
     ["read a moment ago", () => link({ sentAt: new Date("2026-12-31T10:00:00Z"), sdi: sdi("pending", new Date()) }), "Waiting for SDI"],
   ])("says where one %s stands", async (_, arrange, words) => {
     await arrange()
@@ -612,7 +630,7 @@ describe("what the replies say and leave unsaid", () => {
     fic.documents["901"] = null
     await link({ documentId: 902, corrects: invoiceId }, note.id)
     await db().setInvoiceFic("owner", invoiceId, null)
-    fic.documents["902"] = { id: 902, number: 16, amount_vat: 8.8, ei_status: null, ei_data: { invoice_number: "15", invoice_date: "2026-12-10" } }
+    fic.documents["902"] = { id: 902, number: 16, amount_net: 40, amount_vat: 8.8, ei_status: null, ei_data: { invoice_number: "15", invoice_date: "2026-12-10" } }
     expect((await send({ invoice: note.id })).said).toContain("It corrects invoice 15 of 2026-12-10.")
   })
 

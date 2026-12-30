@@ -43,7 +43,7 @@ const ready = {
   accounts: [{ id: 7, name: "Main Account" }],
 }
 const link = { documentId: 901, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
-const created = { state: "created", fic: link, number: "14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null }
+const created = { state: "created", fic: link, number: "14", url: "https://fic.test/d", checks: { passed: true, messages: [] }, amountMismatch: [] }
 
 let answers: Record<string, unknown>
 const calls: string[] = []
@@ -59,7 +59,7 @@ beforeEach(() => {
     getTimecards: [hours("e1", 64), hours("e2", 16)],
     getInvoices: [invoice],
   })
-  answers = { status: { state: "connected", company: "Lumen Data" }, options: ready, create: created, send: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } }, refresh: { invoices: [] }, i1: { state: "linked", url: "https://fic.test/d", vatMismatch: null } }
+  answers = { status: { state: "connected", company: "Lumen Data" }, options: ready, create: created, send: { state: "sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z" } }, refresh: { invoices: [] }, i1: { state: "linked", url: "https://fic.test/d", amountMismatch: [] } }
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`)
     const key = url.split("?")[0].split("/").pop()!
@@ -203,10 +203,42 @@ describe("Invoice sheet: Fatture in Cloud", () => {
   })
 
   it("shows both VATs and offers no send when they differ", async () => {
-    answers.i1 = { state: "linked", url: null, vatMismatch: { recorded: 1100, fic: 1000 } }
+    answers.i1 = { state: "linked", url: null, amountMismatch: [{ what: "vat", recorded: 1100, fic: 1000 }] }
     const block = await open({ fic: { documentId: 901, createdAt: at, sentAt: null } })
     expect(await within(block).findByText(/€1,100.00 here, €1,000.00 in Fatture in Cloud/)).toBeInTheDocument()
     expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it.each([
+    [4000, "Net differs: €5,000.00 here, €4,000.00 in Fatture in Cloud. Correct it there before sending."],
+    [null, "Net differs: €5,000.00 here, none given in Fatture in Cloud. Correct it there before sending."],
+  ])("shows both nets (%s there) and offers no send", async (there, line) => {
+    answers.i1 = { state: "linked", url: null, amountMismatch: [{ what: "net", recorded: 5000, fic: there }] }
+    const block = await open({ fic: { documentId: 901, createdAt: at, sentAt: null } })
+    expect(await within(block).findByRole("alert")).toHaveTextContent(line)
+    expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  const differing = [{ what: "net", recorded: 5000, fic: 4000 }, { what: "vat", recorded: 1100, fic: 880 }]
+  const lines = [/^Net differs: €5,000\.00 here, €4,000\.00/, /^VAT differs: €1,100\.00 here, €880\.00/]
+
+  it("says the amounts differ once created, a line for each, and offers no send", async () => {
+    answers.create = { ...created, amountMismatch: differing }
+    await click("Send to Fatture in Cloud", await open())
+    const review = await dialog()
+    await click("Create in Fatture in Cloud", review)
+    expect(await within(review).findByText("Created in Fatture in Cloud as number 14. Its amounts differ from the invoice's.")).toBeInTheDocument()
+    expect(within(review).getAllByRole("alert").map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l)))
+    expect(within(review).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it("says both on a held send", async () => {
+    answers.send = { state: "amount_mismatch", amountMismatch: differing }
+    await click("Send to Fatture in Cloud", await open())
+    const review = await dialog()
+    await click("Create in Fatture in Cloud", review)
+    await click("Send to SDI", review)
+    await vi.waitFor(() => expect(within(review).getAllByRole("alert").map((a) => a.textContent)).toEqual(lines.map((l) => expect.stringMatching(l))))
   })
 
   it("calls a paid one never sent recorded by hand, sending it second", async () => {
@@ -258,7 +290,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
 
   it("records what opening the sheet found already sent", async () => {
     const fic = { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true, sdi: { ...noticedSdi, checkedAt: at.toISOString() } }
-    answers.i1 = { state: "linked", url: null, vatMismatch: null, fic }
+    answers.i1 = { state: "linked", url: null, amountMismatch: [], fic }
     const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } })
     expect(await within(block).findByText(noticedLine)).toBeInTheDocument()
     expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
@@ -386,7 +418,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
   })
 
   it.each([
-    ["had gone", { state: "linked", url: null, vatMismatch: null, fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true } }],
+    ["had gone", { state: "linked", url: null, amountMismatch: [], fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true } }],
     ["was deleted there", { state: "gone" }],
   ])("keeps saying it may have gone when the read finds it %s", async (_name, found) => {
     answers.send = { error: "maybe_sent" }
@@ -437,7 +469,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const older = { ...noticedSdi, status: "attempt", checkedAt: at.toISOString() }
     const release = hold("i1")
     const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, sdi: { ...noticedSdi, checkedAt: at } } })
-    answers.i1 = { state: "linked", url: "https://fic.test/d", vatMismatch: null, fic: { ...link, sentAt: at.toISOString(), sdi: older } }
+    answers.i1 = { state: "linked", url: "https://fic.test/d", amountMismatch: [], fic: { ...link, sentAt: at.toISOString(), sdi: older } }
     await act(async () => release())
     await within(block).findByRole("link", { name: "View PDF" })
     expect(within(block).getByText("SDI · Sent 31 Dec")).toBeInTheDocument()
@@ -473,7 +505,7 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
   const note: Invoice = { ...invoice, number: "NC 1/2026", yearMonth: "2026-12", amount: -1000, vat: -220, dueDate: null }
   const original = (id: string, number: string, over: Partial<Invoice> = {}): Invoice => ({ ...invoice, id, number, yearMonth: "2026-12", ...over })
   const linked = { documentId: 800, createdAt: at, sentAt: at }
-  const theirs = (date: string, notIssued: string | null = null) => ({ state: "linked", url: null, vatMismatch: null, date, notIssued })
+  const theirs = (date: string, notIssued: string | null = null) => ({ state: "linked", url: null, amountMismatch: [], date, notIssued })
   const review = (...originals: Invoice[]) => reviewWith(newClient(), originals)
   async function reviewWith(client: QueryClient, originals: Invoice[], doc = note) {
     data.getInvoices = [doc, ...originals]
@@ -833,7 +865,7 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
 
   const noReference = "The credit note in Fatture in Cloud doesn't say which invoice it corrects. Add it there, then send it."
   const afterReload = async (corrects_: unknown) => {
-    answers.i1 = { state: "linked", url: null, vatMismatch: null, corrects: corrects_ }
+    answers.i1 = { state: "linked", url: null, amountMismatch: [], corrects: corrects_ }
     data.getInvoices = [{ ...note, number: "15", fic: { documentId: 901, createdAt: at, sentAt: null } }]
     render(
       <QueryClientProvider client={newClient()}>
@@ -881,7 +913,7 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
   })
 
   it("shows the reference again before Send to SDI after a reload", async () => {
-    answers.i1 = { state: "linked", url: null, vatMismatch: null, corrects: { number: "14/2026", date: "2026-12-31" } }
+    answers.i1 = { state: "linked", url: null, amountMismatch: [], corrects: { number: "14/2026", date: "2026-12-31" } }
     data.getInvoices = [{ ...note, number: "15", fic: { documentId: 901, createdAt: at, sentAt: null } }]
     render(
       <QueryClientProvider client={newClient()}>
