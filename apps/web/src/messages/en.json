@@ -397,6 +397,7 @@
       "noVat": "none given",
       "reviewIntro": "Check what Fatture in Cloud will receive. Nothing reaches SDI until you press Send to SDI.",
       "createdIntro": "It is in Fatture in Cloud now, not yet at SDI.",
+      "inFic": "It is in Fatture in Cloud.",
       "missingIntro": "The app looked for the customer in Fatture in Cloud before creating anything.",
       "loading": "Reading Fatture in Cloud...",
       "found": "{vat} · found in Fatture in Cloud by VAT number, with its address and SDI code",

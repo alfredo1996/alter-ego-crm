@@ -187,6 +187,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     await click("Create in Fatture in Cloud", review)
     await click("Send to SDI", review)
     expect(await within(review).findByRole("alert")).toHaveTextContent("Sent to SDI, but the app couldn't record it. Reload the page.")
+    expect(review).toHaveAccessibleDescription("It is in Fatture in Cloud.")
     expect(screen.queryByRole("button", { name: "Send to SDI" })).toBeNull()
   })
 
@@ -320,6 +321,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     const notNow = within(box).getByRole("button", { name: "Not Now" })
     await vi.waitFor(() => expect(notNow).toBeDisabled())
     expect(within(box).getByRole("button", { name: "Sending..." })).toBeDisabled()
+    expect(within(box).queryByText("Not now keeps it in Fatture in Cloud, unsent.")).toBeNull()
     fireEvent.click(notNow)
     leave(box)
     expect(screen.getByRole("dialog", { name: "Send to Fatture in Cloud" })).toBeInTheDocument()
@@ -371,6 +373,7 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     await click("Send to SDI", box)
     expect(await within(box).findByRole("alert")).toHaveTextContent(maybeSent)
     expect(within(box).queryByText("Not now keeps it in Fatture in Cloud, unsent.")).toBeNull()
+    expect(box).toHaveAccessibleDescription("It is in Fatture in Cloud.")
     const button = within(box).getByRole("button", { name: "Send to SDI" })
     expect(button).toBeDisabled()
     fireEvent.click(button)

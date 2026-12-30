@@ -256,7 +256,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
         <DialogHeader>
           <DialogTitle>{t("invoices.fic.send")}</DialogTitle>
           <DialogDescription>
-            {summary ? t("invoices.fic.createdIntro") : missing ? t("invoices.fic.missingIntro") : t("invoices.fic.reviewIntro")}
+            {summary ? t(maybeSent || unsaved ? "invoices.fic.inFic" : "invoices.fic.createdIntro") : missing ? t("invoices.fic.missingIntro") : t("invoices.fic.reviewIntro")}
           </DialogDescription>
         </DialogHeader>
 
@@ -308,7 +308,7 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
                   </div>
                 )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {!maybeSent && <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>}
+                  {!maybeSent && !send.isPending && <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.notNowHint")}</p>}
                   <Button type="button" variant="outline" size="lg" disabled={send.isPending} onClick={close}>{t("invoices.fic.notNow")}</Button>
                   <Button type="button" size="lg" disabled={send.isPending || held || maybeSent} onClick={sendNow}>
                     {send.isPending ? t("invoices.fic.sending") : t("invoices.fic.sendSdi")}

@@ -397,6 +397,7 @@
       "noVat": "non indicata",
       "reviewIntro": "Controlla cosa riceverà Fatture in Cloud. Niente arriva allo SDI finché non premi Invia allo SDI.",
       "createdIntro": "Ora è in Fatture in Cloud, non ancora allo SDI.",
+      "inFic": "È in Fatture in Cloud.",
       "missingIntro": "L'app ha cercato il cliente in Fatture in Cloud prima di creare qualcosa.",
       "loading": "Lettura di Fatture in Cloud...",
       "found": "{vat} · trovato in Fatture in Cloud per partita IVA, con indirizzo e codice SDI",
