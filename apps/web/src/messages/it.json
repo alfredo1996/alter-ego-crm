@@ -465,6 +465,7 @@
       "correctsNone": "Nessuna fattura a questo cliente copre {period}: scegli quella da correggere.",
       "correctsNoDate": "L'app non ha la sua data: scrivi quella stampata sopra.",
       "correctsAfter": "La fattura non può avere una data successiva alla nota di credito.",
+      "correctsLarger": "Questa nota di credito ({credit}) è più alta della fattura {number} ({total}). Controlla l'importo e la fattura.",
       "noReference": "La nota di credito in Fatture in Cloud non dice quale fattura corregge. Aggiungila lì, poi inviala.",
       "yearCheck": "Controlla l'anno di questa data.",
       "lineNoNumber": "Questa riga non nomina la fattura {number}.",

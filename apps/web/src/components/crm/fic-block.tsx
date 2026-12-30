@@ -405,6 +405,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
   const corrects = useCorrects(offers)
   const { picked } = corrects
   const period = periodWords(invoice)
+  const total = invoiceTotal({ ...invoice, ...doc })
 
   // A credit note goes as one line, whose words follow the invoice picked until they are edited.
   const [edited, setLines] = useState<{ name: string; net: number }[] | null>(() =>
@@ -500,7 +501,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
 
       {offers && (
         <>
-          <CorrectsFields offers={offers} corrects={corrects} period={period} creditDate={date} />
+          <CorrectsFields offers={offers} corrects={corrects} period={period} creditDate={date} creditTotal={total} />
           {corrects.read?.error && !corrects.read.isFetching && (
             <div className="flex flex-col gap-2">
               <FicProblem error={corrects.read.error} kind={kind} />
@@ -591,7 +592,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
 
       <div className="flex justify-between gap-4 font-semibold">
         <span>{t(credit ? "invoices.fic.totalCredited" : "invoices.fic.total")}</span>
-        <span className="tabular-nums">{eurCents(invoiceTotal({ ...invoice, ...doc }))}</span>
+        <span className="tabular-nums">{eurCents(total)}</span>
       </div>
 
       {incomplete && <p role="alert" className="text-destructive">{t("invoices.fic.incomplete", { kind })}</p>}
