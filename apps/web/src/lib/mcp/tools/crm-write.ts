@@ -343,7 +343,7 @@ const quotedLabels = (labels: string[]) => labels.map((l) => `"${l}"`).join(", "
  * never fails the tool. A preview (a confirm tool called without confirm) is
  * audited too, marked preview: it shows what Claude was about to do.
  */
-async function audited(
+export async function audited(
   ctx: { http?: { authInfo?: { clientId?: string; extra?: Record<string, unknown> } } },
   tool: string,
   params: unknown,
