@@ -257,8 +257,8 @@ pnpm test:firebase:docker    # starts the emulator via Docker first
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first PR; the [conventions page](content/docs/en/contributing/conventions.mdx) has the code rules in full.
 
-The personal-finance app is a separate project:
-[alter-ego](https://github.com/alfredo1996/alter-ego).
+For your own money only, without the company side, see
+[Personal Finance only](docs/SELF-HOSTING.md#personal-finance-only).
 
 ## License
 
