@@ -21,8 +21,11 @@ pnpm dev:emulator    # the app, on http://localhost:3003
 Sign-up is closed in the app: production admits one uid (the allowlist,
 `isAllowedUser()` in `firestore/base.rules` and in `storage.rules`).
 `pnpm local:start` loads the rules with that allowlist open, so locally any
-account works. Create one with `pnpm seed:demo`, or in the Auth emulator UI on
-http://localhost:4000. To run your own deployment, run `pnpm setup:owner <uid>` with your
+account works. With the app running, `pnpm seed:demo` in a second terminal creates a demo user with sample data
+(it drives Chrome, or Playwright's Chromium; the email and password are at the top of `apps/web/scripts/seed-demo.mjs`).
+For an empty account of your own, add a user in the Auth emulator UI on http://localhost:4000.
+
+To run your own deployment, run `pnpm setup:owner <uid>` with your
 uid before deploying (it writes the three places that hold it and rebuilds `firestore.rules`); a copy without it
 lets nobody write (commit the changed files to the branch your host builds, in your own copy). Stop with:
 

@@ -3,7 +3,7 @@
  * so it survives reloads: the mock backend forgets everything on a page load.
  *
  *   pnpm dev:emulator                                # or any dev server with NEXT_PUBLIC_USE_EMULATOR=true
- *   pnpm seed:demo [--base http://localhost:3010]
+ *   pnpm seed:demo [--base http://localhost:3003]
  *
  * Creates DEMO_EMAIL in the Auth emulator (sign-up is closed in the app), signs in
  * and runs the e2e seed (e2e/helpers/demo.ts; Node strips its types) through
@@ -22,7 +22,7 @@ const DEMO_EMAIL = "demo@alter-ego.test"
 const DEMO_PASSWORD = "NdPDKl44GcKaJSabflad"
 const DEMO_NAME = "Demo User"
 
-const { values: opts } = parseArgs({ options: { base: { type: "string", default: "http://localhost:3010" } } })
+const { values: opts } = parseArgs({ options: { base: { type: "string", default: "http://localhost:3003" } } })
 
 // The installed Chrome when there is one: the bundled Chromium may not match this Playwright.
 const browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch())
