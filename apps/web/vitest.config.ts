@@ -42,6 +42,7 @@ export default defineConfig({
       "src/lib/mcp/__tests__/finance-write.emulator.test.ts",
       "src/lib/mcp/__tests__/invoice-files.emulator.test.ts",
       "src/lib/mcp/__tests__/find-context.emulator.test.ts",
+      "src/lib/mcp/__tests__/recurring-costs.emulator.test.ts",
     ],
     setupFiles: ["./vitest.setup.ts", "./vitest.finance-host.setup.ts"],
     coverage: {

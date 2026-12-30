@@ -123,6 +123,9 @@ Alcuni strumenti di scrittura **mostrano prima l'anteprima**, come indicano le t
 | `create_in_fatture_in_cloud` | scrittura | Crea una fattura o una nota di credito in Fatture in Cloud e ne esegue i controlli; allo SDI non arriva nulla; solo per il proprietario; prima mostra l'anteprima. |
 | `send_to_sdi` | scrittura | Invia allo SDI una fattura elettronica già creata, senza possibilità di ritirarla; solo per il proprietario; prima mostra l'anteprima. |
 | `refresh_sdi_status` | scrittura | Chiede cosa hanno risposto lo SDI e il cliente, e lo salva; solo per il proprietario. |
+| `list_recurring_costs` | lettura | I costi ricorrenti del piano, con i loro id, i cambi di prezzo, l'ultimo mese e la situazione di ciascuno. |
+| `add_recurring_cost` | scrittura | Aggiunge un costo ricorrente, come il modulo dei costi. |
+| `update_recurring_cost` | scrittura | Modifica un costo ricorrente, fissa nuovi prezzi da un mese o lo fa terminare; prima mostra l'anteprima. |
 | `add_movement` | scrittura | Registra denaro in entrata o uscita da un conto aziendale che non è fattura, costo o finanziamento. |
 | `add_expense` | scrittura | Registra un costo aziendale, una fattura fornitore da pagare o un rimborso. |
 | `record_loan` | scrittura | Registra un finanziamento soci o il suo rimborso. |

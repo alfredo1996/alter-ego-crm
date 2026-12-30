@@ -399,7 +399,7 @@ async function refreshSent(userId: string, first?: string) {
   const summary =
     `${changed.length} changed${lines.length ? `: ${lines.join("; ")}` : ""}. ${read.length - changed.length} read and unchanged.` +
     (failed ? ` ${failed} couldn't be read.` : "") +
-    (skipped ? ` ${skipped} not asked: read less than five minutes ago, or with nothing more to say.` : "")
+    (skipped ? ` ${skipped} not asked: read less than five minutes ago, with nothing more to say, in another company, or past the 40 a call takes.` : "")
   return { summary, changed }
 }
 

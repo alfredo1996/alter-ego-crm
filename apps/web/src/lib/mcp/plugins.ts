@@ -13,6 +13,7 @@ import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
 import { registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
 import { FIC_WRITE_TOOLS, registerFicTools } from "@/lib/mcp/tools/fic"
 import { FINANCE_WRITE_TOOLS, registerFinanceRead, registerFinanceWrite } from "@/lib/mcp/tools/finance"
+import { RECURRING_WRITE_TOOLS, registerRecurringCostTools } from "@/lib/mcp/tools/recurring-costs"
 import { RENT_WRITE_TOOLS, registerRentTools } from "@/lib/mcp/tools/rent"
 import { enabledToolNames, gateTools, type ModuleId } from "@/modules"
 
@@ -23,7 +24,7 @@ export type RegisterTools = (server: McpServer) => void
 export const PLUGIN_REGISTERS: Record<ModuleId, RegisterTools[]> = {
   finance: [registerFinanceRead, registerFinanceWrite],
   consulting: [registerCrmReadTools, registerCrmWriteTools],
-  accounting: [registerCrmReadTools, registerCrmWriteTools, registerFicTools],
+  accounting: [registerCrmReadTools, registerCrmWriteTools, registerFicTools, registerRecurringCostTools],
   rent: [registerRentTools],
 }
 
@@ -31,7 +32,7 @@ export const PLUGIN_REGISTERS: Record<ModuleId, RegisterTools[]> = {
 export const REGISTERS: RegisterTools[] = [...new Set(Object.values(PLUGIN_REGISTERS).flat())]
 
 /** The tools the HTTP scope gate holds write access for, from every plugin. */
-export const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([...WRITE_TOOLS, ...FIC_WRITE_TOOLS, ...RENT_WRITE_TOOLS, ...FINANCE_WRITE_TOOLS])
+export const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([...WRITE_TOOLS, ...FIC_WRITE_TOOLS, ...RECURRING_WRITE_TOOLS, ...RENT_WRITE_TOOLS, ...FINANCE_WRITE_TOOLS])
 
 /**
  * Registers every plugin's tools behind the module gate, so no caller can skip it: only the enabled

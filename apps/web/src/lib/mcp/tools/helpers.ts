@@ -725,17 +725,19 @@ export const figureLine = (f: Figure) => {
 }
 
 /** A recurring estimate by id, exact description or a unique substring, as resolveDeadline. */
-export function resolveEstimate(estimates: CompanyExpense[], query: string): CompanyExpense {
+export function resolveEstimate(estimates: CompanyExpense[], query: string, { forPayment = true } = {}): CompanyExpense {
   const byId = estimates.find((e) => e.id === query)
   if (byId) return byId
   const match = matchesByName(estimates, query, (e) => e.description)
   if (match.length === 1) return match[0]
+  // Picking one to edit needs the ids: two may share a description.
+  const named = (e: CompanyExpense) => (forPayment ? e.description : `${e.description} (id ${e.id})`)
   if (match.length > 1) {
-    throw new ToolInputError(`Several recurring costs match "${query}": ${match.map((e) => e.description).join(", ")}. Be more specific.`)
+    throw new ToolInputError(`Several recurring costs match "${query}": ${match.map(named).join(", ")}. ${forPayment ? "Be more specific." : "Pass the id."}`)
   }
   throw new ToolInputError(
-    `No recurring cost matches "${query}". Recurring costs: ${estimates.map((e) => e.description).join(", ") || "none"}. ` +
-      'Pass paysRecurring "none" when the cost pays none of them.'
+    `No recurring cost matches "${query}". Recurring costs: ${estimates.map(named).join(", ") || "none"}.` +
+      (forPayment ? ' Pass paysRecurring "none" when the cost pays none of them.' : "")
   )
 }
 
