@@ -195,8 +195,8 @@ export function useFicCreate(invoiceId: string) {
     },
     onSuccess: (result) => {
       if (result.state !== "created") return
-      const { url, vatMismatch, corrects, number } = result
-      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url, vatMismatch, corrects, number, date: null, notIssued: null })
+      const { url, amountMismatch, corrects, number } = result
+      queryClient.setQueryData(["fic-document", invoiceId], { state: "linked", url, amountMismatch, corrects, number, date: null, notIssued: null })
       patch(invoiceId, { fic: result.fic, number: result.number })
     },
   })
@@ -218,7 +218,7 @@ export function useFicSend(invoiceId: string) {
       // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
       if (result.state === "sent" || result.state === "already_sent") patch(invoiceId, { fic: result.fic })
       if (result.state === "gone") patch(invoiceId, { fic: null })
-      if (result.state === "vat_mismatch" || result.state === "other_company" || result.state === "no_reference") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
+      if (result.state === "amount_mismatch" || result.state === "other_company" || result.state === "no_reference") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
     },
   })
 }

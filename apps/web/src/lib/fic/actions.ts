@@ -26,7 +26,7 @@ import { notIssued, sdiToRead, wentToSdi } from "@/lib/fic/sdi"
 import { invoiceClientId } from "@/lib/invoices"
 
 import type { Invoice, InvoiceFic } from "@/types"
-import type { FicCreateBody, FicCreated, FicDocument, FicOptions, FicSent } from "@/types/fic"
+import type { FicAmountMismatch, FicCreateBody, FicCreated, FicDocument, FicOptions, FicSent } from "@/types/fic"
 
 /** Every line Fatture in Cloud said, or the error's own when it said nothing. */
 export function ficMessages(error: FicError): string[] {
@@ -71,13 +71,20 @@ export async function creditable(companyId: number, original: Invoice) {
 }
 
 /**
- * The recorded VAT (as `positive` gives it) against Fatture in Cloud's, when they differ by more than a cent or it
- * gave none. A credit note's sign there is dropped: Fatture in Cloud doesn't document the sign of its `amount_vat`.
+ * The recorded net and VAT (as `positive` gives them) against Fatture in Cloud's: each that differs by more than a
+ * cent, or that it gave none of, net first. A credit note's sign there is dropped: Fatture in Cloud doesn't
+ * document the sign of its amounts. The total and the amount due are not compared: stamp duty and a withholding
+ * added there move them.
  */
-export function vatMismatch({ vat: recorded, credit }: { vat: number; credit: boolean }, amountVat: number | null | undefined) {
-  const fic = amountVat == null ? null : credit ? Math.abs(amountVat) : amountVat
-  const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
-  return same ? null : { recorded, fic }
+export function amountMismatch(
+  { amount, vat, credit }: { amount: number; vat: number; credit: boolean },
+  { amount_net, amount_vat }: { amount_net?: number | null; amount_vat?: number | null },
+): FicAmountMismatch {
+  return ([["net", amount, amount_net], ["vat", vat, amount_vat]] as const).flatMap(([what, recorded, there]) => {
+    const fic = there == null ? null : credit ? Math.abs(there) : there
+    const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
+    return same ? [] : [{ what, recorded, fic }]
+  })
 }
 
 /** The status just read, as stored: a discarded one with SDI's reason. */
@@ -265,7 +272,7 @@ export function ficCreate(userId: string, invoiceId: string, review: FicCreateBo
       number,
       url: document.url ?? null,
       checks,
-      vatMismatch: vatMismatch(invoice, document.amount_vat),
+      amountMismatch: amountMismatch(invoice, document),
       corrects: invoice_number && invoice_date ? { number: invoice_number, date: invoice_date } : null,
     }
   })
@@ -294,8 +301,8 @@ export async function ficPrepareSend(userId: string, invoiceId: string) {
   // Sent from their site, or by a press of ours that got no answer.
   const noticed = await ficNotice(userId, invoice.id, companyId, invoice.fic, document.ei_status)
   if (noticed) return { state: "already_sent" as const, fic: noticed }
-  const mismatch = vatMismatch(invoice, document.amount_vat)
-  if (mismatch) return { state: "vat_mismatch" as const, vatMismatch: mismatch }
+  const mismatch = amountMismatch(invoice, document)
+  if (mismatch.length) return { state: "amount_mismatch" as const, amountMismatch: mismatch }
   if (invoice.credit) {
     if (!document.ei_data?.invoice_number || !document.ei_data.invoice_date) return { state: "no_reference" as const }
     // SDI may have rejected it, or it may have been deleted there, since the credit note was created.
@@ -379,7 +386,7 @@ export async function ficLinked(userId: string, invoiceId: string): Promise<FicL
     state: "linked",
     status: document.ei_status ?? null,
     url: document.url ?? null,
-    vatMismatch: vatMismatch(invoice, document.amount_vat),
+    amountMismatch: amountMismatch(invoice, document),
     corrects: invoice.credit && number && date ? { number, date } : null,
     number: printedNumber(document),
     date: document.date ?? null,

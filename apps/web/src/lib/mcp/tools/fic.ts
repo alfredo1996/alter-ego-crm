@@ -20,7 +20,7 @@ import { isOwner } from "@/lib/owner-uid"
 import { english } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { catalogs } from "@/messages"
-import { ficCreateBodySchema, ficDay, type FicCreateBody, type FicOptions, type FicVatType } from "@/types/fic"
+import { ficCreateBodySchema, ficDay, type FicAmountMismatch, type FicCreateBody, type FicOptions, type FicVatType } from "@/types/fic"
 
 import type { Invoice, InvoiceFic } from "@/types"
 import type { McpServer } from "@modelcontextprotocol/server"
@@ -332,7 +332,7 @@ async function createInFic(userId: string, input: z.infer<typeof createInput>) {
   const result = await ficCreate(userId, target.id, body)
   if (result.state !== "created") throw refuse(result)
   const checks = result.checks.passed ? "The e-invoice checks passed." : `The e-invoice checks did not pass: ${result.checks.messages.join("; ")}.`
-  const mismatch = result.vatMismatch ? ` ${mismatchWords(result.vatMismatch)} The send is held until it is corrected there.` : ""
+  const mismatch = result.amountMismatch.length ? ` ${mismatchWords(result.amountMismatch)} The send is held until it is corrected there.` : ""
   const noReference = doc.credit && !result.corrects ? ` ${english("invoices.fic.noReference")}` : ""
   const next =
     result.checks.passed && !mismatch && !noReference
@@ -350,8 +350,15 @@ async function createInFic(userId: string, input: z.infer<typeof createInput>) {
   }
 }
 
-const mismatchWords = ({ recorded, fic }: { recorded: number; fic: number | null }) =>
-  english("invoices.fic.mismatch", { recorded: eur(recorded), fic: fic === null ? english("invoices.fic.noVat") : eur(fic) })
+const mismatchWords = (differing: FicAmountMismatch) =>
+  differing
+    .map(({ what, recorded, fic }) =>
+      english(what === "net" ? "invoices.fic.netMismatch" : "invoices.fic.mismatch", {
+        recorded: eur(recorded),
+        fic: fic === null ? english(what === "net" ? "invoices.fic.noNet" : "invoices.fic.noVat") : eur(fic),
+      }),
+    )
+    .join(" ")
 
 type SendStop = Exclude<FicSendResult, { state: "sent" | "already_sent" }>
 
@@ -366,8 +373,8 @@ function sendRefusal(stop: SendStop, credit: boolean): string {
       return `${english("invoices.fic.otherCompany", { kind })} Nothing was sent.`
     case "gone":
       return `${english("invoices.fic.goneError", { kind })} Nothing was sent.`
-    case "vat_mismatch":
-      return `${mismatchWords(stop.vatMismatch!)} Nothing was sent.`
+    case "amount_mismatch":
+      return `${mismatchWords(stop.amountMismatch)} Nothing was sent.`
     case "no_reference":
       return `${english("invoices.fic.noReference")} Nothing was sent.`
     case "nothing_to_credit":
@@ -494,7 +501,7 @@ async function refreshSdi(userId: string, query?: string) {
         const shows = key === "invoices.sdi.status.unknown" ? `${english(key)} "${linked.status}"` : english(key)
         return said(
           `Fatture in Cloud doesn't show it as sent: ${shows}. If a send just got no answer, check there before sending again.` +
-            (linked.vatMismatch ? ` ${mismatchWords(linked.vatMismatch)}` : ""),
+            (linked.amountMismatch.length ? ` ${mismatchWords(linked.amountMismatch)}` : ""),
         )
       }
       default:

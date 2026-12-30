@@ -74,6 +74,7 @@ const issued = z.object({
     id: z.number().int(),
     number: z.number().int(),
     numeration: text,
+    amount_net: z.number().nullish(),
     amount_vat: z.number().nullish(),
     url: text,
     date: day,

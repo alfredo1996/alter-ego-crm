@@ -40,9 +40,9 @@ export const ficDay = z.iso.date().refine((day) => day >= "2000-01-01")
 /** Why SDI never issued an invoice: nothing to credit on it. */
 const notIssued = z.enum(["rejected", "not_sent"]).nullable().default(null)
 
-/** The VAT recorded in the app and the one Fatture in Cloud computed (null: it gave none), when they differ. */
-const vatMismatch = z.object({ recorded: z.number(), fic: z.number().nullable() }).nullable()
-export type FicVatMismatch = z.infer<typeof vatMismatch>
+/** Each amount that differs: the one recorded in the app and Fatture in Cloud's (null: it gave none). Empty: none does. */
+const amountMismatch = z.array(z.object({ what: z.enum(["net", "vat"]), recorded: z.number(), fic: z.number().nullable() }))
+export type FicAmountMismatch = z.infer<typeof amountMismatch>
 
 /** The invoice a credit note corrects, as the document names it; `date` is "YYYY-MM-DD". */
 const corrects = z.object({ number: z.string(), date: z.string() }).nullable().default(null)
@@ -56,7 +56,7 @@ export const ficCreateSchema = z.discriminatedUnion("state", [
     number: z.string(),
     url: z.string().nullable(),
     checks: z.object({ passed: z.boolean(), messages: z.array(z.string()) }),
-    vatMismatch,
+    amountMismatch,
     corrects,
   }),
 ])
@@ -72,7 +72,7 @@ export const ficDocumentSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("linked"),
     url: z.string().nullable(),
-    vatMismatch,
+    amountMismatch,
     corrects,
     // For a credit note that corrects this one: the document's number and date, and why SDI never issued it.
     number: z.string().nullable().default(null),
@@ -93,7 +93,7 @@ export const ficSendSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("already_sent"), fic: link }),
   otherCompany,
   z.object({ state: z.literal("failed"), messages: z.array(z.string()) }),
-  z.object({ state: z.literal("vat_mismatch"), vatMismatch }),
+  z.object({ state: z.literal("amount_mismatch"), amountMismatch }),
   z.object({ state: z.literal("gone") }),
   // A credit note held: its document names no invoice, or the one it names here was never issued.
   z.object({ state: z.literal("no_reference") }),

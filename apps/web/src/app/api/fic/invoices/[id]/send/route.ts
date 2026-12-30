@@ -28,7 +28,7 @@ function reply(result: FicSendResult): Response {
     case "already_sent":
     case "other_company":
     case "failed":
-    case "vat_mismatch":
+    case "amount_mismatch":
     case "gone":
     case "no_reference":
     case "nothing_to_credit":
