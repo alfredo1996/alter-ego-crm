@@ -142,7 +142,7 @@ export function FicBlock(props: Props) {
   } else if (fic?.sentAt) {
     body = (
       <>
-        <p className="text-sm">{t("invoices.fic.sentOn", { date: day(fic.sentAt) })}</p>
+        <p className="text-sm">{t(fic.noticed ? "invoices.fic.noticedOn" : "invoices.fic.sentOn", { date: day(fic.sentAt) })}</p>
         <SdiChip invoice={invoice} />
         {elsewhere && otherCompany}
         <DocumentLinks url={linked?.url} number={invoice.number} />
@@ -231,8 +231,8 @@ function SendDialog({ invoice, client, contractName, billing, offers, step, link
   const sendNow = () =>
     send.mutate(undefined, {
       onSuccess: (result) => {
-        if (result.state !== "sent" || result.saved === false) return
-        toast({ title: t("invoices.fic.sentToast", { number: invoice.number }) })
+        if (result.state !== "already_sent" && (result.state !== "sent" || result.saved === false)) return
+        toast({ title: t(result.state === "sent" ? "invoices.fic.sentToast" : "invoices.fic.alreadySentToast", { number: invoice.number }) })
         onClose()
       },
     })
@@ -479,6 +479,8 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
   }
   const nothing = error instanceof FicCallError && error.body.error === "nothing_to_credit" ? error.body.reason : null
   const refused = picked?.id === errorFor ? nothing : null
+  // It may be there already: no second create until the dialog is opened again.
+  const unconfirmed = error instanceof FicCallError && error.body.error === "maybe_created"
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -596,7 +598,7 @@ function ReviewForm({ invoice, client: ours, offers, contractName, billing, pend
       <div className="flex flex-wrap items-center justify-end gap-2">
         <p className="mr-auto text-[0.8rem] text-muted-foreground">{t("invoices.fic.createHint", { kind })}</p>
         <Button type="button" variant="outline" size="lg" onClick={onClose}>{t("kit.cancel")}</Button>
-        <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued || !!refused} onClick={submit}>
+        <Button type="button" size="lg" disabled={pending || (!!picked && !corrects.read?.data) || !!corrects.notIssued || !!refused || unconfirmed} onClick={submit}>
           {pending ? t("invoices.fic.creating") : t("invoices.fic.create")}
         </Button>
       </div>

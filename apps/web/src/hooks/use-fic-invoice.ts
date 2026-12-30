@@ -28,15 +28,21 @@ export class FicCallError extends Error {
 function useFicCall() {
   const { getIdToken } = useAuth()
   return useCallback(
-    async <S extends z.ZodType>(path: string, schema: S, body?: unknown): Promise<z.output<S>> => {
+    // `lost`: the error when the call left and nothing readable came back.
+    async <S extends z.ZodType>(path: string, schema: S, body?: unknown, lost?: string): Promise<z.output<S>> => {
       const idToken = await getIdToken()
-      const res = await fetch(path, {
-        headers: { authorization: `Bearer ${idToken}` },
-        ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
-      })
-      const json: unknown = await res.json().catch(() => null)
-      if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: "unreachable" }, Number(res.headers.get("retry-after")) || 0)
-      return schema.parse(json)
+      try {
+        const res = await fetch(path, {
+          headers: { authorization: `Bearer ${idToken}` },
+          ...(body !== undefined && { method: "POST", body: JSON.stringify(body) }),
+        })
+        const json: unknown = await res.json().catch(() => null)
+        if (!res.ok) throw new FicCallError(failure.safeParse(json).data ?? { error: lost ?? "unreachable" }, Number(res.headers.get("retry-after")) || 0)
+        return schema.parse(json)
+      } catch (error) {
+        if (!lost || error instanceof FicCallError) throw error
+        throw new FicCallError({ error: lost })
+      }
     },
     [getIdToken],
   )
@@ -70,6 +76,7 @@ export function useFicDocument(invoiceId: string, enabled: boolean) {
     queryFn: async (): Promise<FicDocument> => {
       const document = await call(`/api/fic/invoices/${invoiceId}`, ficDocumentSchema)
       if (document.state === "gone") patch(invoiceId, { fic: null })
+      if (document.state === "linked" && document.fic) patch(invoiceId, { fic: document.fic })
       return document
     },
     enabled,
@@ -106,7 +113,10 @@ export function useFicCorrected(invoices: Invoice[]) {
         let notIssued = null
         if (invoice.fic) {
           const document = await call(`/api/fic/invoices/${invoice.id}`, ficDocumentSchema)
-          if (document.state === "linked") return { number: document.number, date: document.date, notIssued: document.notIssued }
+          if (document.state === "linked") {
+            if (document.fic) patch(invoice.id, { fic: document.fic })
+            return { number: document.number, date: document.date, notIssued: document.notIssued }
+          }
           // Another company's: nothing is read there, and the date is typed.
           if (document.state === "other_company") return { number: null, date: null, notIssued: document.notIssued }
           notIssued = document.notIssued
@@ -157,7 +167,7 @@ export function useFicCreate(invoiceId: string) {
   const patch = usePatchInvoice()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (body: FicCreateBody) => call(`/api/fic/invoices/${invoiceId}/create`, ficCreateSchema, body),
+    mutationFn: (body: FicCreateBody) => call(`/api/fic/invoices/${invoiceId}/create`, ficCreateSchema, body, "maybe_created"),
     // The sheet says what went wrong itself.
     meta: { silent: true },
     onSuccess: (result) => {
@@ -178,7 +188,7 @@ export function useFicSend(invoiceId: string) {
     meta: { silent: true },
     onSuccess: (result) => {
       // One SDI has but the app couldn't record reads as sent here too: it must not be offered again.
-      if (result.state === "sent") patch(invoiceId, { fic: result.fic })
+      if (result.state === "sent" || result.state === "already_sent") patch(invoiceId, { fic: result.fic })
       if (result.state === "gone") patch(invoiceId, { fic: null })
       if (result.state === "vat_mismatch" || result.state === "other_company" || result.state === "no_reference") void queryClient.invalidateQueries({ queryKey: ["fic-document", invoiceId] })
     },

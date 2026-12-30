@@ -233,6 +233,76 @@ describe("Invoice sheet: Fatture in Cloud", () => {
     expect(vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/fic/refresh")?.[1]?.body).toBe('{"invoiceId":"i1"}')
   })
 
+  const noticedSdi = { status: "sent", reason: null, code: null, date: null, checkedAt: at }
+  const noticedLine = /^Fatture in Cloud says it was already sent to SDI\. Noticed here on 31 Dec 2026\.$/
+
+  it("says of a send it only noticed when it noticed, with no sending day and no Send", async () => {
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, noticed: true, sdi: noticedSdi } })
+    expect(within(block).getByText(noticedLine)).toBeInTheDocument()
+    expect(within(block).getByText("SDI · Sent", { normalizer: (s) => s })).toBeInTheDocument()
+    expect(within(block).queryByText(/Sent to SDI on/)).toBeNull()
+    expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it("shows a noticed rejected one as one sent from here", async () => {
+    const sdi = { status: "discarded", reason: "Invalid VAT number", code: "00305", date: "2026-12-16", checkedAt: at }
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: at, noticed: true, sdi } })
+    expect(within(block).getByText("Rejected by SDI")).toBeInTheDocument()
+    expect(within(block).getByText("Code 00305: Invalid VAT number")).toBeInTheDocument()
+    expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it("records what opening the sheet found already sent", async () => {
+    const fic = { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true, sdi: { ...noticedSdi, checkedAt: at.toISOString() } }
+    answers.i1 = { state: "linked", url: null, vatMismatch: null, fic }
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } })
+    expect(await within(block).findByText(noticedLine)).toBeInTheDocument()
+    expect(within(block).queryByRole("button", { name: "Send to SDI" })).toBeNull()
+  })
+
+  it("closes on a send that had already gone, saying nothing was sent", async () => {
+    answers.send = { state: "already_sent", fic: { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true } }
+    const block = await open({ number: "14", fic: { documentId: 901, createdAt: at, sentAt: null } })
+    await click("Send to SDI", block)
+    await click("Send to SDI", await dialog())
+    expect(await screen.findByText("14 was already sent to SDI. Nothing was sent now.")).toBeInTheDocument()
+    expect(await within(block).findByText(noticedLine)).toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Send to Fatture in Cloud" })).toBeNull()
+  })
+
+  const creates = () => calls.filter((c) => c.endsWith("/create"))
+
+  it.each([
+    ["the route says it may have been created", () => { answers.create = { error: "maybe_created" }; failing.create = 502 }],
+    ["the fetch fails", () => { waiting.create = Promise.reject(new TypeError("Failed to fetch")); waiting.create.catch(() => {}) }],
+    ["the answer can't be read", () => { answers.create = undefined; failing.create = 504 }],
+    ["a 200 doesn't parse", () => { answers.create = { state: "who knows" } }],
+  ])("offers no second create when %s, until reopened", async (_name, lose) => {
+    lose()
+    const block = await open()
+    await click("Send to Fatture in Cloud", block)
+    const review = await dialog()
+    await click("Create in Fatture in Cloud", review)
+    expect(await within(review).findByText(/it may have been created/)).toBeInTheDocument()
+    const button = within(review).getByRole("button", { name: "Create in Fatture in Cloud" })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(creates()).toHaveLength(1)
+    await click("Cancel", review)
+    await click("Send to Fatture in Cloud", block)
+    expect(await within(await dialog()).findByRole("button", { name: "Create in Fatture in Cloud" })).toBeEnabled()
+  })
+
+  it("keeps Create on when the route says Fatture in Cloud couldn't be reached", async () => {
+    answers.create = { error: "unreachable" }
+    failing.create = 502
+    await click("Send to Fatture in Cloud", await open())
+    const review = await dialog()
+    await click("Create in Fatture in Cloud", review)
+    expect(await within(review).findByRole("alert")).toHaveTextContent("Fatture in Cloud can't be reached. Try again.")
+    expect(within(review).getByRole("button", { name: "Create in Fatture in Cloud" })).toBeEnabled()
+  })
+
   it("shows a sent one's status, and the last one when the refresh fails", async () => {
     answers.refresh = undefined
     const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: at }
@@ -254,10 +324,11 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
   const original = (id: string, number: string, over: Partial<Invoice> = {}): Invoice => ({ ...invoice, id, number, yearMonth: "2026-12", ...over })
   const linked = { documentId: 800, createdAt: at, sentAt: at }
   const theirs = (date: string, notIssued: string | null = null) => ({ state: "linked", url: null, vatMismatch: null, date, notIssued })
-  async function review(...originals: Invoice[]) {
+  const review = (...originals: Invoice[]) => reviewWith(newClient(), originals)
+  async function reviewWith(client: QueryClient, originals: Invoice[]) {
     data.getInvoices = [note, ...originals]
     render(
-      <QueryClientProvider client={newClient()}>
+      <QueryClientProvider client={client}>
         <InvoiceSheet userId="u1" state={{ kind: "edit", invoiceId: "i1" }} onStateChange={() => {}} />
       </QueryClientProvider>,
     )
@@ -394,6 +465,13 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
     expect(createButton(box)).toBeDisabled()
   })
 
+  it("records that the invoice it corrects had already gone", async () => {
+    answers.o14 = { ...theirs("2026-12-31"), fic: { ...link, documentId: 800, sentAt: "2026-12-31T11:00:00.000Z", noticed: true } }
+    const client = newClient()
+    await reviewWith(client, [original("o14", "14/2026", { fic: { documentId: 800, createdAt: at, sentAt: null } })])
+    await vi.waitFor(() => expect(client.getQueriesData<Invoice[]>({ queryKey: ["invoices"] })[0][1]?.find((i) => i.id === "o14")?.fic).toMatchObject({ noticed: true }))
+  })
+
   it("keeps saying it may have been created when another invoice is picked", async () => {
     answers.o14 = theirs("2026-12-31")
     answers.o9 = theirs("2026-12-02")
@@ -406,6 +484,7 @@ describe("Invoice sheet: a credit note to Fatture in Cloud", () => {
     await within(box).findByText(/it may have been created/)
     await pick(box, "9/2026 of 2 Dec 2026 · €6,100.00")
     expect(within(box).getByText(/it may have been created/)).toBeInTheDocument()
+    expect(createButton(box)).toBeDisabled()
   })
 
   it("names Fatture in Cloud's number, and hints when an edited line doesn't", async () => {

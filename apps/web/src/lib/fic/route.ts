@@ -1,9 +1,9 @@
 /** What every `/api/fic/*` route does: the owner check, the answers, the invoice it is about. */
 import { getServerDb } from "@/lib/backend/server-db"
 import { FicError, FicRateLimitError, FicRefusedError, ficToken } from "@/lib/fic/client"
-import { ficDocument } from "@/lib/fic/documents"
+import { ficDocument, ficRejection } from "@/lib/fic/documents"
 import { positive, printedNumber } from "@/lib/fic/invoice"
-import { notIssued } from "@/lib/fic/sdi"
+import { notIssued, wentToSdi } from "@/lib/fic/sdi"
 import { getAdminAuth } from "@/lib/firebase-admin-client"
 import { invoiceClientId } from "@/lib/invoices"
 import { isOwner } from "@/lib/owner-uid"
@@ -105,4 +105,16 @@ export function vatMismatch({ vat: recorded, credit }: { vat: number; credit: bo
   const fic = amountVat == null ? null : credit ? Math.abs(amountVat) : amountVat
   const same = fic != null && Math.abs(Math.round(fic * 100) - Math.round(recorded * 100)) <= 1
   return same ? null : { recorded, fic }
+}
+
+/** The status just read, as stored: a discarded one with SDI's reason. */
+export async function ficSdi(companyId: number, documentId: number, status: string) {
+  const why = status === "discarded" ? await ficRejection(companyId, documentId) : { reason: null, code: null, date: null }
+  return { status, ...why, checkedAt: new Date() }
+}
+
+/** The link to store for a document that went to SDI without the app recording it, or null when there is none. */
+export async function ficNoticedSend(companyId: number, fic: InvoiceFic, status: string | null | undefined): Promise<InvoiceFic | null> {
+  if (fic.sentAt || !wentToSdi(status)) return null
+  return { ...fic, sentAt: new Date(), noticed: true, sdi: await ficSdi(companyId, fic.documentId, status!) }
 }

@@ -19,8 +19,8 @@ export function SdiChip({ invoice, className }: { invoice: Invoice; className?: 
   const sentAt = fic?.sentAt
   const label = fic ? sdiLabel(sdiStatus(fic)) : null
   // Only "Sent" says when; dated as the paid line beside it.
-  const date = sentAt ? formatDate(sentAt, sentAt.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy") : ""
-  const status = label ? t(label.key, { date }) : ""
+  const date = sentAt && !fic.noticed ? formatDate(sentAt, sentAt.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy") : ""
+  const status = label ? t(label.key, { date }).trim() : ""
   const text = !label ? t("invoices.sdi.byHand") : label.bare ? status : t("invoices.sdi.chip", { status })
   return (
     <StatusPill tone={label?.tone} className={cn("self-start text-left font-medium whitespace-normal", className)}>

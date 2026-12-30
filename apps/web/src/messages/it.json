@@ -388,6 +388,7 @@
       "sentUnsaved": "Inviata allo SDI, ma l'app non è riuscita a registrarlo. Ricarica la pagina.",
       "open": "Apri Fatture in Cloud",
       "sentOn": "Inviata allo SDI il {date}.",
+      "noticedOn": "Fatture in Cloud dice che era già stata inviata allo SDI. Rilevato qui il {date}.",
       "notConnected": "Non collegato.",
       "settings": "Apri Impostazioni",
       "saveFirst": "Salva prima le modifiche.",
@@ -440,6 +441,7 @@
       "notNow": "Non ora",
       "sending": "Invio...",
       "sentToast": "{number} inviata allo SDI. Il suo stato compare qui quando lo SDI risponde.",
+      "alreadySentToast": "{number} era già stata inviata allo SDI. Ora non è stato inviato nulla.",
       "goneError": "{kind, select, credit {È stata eliminata in Fatture in Cloud. La nota di credito torna come non inviata.} other {È stata eliminata in Fatture in Cloud. La fattura torna come non inviata.}}",
       "errors": {
         "rateLimited": "Fatture in Cloud sta limitando le richieste. Riprova più tardi.",

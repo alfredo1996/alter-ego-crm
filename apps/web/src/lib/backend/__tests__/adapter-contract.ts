@@ -2793,6 +2793,11 @@ export function describeInvoiceFicContract(
       await server().setInvoiceFic(userId, made.id, { ...sent, sdi: unexplained })
       expect((await read())?.fic?.sdi).toEqual(unexplained)
 
+      // A send the app only noticed keeps its mark; one it made has none.
+      expect((await read())?.fic).not.toHaveProperty("noticed")
+      await server().setInvoiceFic(userId, made.id, { ...sent, noticed: true })
+      expect(await read()).toMatchObject({ fic: { ...sent, noticed: true } })
+
       await server().setInvoiceFic(userId, made.id, null)
       expect((await read())?.fic ?? null).toBeNull()
       await expect(server().setInvoiceFic(userId, "missing", fic)).rejects.toThrow()

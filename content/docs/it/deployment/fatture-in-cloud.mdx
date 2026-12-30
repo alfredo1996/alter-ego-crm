@@ -54,7 +54,7 @@ Apri una fattura e cerca **Fatture in Cloud** nel suo pannello.
 
 1. **Invia a Fatture in Cloud** apre un riepilogo: il cliente trovato lì per partita IVA, la data, una riga per contratto, il tipo di IVA e il pagamento. Non viene ancora scritto nulla.
 2. **Crea in Fatture in Cloud** crea la fattura elettronica ed esegue i controlli senza inviarla. Il numero lo assegna Fatture in Cloud, e l'app lo scrive sulla fattura.
-3. **Invia allo SDI** la invia. Non si può ritirare: un errore si corregge con una nota di credito.
+3. **Invia allo SDI** la invia. Non si può ritirare: un errore si corregge con una nota di credito. Se era già stata inviata dal sito di Fatture in Cloud, o da una pressione precedente rimasta senza risposta, l'apertura del pannello o il pulsante lo registrano e non inviano nulla; non viene mostrata la data di invio, solo il giorno in cui l'app se n'è accorta.
 
 Il cliente deve già esistere in Fatture in Cloud, con la stessa partita IVA, l'indirizzo e il codice SDI o la PEC: l'app non lo crea mai. Se due clienti lì hanno quella partita IVA, l'app li nomina e si ferma finché non li unisci. Se serve il bollo o una ritenuta, aggiungili in Fatture in Cloud prima di inviare. Se la fattura non ha una scadenza, l'unica rata scade alla data fattura.
 

@@ -1,7 +1,7 @@
 import { getServerDb } from "@/lib/backend/server-db"
 import { ficCompany } from "@/lib/fic/client"
-import { ficAboutOne, ficEiStatus, ficRejection } from "@/lib/fic/documents"
-import { ficCaller, ficFailure, ficReply } from "@/lib/fic/route"
+import { ficAboutOne, ficEiStatus } from "@/lib/fic/documents"
+import { ficCaller, ficFailure, ficReply, ficSdi } from "@/lib/fic/route"
 import { sdiToRead } from "@/lib/fic/sdi"
 import { ficRefreshBodySchema } from "@/types/fic"
 
@@ -35,8 +35,7 @@ export async function POST(request: Request): Promise<Response> {
       try {
         const status = await ficEiStatus(companyId, documentId)
         if (status !== null) {
-          const why = status === "discarded" ? await ficRejection(companyId, documentId) : { reason: null, code: null, date: null }
-          fic = { ...invoice.fic!, sdi: { status, ...why, checkedAt: new Date() } }
+          fic = { ...invoice.fic!, sdi: await ficSdi(companyId, documentId, status) }
         }
       } catch (error) {
         if (!ficAboutOne(error)) throw error

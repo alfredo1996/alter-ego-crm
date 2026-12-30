@@ -718,6 +718,48 @@ test.describe("Invoice to Fatture in Cloud", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   })
 
+  test("says a document already sent from their site went, and sends nothing", async ({ page }) => {
+    const link = { documentId: 903, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
+    const sdi = { status: "sent", reason: null, code: null, date: null, checkedAt: "2026-12-31T12:00:00.000Z" }
+    const noticed = { ...link, sentAt: "2026-12-31T11:00:00.000Z", noticed: true, sdi }
+    await page.route("**/api/fic/**", (route) => {
+      const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith("/refresh")) return route.fulfill({ json: { invoices: [] } })
+      if (pathname.endsWith("/status")) return route.fulfill({ json: { state: "connected", company: "Lumen Data" } })
+      if (pathname.endsWith("/options")) {
+        return route.fulfill({
+          json: {
+            state: "ready",
+            client: { name: "Lumen Srl", vatNumber: "IT01234567890" },
+            vatTypes: [{ id: 0, value: 22, description: "", eiType: null }],
+            methods: [{ id: 4, name: "Bank transfer", isDefault: true, defaultAccountId: 7 }],
+            accounts: [{ id: 7, name: "Main Account" }],
+          },
+        })
+      }
+      if (pathname.endsWith("/create")) return route.fulfill({ json: { state: "created", fic: link, number: "F16", url: "https://fic.test/d", checks: { passed: true, messages: [] }, vatMismatch: null } })
+      if (pathname.endsWith("/send")) return route.fulfill({ json: { state: "already_sent", fic: noticed } })
+      return route.fulfill({ json: { state: "linked", url: "https://fic.test/d", vatMismatch: null } })
+    })
+    await signIn(page)
+
+    const number = uniqueName("FIC")
+    await seed(page, { client: uniqueName("Lumen"), invoices: [{ number, yearMonth: "2026-11", amount: 5000, vat: 1100 }] })
+    await navigateTo(page, "Invoices", "/invoices")
+    await invoiceRow(page, number).getByRole("button", { name: number, exact: true }).click()
+    await page.getByRole("dialog", { name: `Invoice ${number}` }).getByRole("button", { name: "Send to Fatture in Cloud" }).click()
+    const dialog = page.getByRole("dialog", { name: "Send to Fatture in Cloud" })
+    await dialog.getByRole("button", { name: "Create in Fatture in Cloud" }).click()
+    await dialog.getByRole("button", { name: "Send to SDI" }).click()
+
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText("F16 was already sent to SDI. Nothing was sent now.", { exact: true })).toBeVisible()
+    const block = page.getByRole("dialog", { name: "Invoice F16" }).getByRole("region", { name: "Fatture in Cloud" })
+    await expect(block.getByText("Fatture in Cloud says it was already sent to SDI. Noticed here on 31 Dec 2026.")).toBeVisible()
+    await expect(block.getByText("SDI · Sent", { exact: true })).toBeVisible()
+    await expect(block.getByRole("button", { name: "Send to SDI" })).toHaveCount(0)
+  })
+
   test("sends a credit note with the invoice it corrects, from a phone too", async ({ page }) => {
     const link = { documentId: 902, createdAt: "2026-12-31T10:00:00.000Z", sentAt: null }
     let creditId = ""

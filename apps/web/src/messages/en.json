@@ -388,6 +388,7 @@
       "sentUnsaved": "Sent to SDI, but the app couldn't record it. Reload the page.",
       "open": "Open Fatture in Cloud",
       "sentOn": "Sent to SDI on {date}.",
+      "noticedOn": "Fatture in Cloud says it was already sent to SDI. Noticed here on {date}.",
       "notConnected": "Not connected.",
       "settings": "Open Settings",
       "saveFirst": "Save your changes first.",
@@ -440,6 +441,7 @@
       "notNow": "Not Now",
       "sending": "Sending...",
       "sentToast": "Sent {number} to SDI. Its status shows here once SDI answers.",
+      "alreadySentToast": "{number} was already sent to SDI. Nothing was sent now.",
       "goneError": "{kind, select, credit {It was deleted in Fatture in Cloud. The credit note is back to not sent.} other {It was deleted in Fatture in Cloud. The invoice is back to not sent.}}",
       "errors": {
         "rateLimited": "Fatture in Cloud is limiting requests. Try again later.",

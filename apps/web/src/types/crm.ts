@@ -516,6 +516,8 @@ export interface InvoiceFic {
   createdAt: Date
   /** When it was sent to SDI; null = created, not sent. */
   sentAt: Date | null
+  /** The app didn't record this send, only saw it had happened: `sentAt` is the day it noticed. */
+  noticed?: true
   /** What SDI said, as last read; absent = never read. */
   sdi?: InvoiceSdi | null
   /** For a credit note, the id of the invoice here it was created against. */

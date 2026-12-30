@@ -33,12 +33,14 @@ const fic = {
   documents: {} as Record<string, Record<string, unknown> | null>,
   /** The created document keeps no invoice reference. */
   noReference: false,
+  /** The `ei_status` on document 901 read whole. */
+  live: null as string | null,
   posts: [] as { path: string; body: { data: Record<string, unknown>; options?: { dry_run?: boolean; fix_payments?: boolean } } }[],
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 // As the real one, the document keeps the `ei_data` it was posted.
 const posted = () => fic.posts.find((p) => p.path === "issued_documents")?.body.data.ei_data
-const document = () => ({ data: { id: 901, number: 14, numeration: "", amount_vat: fic.vat, url: "https://fic.test/doc.pdf", ...(!fic.noReference && { ei_data: posted() }) } })
+const document = () => ({ data: { id: 901, number: 14, numeration: "", amount_vat: fic.vat, url: "https://fic.test/doc.pdf", ei_status: fic.live, ...(!fic.noReference && { ei_data: posted() }) } })
 
 async function ficApi(input: string, init: RequestInit = {}): Promise<Response> {
   const { pathname, searchParams } = new URL(input)
@@ -87,7 +89,7 @@ const db = () => getBackend().db
 
 beforeEach(async () => {
   __resetMockState()
-  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null, documents: {}, noReference: false })
+  Object.assign(fic, { clients: [{ id: 54, name: "Nordwind", vat_number: "01234567890", ei_code: "ABC1234" }], vat: 22, dryRun: null, createStatus: null, gone: false, companyId: 1, posts: [], eiStatus: "sent", reads: [], limited: false, statusAnswers: {}, rejection: null, documents: {}, noReference: false, live: null })
   verifyIdToken.mockReset().mockResolvedValue({ uid: userId })
   vi.stubGlobal("fetch", vi.fn(ficApi))
   vi.stubEnv("FIC_ACCESS_TOKEN", "a/synthetic-token")
@@ -187,6 +189,74 @@ describe("the Fatture in Cloud invoice routes", () => {
     expect(res.fic.sentAt).not.toBeNull()
     expect((await stored()).fic?.sentAt).toBeInstanceOf(Date)
     expect((await doSend()).status).toBe(409)
+  })
+
+  const REJECTION = { reason: "Invalid VAT number", code: "00305", date: "2026-12-16" }
+  const NONE = { reason: null, code: null, date: null }
+  const WENT = ["attempt", "pending", "processing", "sent", "not_delivered", "discarded", "accepted", "manual_accepted", "rejected", "manual_rejected", "no_response"]
+  const STAYED = ["not_sent", "error", "missing", "brand_new", null]
+
+  it.each(WENT)("record a %s one as sent when its sheet is read", async (status) => {
+    await doCreate()
+    fic.live = status
+    const res = await doRead()
+    const sdi = { status, ...(status === "discarded" ? REJECTION : NONE) }
+    expect(res).toMatchObject({ state: "linked", fic: { documentId: 901, noticed: true, sdi } })
+    expect(res.fic.sentAt).not.toBeNull()
+    expect((await stored()).fic).toMatchObject({ noticed: true, sdi })
+    expect((await stored()).fic?.sentAt).toBeInstanceOf(Date)
+    expect((await stored()).fic?.sdi?.checkedAt).toBeInstanceOf(Date)
+  })
+
+  it.each(STAYED)("store nothing on reading a %s one", async (status) => {
+    await doCreate()
+    const before = (await stored()).fic
+    fic.live = status
+    expect(await doRead()).not.toHaveProperty("fic")
+    expect((await stored()).fic).toEqual(before)
+  })
+
+  it("leave the app's own send untouched on reading it", async () => {
+    await doCreate()
+    await doSend()
+    const before = (await stored()).fic
+    fic.live = "discarded"
+    expect(await doRead()).not.toHaveProperty("fic")
+    expect((await stored()).fic).toEqual(before)
+    expect(before).not.toHaveProperty("noticed")
+  })
+
+  it.each(WENT)("send nothing for one already %s, and record it", async (status) => {
+    await doCreate()
+    fic.live = status
+    fic.vat = 99 // held by no other check first
+    const res = await doSend()
+    expect(res).toMatchObject({ status: 200, state: "already_sent", fic: { noticed: true, sdi: { status } } })
+    expect((await stored()).fic).toMatchObject({ noticed: true, sdi: { status, ...(status === "discarded" ? REJECTION : NONE) } })
+    expect((await stored()).fic?.sentAt).toBeInstanceOf(Date)
+    expect(sends().map((p) => p.body.options)).toEqual([{ dry_run: true }])
+  })
+
+  it.each(STAYED)("send a %s one once", async (status) => {
+    await doCreate()
+    fic.live = status
+    expect((await doSend()).state).toBe("sent")
+    expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(1)
+    expect((await stored()).fic).not.toHaveProperty("noticed")
+  })
+
+  it("send nothing on the second press of a send that got no answer", async () => {
+    await doCreate()
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const res = await ficApi(input as string, init)
+      const real = (input as string).endsWith("e_invoice/send") && !JSON.parse(init!.body as string).options?.dry_run
+      if (!real) return res
+      fic.live = "attempt"
+      throw new TypeError("timed out")
+    })
+    expect((await doSend()).state).toBeUndefined()
+    expect((await doSend()).state).toBe("already_sent")
+    expect(sends().filter((p) => !p.body.options?.dry_run)).toHaveLength(1)
   })
 
   it("clear the link when the document is gone from Fatture in Cloud", async () => {
@@ -365,6 +435,15 @@ describe("a credit note", () => {
     expect((await creditSend()).state).toBe("sent")
   })
 
+  it("is not sent again once it went, without reading the invoice it corrects", async () => {
+    await linked({ ei_status: "sent" })
+    await issue()
+    fic.live = "sent"
+    vi.mocked(fetch).mockClear()
+    expect(await creditSend()).toMatchObject({ state: "already_sent", fic: { noticed: true, corrects: invoiceId } })
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => new URL(url as string).pathname)).toEqual(["/user/companies", "/c/1/issued_documents/901"])
+  })
+
   it("is held at send when the document doesn't say which invoice it corrects", async () => {
     fic.noReference = true
     expect((await issue()).corrects).toBeNull()
@@ -477,6 +556,11 @@ describe("POST /api/fic/refresh", () => {
     expect(res).toMatchObject({ status: 200, invoices: [{ id: invoiceId, fic: { documentId: 901, sdi } }] })
     expect((await stored()).fic).toMatchObject({ ...link, sdi })
     expect((await stored()).fic?.sdi?.checkedAt).toBeInstanceOf(Date)
+  })
+  it("keeps that a send was only noticed", async () => {
+    await sent({ noticed: true })
+    await doRefresh()
+    expect((await stored()).fic).toMatchObject({ ...link, noticed: true, sdi: { status: "sent" } })
   })
   it("answers 429 with Retry-After and overwrites nothing", async () => {
     await sent({ sdi: before })

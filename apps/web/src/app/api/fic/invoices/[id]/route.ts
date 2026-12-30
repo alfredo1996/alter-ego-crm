@@ -2,7 +2,7 @@ import { getServerDb } from "@/lib/backend/server-db"
 import { ficCompany } from "@/lib/fic/client"
 import { ficDocument } from "@/lib/fic/documents"
 import { printedNumber } from "@/lib/fic/invoice"
-import { ficCaller, ficFailure, ficInvoice, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
+import { ficCaller, ficFailure, ficInvoice, ficNoticedSend, ficReply, otherCompany, vatMismatch } from "@/lib/fic/route"
 import { notIssued } from "@/lib/fic/sdi"
 
 export const runtime = "nodejs"
@@ -25,6 +25,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       await getServerDb().setInvoiceFic(userId, invoice.id, null)
       return ficReply({ state: "gone", notIssued: reason })
     }
+    const noticed = await ficNoticedSend(companyId, invoice.fic!, document.ei_status)
+    if (noticed) await getServerDb().setInvoiceFic(userId, invoice.id, noticed)
     const { invoice_number: number, invoice_date: date } = document.ei_data ?? {}
     return ficReply({
       state: "linked",
@@ -34,6 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       number: printedNumber(document),
       date: document.date ?? null,
       notIssued: notIssued(invoice.fic!, document.ei_status),
+      ...(noticed && { fic: noticed }),
     })
   } catch (error) {
     return ficFailure(error)
