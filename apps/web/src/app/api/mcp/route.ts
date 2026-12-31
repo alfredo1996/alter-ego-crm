@@ -3,6 +3,7 @@ import { createMcpHandler, type McpHandlerOptions } from "mcp-handler"
 import { authenticate, insufficientScope, unauthorized } from "@/lib/mcp/auth"
 import { MCP_VERSION } from "@/lib/mcp/config"
 import { WRITE_TOOL_NAMES, registerAllTools } from "@/lib/mcp/plugins"
+import { strictInput } from "@/lib/mcp/strict-args"
 import { hasScopes, SCOPE_WRITE } from "@/lib/oauth/tokens"
 import { z } from "@/lib/zod"
 import { enabledToolNames } from "@/modules"
@@ -27,7 +28,7 @@ const handler = createMcpHandler(
           "Health check for the Alter Ego CRM connector. Call this to confirm the " +
           "connector is reachable and the API key is valid before running other tools.",
         // mcp-handler 2.x takes a full z.object(), not a raw shape.
-        inputSchema: z.object({ message: z.string().optional() }),
+        inputSchema: strictInput("ping", z.object({ message: z.string().optional() }), false),
       },
       // 2.x moved authInfo from extra.authInfo to ctx.http.authInfo.
       async ({ message }, ctx) => ({

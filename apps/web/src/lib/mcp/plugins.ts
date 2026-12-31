@@ -9,6 +9,7 @@
  * ponytail: crm-read and crm-write register Consulting's and Accounting's tools in one function each, so
  * both plugins list both. They split per plugin with Consulting's later refactor, not here.
  */
+import { strictTools } from "@/lib/mcp/strict-args"
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
 import { registerCrmWriteTools, WRITE_TOOLS } from "@/lib/mcp/tools/crm-write"
 import { FIC_WRITE_TOOLS, registerFicTools } from "@/lib/mcp/tools/fic"
@@ -36,9 +37,9 @@ export const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([...WRITE_TOOLS, ..
 
 /**
  * Registers every plugin's tools behind the module gate, so no caller can skip it: only the enabled
- * plugins' tools exist. `allowed` defaults to what NEXT_PUBLIC_PLUGINS enables.
+ * plugins' tools exist, and each refuses an argument it does not know. `allowed` defaults to what NEXT_PUBLIC_PLUGINS enables.
  */
 export function registerAllTools(server: McpServer, allowed: Set<string> = enabledToolNames()): void {
-  const gated = gateTools(server, allowed)
+  const gated = gateTools(strictTools(server, WRITE_TOOL_NAMES), allowed)
   for (const register of REGISTERS) register(gated)
 }

@@ -1815,7 +1815,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         // Dropped in silence, an unknown argument reads as done.
         error: (issue) =>
           issue.code === "unrecognized_keys"
-            ? `update_engagement takes no ${issue.keys.join(", ")}: nothing was written. The client of a contract is changed on the contract page.`
+            ? `update_engagement takes no ${issue.keys.join(", ")}: nothing was written. The client of a contract is changed on the contract page. ` +
+              `It takes ${Object.keys((issue.inst as z.ZodObject).shape).join(", ")}.`
             : undefined,
       }),
     },
