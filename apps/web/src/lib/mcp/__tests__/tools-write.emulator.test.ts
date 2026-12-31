@@ -136,6 +136,12 @@ beforeAll(async () => {
   engagementId = ref.id
 })
 
+// The route registers ping itself, past registerAllTools.
+it("ping refuses an argument it does not know, like every other tool", async () => {
+  const res = await mcp(rpcRequest(writeBearer, "ping", { zz: 1 }))
+  expect(await res.text()).toContain("ping takes no zz. It takes message.")
+})
+
 describe("scope gate", () => {
   it("read-only token calling a write tool gets 403 insufficient_scope", async () => {
     const res = await mcp(
@@ -2166,15 +2172,12 @@ describe("create_invoice", () => {
     expect(raw.data()).not.toHaveProperty("engagementId")
   })
 
-  it("ignores a stale engagementId: the client alone is the customer", async () => {
-    const { isError, payload } = await callTool("create_invoice", {
+  it("refuses the engagementId it no longer takes, and creates nothing", async () => {
+    const res = await mcp(rpcRequest(writeBearer, "create_invoice", {
       client: "Acme", number: "2026/13", yearMonth: currentMonth, amount: 100, vat: 22, engagementId: "nope",
-    })
-    expect(isError).toBe(false)
-    expect((payload.invoice as Record<string, unknown>).clientId).toBe(acmeId)
-    await getAdminFirestore()
-      .collection("users").doc(userId).collection("invoices")
-      .doc((payload.invoice as { id: string }).id).delete()
+    }))
+    expect(await res.text()).toContain("create_invoice takes no engagementId: nothing was written.")
+    expect((await admin.getInvoices(userId)).filter((i) => i.number === "2026/13")).toEqual([])
   })
 
   it("refuses a duplicate number — the commercialista owns numbering", async () => {
