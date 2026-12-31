@@ -732,7 +732,10 @@ export function ClientPage({ clientId }: { clientId: string }) {
         onOpenChange={setEditingClient}
         client={client}
         isPending={updateClient.isPending}
-        onSubmit={(values) => updateClient.mutate({ id: client.id, input: values }, { onSuccess: () => setEditingClient(false) })}
+        onSubmit={(_, changed) => {
+          if (Object.keys(changed).length === 0) return setEditingClient(false)
+          updateClient.mutate({ id: client.id, input: changed }, { onSuccess: () => setEditingClient(false) })
+        }}
       />
       <ConfirmDeleteDialog
         open={deleting}

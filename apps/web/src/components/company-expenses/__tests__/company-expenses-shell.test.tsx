@@ -416,7 +416,7 @@ describe("CompanyExpensesShell", () => {
     expect(within(dialog).getByLabelText("Document (optional)")).toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText("Notes (optional)"), { target: { value: "2025" } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
-    await waitFor(() => expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "duty", expect.objectContaining({ notes: "2025", documentRef: null })))
+    await waitFor(() => expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "duty", { notes: "2025" }))
   })
 
   it("asks for the document number when an edit turns a paid cost into Not Paid Yet", async () => {
@@ -766,7 +766,7 @@ describe("CompanyExpensesShell", () => {
       fireEvent.change(within(dialog).getByLabelText("Description"), { target: { value: "Accountant fee" } })
       fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
       await waitFor(() =>
-        expect(updateCompanyExpense).toHaveBeenLastCalledWith("u1", "acc", expect.objectContaining({ description: "Accountant fee", countedWhenPaid: false })),
+        expect(updateCompanyExpense).toHaveBeenLastCalledWith("u1", "acc", { description: "Accountant fee" }),
       )
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit Recurring Cost" })).not.toBeInTheDocument())
 
@@ -991,8 +991,8 @@ describe("CompanyExpensesShell", () => {
         expect((await changeFiles.mock.results[0].value).after).toEqual([SECOND, next])
         await waitFor(() => expect(removeFile).toHaveBeenCalledWith(KEPT.path))
         expect(removeFile).toHaveBeenCalledTimes(1)
-        // The fields go through the update without any files in it: the row's files changed on their own.
-        expect(updateCompanyExpense.mock.calls[0][2]).not.toHaveProperty("files")
+        // The row's files changed on their own, and no field did: nothing else is written.
+        expect(updateCompanyExpense).not.toHaveBeenCalled()
       })
 
       it("cancelling the chooser of Replace File… changes nothing on Save", async () => {

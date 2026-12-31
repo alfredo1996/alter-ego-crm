@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { decimal } from "@alter-ego/kernel/currency"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Input } from "@alter-ego/ui/ui/input"
@@ -248,7 +249,13 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
       } else if (editing) {
         const parsed = schemas.update.safeParse(fields)
         if (!parsed.success) return setErrors([...refused, ...issueLines(parsed.error.issues, labels)])
-        writeEntry = () => updateEntry.mutateAsync({ id: editing.id, input: parsed.data })
+        // Against the entry as the form opened on it: one field edited writes that one.
+        const before = schemas.update.safeParse({
+          date: saved.date, time: saved.time || null, text: saved.text,
+          follows: saved.follows === NONE ? null : saved.follows, next: saved.next.trim() || null,
+        }).data
+        const changed = before ? onlyChanged(before, parsed.data) : parsed.data
+        if (Object.keys(changed).length > 0) writeEntry = () => updateEntry.mutateAsync({ id: editing.id, input: changed })
       } else {
         const parsed = schemas.create.safeParse({ solutionId: data.solutionId, engagementId: e.id, clientId: e.clientId, kind: form.kind, ...fields })
         if (!parsed.success) return setErrors([...refused, ...issueLines(parsed.error.issues, labels)])

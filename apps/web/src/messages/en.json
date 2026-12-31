@@ -552,7 +552,10 @@
         "creditSettled": "Credit note {number} settled on {date}{where}.",
         "paid": "Invoice {number} marked paid on {date}{where}.",
         "settledToo": "{numbers} settled too.",
-        "feeBooked": "{amount} booked as a bank fee."
+        "feeBooked": "{amount} booked as a bank fee.",
+        "alreadyPaid": "Invoice {number} was already paid on {date}{where}. Nothing was changed.",
+        "alreadySettled": "Credit note {number} was already settled on {date}{where}. Nothing was changed.",
+        "gone": "{number} was deleted meanwhile. Nothing was changed."
       }
     },
     "title": "Invoices",

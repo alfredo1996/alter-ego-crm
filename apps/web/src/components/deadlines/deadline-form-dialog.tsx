@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -27,6 +28,7 @@ import { useForm } from "react-hook-form"
 import { type z } from "zod"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { useAsOpened } from "@/hooks/use-as-opened"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { say } from "@/lib/translate"
 import { deadlineSchemas } from "@/types/schemas"
@@ -57,7 +59,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   deadline?: CompanyDeadline | null
-  onSubmit: (values: FormValues) => void
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (values: FormValues, changed: Partial<FormValues>) => void
   isPending: boolean
   /** Given when editing: the footer offers Delete Deadline, confirmed first. */
   onDelete?: () => void
@@ -69,7 +72,8 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
   const t = say(useTranslations())
   const messages = useCrmMessages()
   const schema = useMemo(() => deadlineSchemas(messages).create, [messages])
-  const isEditing = !!deadline
+  const opened = useAsOpened(open, deadline)
+  const isEditing = !!opened
   const [confirmDelete, setConfirmDelete] = useState(false)
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -79,17 +83,22 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
   useEffect(() => {
     if (!open) return
     form.reset(
-      deadline
+      opened
         ? {
-            title: deadline.title,
-            date: deadline.date,
-            kind: deadline.kind,
-            amount: deadline.amount,
-            notes: deadline.notes,
+            title: opened.title,
+            date: opened.date,
+            kind: opened.kind,
+            amount: opened.amount,
+            notes: opened.notes,
           }
         : { ...EMPTY, date: new Date() },
     )
-  }, [open, deadline, form])
+  }, [open, opened, form])
+
+  const submit = form.handleSubmit((values) => {
+    const before = schema.safeParse(form.formState.defaultValues).data ?? values
+    onSubmit(values, onlyChanged(before, values))
+  })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -98,7 +107,7 @@ export function DeadlineFormDialog({ open, onOpenChange, deadline, onSubmit, isP
           <DialogTitle>{isEditing ? t("deadlines.form.edit") : t("deadlines.form.new")}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={submit} className="space-y-4">
             <FormField
               control={form.control}
               name="title"

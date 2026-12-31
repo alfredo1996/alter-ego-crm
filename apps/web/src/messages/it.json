@@ -552,7 +552,10 @@
         "creditSettled": "Nota di credito {number} saldata il {date}{where}.",
         "paid": "Fattura {number} segnata come pagata il {date}{where}.",
         "settledToo": "Saldate anche: {numbers}.",
-        "feeBooked": "{amount} registrati come commissione bancaria."
+        "feeBooked": "{amount} registrati come commissione bancaria.",
+        "alreadyPaid": "La fattura {number} risultava già pagata il {date}{where}. Nessuna modifica.",
+        "alreadySettled": "La nota di credito {number} risultava già saldata il {date}{where}. Nessuna modifica.",
+        "gone": "{number} è stata eliminata nel frattempo. Nessuna modifica."
       }
     },
     "title": "Fatture",

@@ -96,7 +96,7 @@ describe("Providers background refresh", () => {
     vi.restoreAllMocks()
   })
 
-  it("refetches a query older than staleTime when the window regains focus", async () => {
+  it("reads again when the window regains focus, however fresh the data", async () => {
     const queryFn = vi.fn().mockResolvedValue("dati")
     function Reader() {
       return <span>{useQuery({ queryKey: ["focus"], queryFn }).data ?? "attesa"}</span>
@@ -114,14 +114,33 @@ describe("Providers background refresh", () => {
         await new Promise((r) => setTimeout(r, 10))
       })
 
-    // Fresh data stays put: focus costs no Firestore reads inside staleTime.
-    await focus()
-    expect(queryFn).toHaveBeenCalledTimes(1)
-
-    const now = Date.now()
-    vi.spyOn(Date, "now").mockReturnValue(now + 61_000)
+    // Fresh or not: chat may have written since. This costs the page's reads again on each focus.
     await focus()
     expect(queryFn).toHaveBeenCalledTimes(2)
+  })
+
+  it("still reads nothing again on a remount inside staleTime, and leaves an opted-out query alone on focus", async () => {
+    const queryFn = vi.fn().mockResolvedValue("dati")
+    const optedOut = vi.fn().mockResolvedValue("una volta")
+    function Reader() {
+      const a = useQuery({ queryKey: ["minute"], queryFn }).data
+      const b = useQuery({ queryKey: ["once"], queryFn: optedOut, refetchOnWindowFocus: false }).data
+      return <span>{a && b ? "letti" : "attesa"}</span>
+    }
+    const view = (page: number) => (
+      <Providers>
+        <Reader key={page} />
+      </Providers>
+    )
+    const { rerender } = render(view(1))
+    await waitFor(() => expect(screen.getByText("letti")).toBeInTheDocument())
+    rerender(view(2))
+    expect(queryFn).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"))
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(optedOut).toHaveBeenCalledTimes(1)
   })
 
   function Fetching({ ms }: { ms: number }) {

@@ -4,6 +4,7 @@
   "private": true,
   "description": "What every product and module shares: money and date helpers, the Currency type, the module contract. Imports nothing from the app or the UI kit.",
   "exports": {
+    "./changes": "./src/changes.ts",
     "./currency": "./src/currency.ts",
     "./dates": "./src/dates.ts",
     "./locale": "./src/locale.ts",

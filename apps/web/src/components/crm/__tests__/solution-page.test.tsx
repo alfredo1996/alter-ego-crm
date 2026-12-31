@@ -1088,12 +1088,12 @@ describe("the journal", () => {
     return screen.findByRole("dialog", { name: "Edit Decision" })
   }
 
-  it("saves an untouched entry with the time, contract and pointers it had", async () => {
+  it("writes nothing for an entry saved as it was opened", async () => {
     await withJournal(filed, async () => {
       const dialog = await editNewPick()
       fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
-      await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
-      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j3", { time: "08:15", engagementId: "e2", follows: "j1", replaces: "j2" }])
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(writes.updateJournalEntry).not.toHaveBeenCalled()
     })
   })
 
@@ -1161,7 +1161,7 @@ describe("the journal", () => {
       type(within(dialog).getByRole("textbox", { name: "Did" }), "Edited.")
       fireEvent.click(within(dialog).getByRole("button", { name: "Save Entry" }))
       await waitFor(() => expect(writes.updateJournalEntry).toHaveBeenCalledTimes(1))
-      expect(writes.updateJournalEntry.mock.calls[0]).toMatchObject(["u1", "j1", { text: "Edited.", decisions: ["Spend goes to the booking holder."] }])
+      expect(writes.updateJournalEntry.mock.calls[0]).toEqual(["u1", "j1", { text: "Edited." }])
       expect(screen.queryByRole("button", { name: /decision of/ })).not.toBeInTheDocument()
 
       fireEvent.click(screen.getByRole("button", { name: "Delete session of 27 Oct: Loading rewritten as idempotent Cypher." }))

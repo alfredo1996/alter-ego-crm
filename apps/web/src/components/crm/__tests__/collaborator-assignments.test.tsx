@@ -112,7 +112,7 @@ describe("the On Contracts section of the Edit Collaborator dialog", () => {
     fireEvent.change(within(form).getByLabelText("A Day"), { target: { value: "300" } })
     fireEvent.change(within(form).getByLabelText("Days a Month"), { target: { value: "5" } })
     fireEvent.click(within(form).getByRole("button", { name: "Save Assignment" }))
-    await waitFor(() => expect(calls.find(([m]) => m === "updateAssignment")?.[1]).toEqual(["u1", "a1", { dailyRate: 300, from: "2026-09", until: "2027-02", defaultDays: 5 }]))
+    await waitFor(() => expect(calls.find(([m]) => m === "updateAssignment")?.[1]).toEqual(["u1", "a1", { dailyRate: 300, defaultDays: 5 }]))
   })
 
   it("assigns her to another contract: a rate, a start, days a month; the contract she is on is not offered", async () => {

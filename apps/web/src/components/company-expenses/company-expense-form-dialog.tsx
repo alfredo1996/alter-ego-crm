@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { eur } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -295,7 +296,8 @@ function CostForm({
   })
   const [saving, setSaving] = useState(false)
   const [changeError, setChangeError] = useState<string | undefined>()
-  const editing = state.kind === "edit" ? state.expense : null
+  // The cost as the dialog opened on it: what Save compares with, whatever the list reads since.
+  const [editing] = useState(() => (state.kind === "edit" ? state.expense : null))
   // Rent module: a cost netted against a lease's rent for a month (an offset).
   const [rentLink, setRentLink] = useState<RentLink>(
     editing?.leaseId ? { leaseId: editing.leaseId, month: editing.forMonth ?? "", part: "rent" } : NO_RENT_LINK,
@@ -456,15 +458,14 @@ function CostForm({
     ) : (
       <FormLabel>{label}</FormLabel>
     )
-  const save = form.handleSubmit(async (values) => {
+  /** What the form, holding these, writes. */
+  function inputOf(values: Values, rentLink: RentLink, priceChanges: FeeChange[]): CreateCompanyExpenseInput {
     const recurring = values.isRecurring
-    // A change typed into the inline pair and not kept would be lost silently.
-    if (recurring && changeDraft) return setChangeError(t("costs.form.saveChangeFirst"))
     const fromAccount = !recurring && accounts.some((a) => a.id === values.paidFrom)
     const sign = fromAccount && values.refund ? -1 : 1
     const linked = !recurring && values.collaboratorId !== NONE
     const offsetting = !recurring && !linked && rentLink.leaseId !== ""
-    const input: CreateCompanyExpenseInput = {
+    return {
       description: values.description.trim(),
       category: values.category,
       amount: round2(sign * Number(values.amount)),
@@ -487,6 +488,37 @@ function CostForm({
       // so a stored estimate (no field) stays spread until the owner picks the other timing.
       ...(recurring && { endMonth: values.endMonth || null, priceChanges, countedWhenPaid: values.timing === "paid" }),
     }
+  }
+
+  /** An edit's write: only what differs from what the dialog opened with, fields checked together sent together. */
+  function changedFrom(opened: CompanyExpense, input: CreateCompanyExpenseInput) {
+    const before = inputOf(
+      form.formState.defaultValues as Values,
+      opened.leaseId ? { leaseId: opened.leaseId, month: opened.forMonth ?? "", part: "rent" } : NO_RENT_LINK,
+      opened.priceChanges ?? [],
+    )
+    // The one value the form opens on that may not be the stored one: an estimate picked for it, or a deleted one dropped.
+    before.recurringExpenseId = opened.recurringExpenseId
+    return onlyChanged(before, input, [
+      ["amount", "vat"],
+      ["accountId", "paidByOwner"],
+      ["isRecurring", "recurrenceMonths", "accountId", "paidByOwner", "recurringExpenseId"],
+      // The dates a recurring cost's backend checks against each other, and its timing.
+      ["date", "endMonth", "priceChanges", "countedWhenPaid"],
+      ["collaboratorId", "engagementId", "forMonth"],
+      ["leaseId", "forMonth"],
+    ])
+  }
+
+  const save = form.handleSubmit(async (values) => {
+    const recurring = values.isRecurring
+    // A change typed into the inline pair and not kept would be lost silently.
+    if (recurring && changeDraft) return setChangeError(t("costs.form.saveChangeFirst"))
+    const input = inputOf(values, rentLink, priceChanges)
+    const changed = editing ? changedFrom(editing, input) : null
+    // An estimate is no invoice: it keeps no file, so switching a cost to one removes every file it holds.
+    const draft = recurring ? { picked: [], removed: (editing?.files ?? []).map((f) => f.path) } : fileDraft
+    if (changed && Object.keys(changed).length === 0 && !draftChanges(draft)) return onClose()
     setSaving(true)
     try {
       await writeWithInvoiceFiles({
@@ -494,16 +526,16 @@ function CostForm({
         target: "cost",
         rowId: editing?.id,
         changeFiles,
-        // An estimate is no invoice: it keeps no file, so switching a cost to one removes every file it holds.
-        draft: recurring ? { picked: [], removed: (editing?.files ?? []).map((f) => f.path) } : fileDraft,
+        draft,
         write: async (files) => {
-          const withFile = { ...input, ...(files !== undefined && { files }) }
+          const withFile = files === undefined ? {} : { files }
           if (editing) {
             // Any date edit makes the day a real one.
             const dateEdited = values.date !== isoDate(editing.date)
-            await updateExpense.mutateAsync({ id: editing.id, input: { ...withFile, ...(dateEdited && { dateEstimated: false }) } })
+            const update = { ...changed, ...withFile, ...(dateEdited && { dateEstimated: false }) }
+            if (Object.keys(update).length > 0) await updateExpense.mutateAsync({ id: editing.id, input: update })
           } else {
-            await createExpense.mutateAsync(withFile)
+            await createExpense.mutateAsync({ ...input, ...withFile })
           }
         },
       })

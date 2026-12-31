@@ -316,7 +316,8 @@ describe("winning a deal", () => {
     form.querySelector("form")!.noValidate = true
     fireEvent.click(within(form).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(writes).toHaveLength(1)
+    // Saved as it was opened: nothing to write.
+    expect(writes).toHaveLength(0)
   })
 
   it("offers Create Contract on a Won deal with none, keeping the day it closed", async () => {

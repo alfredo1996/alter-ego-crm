@@ -358,10 +358,8 @@ describe("the New and Edit Collaborator dialog", () => {
     await waitFor(() => expect(calls.find(([m]) => m === "updateCollaborator")).toBeDefined())
     expect(calls.find(([m]) => m === "updateCollaborator")![1]).toEqual([
       "u1", "verdi",
-      {
-        name: "Studio Verdi", type: "company", notes: "UX and front-end.", isActive: true,
-        fee: { amount: 2400, from: "2026-01", until: null, changes: [] },
-      },
+      // The removed change, and nothing else of the form.
+      { fee: { amount: 2400, from: "2026-01", until: null, changes: [] } },
     ])
   })
 

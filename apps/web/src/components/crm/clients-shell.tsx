@@ -385,10 +385,11 @@ export function ClientsShell() {
         onCloseAutoFocus={restoreFocus}
         client={editingClient}
         isPending={createClient.isPending || updateClient.isPending}
-        onSubmit={(values) => {
+        onSubmit={(values, changed) => {
           if (editingClient) {
+            if (Object.keys(changed).length === 0) return setClientFormOpen(false)
             updateClient.mutate(
-              { id: editingClient.id, input: values },
+              { id: editingClient.id, input: changed },
               { onSuccess: () => setClientFormOpen(false) },
             )
           } else {

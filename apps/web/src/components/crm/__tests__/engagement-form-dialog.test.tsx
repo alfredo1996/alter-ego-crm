@@ -65,8 +65,7 @@ describe("EngagementFormDialog, editing an amended contract", () => {
     // Submitted, not clicked: jsdom calls 700 a step mismatch of 0.01.
     fireEvent.submit(within(dialog).getByRole("button", { name: "Save" }).closest("form")!)
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
-    expect(onSubmit.mock.calls[0][0].notes).toBe(notes)
-    expect("notes" in onSubmit.mock.calls[0][0]).toBe(notes !== undefined)
+    expect(onSubmit.mock.calls[0][1]).toStrictEqual({ [notes ? "notes" : "name"]: value })
   })
 
   it("locks the day rate once hours exist, and says where a new rate goes", () => {

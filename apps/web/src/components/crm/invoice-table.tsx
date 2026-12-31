@@ -23,6 +23,7 @@ import { ToastAction } from "@alter-ego/ui/ui/toast"
 import { toast } from "@alter-ego/ui/use-toast"
 import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useQueryClient } from "@tanstack/react-query"
 import { useLocale, useTranslations } from "next-intl"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { useForm, useWatch } from "react-hook-form"
@@ -33,6 +34,7 @@ import { ClientLink } from "@/components/entity-link"
 import { useCompanyAccounts } from "@/hooks/use-company-accounts"
 import { useCreateCompanyExpense, useDeleteCompanyExpense } from "@/hooks/use-company-expenses"
 import { useUpdateInvoice } from "@/hooks/use-invoices"
+import { getBackend } from "@/lib/backend"
 import { MAX_BANK_FEE, NON_CASH, round2 } from "@/lib/cash-book"
 import { words, type DefaultLanguage } from "@/lib/default-description"
 import {
@@ -436,6 +438,7 @@ export function MarkPaidForm({
   const t = useTranslations()
   const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
   const updateInvoice = useUpdateInvoice(userId)
+  const queryClient = useQueryClient()
   const createExpense = useCreateCompanyExpense(userId)
   const deleteExpense = useDeleteCompanyExpense(userId)
   const [today] = useState(() => isoDate(new Date()))
@@ -509,6 +512,35 @@ export function MarkPaidForm({
     const marked = [invoice, ...credits.filter((c) => ids.includes(c.id))]
     const into = !asks ? undefined : offset ? NON_CASH : picked
     const input = into === undefined ? { paidDate: paid } : { paidDate: paid, paidAccountId: into }
+    // Read again just before writing, past the cache: chat may have booked it since this list loaded.
+    let stored: Invoice[]
+    try {
+      stored = await getBackend().db.getInvoices(userId!)
+    } catch {
+      toast({ variant: "destructive", title: t("kit.loadFailed") })
+      return
+    }
+    for (const i of marked) {
+      const now = stored.find((x) => x.id === i.id)
+      if (now && !now.paidDate) continue
+      // Nothing is written, the credit notes included: the amounts on screen no longer add up.
+      void queryClient.invalidateQueries({ queryKey: ["invoices", userId] })
+      onDone()
+      const account = accounts?.find((a) => a.id === now?.paidAccountId)?.name
+      const where = now?.paidAccountId === NON_CASH
+        ? ` ${t("invoices.markPaidForm.toast.asOffset")}`
+        : account ? ` ${t("invoices.markPaidForm.toast.into", { account })}` : ""
+      toast({
+        title: !now?.paidDate
+          ? t("invoices.markPaidForm.toast.gone", { number: i.number })
+          : t(i.amount < 0 ? "invoices.markPaidForm.toast.alreadySettled" : "invoices.markPaidForm.toast.alreadyPaid", {
+              number: i.number,
+              date: formatDate(now.paidDate, "d MMM"),
+              where,
+            }),
+      })
+      return
+    }
     let feeId: string | null = null
     try {
       await Promise.all(marked.map((i) => updateInvoice.mutateAsync({ id: i.id, input })))
@@ -695,7 +727,7 @@ export function MarkPaidForm({
           <p aria-live="polite" className="min-w-0 text-sm">
             {bookFee ? t("invoices.markPaidForm.feeShort", { amount: eurCents(fee) }) : ""}
           </p>
-          <Button type="submit" size="sm" className="shrink-0" disabled={updateInvoice.isPending || createExpense.isPending}>
+          <Button type="submit" size="sm" className="shrink-0" disabled={form.formState.isSubmitting || updateInvoice.isPending || createExpense.isPending}>
             {credit ? t("invoices.settle") : t("invoices.markPaid")}
           </Button>
         </div>

@@ -102,7 +102,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
+            // The minute is for moving between pages. Coming back to the window reads again whatever its
+            // age: chat may have written meanwhile. A query that must not (Fatture in Cloud) opts out.
             staleTime: 60 * 1000,
+            refetchOnWindowFocus: "always",
           },
         },
         // Every mutation hook in the app defined onSuccess and nothing else, so a

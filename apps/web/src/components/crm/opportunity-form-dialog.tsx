@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { isoDate } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -30,6 +31,7 @@ import { type Resolver, useForm, useWatch } from "react-hook-form"
 import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
+import { useAsOpened } from "@/hooks/use-as-opened"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { contractUnit, fromContractUnit, toContractUnit } from "@/lib/engagements"
 import { STAGE_PROBABILITY } from "@/lib/opportunities"
@@ -79,7 +81,8 @@ interface Props {
   defaultClientId?: string
   clients: Client[]
   onCreateClient: (name: string) => Promise<string>
-  onSubmit: (values: FormValues) => void
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (values: FormValues, changed: Partial<FormValues>) => void
   isPending: boolean
   /** Where focus goes on close, for a dialog opened from a menu whose item is gone by then. */
   onCloseAutoFocus?: (event: Event) => void
@@ -99,7 +102,8 @@ export function OpportunityFormDialog({
   const t = useTranslations()
   const messages = useCrmMessages()
   const schema = useMemo(() => opportunitySchemas(messages).create, [messages])
-  const isEditing = !!opportunity
+  const opened = useAsOpened(open, opportunity)
+  const isEditing = !!opened
   const unitLabelId = useId()
   const form = useForm<FormValues>({
     resolver: (values, context, options) => (zodResolver(schema) as Resolver<FormValues>)(toStored(values), context, options),
@@ -115,27 +119,32 @@ export function OpportunityFormDialog({
     if (!open) return
     form.reset(
       toShown(
-        opportunity
+        opened
         ? {
-            clientId: opportunity.clientId,
-            title: opportunity.title,
-            stage: opportunity.stage,
-            probability: opportunity.probability,
-            unit: contractUnit(opportunity),
-            dailyRate: opportunity.dailyRate,
-            estimatedDaysPerMonth: opportunity.estimatedDaysPerMonth,
-            estimatedDurationMonths: opportunity.estimatedDurationMonths,
-            expectedStartMonth: opportunity.expectedStartMonth,
-            vatApplicable: opportunity.vatApplicable,
-            nextActionDate: opportunity.nextActionDate,
-            nextActionNote: opportunity.nextActionNote,
-            notes: opportunity.notes,
-            lostReason: opportunity.lostReason,
+            clientId: opened.clientId,
+            title: opened.title,
+            stage: opened.stage,
+            probability: opened.probability,
+            unit: contractUnit(opened),
+            dailyRate: opened.dailyRate,
+            estimatedDaysPerMonth: opened.estimatedDaysPerMonth,
+            estimatedDurationMonths: opened.estimatedDurationMonths,
+            expectedStartMonth: opened.expectedStartMonth,
+            vatApplicable: opened.vatApplicable,
+            nextActionDate: opened.nextActionDate,
+            nextActionNote: opened.nextActionNote,
+            notes: opened.notes,
+            lostReason: opened.lostReason,
           }
         : { ...EMPTY, clientId: defaultClientId ?? "" },
       ),
     )
-  }, [open, opportunity, defaultClientId, form])
+  }, [open, opened, defaultClientId, form])
+
+  const submit = form.handleSubmit((values) => {
+    const before = schema.safeParse(toStored(form.formState.defaultValues as FormValues)).data ?? values
+    onSubmit(values, onlyChanged(before as FormValues, values))
+  })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -147,7 +156,7 @@ export function OpportunityFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={submit} className="space-y-4">
             <FormField
               control={form.control}
               name="clientId"

@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -85,7 +86,7 @@ export function LoanFormDialog({
 
 function LoanForm({
   userId,
-  loan,
+  loan: current,
   direction,
   accounts,
   owedBefore,
@@ -100,6 +101,8 @@ function LoanForm({
 }) {
   const t = useTranslations()
   const lang: DefaultLanguage = useLocale() === "it" ? "it" : "en"
+  // The loan as the dialog opened on it: what Save compares with, whatever the list reads since.
+  const [loan] = useState(current)
   const createLoan = useCreateCompanyLoan(userId)
   const updateLoan = useUpdateCompanyLoan(userId)
   const deleteLoan = useDeleteCompanyLoan(userId)
@@ -151,8 +154,9 @@ function LoanForm({
   const amount = Number(values.amount) || 0
   const after = round2(owedBefore + (repay ? -amount : amount))
 
-  const save = form.handleSubmit(async (v) => {
-    const input: CreateCompanyLoanInput = {
+  /** What the form, holding these, writes. */
+  function inputOf(v: Values): CreateCompanyLoanInput {
+    return {
       direction: v.direction,
       amount: round2(Number(v.amount)),
       date: new Date(`${v.date}T00:00:00`),
@@ -160,11 +164,17 @@ function LoanForm({
       description: v.description.trim() || defaultLoan(lang, v.direction === "to_company" ? "in" : "out"),
       notes: v.notes.trim() || null,
     }
+  }
+
+  const save = form.handleSubmit(async (v) => {
+    const input = inputOf(v)
+    const changed = loan ? onlyChanged(inputOf(form.formState.defaultValues as Values), input) : null
+    if (changed && Object.keys(changed).length === 0) return onClose()
     try {
       if (loan) {
         // Any date edit makes the day a real one.
         const dateEdited = v.date !== isoDate(loan.date)
-        await updateLoan.mutateAsync({ id: loan.id, input: { ...input, ...(dateEdited && { dateEstimated: false }) } })
+        await updateLoan.mutateAsync({ id: loan.id, input: { ...changed, ...(dateEdited && { dateEstimated: false }) } })
       } else {
         await createLoan.mutateAsync(input)
       }

@@ -234,9 +234,10 @@ export function useContractActions({
         clients={clients}
         onCreateClient={handleCreateClient}
         isPending={createEngagement.isPending || updateEngagement.isPending}
-        onSubmit={(values) => {
+        onSubmit={(values, changed) => {
           if (editingEngagement) {
-            updateEngagement.mutate({ id: editingEngagement.id, input: values }, { onSuccess: () => setAsked(null) })
+            if (Object.keys(changed).length === 0) return setAsked(null)
+            updateEngagement.mutate({ id: editingEngagement.id, input: changed }, { onSuccess: () => setAsked(null) })
           } else {
             createEngagement.mutate(values, {
               onSuccess: (created) => {

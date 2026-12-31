@@ -1,6 +1,7 @@
 "use client"
 
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
   Dialog,
@@ -19,6 +20,7 @@ import { useEffect, useMemo } from "react"
 import { useForm, type Resolver } from "react-hook-form"
 import { type z } from "zod"
 
+import { useAsOpened } from "@/hooks/use-as-opened"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { clientSchemas, type createClientSchema } from "@/types/schemas"
 
@@ -39,7 +41,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   client?: Client | null
-  onSubmit: (values: FormValues) => void
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (values: FormValues, changed: Partial<FormValues>) => void
   isPending: boolean
   /** Where focus goes on close: a menu item that opened it is gone by then. */
   onCloseAutoFocus?: (event: Event) => void
@@ -49,7 +52,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
   const t = useTranslations("clients.form")
   const tc = useTranslations("consulting.common")
   const messages = useCrmMessages()
-  const isEditing = !!client
+  const opened = useAsOpened(open, client)
+  const isEditing = !!opened
   // Only the update schema keeps isActive: the create one would strip it.
   const schema = useMemo(() => clientSchemas(messages)[isEditing ? "update" : "create"], [messages, isEditing])
   const form = useForm<FormValues>({
@@ -60,19 +64,24 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
   useEffect(() => {
     if (!open) return
     form.reset(
-      client
+      opened
         ? {
-            name: client.name,
-            vatNumber: client.vatNumber,
-            email: client.email,
-            contactName: client.contactName,
-            contactPhone: client.contactPhone,
-            notes: client.notes,
-            isActive: client.isActive,
+            name: opened.name,
+            vatNumber: opened.vatNumber,
+            email: opened.email,
+            contactName: opened.contactName,
+            contactPhone: opened.contactPhone,
+            notes: opened.notes,
+            isActive: opened.isActive,
           }
         : EMPTY,
     )
-  }, [open, client, form])
+  }, [open, opened, form])
+
+  const submit = form.handleSubmit((values) => {
+    const before = (schema.safeParse(form.formState.defaultValues).data as FormValues | undefined) ?? values
+    onSubmit(values, onlyChanged(before, values))
+  })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -81,7 +90,7 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
           <DialogTitle>{isEditing ? t("titleEdit") : t("titleNew")}</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={submit} className="space-y-4">
             <FormField
               control={form.control}
               name="name"

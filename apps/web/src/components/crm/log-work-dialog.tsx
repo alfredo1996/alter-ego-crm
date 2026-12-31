@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
@@ -86,24 +87,27 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
   const textLabel = isDecision ? t("decision") : kind === "event" ? t("happened") : t("did")
 
+  const stepTitle = step === NO_STEP ? null : (solution.steps[Number(step) - 1]?.title ?? null)
+  // An entry whose step left the road keeps the title it was filed under unless another is picked.
+  const kept = editing?.stepTitle && step === NO_STEP && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : stepTitle
+  const fields = {
+    engagementId,
+    date,
+    time: time || null,
+    text: did,
+    stepTitle: kept,
+    follows: followsId === NONE ? null : followsId,
+    next: next.trim() || null,
+    ...(kind === "work" ? { decisions: linesOf(decided) } : {}),
+    ...(isDecision ? { replaces: replacesId === NONE ? null : replacesId } : { links: linesOf(links) }),
+  }
+  // As the dialog opened: what an edit's Save compares with.
+  const [openedFields] = useState(fields)
+
   async function submit() {
     // A half-typed time reads as "", which would save as no time at all.
     if (timeInput.current?.validity.badInput) {
       return setErrors([`${t("time")}: ${messages.invalidTime.charAt(0).toLowerCase()}${messages.invalidTime.slice(1)}`])
-    }
-    const stepTitle = step === NO_STEP ? null : (solution.steps[Number(step) - 1]?.title ?? null)
-    // An entry whose step left the road keeps the title it was filed under unless another is picked.
-    const kept = editing?.stepTitle && step === NO_STEP && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : stepTitle
-    const fields = {
-      engagementId,
-      date,
-      time: time || null,
-      text: did,
-      stepTitle: kept,
-      follows: followsId === NONE ? null : followsId,
-      next: next.trim() || null,
-      ...(kind === "work" ? { decisions: linesOf(decided) } : {}),
-      ...(isDecision ? { replaces: replacesId === NONE ? null : replacesId } : { links: linesOf(links) }),
     }
     const parsed = editing
       ? schemas.update.safeParse(fields)
@@ -113,8 +117,10 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
       return setErrors(issueLines(parsed.error.issues, field))
     }
     setErrors([])
+    const changed = editing ? onlyChanged(schemas.update.safeParse(openedFields).data ?? openedFields, parsed.data) : null
+    if (changed && Object.keys(changed).length === 0) return onClose()
     try {
-      if (editing) await update.mutateAsync({ id: editing.id, input: parsed.data })
+      if (editing) await update.mutateAsync({ id: editing.id, input: changed! })
       else await create.mutateAsync(parsed.data as Parameters<typeof create.mutateAsync>[0])
       toast({ title: editing ? t("saved") : kind === "work" ? t("logged") : t("added") })
       onClose()

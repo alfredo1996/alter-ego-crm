@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { eur } from "@alter-ego/kernel/currency"
 import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -15,6 +16,7 @@ import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { CollaboratorAssignments } from "@/components/crm/collaborator-assignments"
+import { useAsOpened } from "@/hooks/use-as-opened"
 import { quarterCost } from "@/lib/collaborators"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { collaboratorSchemas } from "@/types/schemas"
@@ -30,7 +32,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   collaborator?: Collaborator | null
-  onSubmit: (values: CreateCollaboratorInput) => void
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (values: CreateCollaboratorInput, changed: Partial<CreateCollaboratorInput>) => void
   isPending: boolean
   /** The Plan's net for the next 12 months with this fee in it; the dialog shows it under the fee. */
   planNet: (draft: { isActive: boolean; fee: CollaboratorFee | null }) => number
@@ -39,10 +42,11 @@ interface Props {
   onCloseAutoFocus?: (event: Event) => void
 }
 
-export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSubmit, isPending, planNet, onDelete, onCloseAutoFocus }: Props) {
+export function CollaboratorFormDialog({ open, onOpenChange, collaborator: current, onSubmit, isPending, planNet, onDelete, onCloseAutoFocus }: Props) {
   const t = useTranslations()
   const messages = useCrmMessages()
   const createCollaboratorSchema = useMemo(() => collaboratorSchemas(messages).create, [messages])
+  const collaborator = useAsOpened(open, current)
   const isEditing = !!collaborator
   const id = useId()
   const thisMonth = format(new Date(), "yyyy-MM")
@@ -126,7 +130,18 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator, onSub
     // A change typed into the inline pair and not saved would be lost silently.
     if (adding && (changeFrom || changeAmount)) found.changes = t("collaborators.form.saveChangeFirst")
     setErrors(found)
-    if (Object.keys(found).length === 0) onSubmit(createCollaboratorSchema.parse(input(changes)))
+    if (Object.keys(found).length > 0) return
+    const values = createCollaboratorSchema.parse(input(changes))
+    const before = collaborator
+      ? createCollaboratorSchema.safeParse({
+          name: collaborator.name,
+          type: collaborator.type,
+          notes: collaborator.notes?.trim() || null,
+          isActive: collaborator.isActive,
+          fee: collaborator.fee,
+        }).data
+      : undefined
+    onSubmit(values, before ? onlyChanged(before, values) : values)
   }
 
   const fee = draftFee(changes)
