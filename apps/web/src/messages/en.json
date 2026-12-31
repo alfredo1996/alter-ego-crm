@@ -4234,6 +4234,7 @@
     "billing": {
       "desc": "Net, only this contract’s part of each invoice",
       "empty": "Nothing to invoice yet. The first month appears here once its hours are logged.",
+      "noInvoice": "Nothing to invoice and no invoice on this contract. An invoice for a month in which none of the client’s contracts was running or had hours logged stays on the client.",
       "toInvoice": "To invoice · {amount}",
       "nothingEnded": "To invoice · nothing from ended months",
       "ofDays": "{n} of {total}",
@@ -4242,7 +4243,7 @@
       "invoiced": "Invoiced · {amount}",
       "ofInvoice": "of {amount}",
       "ofClient": "Of the client’s {amount}: the invoice covers every contract",
-      "shared": "An invoice that covers several contracts counts only this contract’s part."
+      "shared": "Of an invoice that covers other contracts, or months with no contract running, only this contract’s part counts."
     },
     "solution": {
       "title": "Solution",

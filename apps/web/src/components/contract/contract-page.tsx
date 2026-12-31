@@ -144,7 +144,7 @@ export function ContractPage({ contractId }: { contractId: string }) {
   }
   if (invoicing && figures.due.length) {
     signals.push({ key: "due", href: "#billing", tone: "warning", text: t("contractPage.signals.due", { n: figures.due.length }) })
-  } else if (invoicing && figures.bills.length && figures.provisional.amount === 0) {
+  } else if (invoicing && figures.bills.length && figures.provisional.amount === 0 && figures.unassigned === 0) {
     signals.push({ key: "billed", href: "#billing", tone: "success", text: t("contractPage.signals.allInvoiced") })
   }
 

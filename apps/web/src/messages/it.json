@@ -4234,6 +4234,7 @@
     "billing": {
       "desc": "Netto, solo la parte di questo contratto di ogni fattura",
       "empty": "Ancora niente da fatturare. Il primo mese compare qui quando ne registri le ore.",
+      "noInvoice": "Niente da fatturare e nessuna fattura su questo contratto. Una fattura per un mese in cui nessun contratto del cliente era in corso né aveva ore registrate resta sul cliente.",
       "toInvoice": "Da fatturare · {amount}",
       "nothingEnded": "Da fatturare · niente dai mesi conclusi",
       "ofDays": "{n} di {total}",
@@ -4242,7 +4243,7 @@
       "invoiced": "Fatturato · {amount}",
       "ofInvoice": "di {amount}",
       "ofClient": "Su {amount} del cliente: la fattura copre tutti i contratti",
-      "shared": "Di una fattura che copre più contratti conta solo la parte di questo contratto."
+      "shared": "Di una fattura che copre altri contratti, o mesi senza contratti in corso, conta solo la parte di questo contratto."
     },
     "solution": {
       "title": "Soluzione",

@@ -1526,7 +1526,7 @@ describe("clientBilling: under an invoice whose period is still running", () => 
     expect(month(read(invoices, "2026-12-16"), "2026-11")).toMatchObject({ unbilled: 0, provisional: 1000, covering: [{ number: "5/2026" }] })
     const parts = [E1, E2].map((e) =>
       contractBilling({
-        engagement: e, engagements: [E1, E2].map((x) => ({ ...x, endMonth: null })), timecards: worked, invoices,
+        engagement: e, engagements: [E1, E2].map((x) => ({ ...x, endMonth: null, isActive: true })), timecards: worked, invoices,
         planned: () => 0, today: "2026-12-16",
       }).months.get("2026-11"),
     )

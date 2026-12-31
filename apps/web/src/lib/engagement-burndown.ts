@@ -126,6 +126,9 @@ export function addedDaysBy(amendments: readonly DatedTerms[] | undefined, yearM
 
 // ─── Sources ─────────────────────────────────────────────────────────────────
 
+/** Closed with no last month (closed before it started): the plan leaves it out. Hours logged on it still count. */
+export const neverRan = (e: Pick<Engagement, "isActive" | "endMonth">) => !e.isActive && e.endMonth == null
+
 /**
  * Map contracts and opportunities onto the common shape.
  *
@@ -148,7 +151,7 @@ export function toRevenueSources(input: {
   const sources: RevenueSource[] = []
 
   for (const e of input.engagements) {
-    if (!e.isActive && e.endMonth == null) continue
+    if (neverRan(e)) continue
     sources.push({
       kind: "engagement",
       id: e.id,
