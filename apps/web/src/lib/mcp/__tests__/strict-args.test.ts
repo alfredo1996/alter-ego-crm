@@ -99,6 +99,24 @@ describe("the refusal", () => {
     ["list_clients", { zz: 1, yy: 2 }, "list_clients takes no zz, yy. It takes "],
     ["update_opportunity", { opportunity: "x", zz: 1 }, "Stage, probability and lostReason: move_opportunity."],
     ["add_recurring_cost", { zz: 1 }, "add_recurring_cost takes no zz: nothing was written. It takes description, "],
+    [
+      "update_engagement",
+      { engagementId: "x", daysPerMonth: 8 },
+      "The client of a contract is changed on the contract page. It takes engagementId, client, name, notes, appendNotes, active, endDate, " +
+        "endMonth, reason, unit, dailyRate, startMonth, defaultDaysPerMonth, contractedDays, vatApplicable.",
+    ],
+    // A row's refusal names the argument, not the tool: each of these tools does take that name at the top.
+    [
+      "assign_collaborator",
+      { month_days: [{ month: "2026-12", days: 1, contract: "x" }] },
+      "month_days.0: an item of month_days takes no contract: nothing was written. It takes month, days.",
+    ],
+    [
+      "add_recurring_cost",
+      { priceChanges: [{ from: "2026-12", amount: 1, date: "x" }] },
+      "priceChanges.0: an item of priceChanges takes no date: nothing was written. It takes from, amount.",
+    ],
+    ["update_solution", { entities: [{ name: "a", solution: "x" }] }, "entities.0: an item of entities takes no solution: nothing was written."],
   ])("answers %s %o in its words", async (name, input, words) => {
     expect((await call(name, input)).text).toContain(words)
   })
@@ -128,7 +146,12 @@ describe("strictInput", () => {
     const [, config, passed] = made[0] as [string, { title: string; description: string; inputSchema: typeof schema }, unknown]
     expect([config.title, config.description, passed]).toEqual(["T", "D", handler])
     expect(config.inputSchema.safeParse({ a: -1 }).error!.issues[0].message).toBe("a must be positive")
-    expect(config.inputSchema.safeParse({ a: 1, rows: [{ b: "x", c: 1 }] }).error!.issues[0].message).toBe("t takes no c. It takes b.")
+    expect(config.inputSchema.safeParse({ a: 1, rows: [{ b: "x", c: 1 }] }).error!.issues[0].message).toBe("an item of rows takes no c. It takes b.")
+  })
+
+  it("names an object that is not in a list by its argument", () => {
+    const made = strictInput("t", z.object({ range: z.object({ b: z.string() }).optional() }), false)
+    expect(made.safeParse({ range: { b: "x", c: 1 } }).error!.issues[0].message).toBe("range takes no c. It takes b.")
   })
 
   it.each([
