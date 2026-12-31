@@ -257,7 +257,7 @@ describe("tool input limit", () => {
 
 describe("get_revenue", () => {
   it("equals the projection engine's line revenue for the same window (committed)", async () => {
-    const { payload } = await callTool("get_revenue", { from: currentMonth, to: currentMonth })
+    const { payload } = await callTool("get_revenue", { from: currentMonth, to: currentMonth, basis: "accrued" })
 
     const sources = toRevenueSources({ engagements, opportunities: [], clients, scenario: "committed" })
     const months = buildProjection({ sources, allocations, fromMonth: currentMonth, months: 1 })
@@ -273,6 +273,7 @@ describe("get_revenue", () => {
       from: currentMonth,
       to: currentMonth,
       groupBy: "client",
+      basis: "accrued",
     })
     const rows = payload.rows as { key: string; revenue: number; plannedDays: number }[]
     // The stored 0 must be honoured as zero — if it were treated as missing,
@@ -289,6 +290,7 @@ describe("get_revenue", () => {
       from: currentMonth,
       to: currentMonth,
       scenario: "weighted",
+      basis: "accrued",
     })
     const sources = toRevenueSources({
       engagements,
@@ -306,6 +308,7 @@ describe("get_revenue", () => {
       from: "2026-04",
       to: "2026-09",
       groupBy: "quarter",
+      basis: "accrued",
     })
     const rows = payload.rows as { key: string }[]
     expect(rows.map((r) => r.key)).toEqual(["2026-Q2", "2026-Q3"])
@@ -372,7 +375,7 @@ describe("get_revenue", () => {
   })
 
   it("rejects garbage months readably", async () => {
-    const { isError, payload } = await callTool("get_revenue", { from: "2026-08", to: "2026-13" })
+    const { isError, payload } = await callTool("get_revenue", { from: "2026-08", to: "2026-13", basis: "accrued" })
     expect(isError).toBe(true)
     expect(String(payload.error)).toContain("Invalid date")
   })
@@ -736,12 +739,12 @@ describe("closed contracts", () => {
   })
 
   it("get_revenue accrued still counts a closed contract's months up to its end", async () => {
-    const past = await callTool("get_revenue", { from: "2026-01", to: "2026-06", groupBy: "client" })
+    const past = await callTool("get_revenue", { from: "2026-01", to: "2026-06", groupBy: "client", basis: "accrued" })
     const omega = (past.payload.rows as { key: string; revenue: number; billableDays: number }[])
       .find((r) => r.key === "Omega Srl")
     expect(omega).toMatchObject({ revenue: 3 * 4 * 500, billableDays: 12 })
 
-    const after = await callTool("get_revenue", { from: "2026-04", to: "2026-06", groupBy: "client" })
+    const after = await callTool("get_revenue", { from: "2026-04", to: "2026-06", groupBy: "client", basis: "accrued" })
     const none = (after.payload.rows as { key: string; revenue: number }[]).find((r) => r.key === "Omega Srl")
     expect(none?.revenue).toBe(0)
   })
@@ -1425,7 +1428,7 @@ describe("budget burns from the contract's start (#155)", () => {
   })
 
   it("get_revenue accrued burns the budget spent before the window", async () => {
-    const { payload } = await callTool("get_revenue", { from: m(5), to: m(8), groupBy: "client" })
+    const { payload } = await callTool("get_revenue", { from: m(5), to: m(8), groupBy: "client", basis: "accrued" })
     const row = (payload.rows as { key: string }[]).find((r) => r.key === client)
     // was { plannedDays: 40, billableDays: 40, revenue: 20000 }
     expect(row).toMatchObject({ plannedDays: 40, billableDays: 15, revenue: 7500 })
