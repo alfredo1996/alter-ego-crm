@@ -458,6 +458,45 @@ export function monthInProgress(billing: ClientBilling, currentMonth: string): {
   return { left, covered: invoiced && left === 0 }
 }
 
+/**
+ * How far an invoice is from the hours of the months it covers: `more` past them,
+ * `less` short of them; only a positive one says anything. The invoice form and
+ * create_invoice both ask here.
+ * `base` is the billing WITHOUT this invoice, `alone` the billing of this one by
+ * itself; `net` its amount before VAT, null while there is none.
+ */
+export function againstHours(input: {
+  base: ClientBilling
+  alone: ClientBilling | null
+  from: string
+  to: string
+  net: number | null
+  credit: boolean
+  today: string
+}): { more: number; less: number } {
+  const { base, alone, from, to, net, credit } = input
+  if (credit || !net) return { more: 0, less: 0 }
+  // `+ 0` turns -0 into 0.
+  const cents = (n: number) => Math.round(n * 100) / 100 + 0
+  const currentMonth = input.today.slice(0, 7)
+  const covered = periodMonths({ fromMonth: from, yearMonth: to })
+  const suggested = rangeSuggestion(base, from, to).amount
+  const worked = base.months.find((m) => m.yearMonth === currentMonth && covered.includes(currentMonth))?.hours ?? 0
+  const inProgress = suggested === 0 && worked > 0
+  // Worked and not to invoice yet: an amount up to here is not beyond the hours.
+  const upToHours = cents(suggested + provisionalOf(base.months.filter((m) => covered.includes(m.yearMonth))).amount)
+  // Ended months and one still running: what stays depends on how it spreads, so only
+  // what its share of the ended months passes their hours by is certain.
+  if (from < currentMonth && to >= currentMonth) {
+    const endedShare = (alone?.months ?? []).reduce((sum, m) => sum + (covered.includes(m.yearMonth) && m.yearMonth < currentMonth ? m.invoiced : 0), 0)
+    return { more: cents(endedShare - upToHours), less: 0 }
+  }
+  return {
+    more: cents(net - (inProgress ? monthInProgress(base, currentMonth).left : upToHours)),
+    less: inProgress ? 0 : cents(suggested - net),
+  }
+}
+
 // ─── Billing by contract: a client's invoices split over its contracts ──────
 
 export type ContractBilling = {

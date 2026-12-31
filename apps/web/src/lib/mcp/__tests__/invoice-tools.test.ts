@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { getBackend } from "@/lib/backend"
 import { __resetMockState } from "@/lib/backend/mock"
 import { getServerDb } from "@/lib/backend/server-db"
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
@@ -140,5 +141,119 @@ describe("the duplicate number rule", () => {
     expect(await stored("14")).toHaveLength(2)
     // Its own unchanged number never stops an edit.
     expect((await call("update_invoice", { invoice: id, number: "14", amount: 200, confirm: true })).isError).toBe(false)
+  })
+})
+
+// Today is 1 October 2026. Lumon is €700 a day, September 160 h = €14,000.
+describe("the warnings create_invoice gives, as the invoice form does", () => {
+  let lumon: string
+  let contract: string
+  const record = async (input: Record<string, unknown>) => {
+    const reply = await call("create_invoice", { client: "Lumon", number: "20", yearMonth: "2026-09", amount: 14000, vat: 0, dueDate: "2026-10-31", ...input })
+    return String(JSON.parse(reply.text).summary)
+  }
+  const said = (net: number) => `Invoice 20 for Lumon: €${net} (net €${net}, VAT €0), accrual month 2026-09`
+  const earlier = (yearMonth: string, due: string) =>
+    db().createInvoice(USER, { clientId: lumon, number: "7", yearMonth, amount: 100, vat: 0, dueDate: new Date(`${due}T00:00:00`) })
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date(2026, 9, 1, 12))
+    lumon = (await db().createClient(USER, { name: "Lumon" })).id
+    contract = (await db().createEngagement(USER, { clientId: lumon, dailyRate: 700, vatApplicable: false, defaultDaysPerMonth: 10 })).id
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const hours = () => db().setTimecard(USER, { engagementId: contract, date: "2026-09-15", hours: 160 })
+
+  it.each([
+    [15000, " €1,000.00 more than the hours of Sep 2026: counts as invoiced beyond the hours."],
+    [14000, ""],
+    [13000, ""],
+  ])("says what %d is beyond the hours", async (amount, warning) => {
+    await hours()
+    expect(await record({ amount })).toBe(`${said(amount)}, due 2026-10-31.${warning}`)
+    expect(await stored("20")).toHaveLength(1)
+  })
+
+  // The invoice form's own test data: 18/2026 runs Sep–Oct, €4,000 of September is provisional, and the form says €500.00 past it.
+  it.each([
+    [4000, ""],
+    [4500, " €500.00 more than the hours of Sep 2026: counts as invoiced beyond the hours."],
+  ])("counts the invoices already there: %d", async (amount, warning) => {
+    await hours()
+    await db().createInvoice(USER, { clientId: lumon, number: "18", fromMonth: "2026-09", yearMonth: "2026-10", amount: 20000, vat: 0 })
+    expect(await record({ amount })).toBe(`${said(amount)}, due 2026-10-31.${warning}`)
+  })
+
+  it("says all of it for a client with no hours, as the form does", async () => {
+    expect(await record({ amount: 9000 })).toBe(`${said(9000)}, due 2026-10-31. €9,000.00 more than the hours of Sep 2026: counts as invoiced beyond the hours.`)
+  })
+
+  const none = " No due date: it never shows as overdue."
+
+  it.each([
+    ["names the date the form would fill in", "2026-08", "2026-09-30", ` The form would suggest 2026-10-31. Same terms as 7 (due 30 Sep for Aug).`],
+    // Due in its own month: from September that is 30 September, gone by.
+    ["names none when that date is past", "2026-01", "2026-01-31", ""],
+    ["names none with no earlier invoice", null, "", ""],
+  ])("with no due date it %s", async (_, month, due, suggestion) => {
+    await hours()
+    if (month) await earlier(month, due)
+    expect(await record({ dueDate: undefined })).toBe(`${said(14000)}.${none}${suggestion}`)
+    expect((await stored("20"))[0].dueDate).toBeNull()
+  })
+
+  it("gives a credit note neither warning", async () => {
+    await earlier("2026-08", "2026-09-30")
+    expect(await record({ amount: -500, dueDate: undefined })).toBe(`Invoice 20 for Lumon: €-500 (net €-500, VAT €0), accrual month 2026-09.`)
+  })
+})
+
+describe("add_expense with a document and amount already on Costs", () => {
+  const costs = async () => (await db().getCompanyExpenses(USER)).length
+  const add = (input: Record<string, unknown>) =>
+    call("add_expense", { description: "Hosting again", total: 122, vat: 22, date: "2026-09-20", documentRef: " hz 77 ", category: "other", paysRecurring: "none", ...input })
+  const onCosts = (over: Partial<Parameters<ReturnType<typeof db>["createCompanyExpense"]>[1]> = {}) =>
+    db().createCompanyExpense(USER, {
+      description: "Hosting", category: "other", amount: 100, vat: 22, date: new Date(2026, 8, 1), isRecurring: false, paidByOwner: true, documentRef: "HZ 77", ...over,
+    })
+
+  beforeEach(async () => {
+    await getBackend().db.createCompanyAccount(USER, { name: "Main Bank", openingBalance: 1000, openingDate: new Date(2026, 0, 1) })
+  })
+
+  it.each([
+    ["from a company account", { paidFrom: "Main Bank" }],
+    ["on the owner's card", { paidFrom: "owner" }],
+    ["not paid yet", { paidFrom: "not_paid" }],
+    ["as a refund, as the cost form warns", { paidFrom: "Main Bank", refund: true }],
+  ])("is refused %s, and passes with force", async (_, how) => {
+    const first = await onCosts()
+    const reply = await add(how)
+    expect(said(reply)).toBe(
+      `Already on Costs: "Hosting", €100.00 before VAT on 01/09/2026, document HZ 77 (expense ${first.id}). Pass force: true if it really is a second one.`,
+    )
+    expect(await costs()).toBe(1)
+    expect((await add({ ...how, force: true })).isError).toBe(false)
+    expect(await costs()).toBe(2)
+  })
+
+  it.each<[string, Record<string, unknown>, Parameters<typeof onCosts>[0]]>([
+    ["the amount differs", { total: 123 }, {}],
+    ["the new one has no document", { documentRef: "" }, {}],
+    ["the first has no document", {}, { documentRef: null }],
+    ["the first is a recurring estimate", {}, { isRecurring: true, recurrenceMonths: 1, paidByOwner: false }],
+  ])("passes when %s", async (_, input, first) => {
+    await onCosts(first)
+    expect((await add({ paidFrom: "Main Bank", ...input })).isError).toBe(false)
+    expect(await costs()).toBe(2)
+  })
+
+  it("names the day of a supplier invoice still to pay", async () => {
+    await onCosts({ paidByOwner: false })
+    expect(said(await add({ paidFrom: "not_paid" }))).toBe(
+      'Supplier invoice "HZ 77" is already on Costs (Hosting, 01/09/2026, €122.00 still owed). To record paying it, pass supplierInvoice "HZ 77"; if this is another cost, pass force: true.',
+    )
   })
 })

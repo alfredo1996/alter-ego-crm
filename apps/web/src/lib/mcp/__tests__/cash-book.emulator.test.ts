@@ -496,7 +496,7 @@ describe("add_expense", () => {
 
     // The same number as a new cost would count it twice: it says how to pay it.
     expect(await refusal("add_expense", { description: "Plumber paid", total: 200, paidFrom: "Main", documentRef: "pl-1" })).toBe(
-      'Supplier invoice "PL-1" is already on Costs (Plumber, €610.00 still owed). To record paying it, pass supplierInvoice "PL-1"; if this is another cost, pass force: true.',
+      `Supplier invoice "PL-1" is already on Costs (Plumber, ${todayLabel}, €610.00 still owed). To record paying it, pass supplierInvoice "PL-1"; if this is another cost, pass force: true.`,
     )
     expect(await refusal("add_expense", { description: "Plumber paid", total: 700, paidFrom: "Main", supplierInvoice: "PL-1" })).toBe(
       "Only €610.00 is owed on PL-1. Record anything more as a cost with add_expense.",

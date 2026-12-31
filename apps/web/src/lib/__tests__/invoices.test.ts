@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { monthsFrom } from "@/lib/engagement-burndown"
 import { fromContractUnit } from "@/lib/engagements"
 import {
+  againstHours,
   amendmentEffects,
   clientBilling,
   contractBilling,
@@ -1533,5 +1534,38 @@ describe("clientBilling: under an invoice whose period is still running", () => 
       [0, 600, ["5/2026"]],
       [0, 400, ["5/2026"]],
     ])
+  })
+})
+
+// E1 is €500 a day: August 80 h = €5,000, ended; September, the month in progress, 32 h = €2,000.
+describe("againstHours", () => {
+  const worked = [tc("2026-08-10", 80), tc("2026-09-10", 32)]
+  const check = (from: string, to: string, net: number | null, credit = false) =>
+    againstHours({
+      base: billing(worked),
+      alone: net === null ? null : billing([...worked], [inv(to, net, { fromMonth: from < to ? from : null })]),
+      from,
+      to,
+      net,
+      credit,
+      today: TODAY,
+    })
+
+  it.each([
+    ["an ended month, above its hours", "2026-08", "2026-08", 6000, 1000, -1000],
+    ["an ended month, below them", "2026-08", "2026-08", 4000, -1000, 1000],
+    ["the month in progress, against what is left of it so far", CM, CM, 2500, 500, 0],
+    // Half of it lands on August, €5,000 of hours; September is not over, so nothing is short yet.
+    ["a period over both, by the ended month's share", "2026-08", CM, 14000, 2000, 0],
+    ["a period over both, within its hours", "2026-08", CM, 8000, -1000, 0],
+  ])("%s", (_, from, to, net, more, less) => {
+    expect(check(from, to, net)).toEqual({ more, less })
+  })
+
+  it.each([
+    ["a credit note", 6000, true],
+    ["no amount", null, false],
+  ])("says nothing about %s", (_, net, credit) => {
+    expect(check("2026-08", "2026-08", net, credit)).toEqual({ more: 0, less: 0 })
   })
 })

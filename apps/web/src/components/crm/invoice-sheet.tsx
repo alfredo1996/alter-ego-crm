@@ -55,6 +55,7 @@ import { engagementLabel } from "@/lib/engagements"
 import { costRefusal, fileSide, invoiceDraft, type FileRefusal, type InvoiceDraft } from "@/lib/fattura-pa"
 import { creditOffers } from "@/lib/fic/invoice"
 import {
+  againstHours,
   clientBilling,
   coveringLabel,
   creditsOn,
@@ -706,14 +707,7 @@ function InvoiceForm({
   const provisionalIn = (b: ClientBilling | null, months?: string[]) => provisionalOf((b?.months ?? []).filter((m) => !months || months.includes(m.yearMonth)))
   const provisionalNow = provisionalIn(current).amount
   const provisionalAfter = provisionalIn(after ?? current).amount
-  // Worked and not to invoice yet: an amount up to here is not beyond the hours.
-  const upToHours = cents(suggestion.amount + provisionalIn(base, covered).amount)
-  // Ended months and one still running: what stays depends on how it spreads, which After saving works out.
-  // Only what its share of the ended months passes their hours by is certain.
-  const stillRunning = values.from < currentMonth && values.to >= currentMonth
-  const endedShare = (alone?.months ?? []).reduce((sum, m) => sum + (covered.includes(m.yearMonth) && m.yearMonth < currentMonth ? m.invoiced : 0), 0)
-  const more = credit || !net ? 0 : cents(stillRunning ? endedShare - upToHours : net - (inProgress ? leftNow : upToHours))
-  const less = credit || !net || inProgress || stillRunning ? 0 : cents(suggestion.amount - net)
+  const { more, less } = againstHours({ base, alone, from: values.from, to: values.to, net, credit, today })
   const unpaidNow = outstanding(customerInvoices)
   const unpaidAfter = draft
     ? outstanding([...customerInvoices.filter((i) => i.id !== opened?.id), draft])

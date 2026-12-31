@@ -57,8 +57,10 @@ import {
   toContractUnit,
   uncappedError,
 } from "@/lib/engagements"
+import { duplicateCost } from "@/lib/fattura-pa"
 import { checkInvoiceFile, INVOICE_FILE_MAX_BYTES } from "@/lib/invoice-files"
 import {
+  againstHours,
   amendmentEffects,
   clientBilling,
   creditsOn,
@@ -71,6 +73,7 @@ import {
   openCredits,
   outstanding,
   provisionalOf,
+  suggestedDueDate,
 } from "@/lib/invoices"
 import { currentDecision, journalCascade, linkOptions, replacementOf, replaceOptions, sharesHome, threadState } from "@/lib/journal-threads"
 import { publicOrigin } from "@/lib/mcp/config"
@@ -2513,7 +2516,9 @@ export function registerCrmWriteTools(server: McpServer): void {
         "22%. Both go negative for a credit note «nota di credito». Fails on a number another of its kind (invoice or credit note) holds. The amount, " +
         "yearMonth and vat usually come from get_unbilled's suggestions. An invoice " +
         "covering several months names the first in fromMonth and the last in yearMonth: «la fattura copre " +
-        "aprile–giugno» → fromMonth 2026-04, yearMonth 2026-06 (at most 12 months); omit fromMonth for one month.",
+        "aprile–giugno» → fromMonth 2026-04, yearMonth 2026-06 (at most 12 months); omit fromMonth for one month. " +
+        "Without dueDate none is stored, and it never shows as overdue. The reply says that, and an amount beyond " +
+        "the hours of its months: tell the user.",
       inputSchema: z.object({
         client: z.string().min(1),
         number: z.string().min(1).max(50),
@@ -2540,6 +2545,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         const fromMonth = input.fromMonth ? normalizeMonth(input.fromMonth) : null
         const periodError = invoicePeriodError(fromMonth, yearMonth)
         if (periodError) throw new ToolInputError(periodError)
+        const [engagements, timecards] = await Promise.all([db().getEngagements(userId), db().getTimecards(userId)])
 
         const created = await db().createInvoice(userId, {
           clientId: client.id,
@@ -2552,6 +2558,25 @@ export function registerCrmWriteTools(server: McpServer): void {
           dueDate: input.dueDate ? new Date(`${input.dueDate}T00:00:00`) : null,
           paidDate: input.paidDate ? new Date(`${input.paidDate}T00:00:00`) : null,
         })
+        // The invoice form's warnings, worked on the invoices there were before this one. A credit note has neither.
+        const today = isoDate(new Date())
+        const credit = created.amount < 0
+        const billed = (list: Invoice[]) => clientBilling({ clientId: client.id, engagements, timecards, invoices: list, today })
+        const { more } = againstHours({
+          base: billed(invoices),
+          alone: billed([created]),
+          from: created.fromMonth ?? created.yearMonth,
+          to: created.yearMonth,
+          net: created.amount,
+          credit,
+          today,
+        })
+        const beyond = more > 0 ? ` ${eurCents(more)} more than the hours of ${invoicePeriodLabel(created)}: counts as invoiced beyond the hours.` : ""
+        let undue = ""
+        if (!input.dueDate && !credit) {
+          const due = suggestedDueDate(invoices.filter((i) => invoiceClientId(i, engagements) === client.id), created.yearMonth, today)
+          undue = " No due date: it never shows as overdue." + (due ? ` The form would suggest ${due.date}. ${due.basis}` : "")
+        }
         return {
           payload: {
             summary:
@@ -2560,7 +2585,9 @@ export function registerCrmWriteTools(server: McpServer): void {
               (created.fromMonth
                 ? `accrual months ${created.fromMonth}–${created.yearMonth}`
                 : `accrual month ${created.yearMonth}`) +
-              (input.dueDate ? `, due ${input.dueDate}.` : "."),
+              (input.dueDate ? `, due ${input.dueDate}.` : ".") +
+              beyond +
+              undue,
             invoice: {
               id: created.id,
               number: created.number,
@@ -3809,7 +3836,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "costCentre is a free label such as Flat Rental " +
         "(get_cash_book lists those in use). " +
         "date defaults to today and is never in the future. Refuses the same " +
-        "account, day and amount already in the book unless force.",
+        "account, day and amount already in the book, and a cost with the document number and amount of one already " +
+        "on Costs, whatever its day, unless force: ask the user before passing it.",
       inputSchema: z.object({
         description: z.string().trim().min(1).max(300),
         total: z.number().positive().finite(),
@@ -3912,8 +3940,16 @@ export function registerCrmWriteTools(server: McpServer): void {
         const bill = same && supplierDocuments(b.expenses, b.movements).docs.find((d) => d.expense.documentRef?.trim().toLowerCase() === same)
         if (bill && !input.force) {
           throw new ToolInputError(
-            `Supplier invoice "${bill.expense.documentRef}" is already on Costs (${bill.expense.description}, ${eurCents(bill.owed)} ` +
+            `Supplier invoice "${bill.expense.documentRef}" is already on Costs (${bill.expense.description}, ${dayLabel(isoDate(bill.expense.date))}, ${eurCents(bill.owed)} ` +
               `still owed). To record paying it, pass supplierInvoice "${bill.expense.documentRef}"; if this is another cost, pass force: true.`
+          )
+        }
+        // The cost form's "Looks recorded already": the same document and net amount, any day, however it is paid.
+        const recorded = !input.force && duplicateCost(b.expenses, { documentRef: documentRef ?? "", amount: String(round2(total - vat)) })
+        if (recorded) {
+          throw new ToolInputError(
+            `Already on Costs: "${recorded.description}", ${eurCents(Math.abs(recorded.amount))} before VAT on ${dayLabel(isoDate(recorded.date))}, ` +
+              `document ${recorded.documentRef} (expense ${recorded.id}). Pass force: true if it really is a second one.`
           )
         }
         const link =
