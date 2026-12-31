@@ -116,7 +116,7 @@ test("Mark Paid on an invoice paid meanwhile writes nothing and says when and wh
   }, number)
 
   await popup.getByRole("button", { name: "Mark Paid" }).click()
-  await expect(page.getByText(new RegExp(`Invoice ${number} was already paid on 2 Jan.*Nothing was changed\\.`)).first()).toBeVisible()
+  await expect(page.getByText(new RegExp(`Invoice ${number} was already paid on 2 Jan into Second Bank\\. Nothing was changed\\.`)).first()).toBeVisible()
   await expect(popup).toBeHidden()
   // The list shows the current state.
   await expect(page.getByRole("row").filter({ has: page.getByRole("button", { name: number, exact: true }) })).toContainText("Paid 2 Jan")

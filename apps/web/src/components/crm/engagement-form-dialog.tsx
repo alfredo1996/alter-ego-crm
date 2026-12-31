@@ -205,10 +205,16 @@ export function EngagementFormDialog({
     const input = rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values
     if (!engagement) return onSubmit(input, input)
     // Compared with the stored contract, not with the form's opening values: Reopen opens already changed.
-    const before = schemas.update.safeParse(toStored(toShown(fieldsOf(engagement)))).data as FormValues | undefined
-    const changed = onlyChanged(before ?? input, input, [["startMonth", "endMonth", "endDate"]])
+    // A stored contract the schema refuses is compared as it is: what was corrected must still be written.
+    const opening = toStored(toShown(fieldsOf(engagement)))
+    const before = (schemas.update.safeParse(opening).data ?? opening) as FormValues
+    const changed = onlyChanged(before, input, [["startMonth", "endMonth", "endDate"]])
+    // Closing takes the end the form shows with it: chat may have moved the stored one meanwhile.
+    if (changed.isActive === false) Object.assign(changed, { startMonth: input.startMonth, endMonth: input.endMonth, endDate: input.endDate })
     if (rateLocked) delete changed.dailyRate
-    onSubmit(input, changed)
+    // Sent on every save: chat cannot move a contract's client, and saving again is what finishes
+    // a journal move that failed (updateEngagement).
+    onSubmit(input, { ...changed, clientId: input.clientId })
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {
@@ -257,9 +263,6 @@ export function EngagementFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          {/* ponytail: the form re-sends endMonth/endDate, so an end extended over chat while it is open
-              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. The
-              summary is the exception: submit drops it when unchanged. */}
           <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
             <FormField
               control={form.control}

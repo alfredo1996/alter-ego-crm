@@ -179,6 +179,17 @@ describe("The contract dialogs", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1)
   })
 
+  it("Edit Contract writes the field that was changed, and the client with it", async () => {
+    await renderPage()
+    await menu("Edit Contract")
+    const dialog = await screen.findByRole("dialog", { name: "Edit Contract" })
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Migration 2" } })
+    // jsdom's own step check refuses amounts a browser takes.
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(reads.args.updateEngagement).toStrictEqual(["u1", "e1", { clientId: "c1", name: "Migration 2" }]))
+  })
+
   it("puts focus back on the button that opened a dialog", async () => {
     await renderPage()
     const amend = button("Amend Contract")

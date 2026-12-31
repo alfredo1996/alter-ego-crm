@@ -142,8 +142,9 @@ export function OpportunityFormDialog({
   }, [open, opened, defaultClientId, form])
 
   const submit = form.handleSubmit((values) => {
-    const before = schema.safeParse(toStored(form.formState.defaultValues as FormValues)).data ?? values
-    onSubmit(values, onlyChanged(before as FormValues, values))
+    // A stored record the schema refuses is compared as it is: what was corrected must still be written.
+    const opening = toStored(form.formState.defaultValues as FormValues)
+    onSubmit(values, onlyChanged((schema.safeParse(opening).data ?? opening) as FormValues, values))
   })
 
   return (

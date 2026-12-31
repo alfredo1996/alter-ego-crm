@@ -207,7 +207,7 @@ push(
 )
 push("getSolutions", ...SIX.map((n) => solution({ id: `qs${n}`, clientId: "c15", name: `Solution ${n}` })))
 
-const writes = vi.hoisted(() => ({ createInvoice: vi.fn(), updateTask: vi.fn(), createEngagement: vi.fn() }))
+const writes = vi.hoisted(() => ({ createInvoice: vi.fn(), updateTask: vi.fn(), createEngagement: vi.fn(), updateClient: vi.fn() }))
 const reads = vi.hoisted(() => [] as string[])
 
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
@@ -243,6 +243,7 @@ beforeEach(() => {
   writes.createInvoice.mockReset().mockResolvedValue({ id: "new1" })
   writes.updateTask.mockReset().mockResolvedValue(undefined)
   writes.createEngagement.mockReset()
+  writes.updateClient.mockReset().mockResolvedValue(undefined)
 })
 
 async function renderPage(clientId: string, name: string) {
@@ -1054,4 +1055,13 @@ describe("ClientPage contract terms and what still runs", () => {
     await renderPage("c4", "Delta")
     expect(within(card("contracts")).getByRole("article")).toHaveTextContent("10 days/month × €550.50 ·")
   })
+})
+
+it("Edit Client writes only the field that was changed", async () => {
+  await renderPage("c4", "Delta")
+  fireEvent.click(screen.getByRole("button", { name: "Edit Client" }))
+  const dialog = await screen.findByRole("dialog", { name: "Edit Client" })
+  fireEvent.change(within(dialog).getByLabelText("Contact person"), { target: { value: "Paolo" } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+  await waitFor(() => expect(writes.updateClient.mock.calls).toStrictEqual([["u1", "c4", { contactName: "Paolo" }]]))
 })

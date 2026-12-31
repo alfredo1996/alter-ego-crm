@@ -328,6 +328,47 @@ describe("MarkPaid with cash book accounts", () => {
   const paidElsewhere = { paidDate: new Date(2026, 8, 20), paidAccountId: "main" }
   const storedWith = (id: string, patch: Partial<Invoice> | null) =>
     INVOICES.flatMap((i) => (i.id !== id ? [i] : patch ? [{ ...i, ...patch }] : []))
+  it("names an account created after the page loaded", async () => {
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    getCompanyAccounts.mockResolvedValue([...ACCOUNTS, account("new", "New Bank")])
+    getInvoices.mockResolvedValue(storedWith("i14", { ...paidElsewhere, paidAccountId: "new" }))
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    expect(await screen.findByText(/^Invoice 14\/2026 was already paid on 20 Sept? into New Bank\. Nothing was changed\.$/)).toBeInTheDocument()
+  })
+
+  it("says a refused read could not be read, not that the invoice was deleted, and writes nothing", async () => {
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    getInvoices.mockResolvedValue([])
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    expect(await screen.findByText("Failed to load data")).toBeInTheDocument()
+    expect(updateInvoice).not.toHaveBeenCalled()
+    expect(screen.queryByText(/deleted meanwhile/)).not.toBeInTheDocument()
+  })
+
+  it("books the bank fee on the retry after it failed, over the payment this popup wrote", async () => {
+    let stored = INVOICES
+    getInvoices.mockImplementation(async () => stored)
+    updateInvoice.mockImplementation(async (_u: string, id: string, input: Partial<Invoice>) => {
+      stored = stored.map((i) => (i.id === id ? { ...i, ...input } : i))
+    })
+    createCompanyExpense.mockRejectedValueOnce(new Error("offline"))
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    fireEvent.change(within(popup).getByLabelText("Amount Received"), { target: { value: "13280" } })
+    const press = () => fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    press()
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(within(popup).getByRole("button", { name: "Mark Paid" })).toBeEnabled())
+    press()
+    expect(await screen.findByText(/^Invoice 14\/2026 marked paid .*booked as a bank fee\.$/)).toBeInTheDocument()
+    expect(createCompanyExpense).toHaveBeenCalledTimes(2)
+  })
+
   it.each([
     ["the invoice", storedWith("i14", paidElsewhere), /^Invoice 14\/2026 was already paid on 20 Sept? into Main Bank\. Nothing was changed\.$/],
     ["its credit note", storedWith("nc2", paidElsewhere), /^Credit note NC 2\/2026 was already settled on 20 Sept? into Main Bank\. Nothing was changed\.$/],

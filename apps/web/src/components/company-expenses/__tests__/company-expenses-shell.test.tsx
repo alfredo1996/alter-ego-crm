@@ -532,7 +532,7 @@ describe("CompanyExpensesShell", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
     await waitFor(() =>
-      expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "oct", expect.objectContaining({ recurringExpenseId: null, accountId: "main" })),
+      expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "oct", { recurringExpenseId: null }),
     )
   })
 

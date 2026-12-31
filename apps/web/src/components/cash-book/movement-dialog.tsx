@@ -602,16 +602,19 @@ function MovementForm({
     const link: RentLink = movement?.leaseId
       ? { leaseId: movement.leaseId, month: movement.rentMonth ?? "", part: movement.rentPart ?? "rent" }
       : NO_RENT_LINK
+    // Apart: a changed account must not restore the kind chat changed meanwhile, nor the reverse.
     return onlyChanged(inputOf(form.formState.defaultValues as Values, link), inputOf(v), [
-      ["kind", "direction", "accountId", "toAccountId", "expenseId"],
-      ["kind", "leaseId", "rentMonth", "rentPart"],
+      ["accountId", "toAccountId"],
+      ["kind", "direction", "expenseId"],
+      ["leaseId", "rentMonth", "rentPart"],
     ])
   }
 
   const save = (again: boolean) =>
     form.handleSubmit(async (v) => {
       // Nothing changed on an edit: no write, and no toast that says one happened.
-      if (movement && Object.keys(changedFrom(v)).length === 0) return onClose()
+      const changed = movement ? changedFrom(v) : null
+      if (changed && Object.keys(changed).length === 0) return onClose()
       let amount: number
       try {
         amount = await write(v)
@@ -626,7 +629,12 @@ function MovementForm({
           : t(v.direction === "in" ? "cashBook.movement.whereIn" : "cashBook.movement.whereOut", { account: accountLabel(v.accountId) })
       rememberAccount(v.accountId)
       if (!again) {
-        toast({ title: t(movement ? "cashBook.movement.saved" : "cashBook.movement.added", { what, where }) })
+        // An amount this save did not write may no longer be the stored one: it is not said.
+        toast({
+          title: movement && changed && !("amount" in changed)
+            ? t("kit.savedNamed", { name: v.description.trim() || movement.description })
+            : t(movement ? "cashBook.movement.saved" : "cashBook.movement.added", { what, where }),
+        })
         return onClose()
       }
       setAdded((a) => ({ last: `${what} ${where}`, count: (a?.count ?? 0) + 1, total: round2((a?.total ?? 0) + amount) }))

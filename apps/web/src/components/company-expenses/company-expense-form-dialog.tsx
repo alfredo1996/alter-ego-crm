@@ -499,10 +499,14 @@ function CostForm({
     )
     // The one value the form opens on that may not be the stored one: an estimate picked for it, or a deleted one dropped.
     before.recurringExpenseId = opened.recurringExpenseId
+    // Only a switch between one-off and recurring rewrites how it was paid: chat may have just paid it,
+    // and an account or an estimate link picked here says nothing about the rest.
+    const switched: (keyof CreateCompanyExpenseInput)[][] =
+      input.isRecurring === before.isRecurring ? [] : [["isRecurring", "recurrenceMonths", "accountId", "paidByOwner", "recurringExpenseId"]]
     return onlyChanged(before, input, [
       ["amount", "vat"],
       ["accountId", "paidByOwner"],
-      ["isRecurring", "recurrenceMonths", "accountId", "paidByOwner", "recurringExpenseId"],
+      ...switched,
       // The dates a recurring cost's backend checks against each other, and its timing.
       ["date", "endMonth", "priceChanges", "countedWhenPaid"],
       ["collaboratorId", "engagementId", "forMonth"],
@@ -548,7 +552,12 @@ function CostForm({
     }
     if (input.accountId) rememberAccount(input.accountId)
     if (state.kind === "new") state.onSaved?.(fileDraft.picked)
-    toast({ title: t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }) })
+    // An amount this save did not write may no longer be the stored one: it is not said.
+    toast({
+      title: changed && !("amount" in changed)
+        ? t("kit.savedNamed", { name: input.description })
+        : t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }),
+    })
     onClose()
   })
 

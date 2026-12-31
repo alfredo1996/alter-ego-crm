@@ -507,6 +507,10 @@ export function MarkPaidForm({
     fields.current?.querySelector<HTMLElement>(":focus")?.scrollIntoView?.({ block: "nearest" })
   }, [bookFee])
 
+  // What this popup has itself written, by invoice: a retry after a failed fee goes on from there.
+  const [written] = useState(() => new Map<string, string>())
+  const asWritten = (date: Date, account: string | null | undefined) => `${date.getTime()} ${account ?? ""}`
+
   const submit = form.handleSubmit(async ({ paidDate, settle: ids, accountId: picked }) => {
     const paid = new Date(`${paidDate}T00:00:00`)
     const marked = [invoice, ...credits.filter((c) => ids.includes(c.id))]
@@ -516,17 +520,22 @@ export function MarkPaidForm({
     let stored: Invoice[]
     try {
       stored = await getBackend().db.getInvoices(userId!)
+      // A refused read comes back as an empty list, and this page holds at least this invoice.
+      if (stored.length === 0) throw new Error()
     } catch {
       toast({ variant: "destructive", title: t("kit.loadFailed") })
       return
     }
     for (const i of marked) {
       const now = stored.find((x) => x.id === i.id)
-      if (now && !now.paidDate) continue
+      if (now && (!now.paidDate || written.get(i.id) === asWritten(now.paidDate, now.paidAccountId))) continue
       // Nothing is written, the credit notes included: the amounts on screen no longer add up.
       void queryClient.invalidateQueries({ queryKey: ["invoices", userId] })
       onDone()
-      const account = accounts?.find((a) => a.id === now?.paidAccountId)?.name
+      // The account may be newer than this page: read the accounts again too.
+      const known = await getBackend().db.getCompanyAccounts(userId!).catch(() => [])
+      void queryClient.invalidateQueries({ queryKey: ["companyAccounts", userId] })
+      const account = [...known, ...(accounts ?? [])].find((a) => a.id === now?.paidAccountId)?.name
       const where = now?.paidAccountId === NON_CASH
         ? ` ${t("invoices.markPaidForm.toast.asOffset")}`
         : account ? ` ${t("invoices.markPaidForm.toast.into", { account })}` : ""
@@ -543,7 +552,12 @@ export function MarkPaidForm({
     }
     let feeId: string | null = null
     try {
-      await Promise.all(marked.map((i) => updateInvoice.mutateAsync({ id: i.id, input })))
+      await Promise.all(
+        marked.map(async (i) => {
+          await updateInvoice.mutateAsync({ id: i.id, input })
+          written.set(i.id, asWritten(paid, into))
+        }),
+      )
       // ponytail: two writes, not a batch; a failed fee shows as "Missing OUT" in Check Balance.
       if (bookFee && into) {
         const created = await createExpense.mutateAsync({

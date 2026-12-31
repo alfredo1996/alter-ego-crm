@@ -96,16 +96,25 @@ export function exposesBackend(e: Pick<typeof env, "NEXT_PUBLIC_BACKEND" | "NEXT
   return e.NEXT_PUBLIC_BACKEND === "mock" || e.NEXT_PUBLIC_USE_EMULATOR
 }
 
+/** The first word of each Personal Finance query key; providers.test.tsx checks it against the package. */
+export const FINANCE_QUERY_KEYS: ReadonlySet<unknown> = new Set([
+  "accounts", "budgets", "categories", "categorization-rules", "dashboard", "descriptions", "dismissedSubscriptions",
+  "net-worth-at", "net-worth-history", "recurring", "recurring-history", "reports", "reports-comparison", "savings-goals",
+  "tags", "transactions",
+])
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            // The minute is for moving between pages. Coming back to the window reads again whatever its
-            // age: chat may have written meanwhile. A query that must not (Fatture in Cloud) opts out.
+            // The minute is for moving between pages. Coming back to the window reads a company or rent
+            // list again whatever its age: chat may have written meanwhile. Personal Finance reads again
+            // only when stale: its dialogs reset on new data, and some of its reads are a whole collection.
+            // A query that must not read at all (Fatture in Cloud) opts out.
             staleTime: 60 * 1000,
-            refetchOnWindowFocus: "always",
+            refetchOnWindowFocus: (query) => FINANCE_QUERY_KEYS.has(query.queryKey[0]) || "always",
           },
         },
         // Every mutation hook in the app defined onSuccess and nothing else, so a

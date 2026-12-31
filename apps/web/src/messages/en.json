@@ -175,6 +175,7 @@
     "contract": "Contract"
   },
   "kit": {
+    "savedNamed": "Saved: {name}.",
     "close": "Close",
     "notifications": "Notifications ({hotkey})",
     "notification": "Notification",

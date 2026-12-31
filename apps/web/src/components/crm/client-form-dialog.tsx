@@ -79,7 +79,8 @@ export function ClientFormDialog({ open, onOpenChange, client, onSubmit, isPendi
   }, [open, opened, form])
 
   const submit = form.handleSubmit((values) => {
-    const before = (schema.safeParse(form.formState.defaultValues).data as FormValues | undefined) ?? values
+    // A stored record the schema refuses is compared as it is: what was corrected must still be written.
+    const before = (schema.safeParse(form.formState.defaultValues).data ?? form.formState.defaultValues) as FormValues
     onSubmit(values, onlyChanged(before, values))
   })
 

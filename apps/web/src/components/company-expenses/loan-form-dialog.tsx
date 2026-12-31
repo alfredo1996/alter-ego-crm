@@ -182,13 +182,16 @@ function LoanForm({
       return // The app-wide error toast says why; the form stays to retry.
     }
     if (input.accountId) rememberAccount(input.accountId)
+    // An amount this save did not write may no longer be the stored one: it is not said.
     toast({
-      title: t("costs.loan.savedToast", {
-        edited: loan ? "yes" : "no",
-        kind: input.direction === "to_company" ? "lend" : "repay",
-        amount: eurCents(input.amount),
-        owed: eurCents(Math.max(0, after)),
-      }),
+      title: changed && !("amount" in changed)
+        ? t("kit.savedNamed", { name: input.description })
+        : t("costs.loan.savedToast", {
+            edited: loan ? "yes" : "no",
+            kind: input.direction === "to_company" ? "lend" : "repay",
+            amount: eurCents(input.amount),
+            owed: eurCents(Math.max(0, after)),
+          }),
     })
     onClose()
   })

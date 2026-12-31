@@ -245,6 +245,17 @@ describe("the Deadlines list", () => {
     expect(rowNames("Overdue")).toHaveLength(2)
   })
 
+  it("saves only the field of a deadline that was changed", async () => {
+    await show()
+    fireEvent.click(screen.getByRole("button", { name: "File F24 for withholding" }))
+    const dialog = await screen.findByRole("dialog", { name: "Edit Deadline" })
+    fireEvent.change(within(dialog).getByLabelText("What's due"), { target: { value: "File F24" } })
+    // jsdom's own step check refuses amounts a browser takes.
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(CALLS).toContainEqual(["updateCompanyDeadline", ["u1", "d1", { title: "File F24" }]]))
+  })
+
   it("opens your own deadline to edit it, with Delete in the dialog", async () => {
     await show()
     fireEvent.click(screen.getByRole("button", { name: "File F24 for withholding" }))

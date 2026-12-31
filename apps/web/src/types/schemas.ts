@@ -369,8 +369,8 @@ export const opportunitySchemas = (m: CrmMessages = crmEnglish) => {
 }
 export const { create: createOpportunitySchema, update: updateOpportunitySchema } = opportunitySchemas()
 
-// Not in engagementFields: the Edit form re-sends every field it has on each save,
-// so it must never carry the list. Every field is present, null when unused.
+// Not in engagementFields: the Edit form writes the fields it shows, and must never
+// carry the list. Every field is present, null when unused.
 const contractAmendmentSchemaWith = (m: CrmMessages) => z
   .object({
     from: yearMonthWith(m),
