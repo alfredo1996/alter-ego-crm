@@ -40,6 +40,12 @@ describe("contractFigures", () => {
     expect(figures(engagement)).toMatchObject(expected)
   })
 
+  it("a month before the contract starts is not on it: no row, no invoice", () => {
+    const april = [{ ...INVOICES[0], yearMonth: "2026-04" }]
+    const f = figures(RETAINER, { engagements: [RETAINER], timecards: [], invoices: april })
+    expect({ first: f.months[0].yearMonth, invoiced: f.invoiced, bills: f.bills }).toEqual({ first: "2026-10", invoiced: 0, bills: [] })
+  })
+
   it("the contracts' parts add up to what the client page and Invoices say", () => {
     const billing = clientBilling({ clientId: "c1", engagements: ENGAGEMENTS, timecards: TIMECARDS, invoices: INVOICES, today: TODAY })
     const all = ENGAGEMENTS.map((e) => figures(e))
@@ -161,7 +167,27 @@ describe("contractBilling: a month's invoice between a client's contracts", () =
     ["the month under way by plan, not by who logged first", [contract("a"), contract("b")], [worked("a", 8, "2026-12-01")], [bill("2026-12", 5000)], [2500, 2500]],
     ["the month under way by the value planned, not the days", [contract("a"), { ...contract("b"), dailyRate: 900 }], [], [bill("2026-12", 3000)], [1000, 2000]],
     ["a past month nobody logged by the value planned", [contract("a"), { ...contract("b"), dailyRate: 900 }], [], [bill("2026-11", 3000)], [1000, 2000]],
+    // Months in which no contract was running (#244): they belong to none, so the client alone holds them.
+    ["nothing of a month before every contract starts", [{ ...contract("a"), startMonth: "2026-07" }, contract("b"), { ...contract("c"), startMonth: "2027-01" }], [], [bill("2026-04", 3000)], [0, 0, 0]],
+    ["nothing of a month before the only contract starts", [contract("a")], [], [bill("2026-04", 1000)], [0]],
+    ["nothing to a contract closed before it started", [contract("a"), { ...contract("b"), isActive: false }], [], [bill("2026-11", 1000)], [1000, 0]],
+    ["only the covered months of a period invoice, 1,000 each for October and November", [contract("a"), contract("b")], [], [bill("2026-11", 4000, "2026-08")], [1000, 1000]],
+    ["a month before the start still to the contract that logged it", [contract("a"), { ...contract("b"), startMonth: "2027-01" }], [worked("b", 8, "2026-04-06")], [bill("2026-04", 1000)], [0, 1000]],
+    ["nothing to a contract only planned after its end", [{ ...contract("a"), endMonth: "2026-10" }], [], [bill("2026-11", 1000)], [0]],
+    ["nothing of a credit note for a month nobody covers", [contract("a"), contract("b")], [], [bill("2026-04", -500)], [0, 0]],
   ])("splits %s", (_, engagements, timecards, invoices, expected) => {
     expect(split(engagements, timecards, invoices)).toEqual(expected)
+  })
+
+  // What is left to invoice comes from hours, so a contract holds it even outside its dates. The one exception is
+  // a credit note on a month nobody worked or covers: the client page asks for it again, no contract does.
+  it.each([
+    ["hours logged before the start", [worked("a", 8, "2026-04-06")], [], 450, 450],
+    ["a credit note on a month nobody covers", [worked("a", 8, "2026-04-06")], [bill("2026-04", 450), bill("2026-05", -500)], 500, 0],
+  ])("to invoice from %s", (_, timecards, invoices, ofClient, ofContract) => {
+    const engagement = contract("a")
+    expect(clientBilling({ clientId: "c1", engagements: [engagement], timecards, invoices, today: TODAY }).toInvoice).toBe(ofClient)
+    const { months } = contractBilling({ engagement, engagements: [engagement], timecards, invoices, planned: () => 0, today: TODAY })
+    expect([...months.values()].reduce((s, m) => s + m.unbilled, 0)).toBe(ofContract)
   })
 })

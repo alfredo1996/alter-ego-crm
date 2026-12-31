@@ -66,6 +66,19 @@ describe("get_engagement on the mock backend", () => {
     }
   })
 
+  it("lists no invoice and no month from before any contract was running", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-16T12:00:00"))
+    try {
+      const invoices = [{ number: "1/2026", fromMonth: null, yearMonth: "2026-04", amount: 3000 }]
+      const reply = await read("consulting,accounting", "2026-10", {}, [], invoices)
+      expect(reply).toMatchObject({ invoices: [], money: { invoiced: 0 } })
+      expect(reply.months[0]).toMatchObject({ yearMonth: "2026-10", invoiced: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("with no start month and hours logged, says no planned total, as the page's dash; the months ahead have their value", async () => {
     const payload = await read("consulting,accounting", null)
     expect(payload.days.planned).toBeNull()

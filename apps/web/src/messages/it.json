@@ -4242,7 +4242,7 @@
       "invoiced": "Fatturato · {amount}",
       "ofInvoice": "di {amount}",
       "ofClient": "Su {amount} del cliente: la fattura copre tutti i contratti",
-      "shared": "Di una fattura che copre più contratti conta solo la parte di questo contratto."
+      "shared": "Di una fattura che copre altri contratti, o mesi senza contratti in corso, conta solo la parte di questo contratto."
     },
     "solution": {
       "title": "Soluzione",

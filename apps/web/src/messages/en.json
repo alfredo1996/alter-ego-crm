@@ -4242,7 +4242,7 @@
       "invoiced": "Invoiced · {amount}",
       "ofInvoice": "of {amount}",
       "ofClient": "Of the client’s {amount}: the invoice covers every contract",
-      "shared": "An invoice that covers several contracts counts only this contract’s part."
+      "shared": "Of an invoice that covers other contracts, or months with no contract running, only this contract’s part counts."
     },
     "solution": {
       "title": "Solution",

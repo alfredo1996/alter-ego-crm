@@ -114,6 +114,28 @@ test.describe("Contracts", () => {
     expect(today.x + today.width).toBeLessThanOrEqual(scroller.x + scroller.width)
   })
 
+  test("a contract that starts later than a client invoice shows nothing from before its start", async ({ page }) => {
+    // Next month's contract, invoiced four months back: before #244 it took the invoice, and its table started there.
+    const start = await page.evaluate(async () => {
+      const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+      const u = (await backend.auth.getCurrentUser())!.id
+      const month = (n: number) => new Date(new Date().getFullYear(), new Date().getMonth() + n, 1)
+      const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+      const c = await backend.db.createClient(u, { name: "Nordwind" })
+      await backend.db.createEngagement(u, {
+        clientId: c.id, name: "Phase 2", dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 4, contractedDays: 8,
+        startMonth: ym(month(1)), endMonth: ym(month(2)),
+      })
+      await backend.db.createInvoice(u, { clientId: c.id, number: "1", yearMonth: ym(month(-4)), amount: 3000, vat: 660 })
+      return { year: month(1).getFullYear(), quarter: Math.floor(month(1).getMonth() / 3) + 1 }
+    })
+    await navigateTo(page, "Contracts", "/contracts")
+    await page.getByRole("region", { name: "Timeline" }).getByRole("link", { name: "Phase 2", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Phase 2", level: 1 })).toBeVisible()
+    await expect(page.getByRole("button", { name: /^Q\d \d{4}$/ }).first()).toHaveText(`Q${start.quarter} ${start.year}`)
+    await expect(page.getByText("Nothing to invoice yet. The first month appears here once its hours are logged.")).toBeVisible()
+  })
+
   test("hours, an event and a decision added to one day are listed under it, fold, and are found from another month", async ({ page }) => {
     await seed(page)
     await navigateTo(page, "Contracts", "/contracts")

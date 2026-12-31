@@ -234,7 +234,8 @@ export function registerCrmReadTools(server: McpServer): void {
         "logged, the current one and those after it at plan; days.planned is null when a contract has no start " +
         "month and has hours, since its plan starts over from this month; days.notPlanned is the days left with no " +
         "month, negative when the plan holds more than is left; in monthsToInvoice amount is this " +
-        "contract's part and clientAmount what the client's invoice for that month would hold; " +
+        "contract's part and clientAmount what the client's invoice for that month would hold; an invoice's month " +
+        "in which no contract of the client ran or logged hours is on no contract, only on the client; " +
         "contractValue is there only before the contract starts. " +
         "Days read in hours on an hourly contract (unit says which); money is net of VAT, in EUR. Long texts come " +
         "shortened, with their length; fullSummary true returns the whole summary. engagementId takes the " +

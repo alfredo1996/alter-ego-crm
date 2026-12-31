@@ -11,7 +11,7 @@ import {
 } from "date-fns"
 
 import { invoicePaidInto } from "@/lib/cash-book"
-import { monthsFrom, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
+import { monthsFrom, neverRan, rateAt, resolveAllocationGrid, toRevenueSources, walkGrid } from "@/lib/engagement-burndown"
 import { contractDays, contractUnit, countIn, hoursToDays, inContractUnit, rateIn, unitNoun } from "@/lib/engagements"
 import { IVA_RATE } from "@/lib/italian-tax"
 import { taskClientId } from "@/lib/tasks"
@@ -514,12 +514,14 @@ export type ContractBilling = {
  * figure goes to the contracts by what each logged in it; with no hours, by the value planned (days at that
  * month's rate). The month under way and later ones go by the value planned first, as their hours are still
  * coming in; then by what is logged. With
- * neither, evenly between the contracts running then (all of the client's, if none is). The parts of every
- * contract add up to clientBilling's to the cent: the last contract of a month takes the remainder.
+ * neither, evenly between them. Only the contracts running that month share it, plus, by logged hours, any
+ * that logged in it outside its dates. The parts add up to clientBilling's to the cent (the last contract of
+ * a month takes the remainder) for every month some contract runs or logged in; a month none does belongs
+ * to no contract and stays on the client only.
  */
 export function contractBilling(input: {
   engagement: Pick<Engagement, "id" | "clientId">
-  engagements: (Parameters<typeof clientBilling>[0]["engagements"][number] & Pick<Engagement, "endMonth">)[]
+  engagements: (Parameters<typeof clientBilling>[0]["engagements"][number] & Pick<Engagement, "endMonth" | "isActive">)[]
   timecards: Parameters<typeof clientBilling>[0]["timecards"]
   invoices: Invoice[]
   /** A contract's planned days in a month. */
@@ -535,8 +537,7 @@ export function contractBilling(input: {
 
   /** This contract's share of `amount` of a month. */
   const share = (amount: number, yearMonth: string): number => {
-    const running = own.filter((e) => (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
-    const candidates = running.length > 0 ? running : own
+    const candidates = own.filter((e) => !neverRan(e) && (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
     const logged = (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged])
     const plan = candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth) * rateAt(e, yearMonth)])
     const weights = [
