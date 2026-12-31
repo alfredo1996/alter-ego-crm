@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { InvoiceFileView } from "@/components/company-files/invoice-file-view"
@@ -11,12 +11,15 @@ import type { InvoiceFile } from "@/types"
 
 
 
-const stored = vi.hoisted(() => ({ blob: new Blob([]) as Blob }))
+const stored = vi.hoisted(() => ({ blob: new Blob([]) as Blob, reads: 0 }))
 const save = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const saveBlob = vi.hoisted(() => vi.fn())
 const back = vi.hoisted(() => vi.fn())
 vi.mock("@/hooks/use-company-files", () => ({
-  downloadInvoiceFile: async () => stored.blob,
+  downloadInvoiceFile: async () => {
+    stored.reads++
+    return stored.blob
+  },
   saveInvoiceFile: save,
   saveBlob,
 }))
@@ -27,7 +30,8 @@ const bytes = (name: string) => readFileSync(`src/lib/__tests__/fixtures/fattura
 function show(fixture: string, kind: InvoiceFile["kind"], name = fixture) {
   stored.blob = new Blob([bytes(fixture)])
   const file: InvoiceFile = { path: `users/u/company-files/${name}`, name, kind, size: 1, uploadedAt: new Date("2026-10-01") }
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // As the app's client reads a company list: again on every focus, unless the query says otherwise.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: "always" } } })
   render(
     <QueryClientProvider client={client}>
       <InvoiceFileView file={file} title="Studio costs" back={{ href: "/costs?open=c1", label: "Open the Cost" }} />
@@ -65,6 +69,19 @@ describe("InvoiceFileView", () => {
     expect(
       screen.getByText(`Read from ${file.name} (FatturaPA FPR12). The signed file is the original; this page is a readable copy, and the signature is not verified.`),
     ).toBeTruthy()
+  })
+
+  it("reads a stored file once, whatever the window does", async () => {
+    stored.reads = 0
+    show("credit-note.xml", "xml")
+    await screen.findByRole("heading", { level: 2, name: "Credit Note" })
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    focusManager.setFocused(undefined)
+    expect(stored.reads).toBe(1)
   })
 
   it("names a credit note by its type and says which file it was read from", async () => {

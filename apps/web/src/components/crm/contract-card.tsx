@@ -227,16 +227,17 @@ export function useContractActions({
           setAsked(null)
         }}
         onCloseAutoFocus={restoreFocus}
-        engagement={editingEngagement}
+        // As the list has it now: the dialog keeps what it opened with, and sends the client of today.
+        engagement={engagements.find((e) => e.id === editingEngagement?.id) ?? editingEngagement}
         prefill={prefill}
         allocations={allocations}
         timecards={timecards}
         clients={clients}
         onCreateClient={handleCreateClient}
         isPending={createEngagement.isPending || updateEngagement.isPending}
-        onSubmit={(values) => {
+        onSubmit={(values, changed) => {
           if (editingEngagement) {
-            updateEngagement.mutate({ id: editingEngagement.id, input: values }, { onSuccess: () => setAsked(null) })
+            updateEngagement.mutate({ id: editingEngagement.id, input: changed }, { onSuccess: () => setAsked(null) })
           } else {
             createEngagement.mutate(values, {
               onSuccess: (created) => {

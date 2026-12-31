@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { eurShort } from "@alter-ego/kernel/currency"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -34,7 +35,8 @@ interface Props {
   /** Every lease, to say who already has a room. */
   leases: Lease[]
   properties: PropertyChoice[]
-  onSubmit: (input: CreateLeaseInput) => Promise<unknown>
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (input: CreateLeaseInput, changed: Partial<CreateLeaseInput>) => Promise<unknown>
   /** Opens New Tenant; `picked` selects the tenant that gets created. */
   onNewTenant: (picked: (tenantId: string) => void) => void
   /** Opens the picked tenant to edit. */
@@ -75,6 +77,8 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
     endDate: lease?.endDate ?? "",
   })
   const [agreed, setAgreed] = useState(lease?.agreedMonths ?? {})
+  // The form and the lease as the dialog opened on them: what an edit's Save compares with.
+  const [openedWith] = useState({ v, agreed, id: lease?.id })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, error, run } = useSubmit(onClose)
   const set = (patch: Partial<typeof v>) => setV((old) => ({ ...old, ...patch }))
@@ -115,17 +119,26 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
     </Field>
   )
 
+  /** What the form, holding these, writes; or why it cannot. */
+  const parse = (fields: typeof v, agreedMonths: typeof agreed) => {
+    const parsed = leaseSchema(language).safeParse({
+      ...fields,
+      agreedMonths,
+      rent: toAmount(fields.rent),
+      contribution: toAmount(fields.contribution),
+    })
+    if (!parsed.success) return parsed
+    return { ...parsed, data: { ...parsed.data, property: canonicalProperty(parsed.data.property, properties.map((p) => p.name)) } }
+  }
+
   const submit = (ev: React.FormEvent) => {
     ev.preventDefault()
-    const parsed = leaseSchema(language).safeParse({
-      ...v,
-      agreedMonths: agreed,
-      rent: toAmount(v.rent),
-      contribution: toAmount(v.contribution),
-    })
+    const parsed = parse(v, agreed)
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
-    void run(() => onSubmit({ ...parsed.data, property: canonicalProperty(parsed.data.property, properties.map((p) => p.name)) }))
+    // Compared as typed, not parsed: a stored lease the schema refuses still hands on the correction alone.
+    const typed = openedWith.id ? onlyChanged({ ...openedWith.v, agreedMonths: openedWith.agreed }, { ...v, agreedMonths: agreed }) : parsed.data
+    void run(() => onSubmit(parsed.data, Object.fromEntries(Object.keys(typed).map((k) => [k, parsed.data[k as keyof typeof parsed.data]]))))
   }
 
   return (

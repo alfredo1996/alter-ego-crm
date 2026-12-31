@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -159,7 +160,7 @@ const scrollIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block:
 
 function AccountForm({
   userId,
-  account,
+  account: current,
   onDone,
 }: {
   userId: string | undefined
@@ -170,6 +171,8 @@ function AccountForm({
   const t = useTranslations()
   const createAccount = useCreateCompanyAccount(userId)
   const updateAccount = useUpdateCompanyAccount(userId)
+  // The account as Edit opened on it: what Save compares with, whatever the list reads since.
+  const [account] = useState(current)
   const [today] = useState(() => isoDate(new Date()))
   const form = useForm<Values>({
     resolver: zodResolver(
@@ -187,14 +190,19 @@ function AccountForm({
   })
   const pending = createAccount.isPending || updateAccount.isPending
 
+  /** What the form, holding these, writes. */
+  const inputOf = (v: Values) => ({
+    name: v.name.trim(),
+    openingBalance: round2(Number(v.openingBalance)),
+    openingDate: new Date(`${v.openingDate}T00:00:00`),
+  })
+
   const submit = form.handleSubmit(async (v) => {
-    const input = {
-      name: v.name.trim(),
-      openingBalance: round2(Number(v.openingBalance)),
-      openingDate: new Date(`${v.openingDate}T00:00:00`),
-    }
+    const input = inputOf(v)
+    const changed = account ? onlyChanged(inputOf(form.formState.defaultValues as Values), input) : null
+    if (changed && Object.keys(changed).length === 0) return onDone()
     try {
-      if (account) await updateAccount.mutateAsync({ id: account.id, input })
+      if (account) await updateAccount.mutateAsync({ id: account.id, input: changed! })
       else await createAccount.mutateAsync(input)
     } catch {
       return

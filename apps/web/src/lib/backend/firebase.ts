@@ -812,9 +812,10 @@ function createFirebaseDbAdapter(): DatabaseAdapter {
       const updates: Record<string, unknown> = { updatedAt: now() }
       if (input.date !== undefined) updates.date = Timestamp.fromDate(input.date)
       // Not checked against the stored document: an end before the start, or a price change that does not start after
-      // it, is refused by the dialog and the schema on what they are given (the dialog sends the date, end and changes
-      // together; the import folds changes into the amount when it moves a start). The mock and the admin adapter also
-      // check the merge; here that would cost a read per update, and the rules cannot compare a list with a date.
+      // it, is refused by the dialog and the schema on what they are given (the import folds changes into the amount
+      // when it moves a start). The dialog sends the date, end and changes each alone, so a day moved past an end set
+      // meanwhile is written. The mock and the admin adapter check the merge and refuse it; here that would cost a
+      // read per update, and the rules cannot compare a list with a date.
       for (const key of EXPENSE_FIELDS) if (input[key] !== undefined) updates[key] = input[key]
       if (input.files !== undefined) Object.assign(updates, filesFields(input.files))
       await updateDoc(ref, updates)

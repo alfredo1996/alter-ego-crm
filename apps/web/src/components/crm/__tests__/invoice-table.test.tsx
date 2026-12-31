@@ -13,7 +13,9 @@ import { NextIntlClientProvider } from "next-intl"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 
+import { useInvoices } from "@/hooks/use-invoices"
 import { catalogs } from "@/messages"
+
 
 import { InvoiceTable } from "../invoice-table"
 
@@ -59,14 +61,17 @@ const getCompanyAccounts = vi.fn()
 const createCompanyExpense = vi.fn()
 const deleteCompanyExpense = vi.fn()
 vi.mock("@/lib/backend", () => ({
-  getBackend: () => ({ db: { updateInvoice, getCompanyAccounts, createCompanyExpense, deleteCompanyExpense } }),
+  getBackend: () => ({ db: { updateInvoice, getCompanyAccounts, createCompanyExpense, deleteCompanyExpense, getInvoices } }),
 }))
+// What Mark Paid reads again just before writing: the list as stored.
+const getInvoices = vi.fn()
 
 // Date only: fake timers would stall TanStack and findBy.
 beforeAll(() => vi.setSystemTime(new Date(2026, 9, 1, 12)))
 afterAll(() => vi.useRealTimers())
 beforeEach(() => {
   updateInvoice.mockReset().mockResolvedValue(undefined)
+  getInvoices.mockReset().mockImplementation(async () => INVOICES)
   // No cash book account: Mark Paid asks for the day alone, as before the cash book.
   getCompanyAccounts.mockReset().mockResolvedValue([])
   createCompanyExpense.mockReset().mockResolvedValue({ id: "fee1" })
@@ -321,6 +326,107 @@ describe("MarkPaid with cash book accounts", () => {
     fireEvent.keyDown(await screen.findByRole("option", { name: option }), { key: "Enter" })
   }
 
+  // #246: the list still says unpaid; chat has booked it since, into another account.
+  const paidElsewhere = { paidDate: new Date(2026, 8, 20), paidAccountId: "main" }
+  const storedWith = (id: string, patch: Partial<Invoice> | null) =>
+    INVOICES.flatMap((i) => (i.id !== id ? [i] : patch ? [{ ...i, ...patch }] : []))
+  it("names an account created after the page loaded", async () => {
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    getCompanyAccounts.mockResolvedValue([...ACCOUNTS, account("new", "New Bank")])
+    getInvoices.mockResolvedValue(storedWith("i14", { ...paidElsewhere, paidAccountId: "new" }))
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    expect(await screen.findByText(/^Invoice 14\/2026 was already paid on 20 Sept? into New Bank\. Nothing was changed\.$/)).toBeInTheDocument()
+  })
+
+  it("says a refused read could not be read, not that the invoice was deleted, and writes nothing", async () => {
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    getInvoices.mockResolvedValue([])
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    expect(await screen.findByText("Failed to load data")).toBeInTheDocument()
+    expect(updateInvoice).not.toHaveBeenCalled()
+    expect(screen.queryByText(/deleted meanwhile/)).not.toBeInTheDocument()
+  })
+
+  // The list as on the page: every write invalidates it and it is read again, so a row turns Paid under the popup.
+  async function showLive() {
+    let stored = INVOICES
+    getInvoices.mockImplementation(async () => stored)
+    updateInvoice.mockImplementation(async (_u: string, id: string, input: Partial<Invoice>) => {
+      stored = stored.map((i) => (i.id === id ? { ...i, ...input } : i))
+    })
+    getCompanyAccounts.mockResolvedValue(ACCOUNTS)
+    const Page = () => (
+      <InvoiceTable userId="u1" invoices={useInvoices("u1").data ?? []} engagements={[]} customers={CUSTOMERS} firstMonth="2025-11" onOpen={vi.fn()} />
+    )
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Page />
+        <Toaster />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole("button", { name: "14/2026" })
+    await act(async () => {})
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    fireEvent.change(within(popup).getByLabelText("Amount Received"), { target: { value: "13280" } })
+    return {
+      popup,
+      press: () => fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" })),
+      paid: () => stored.filter((i) => ["i14", "nc2"].includes(i.id) && i.paidDate).map((i) => i.id),
+    }
+  }
+
+  it("books the fee first: a failed fee leaves all unpaid and the popup open, and a retry does the whole thing", async () => {
+    createCompanyExpense.mockRejectedValueOnce(new Error("offline"))
+    const { popup, press, paid } = await showLive()
+    press()
+    await waitFor(() => expect(createCompanyExpense).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(within(popup).getByRole("button", { name: "Mark Paid" })).toBeEnabled())
+    expect(updateInvoice).not.toHaveBeenCalled()
+    press()
+    expect(await screen.findByText(/^Invoice 14\/2026 marked paid .*booked as a bank fee\.$/)).toBeInTheDocument()
+    expect(paid()).toStrictEqual(["i14", "nc2"])
+    expect(createCompanyExpense.mock.invocationCallOrder[1]).toBeLessThan(updateInvoice.mock.invocationCallOrder[0])
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(deleteCompanyExpense).toHaveBeenCalledWith("u1", "fee1"))
+    await waitFor(() => expect(paid()).toStrictEqual([]))
+  })
+
+  it.each(["i14", "nc2"])("takes the fee and the other write back when marking %s fails", async (refused) => {
+    const { press, paid } = await showLive()
+    const write = updateInvoice.getMockImplementation()!
+    updateInvoice.mockImplementation(async (u: string, id: string, input: Partial<Invoice>) => {
+      if (id === refused && input.paidDate) throw new Error("refused")
+      return write(u, id, input)
+    })
+    press()
+    await waitFor(() => expect(deleteCompanyExpense).toHaveBeenCalledWith("u1", "fee1"))
+    await waitFor(() => expect(paid()).toStrictEqual([]))
+    expect(screen.queryByText(/marked paid/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["the invoice", storedWith("i14", paidElsewhere), /^Invoice 14\/2026 was already paid on 20 Sept? into Main Bank\. Nothing was changed\.$/],
+    ["its credit note", storedWith("nc2", paidElsewhere), /^Credit note NC 2\/2026 was already settled on 20 Sept? into Main Bank\. Nothing was changed\.$/],
+    ["deleted meanwhile", storedWith("i14", null), "14/2026 was deleted meanwhile. Nothing was changed."],
+  ])("writes nothing over what was booked meanwhile: %s", async (_, stored, said) => {
+    await showWithAccounts()
+    const popup = await markPaid("14/2026")
+    await pick(popup, "Into Account", "Second Bank")
+    fireEvent.change(within(popup).getByLabelText("Amount Received"), { target: { value: "13280" } })
+    getInvoices.mockResolvedValue(stored)
+    fireEvent.click(within(popup).getByRole("button", { name: "Mark Paid" }))
+    expect(await screen.findByText(said)).toBeInTheDocument()
+    expect(updateInvoice).not.toHaveBeenCalled()
+    expect(createCompanyExpense).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mark 14/2026 Paid" })).not.toBeInTheDocument())
+  })
+
   it("asks where the money arrived, and books a small shortfall as a bank fee; Undo takes both back", async () => {
     await showWithAccounts()
     const popup = await markPaid("17/2026")
@@ -424,6 +530,7 @@ describe("MarkPaid with cash book accounts", () => {
       </QueryClientProvider>,
     )
     await act(async () => {})
+    getInvoices.mockResolvedValue([covered, INVOICES[2]])
     const row = screen.getAllByRole("row").find((r) => within(r).queryByRole("button", { name: "20/2026" }))!
     fireEvent.click(within(row).getByRole("button", { name: "Mark Paid" }))
     const popup = await screen.findByRole("dialog", { name: "Mark 20/2026 Paid" })

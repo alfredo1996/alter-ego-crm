@@ -5,13 +5,35 @@
  * Firestore rule rejection or a dropped connection visible, so it gets a test.
  */
 
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { QuickAddFab } from "@alter-ego/finance/components/quick-add-fab"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, it, expect, vi } from "vitest"
 
 import { useSettingsStore } from "@/stores/settings-store"
 
-import { exposesBackend, Providers } from "../providers"
+import { exposesBackend, FINANCE_QUERY_KEYS, Providers } from "../providers"
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/costs", useRouter: () => ({}), useSearchParams: () => new URLSearchParams() }))
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1", displayName: null }, loading: false }) }))
+const reads: Record<string, number> = {}
+vi.mock("@/lib/backend", () => ({
+  getBackend: () => ({
+    ai: {},
+    db: new Proxy({}, {
+      get: (_db, method) => async () => {
+        const name = String(method)
+        reads[name] = (reads[name] ?? 0) + 1
+        if (name !== "getAccounts") return []
+        const at = new Date()
+        return [{ id: "a1", userId: "u1", name: "Checking", type: "checking", currency: "EUR", balance: 1, openingBalance: 0, icon: null, color: null, isArchived: false, createdAt: at, updatedAt: at }]
+      },
+    }),
+  }),
+}))
 
 // A failing assertion must not leave the next test in Italian.
 afterEach(() => useSettingsStore.setState({ language: "en" }))
@@ -96,7 +118,7 @@ describe("Providers background refresh", () => {
     vi.restoreAllMocks()
   })
 
-  it("refetches a query older than staleTime when the window regains focus", async () => {
+  it("reads again when the window regains focus, however fresh the data", async () => {
     const queryFn = vi.fn().mockResolvedValue("dati")
     function Reader() {
       return <span>{useQuery({ queryKey: ["focus"], queryFn }).data ?? "attesa"}</span>
@@ -114,14 +136,96 @@ describe("Providers background refresh", () => {
         await new Promise((r) => setTimeout(r, 10))
       })
 
-    // Fresh data stays put: focus costs no Firestore reads inside staleTime.
-    await focus()
-    expect(queryFn).toHaveBeenCalledTimes(1)
-
-    const now = Date.now()
-    vi.spyOn(Date, "now").mockReturnValue(now + 61_000)
+    // Fresh or not: chat may have written since. This costs the page's reads again on each focus.
     await focus()
     expect(queryFn).toHaveBeenCalledTimes(2)
+  })
+
+  it("leaves a Personal Finance read a second old alone on focus, and reads a company one again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const company = vi.fn().mockResolvedValue("c")
+    const finance = vi.fn().mockResolvedValue("f")
+    function Reader() {
+      const a = useQuery({ queryKey: ["companyExpenses", "u1"], queryFn: company }).data
+      const b = useQuery({ queryKey: ["transactions", "u1"], queryFn: finance }).data
+      return <span>{a && b ? "letti" : "attesa"}</span>
+    }
+    render(
+      <Providers>
+        <Reader />
+      </Providers>,
+    )
+    await waitFor(() => expect(screen.getByText("letti")).toBeInTheDocument())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+      window.dispatchEvent(new Event("focus"))
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect([company.mock.calls.length, finance.mock.calls.length]).toEqual([2, 1])
+  })
+
+  it("keeps what is typed into New Transaction when the window regains focus", async () => {
+    render(
+      <Providers>
+        <QuickAddFab />
+      </Providers>,
+    )
+    await waitFor(() => expect(reads.getUniqueDescriptions).toBe(1))
+    fireEvent.click(screen.getByRole("button", { name: "New Transaction" }))
+    await screen.findByRole("dialog")
+    const description = () => screen.getByLabelText<HTMLInputElement>("Description")
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+    fireEvent.change(description(), { target: { value: "Groceries" } })
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"))
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(description().value).toBe("Groceries")
+    expect(reads.getUniqueDescriptions).toBe(1)
+  })
+
+  // A new Personal Finance query not in the list would be read on every focus; a company one in it would go stale.
+  it("lists every Personal Finance query key, and no company or rent one", () => {
+    const keysUnder = (dir: string) => {
+      const found = new Set<string>()
+      for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
+        if (!/\.tsx?$/.test(file) || file.includes("__tests__")) continue
+        const source = readFileSync(join(dir, file), "utf8")
+        for (const [, key] of source.matchAll(/(?:queryKey: |_KEY = |createListHook(?:<[^>]*>)?\(\s*)\["([^"]+)"/g)) found.add(key)
+      }
+      return [...found].sort()
+    }
+    const root = join(__dirname, "../..")
+    expect(keysUnder(join(root, "../../../packages/modules/finance/src"))).toEqual([...FINANCE_QUERY_KEYS].sort())
+    const others = [
+      ...["hooks", "components", "lib"].flatMap((dir) => keysUnder(join(root, dir))),
+      ...keysUnder(join(root, "../../../packages/modules/rent/src")),
+    ]
+    expect(others.filter((k) => FINANCE_QUERY_KEYS.has(k))).toEqual([])
+  })
+
+  it("still reads nothing again on a remount inside staleTime, and leaves an opted-out query alone on focus", async () => {
+    const queryFn = vi.fn().mockResolvedValue("dati")
+    const optedOut = vi.fn().mockResolvedValue("una volta")
+    function Reader() {
+      const a = useQuery({ queryKey: ["minute"], queryFn }).data
+      const b = useQuery({ queryKey: ["once"], queryFn: optedOut, refetchOnWindowFocus: false }).data
+      return <span>{a && b ? "letti" : "attesa"}</span>
+    }
+    const view = (page: number) => (
+      <Providers>
+        <Reader key={page} />
+      </Providers>
+    )
+    const { rerender } = render(view(1))
+    await waitFor(() => expect(screen.getByText("letti")).toBeInTheDocument())
+    rerender(view(2))
+    expect(queryFn).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"))
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(optedOut).toHaveBeenCalledTimes(1)
   })
 
   function Fetching({ ms }: { ms: number }) {

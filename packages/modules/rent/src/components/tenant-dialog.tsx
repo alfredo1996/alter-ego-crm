@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
@@ -17,7 +18,8 @@ interface Props {
   onOpenChange: (open: boolean) => void
   /** Editing this tenant; null = a new one. */
   tenant: Tenant | null
-  onSubmit: (input: CreateTenantInput) => Promise<unknown>
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (input: CreateTenantInput, changed: Partial<CreateTenantInput>) => Promise<unknown>
 }
 
 export function TenantDialog({ open, onOpenChange, tenant, onSubmit }: Props) {
@@ -45,6 +47,8 @@ function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onCl
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const { busy, error, run } = useSubmit(onClose)
+  // The form as the dialog opened on it: what an edit's Save compares with.
+  const [openedWith] = useState(() => (tenant ? v : null))
 
   const input = (key: keyof typeof v, label: string, extra?: { hint?: string; placeholder?: string }) => (
     <Field id={`${id}-${key}`} label={label} hint={extra?.hint} error={errors[key]}>
@@ -64,7 +68,9 @@ function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onCl
     const parsed = tenantSchema(language).safeParse(v)
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
-    void run(() => onSubmit(parsed.data))
+    // Compared as typed, not parsed: a stored tenant the schema refuses still hands on the correction alone.
+    const typed = openedWith ? Object.keys(onlyChanged(openedWith, v)) : Object.keys(v)
+    void run(() => onSubmit(parsed.data, Object.fromEntries(typed.map((k) => [k, parsed.data[k as keyof typeof v]]))))
   }
 
   return (

@@ -487,21 +487,20 @@ export function PipelineShell() {
         onCreateClient={handleCreateClient}
         isPending={createOpportunity.isPending || updateOpportunity.isPending}
         onCloseAutoFocus={restoreFocus}
-        onSubmit={(values) => {
+        onSubmit={(values, changed) => {
           if (editing) {
             // Stamp the close date the first time a deal leaves the open stages, so
             // "how long did this take" stays answerable later.
             const nowClosed = values.stage === "won" || values.stage === "lost"
             const closedAt = nowClosed ? (editing.closedAt ?? new Date()) : null
-            updateOpportunity.mutate(
-              { id: editing.id, input: { ...values, closedAt } },
-              {
-                onSuccess: () => {
-                  setFormOpen(false)
-                  offerContract({ ...editing, ...values, closedAt } as Opportunity)
-                },
-              },
-            )
+            // It goes with the stage: a save that leaves the stage alone leaves the day too.
+            const update = { ...changed, ...(changed.stage !== undefined && { closedAt }) }
+            const done = () => {
+              setFormOpen(false)
+              offerContract({ ...editing, ...update } as Opportunity)
+            }
+            if (Object.keys(update).length === 0) return done()
+            updateOpportunity.mutate({ id: editing.id, input: update }, { onSuccess: done })
           } else {
             createOpportunity.mutate(values, {
               onSuccess: (created) => {

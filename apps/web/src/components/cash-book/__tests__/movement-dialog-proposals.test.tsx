@@ -13,7 +13,10 @@ import type { CompanyAccount, CompanyExpense, Invoice } from "@/types"
 const updateInvoice = vi.fn()
 const createCompanyExpense = vi.fn()
 const createCompanyMovement = vi.fn()
-const WRITES: Record<string, unknown> = { updateInvoice, createCompanyExpense, createCompanyMovement }
+// Mark Paid reads the invoices again before writing.
+let stored: Invoice[] = []
+const getInvoices = async () => stored
+const WRITES: Record<string, unknown> = { updateInvoice, createCompanyExpense, createCompanyMovement, getInvoices }
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
 vi.mock("@/lib/backend", () => ({
   getBackend: () => ({ db: new Proxy({}, { get: (_db, method) => WRITES[String(method)] ?? (() => Promise.resolve([])) }) }),
@@ -42,6 +45,7 @@ const EXPENSES = [
 ]
 
 function show(preset: MovementPreset, invoices: Invoice[] = INVOICES, expenses: CompanyExpense[] = EXPENSES) {
+  stored = invoices
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MovementDialog

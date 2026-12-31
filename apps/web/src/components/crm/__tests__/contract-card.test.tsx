@@ -86,6 +86,7 @@ async function renderPage() {
     </QueryClientProvider>,
   )
   await screen.findByRole("heading", { name: "Lumon", level: 1 })
+  return client
 }
 // hidden: once a dialog is open, Radix hides the page behind it from the accessibility tree.
 const button = (name: string) => screen.getByRole("button", { name, hidden: true })
@@ -177,6 +178,39 @@ describe("The contract dialogs", () => {
     act(() => reads.held[0]())
     await screen.findByRole("dialog", { name: "Edit Contract" })
     expect(screen.getAllByRole("dialog")).toHaveLength(1)
+  })
+
+  it("Edit Contract writes the field that was changed, and the client with it", async () => {
+    await renderPage()
+    await menu("Edit Contract")
+    const dialog = await screen.findByRole("dialog", { name: "Edit Contract" })
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Migration 2" } })
+    // jsdom's own step check refuses amounts a browser takes.
+    dialog.querySelector("form")!.noValidate = true
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(reads.args.updateEngagement).toStrictEqual(["u1", "e1", { clientId: "c1", name: "Migration 2" }]))
+  })
+
+  // #246: chat moves the contract while Edit is open: the save sends the client it has now.
+  it("Edit Contract never moves a contract back to the client it was opened on", async () => {
+    const saved = DATA.getEngagements as object[]
+    const client = await renderPage()
+    await menu("Edit Contract")
+    const dialog = await screen.findByRole("dialog", { name: "Edit Contract" })
+    try {
+      DATA.getEngagements = [{ ...saved[0], clientId: "c2" }]
+      await act(async () => {
+        await client.refetchQueries({ queryKey: ["engagements"] })
+        // TanStack notifies on the next task.
+        await new Promise((r) => setTimeout(r, 10))
+      })
+      fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Migration 2" } })
+      dialog.querySelector("form")!.noValidate = true
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+      await waitFor(() => expect(reads.args.updateEngagement).toStrictEqual(["u1", "e1", { clientId: "c2", name: "Migration 2" }]))
+    } finally {
+      DATA.getEngagements = saved
+    }
   })
 
   it("puts focus back on the button that opened a dialog", async () => {

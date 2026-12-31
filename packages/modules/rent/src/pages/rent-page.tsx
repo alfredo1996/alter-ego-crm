@@ -274,11 +274,10 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         tenants={tenants}
         leases={leases}
         properties={houses}
-        onSubmit={(input) =>
-          leaseDialog?.lease
-            ? rent.updateLease.mutateAsync({ id: leaseDialog.lease.id, input })
-            : rent.createLease.mutateAsync(input)
-        }
+        onSubmit={async (input, changed) => {
+          if (!leaseDialog?.lease) return rent.createLease.mutateAsync(input)
+          if (Object.keys(changed).length > 0) await rent.updateLease.mutateAsync({ id: leaseDialog.lease.id, input: changed })
+        }}
         onNewTenant={(picked) => setTenantDialog({ tenant: null, picked })}
         onEditTenant={(tenant) => setTenantDialog({ tenant })}
         onRenew={() => {
@@ -295,8 +294,11 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         open={!!tenantDialog}
         onOpenChange={(open) => !open && setTenantDialog(null)}
         tenant={tenantDialog?.tenant ?? null}
-        onSubmit={async (input) => {
-          if (tenantDialog?.tenant) return rent.updateTenant.mutateAsync({ id: tenantDialog.tenant.id, input })
+        onSubmit={async (input, changed) => {
+          if (tenantDialog?.tenant) {
+            if (Object.keys(changed).length > 0) await rent.updateTenant.mutateAsync({ id: tenantDialog.tenant.id, input: changed })
+            return
+          }
           const created = await rent.createTenant.mutateAsync(input)
           // Opened from New Lease it picks the tenant there; from the header the lease is the next step,
           // and the only place a tenant without one shows.

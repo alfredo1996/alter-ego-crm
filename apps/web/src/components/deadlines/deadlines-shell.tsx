@@ -457,9 +457,10 @@ export function DeadlinesShell() {
         onOpenChange={setFormOpen}
         deadline={editing}
         isPending={createDeadline.isPending || updateDeadline.isPending}
-        onSubmit={(values) => {
+        onSubmit={(values, changed) => {
           if (editing) {
-            updateDeadline.mutate({ id: editing.id, input: values }, { onSuccess: () => setFormOpen(false) })
+            if (Object.keys(changed).length === 0) return setFormOpen(false)
+            updateDeadline.mutate({ id: editing.id, input: changed }, { onSuccess: () => setFormOpen(false) })
           } else {
             createDeadline.mutate(values, { onSuccess: () => setFormOpen(false) })
           }

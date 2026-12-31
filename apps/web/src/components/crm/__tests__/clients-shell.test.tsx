@@ -343,7 +343,7 @@ describe("the Clients page", () => {
     expect(active).toHaveAttribute("aria-checked", String(was))
     fireEvent.click(active)
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(writes.find(([m]) => m === "updateClient")?.[1][2]).toEqual(expect.objectContaining({ name, isActive: becomes })))
+    await waitFor(() => expect(writes.find(([m]) => m === "updateClient")?.[1][2]).toStrictEqual({ isActive: becomes }))
   })
 
   it("has no Active switch on a new client", async () => {

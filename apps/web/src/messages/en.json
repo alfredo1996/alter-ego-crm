@@ -175,6 +175,7 @@
     "contract": "Contract"
   },
   "kit": {
+    "savedNamed": "Saved: {name}.",
     "close": "Close",
     "notifications": "Notifications ({hotkey})",
     "notification": "Notification",
@@ -552,7 +553,10 @@
         "creditSettled": "Credit note {number} settled on {date}{where}.",
         "paid": "Invoice {number} marked paid on {date}{where}.",
         "settledToo": "{numbers} settled too.",
-        "feeBooked": "{amount} booked as a bank fee."
+        "feeBooked": "{amount} booked as a bank fee.",
+        "alreadyPaid": "Invoice {number} was already paid on {date}{where}. Nothing was changed.",
+        "alreadySettled": "Credit note {number} was already settled on {date}{where}. Nothing was changed.",
+        "gone": "{number} was deleted meanwhile. Nothing was changed."
       }
     },
     "title": "Invoices",
@@ -1405,7 +1409,6 @@
       "whereTransfer": "from {from} to {to}",
       "whereIn": "into {account}",
       "whereOut": "from {account}",
-      "saved": "Saved: {what} {where}.",
       "added": "Added: {what} {where}.",
       "deleted": "Deleted: {description}.",
       "editTitle": "Edit Movement",
@@ -1969,7 +1972,7 @@
       "forMonthPlan": "The month of work it pays: Quarters and the Collaborators page compare it with {month}'s plan{has, select, yes {, {plan}} other {}}.",
       "saveChangeFirst": "Save or cancel the change first.",
       "notSaved": "Cost not saved",
-      "savedToast": "{edited, select, yes {Saved} other {Added}}: {description}, {outcome}.",
+      "savedToast": "Added: {description}, {outcome}.",
       "outcomeRecurring": "{amount} {every} in the Plan",
       "outcomeAccount": "{total} {refund, select, yes {back into} other {from}} {account}",
       "outcomeCard": "{total} on your card: the SRL owes it to you",
@@ -2119,7 +2122,7 @@
       "repay": "Repay Shareholder Loan",
       "enterDay": "Enter the day it went through the bank.",
       "pickAccount": "Pick the account.",
-      "savedToast": "{edited, select, yes {Saved} other {Recorded}}: {kind, select, lend {loan to the SRL} other {repayment to you}} of {amount}. The SRL owes you {owed}.",
+      "savedToast": "Recorded: {kind, select, lend {loan to the SRL} other {repayment to you}} of {amount}. The SRL owes you {owed}.",
       "titleEdit": "Edit Shareholder Loan",
       "descRepay": "The company pays you back what it owes you: loans, and costs you paid with your own card. Not a cost, and never a withdrawal.",
       "descLend": "Money you lend the company. It owes it back to you: not income, and the Plan leaves it out.",

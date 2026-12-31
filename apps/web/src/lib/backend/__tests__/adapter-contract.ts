@@ -2675,6 +2675,59 @@ export function describeAdapterContract(name: string, setup: ContractSetup) {
 
     // Personal Finance: every case is the package's own, run against this app's composed adapter.
     describeFinanceContract(() => ({ db, userId, otherUserId, legacyBalanceSnapshots, seedNetWorthSnapshot }))
+
+    // #246: an edit form sends the fields it changed, with those checked together. The rest stays.
+    describe("an update with some fields leaves the others", () => {
+      const day = new Date("2026-04-01")
+      type Row = { updatedAt: Date }
+      const left = async <T extends Row>(created: T, update: Promise<T>, patch: Partial<T>) =>
+        expect(await update).toEqual({ ...created, ...patch, updatedAt: expect.any(Date) })
+
+      it("on a cost: a note, the amount with its VAT, a recurring cost's dates", async () => {
+        const cost = await db.createCompanyExpense(userId, {
+          description: "Accountant", category: "accountant", amount: 100, vat: 22, date: day, accountId: "acc-a", project: "HQ",
+        })
+        await left(cost, db.updateCompanyExpense(userId, cost.id, { notes: "checked" }), { notes: "checked" })
+        const noted = await db.updateCompanyExpense(userId, cost.id, { notes: "checked" })
+        await left(noted, db.updateCompanyExpense(userId, cost.id, { amount: 200, vat: 44 }), { amount: 200, vat: 44 })
+        const rent = await db.createCompanyExpense(userId, {
+          description: "Office", category: "rent", amount: 900, date: day, isRecurring: true, recurrenceMonths: 1,
+        })
+        const dates = { date: day, endMonth: "2026-12", priceChanges: [{ from: "2026-07", amount: 950 }], countedWhenPaid: true }
+        await left(rent, db.updateCompanyExpense(userId, rent.id, dates), dates)
+      })
+
+      it("on a loan, an account, a movement and a deadline", async () => {
+        const loan = await db.createCompanyLoan(userId, { description: "Loan", direction: "to_company", amount: 50, date: day })
+        await left(loan, db.updateCompanyLoan(userId, loan.id, { description: "Bridge" }), { description: "Bridge" })
+        const account = await db.createCompanyAccount(userId, { name: "Partial", openingBalance: 10, openingDate: day })
+        await left(account, db.updateCompanyAccount(userId, account.id, { name: "Partial Bank" }), { name: "Partial Bank" })
+        const movement = await db.createCompanyMovement(userId, {
+          kind: "compensation", direction: "out", amount: 2200, date: day, accountId: account.id, description: "Pay",
+        })
+        await left(movement, db.updateCompanyMovement(userId, movement.id, { notes: "April" }), { notes: "April" })
+        const deadline = await db.createCompanyDeadline(userId, { title: "F24", date: day, kind: "tax", amount: 100 })
+        await left(deadline, db.updateCompanyDeadline(userId, deadline.id, { notes: "ask" }), { notes: "ask" })
+      })
+
+      it("on a client, a contract, a collaborator and an assignment", async () => {
+        const client = await db.createClient(userId, { name: "Partial Srl", email: "admin@partial.example" })
+        await left(client, db.updateClient(userId, client.id, { contactName: "Paolo" }), { contactName: "Paolo" })
+        const contract = await db.createEngagement(userId, {
+          clientId: client.id, dailyRate: 500, vatApplicable: true, defaultDaysPerMonth: 5, startMonth: "2026-01",
+        })
+        const end = { startMonth: "2026-01", endMonth: "2026-06", endDate: "2026-06-30" }
+        await left(contract, db.updateEngagement(userId, contract.id, end), end)
+        const collaborator = await db.createCollaborator(userId, {
+          name: "Studio", type: "company", fee: { amount: 100, from: "2026-01", until: null, changes: [] },
+        })
+        await left(collaborator, db.updateCollaborator(userId, collaborator.id, { notes: "UX" }), { notes: "UX" })
+        const assignment = await db.createAssignment(userId, {
+          collaboratorId: collaborator.id, engagementId: contract.id, dailyRate: 300, from: "2026-02", until: null, defaultDays: 4,
+        })
+        await left(assignment, db.updateAssignment(userId, assignment.id, { dailyRate: 320 }), { dailyRate: 320 })
+      })
+    })
   })
 }
 

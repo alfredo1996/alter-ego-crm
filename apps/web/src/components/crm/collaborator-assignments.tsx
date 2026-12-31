@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { eur } from "@alter-ego/kernel/currency"
 import { quarterMonths, formatYearMonth } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -28,7 +29,7 @@ import { planCells } from "@/lib/timecards"
 import { english, type Translator } from "@/lib/translate"
 import { assignmentSchemas } from "@/types/schemas"
 
-import type { Assignment, Collaborator, Engagement } from "@/types"
+import type { Assignment, Collaborator, ContractUnit, Engagement } from "@/types"
 
 const mon = (m: string) => formatYearMonth(m, "MMM yyyy")
 const n = (x: number) => Number(x.toFixed(2))
@@ -41,6 +42,14 @@ function daysLine(a: Assignment, t: Translator = english): string {
     .map(([m, d]) => t("collaborators.assignments.override", { n: n(d), month: formatYearMonth(m, "MMM") }))
   return [t("collaborators.assignments.daysLine", { n: n(a.defaultDays) }), ...overrides].join(", ")
 }
+
+/** What the form's fields write, in days whatever unit they are typed in. */
+const termsOf = (f: { rate: string; from: string; until: string; days: string }, unit: ContractUnit) => ({
+  dailyRate: (Number(f.rate) || 0) * perDay(unit),
+  from: f.from,
+  until: f.until || null,
+  defaultDays: Number(f.days) / perDay(unit),
+})
 
 /**
  * The dialog's On Contracts section: this collaborator's assignments (a contract, a cost rate in its
@@ -65,7 +74,8 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
 
   const today = format(new Date(), "yyyy-MM-dd")
   const thisMonth = today.slice(0, 7)
-  const [form, setForm] = useState<{ editing: Assignment | null } | null>(null)
+  // `opened`: what an edit's Save compares with, as the fields read when Edit was pressed.
+  const [form, setForm] = useState<{ editing: Assignment | null; opened?: ReturnType<typeof termsOf> } | null>(null)
   const [engagementId, setEngagementId] = useState("")
   const [rate, setRate] = useState("")
   const [from, setFrom] = useState(thisMonth)
@@ -79,12 +89,18 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
   const contractName = (e: Engagement) => `${clientName(e)} · ${engagementLabel(e)}`
   const open = (editing: Assignment | null) => {
     const e = editing ? byId.get(editing.engagementId) : undefined
-    setForm({ editing })
+    const fields = {
+      rate: editing && e ? String(n(editing.dailyRate / perDay(contractUnit(e)))) : "",
+      from: editing?.from ?? thisMonth,
+      until: editing?.until ?? "",
+      days: editing && e ? String(n(editing.defaultDays * perDay(contractUnit(e)))) : "",
+    }
+    setForm({ editing, opened: termsOf(fields, e ? contractUnit(e) : "day") })
     setEngagementId(editing?.engagementId ?? "")
-    setRate(editing && e ? String(n(editing.dailyRate / perDay(contractUnit(e)))) : "")
-    setFrom(editing?.from ?? thisMonth)
-    setUntil(editing?.until ?? "")
-    setDays(editing && e ? String(n(editing.defaultDays * perDay(contractUnit(e)))) : "")
+    setRate(fields.rate)
+    setFrom(fields.from)
+    setUntil(fields.until)
+    setDays(fields.days)
     setError(null)
   }
 
@@ -92,20 +108,22 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
   const unit = picked ? contractUnit(picked) : "day"
   const taken = new Set(mine.map((a) => a.engagementId))
   const choices = engagements.filter((e) => (e.isActive || (e.endMonth && e.endMonth >= thisMonth)) && (form?.editing ? e.id === engagementId : !taken.has(e.id)))
-  const dailyRate = (Number(rate) || 0) * perDay(unit)
-  const defaultDays = Number(days) / perDay(unit)
+  const terms = termsOf({ rate, from, until, days }, unit)
+  const { dailyRate } = terms
   const billed = picked ? rateAt(picked, from) : 0
 
   const save = () => {
-    const input = { collaboratorId: collaborator.id, engagementId, dailyRate, from, until: until || null, defaultDays }
+    const input = { collaboratorId: collaborator.id, engagementId, ...terms }
     const parsed = createAssignmentSchema.safeParse(input)
     if (!parsed.success) {
       setError(parsed.error.issues[0].message)
       return
     }
     const done = { onSuccess: () => setForm(null) }
-    if (form?.editing) update.mutate({ id: form.editing.id, input: { dailyRate, from, until: until || null, defaultDays } }, done)
-    else create.mutate(input, done)
+    if (!form?.editing) return create.mutate(input, done)
+    const changed = onlyChanged(form.opened ?? terms, terms)
+    if (Object.keys(changed).length === 0) return setForm(null)
+    update.mutate({ id: form.editing.id, input: changed }, done)
   }
 
   // The form is "dirty" once something is typed or picked: the dialog's Save must not drop it.

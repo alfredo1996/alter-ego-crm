@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -337,7 +338,7 @@ export function MovementDialog({
 
 function MovementForm({
   userId,
-  movement,
+  movement: current,
   preset,
   accounts,
   movements,
@@ -367,6 +368,8 @@ function MovementForm({
   const deleteMovement = useDeleteCompanyMovement(userId)
   const createExpense = useCreateCompanyExpense(userId)
   const createLoan = useCreateCompanyLoan(userId)
+  // The movement as the dialog opened on it: what Save compares with, whatever the list reads since.
+  const [movement] = useState(current)
   const [today] = useState(() => isoDate(new Date()))
   const [confirmDelete, setConfirmDelete] = useState(false)
   // Rent module: the lease, month and part of a payment (or the lease and month of an offset cost).
@@ -563,14 +566,14 @@ function MovementForm({
     } else if (movement) {
       // Any date edit makes the day a real one.
       const dateEdited = v.date !== isoDate(movement.date)
-      await updateMovement.mutateAsync({ id: movement.id, input: { ...inputOf(v), ...(dateEdited && { dateEstimated: false }) } })
+      await updateMovement.mutateAsync({ id: movement.id, input: { ...changedFrom(v), ...(dateEdited && { dateEstimated: false }) } })
     } else {
       await createMovement.mutateAsync(inputOf(v))
     }
     return amount
   }
 
-  const inputOf = (v: Values): CreateCompanyMovementInput => {
+  const inputOf = (v: Values, link: RentLink = rentLink): CreateCompanyMovementInput => {
     const label = typeLabel(lang, v.direction, v.type)
     return {
       kind: v.direction === "transfer" ? "transfer" : (v.type as CompanyMovementKind),
@@ -586,16 +589,33 @@ function MovementForm({
       counterparty: hasCounterparty(v.direction, v.type) ? v.counterparty.trim() || null : null,
       notes: v.notes.trim() || null,
       ...(v.direction === "out" && v.type === "supplier_payment" && { expenseId: v.expenseId }),
-      ...(rentModeOf(v) === "payment" && rentLink.leaseId
-        ? { leaseId: rentLink.leaseId, rentMonth: rentLink.month, rentPart: rentLink.part }
-        : rentModeOf(v) === "deposit" && rentLink.leaseId
-          ? { leaseId: rentLink.leaseId, rentMonth: null, rentPart: null }
+      ...(rentModeOf(v) === "payment" && link.leaseId
+        ? { leaseId: link.leaseId, rentMonth: link.month, rentPart: link.part }
+        : rentModeOf(v) === "deposit" && link.leaseId
+          ? { leaseId: link.leaseId, rentMonth: null, rentPart: null }
           : movement?.leaseId && { leaseId: null, rentMonth: null, rentPart: null }), // moved off the lease: unlink it
     }
   }
 
+  /** An edit's write: only what differs from what the dialog opened with, fields checked together sent together. */
+  function changedFrom(v: Values) {
+    const link: RentLink = movement?.leaseId
+      ? { leaseId: movement.leaseId, month: movement.rentMonth ?? "", part: movement.rentPart ?? "rent" }
+      : NO_RENT_LINK
+    // A group only where one field without the other is refused or contradicts itself; the rest travel alone.
+    return onlyChanged(inputOf(form.formState.defaultValues as Values, link), inputOf(v), [
+      // Refused: a transfer goes out, a supplier payment names its invoice; and a type belongs to its direction.
+      ["kind", "direction", "expenseId"],
+      // Contradiction: a month or a part of no lease.
+      ["leaseId", "rentMonth", "rentPart"],
+    ])
+  }
+
   const save = (again: boolean) =>
     form.handleSubmit(async (v) => {
+      // Nothing changed on an edit: no write, and no toast that says one happened.
+      const changed = movement ? changedFrom(v) : null
+      if (changed && Object.keys(changed).length === 0) return onClose()
       let amount: number
       try {
         amount = await write(v)
@@ -610,7 +630,12 @@ function MovementForm({
           : t(v.direction === "in" ? "cashBook.movement.whereIn" : "cashBook.movement.whereOut", { account: accountLabel(v.accountId) })
       rememberAccount(v.accountId)
       if (!again) {
-        toast({ title: t(movement ? "cashBook.movement.saved" : "cashBook.movement.added", { what, where }) })
+        // An edit states no amount or account: chat may have moved what this save did not write.
+        toast({
+          title: movement
+            ? t("kit.savedNamed", { name: v.description.trim() || movement.description })
+            : t("cashBook.movement.added", { what, where }),
+        })
         return onClose()
       }
       setAdded((a) => ({ last: `${what} ${where}`, count: (a?.count ?? 0) + 1, total: round2((a?.total ?? 0) + amount) }))

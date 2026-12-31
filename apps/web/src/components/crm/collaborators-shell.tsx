@@ -227,8 +227,11 @@ export function CollaboratorsShell() {
         isPending={createCollaborator.isPending || updateCollaborator.isPending}
         planNet={planNet}
         onDelete={editing ? () => { setFormOpen(false); setDeleting(editing) } : undefined}
-        onSubmit={(values) => {
-          if (editing) updateCollaborator.mutate({ id: editing.id, input: values }, { onSuccess: () => setFormOpen(false) })
+        onSubmit={(values, changed) => {
+          if (editing) {
+            if (Object.keys(changed).length === 0) return setFormOpen(false)
+            updateCollaborator.mutate({ id: editing.id, input: changed }, { onSuccess: () => setFormOpen(false) })
+          }
           // Stays open on the new record: On Contracts needs its id.
           else createCollaborator.mutate(values, { onSuccess: setEditing })
         }}

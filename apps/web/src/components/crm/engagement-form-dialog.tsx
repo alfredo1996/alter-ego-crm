@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { eurShort } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -26,6 +27,7 @@ import { type Resolver, useForm, useWatch } from "react-hook-form"
 import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
+import { useAsOpened } from "@/hooks/use-as-opened"
 import { repriceWarnings } from "@/lib/contract-page"
 import { useCrmMessages } from "@/lib/crm-messages"
 import {
@@ -78,6 +80,23 @@ const EMPTY: FormValues = {
   notes: null,
 }
 
+/** A stored contract as the form holds it, before it is shown in the contract's unit. */
+const fieldsOf = (e: Engagement): FormValues => ({
+  clientId: e.clientId,
+  name: e.name,
+  opportunityId: e.opportunityId,
+  unit: contractUnit(e),
+  dailyRate: e.dailyRate,
+  vatApplicable: e.vatApplicable,
+  contractedDays: e.contractedDays,
+  defaultDaysPerMonth: e.defaultDaysPerMonth,
+  startMonth: e.startMonth,
+  endMonth: e.endMonth,
+  endDate: e.endDate,
+  isActive: e.isActive,
+  notes: e.notes,
+})
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -92,7 +111,8 @@ interface Props {
   reopen?: boolean
   clients: Client[]
   onCreateClient: (name: string) => Promise<string>
-  onSubmit: (values: FormValues) => void
+  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
+  onSubmit: (values: FormValues, changed: Partial<FormValues>) => void
   isPending: boolean
   /** No DialogTrigger: the caller puts focus back on the button that opened it. */
   onCloseAutoFocus?: (event: Event) => void
@@ -101,7 +121,7 @@ interface Props {
 export function EngagementFormDialog({
   open,
   onOpenChange,
-  engagement,
+  engagement: current,
   allocations = [],
   timecards = [],
   prefill,
@@ -115,6 +135,7 @@ export function EngagementFormDialog({
   const t = useTranslations()
   const messages = useCrmMessages()
   const schemas = useMemo(() => engagementSchemas(messages), [messages])
+  const engagement = useAsOpened(open, current)
   const isEditing = !!engagement
   const unitLabelId = useId()
   const isConversion = !isEditing && !!prefill?.opportunityId
@@ -182,9 +203,17 @@ export function EngagementFormDialog({
     }
     // Locked, the field shows the signed rate whatever was typed before hours arrived: that is what is sent.
     const input = rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values
-    // The summary is also written over chat: one left as the form opened with it is not sent back.
-    if (engagement && input.notes === opened?.notes) delete input.notes
-    onSubmit(input)
+    if (!engagement) return onSubmit(input, input)
+    // Compared with the stored contract, not with the form's opening values: Reopen opens already changed.
+    // A stored contract the schema refuses is compared as it is: what was corrected must still be written.
+    const opening = toStored(toShown(fieldsOf(engagement)))
+    const before = (schemas.update.safeParse(opening).data ?? opening) as FormValues
+    // Contradiction: closed with an end to come, or open past a closed one. The start travels alone.
+    const changed = onlyChanged(before, input, [["endMonth", "endDate", "isActive"]])
+    if (rateLocked) delete changed.dailyRate
+    // The client goes on every save, since saving again is what finishes a journal move that failed
+    // (updateEngagement). Left alone, it is the contract's client as it is now, never the one opened with.
+    onSubmit(input, { ...changed, clientId: changed.clientId ?? current?.clientId ?? input.clientId })
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {
@@ -210,22 +239,7 @@ export function EngagementFormDialog({
     form.reset(
       toShown(
         engagement
-          ? {
-              clientId: engagement.clientId,
-              name: engagement.name,
-              opportunityId: engagement.opportunityId,
-              unit: contractUnit(engagement),
-              dailyRate: engagement.dailyRate,
-              vatApplicable: engagement.vatApplicable,
-              contractedDays: engagement.contractedDays,
-              defaultDaysPerMonth: engagement.defaultDaysPerMonth,
-              startMonth: engagement.startMonth,
-              endMonth: engagement.endMonth,
-              endDate: engagement.endDate,
-              isActive: engagement.isActive,
-              notes: engagement.notes,
-              ...(reopen && { isActive: true, ...endFields(null) }),
-            }
+          ? { ...fieldsOf(engagement), ...(reopen && { isActive: true, ...endFields(null) }) }
           : // This month unless prefilled: a contract with no start plans days in past months.
             { ...EMPTY, startMonth: format(new Date(), "yyyy-MM"), ...prefill, unit: prefill?.unit ?? "day" },
       ),
@@ -248,9 +262,6 @@ export function EngagementFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          {/* ponytail: the form re-sends endMonth/endDate, so an end extended over chat while it is open
-              is put back on Save. Accepted for a single owner; send only the dirty fields if that bites. The
-              summary is the exception: submit drops it when unchanged. */}
           <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
             <FormField
               control={form.control}

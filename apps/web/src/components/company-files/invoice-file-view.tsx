@@ -92,6 +92,9 @@ export function InvoiceFileView({
   const read = useQuery({
     queryKey: ["invoice-file-view", file.path],
     retry: false,
+    // A stored file never changes: read once, the window's focus included.
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
     queryFn: async (): Promise<FatturaPA> => {
       const blob = await downloadInvoiceFile(file)
       return readInvoiceBytes(new Uint8Array(await blob.arrayBuffer()), file.kind)

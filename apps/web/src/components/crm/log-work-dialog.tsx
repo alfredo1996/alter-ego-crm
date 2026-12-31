@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
@@ -68,9 +69,12 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const [decided, setDecided] = useState(editing?.decisions.join("\n") ?? "")
   const [links, setLinks] = useState(editing?.links.join("\n") ?? "")
   const [next, setNext] = useState(editing?.next ?? "")
-  const [step, setStep] = useState(
-    editing ? String(stepNumberOf(solution.steps, editing.stepTitle) ?? NO_STEP) : now ? String(solution.steps.indexOf(now) + 1) : NO_STEP,
-  )
+  // The picked step's title, not its place: chat may insert a step while this is open.
+  const [stepTitle, setPickedStep] = useState<string | null>(() => {
+    if (!editing) return now?.title ?? null
+    const n = stepNumberOf(solution.steps, editing.stepTitle)
+    return n === null ? null : (solution.steps[n - 1]?.title ?? null)
+  })
   const [errors, setErrors] = useState<string[]>([])
   const saving = create.isPending || update.isPending
   const engagementId = contract === NONE ? null : contract
@@ -86,24 +90,29 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
   const textLabel = isDecision ? t("decision") : kind === "event" ? t("happened") : t("did")
 
+  const number = stepTitle === null ? null : stepNumberOf(solution.steps, stepTitle)
+  const step = String(number ?? NO_STEP)
+  // What the field shows is what is filed; an entry whose step left the road keeps the title it was filed
+  // under unless another is picked.
+  const kept = number ? stepTitle : editing?.stepTitle && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : null
+  const fields = {
+    engagementId,
+    date,
+    time: time || null,
+    text: did,
+    stepTitle: kept,
+    follows: followsId === NONE ? null : followsId,
+    next: next.trim() || null,
+    ...(kind === "work" ? { decisions: linesOf(decided) } : {}),
+    ...(isDecision ? { replaces: replacesId === NONE ? null : replacesId } : { links: linesOf(links) }),
+  }
+  // As the dialog opened: what an edit's Save compares with.
+  const [openedFields] = useState(fields)
+
   async function submit() {
     // A half-typed time reads as "", which would save as no time at all.
     if (timeInput.current?.validity.badInput) {
       return setErrors([`${t("time")}: ${messages.invalidTime.charAt(0).toLowerCase()}${messages.invalidTime.slice(1)}`])
-    }
-    const stepTitle = step === NO_STEP ? null : (solution.steps[Number(step) - 1]?.title ?? null)
-    // An entry whose step left the road keeps the title it was filed under unless another is picked.
-    const kept = editing?.stepTitle && step === NO_STEP && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : stepTitle
-    const fields = {
-      engagementId,
-      date,
-      time: time || null,
-      text: did,
-      stepTitle: kept,
-      follows: followsId === NONE ? null : followsId,
-      next: next.trim() || null,
-      ...(kind === "work" ? { decisions: linesOf(decided) } : {}),
-      ...(isDecision ? { replaces: replacesId === NONE ? null : replacesId } : { links: linesOf(links) }),
     }
     const parsed = editing
       ? schemas.update.safeParse(fields)
@@ -113,8 +122,10 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
       return setErrors(issueLines(parsed.error.issues, field))
     }
     setErrors([])
+    const changed = editing ? onlyChanged(schemas.update.safeParse(openedFields).data ?? openedFields, parsed.data) : null
+    if (changed && Object.keys(changed).length === 0) return onClose()
     try {
-      if (editing) await update.mutateAsync({ id: editing.id, input: parsed.data })
+      if (editing) await update.mutateAsync({ id: editing.id, input: changed! })
       else await create.mutateAsync(parsed.data as Parameters<typeof create.mutateAsync>[0])
       toast({ title: editing ? t("saved") : kind === "work" ? t("logged") : t("added") })
       onClose()
@@ -240,7 +251,7 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
         </div>
         <div className="space-y-2">
           <Label htmlFor="log-step">{t("step")}</Label>
-          <Select value={step} onValueChange={setStep}>
+          <Select value={step} onValueChange={(v) => v && setPickedStep(v === NO_STEP ? null : (solution.steps[Number(v) - 1]?.title ?? null))}>
             <SelectTrigger id="log-step">
               <SelectValue />
             </SelectTrigger>

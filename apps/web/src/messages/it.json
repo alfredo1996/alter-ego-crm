@@ -175,6 +175,7 @@
     "contract": "Contratto"
   },
   "kit": {
+    "savedNamed": "Salvato: {name}.",
     "close": "Chiudi",
     "notifications": "Notifiche ({hotkey})",
     "notification": "Notifica",
@@ -552,7 +553,10 @@
         "creditSettled": "Nota di credito {number} saldata il {date}{where}.",
         "paid": "Fattura {number} segnata come pagata il {date}{where}.",
         "settledToo": "Saldate anche: {numbers}.",
-        "feeBooked": "{amount} registrati come commissione bancaria."
+        "feeBooked": "{amount} registrati come commissione bancaria.",
+        "alreadyPaid": "La fattura {number} risultava già pagata il {date}{where}. Nessuna modifica.",
+        "alreadySettled": "La nota di credito {number} risultava già saldata il {date}{where}. Nessuna modifica.",
+        "gone": "{number} è stata eliminata nel frattempo. Nessuna modifica."
       }
     },
     "title": "Fatture",
@@ -1405,7 +1409,6 @@
       "whereTransfer": "da {from} a {to}",
       "whereIn": "su {account}",
       "whereOut": "da {account}",
-      "saved": "Salvato: {what} {where}.",
       "added": "Aggiunto: {what} {where}.",
       "deleted": "Eliminato: {description}.",
       "editTitle": "Modifica movimento",
@@ -1969,7 +1972,7 @@
       "forMonthPlan": "Il mese di lavoro che paga: Trimestri e la pagina Collaboratori lo confrontano con il piano di {month}{has, select, yes {, {plan}} other {}}.",
       "saveChangeFirst": "Salva o annulla prima la variazione.",
       "notSaved": "Costo non salvato",
-      "savedToast": "{edited, select, yes {Salvato} other {Aggiunto}}: {description}, {outcome}.",
+      "savedToast": "Aggiunto: {description}, {outcome}.",
       "outcomeRecurring": "{amount} {every} nel Piano",
       "outcomeAccount": "{total} {refund, select, yes {rientrati in} other {da}} {account}",
       "outcomeCard": "{total} sulla tua carta: la SRL te li deve",
@@ -2119,7 +2122,7 @@
       "repay": "Rimborsa finanziamento soci",
       "enterDay": "Inserisci il giorno in cui è passato dalla banca.",
       "pickAccount": "Scegli il conto.",
-      "savedToast": "{edited, select, yes {Salvato} other {Registrato}}: {kind, select, lend {prestito alla SRL} other {rimborso a te}} di {amount}. La SRL ti deve {owed}.",
+      "savedToast": "Registrato: {kind, select, lend {prestito alla SRL} other {rimborso a te}} di {amount}. La SRL ti deve {owed}.",
       "titleEdit": "Modifica finanziamento soci",
       "descRepay": "La società ti restituisce quanto ti deve: prestiti e costi pagati con la tua carta. Non è un costo, e mai un prelievo.",
       "descLend": "Soldi che presti alla società. Te li deve restituire: non è un ricavo, e il Piano lo esclude.",
