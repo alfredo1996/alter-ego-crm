@@ -57,7 +57,7 @@ describe("get_revenue without accounting", () => {
 
 // Through the SDK: the schema an assistant is shown and the validation it meets (#247).
 describe("get_revenue says which figure it gives", () => {
-  type Reply = { tools: { name: string; inputSchema: { required?: string[] } }[]; content: { text: string }[]; isError?: boolean }
+  type Reply = { tools: { name: string; description: string; inputSchema: { required?: string[] } }[]; content: { text: string }[]; isError?: boolean }
 
   async function session() {
     const server = new McpServer({ name: "test", version: "0" }, { capabilities: { tools: {} } })
@@ -88,7 +88,7 @@ describe("get_revenue says which figure it gives", () => {
     rows.getEngagements = [{ id: "k1", clientId: "c1", name: "Retainer", dailyRate: 500, vatApplicable: false, startMonth: null, endMonth: null, isActive: true }]
     rows.getAllocations = [{ engagementId: "k1", yearMonth: last, days: 10 }]
     const invoice = { clientId: "c1", fromMonth: null, yearMonth: last, vat: 0, paidDate: null }
-    rows.getInvoices = [{ ...invoice, id: "i1", amount: 3000 }, { ...invoice, id: "i2", amount: 1200 }]
+    rows.getInvoices = [{ ...invoice, id: "i1", amount: 3000, paidDate: new Date(`${last}-20T00:00:00`) }, { ...invoice, id: "i2", amount: 1200 }]
   })
   afterEach(() => vi.unstubAllEnvs())
 
@@ -98,17 +98,37 @@ describe("get_revenue says which figure it gives", () => {
   ])("accounting off %s: basis is in the listed schema's required: %s", async (isOff, required) => {
     if (isOff) off.add("accounting")
     const { tools } = await (await session())("tools/list", {})
-    const schema = tools.find((t) => t.name === "get_revenue")!.inputSchema
-    expect(schema.required?.includes("basis")).toBe(required)
+    const { description, inputSchema } = tools.find((t) => t.name === "get_revenue")!
+    expect(inputSchema.required?.includes("basis")).toBe(required)
+    // Each owner phrase sits under the value that answers it, and only where that value exists.
+    if (isOff) expect(description).not.toMatch(/«quanto|get_quarters/)
+    else {
+      expect(description).toMatch(/'invoiced':.*«quanto ho fatturato.*'paid':.*«quanto ho incassato.*'accrued':/)
+      expect(description).toMatch(/«quanto farò quest'anno\?»[^.]*get_quarters/)
+    }
+  })
+
+  const refusal = (message: string) => `Input validation error: Invalid arguments for tool get_revenue: basis: ${message}`
+  const oneOf =
+    "basis must be one of: 'invoiced' = what was invoiced (the real invoices), 'paid' = money collected, " +
+    "'accrued' = planned work from the plan, for months ahead."
+  const onlyAccrued = "basis must be left out or be 'accrued' (planned work): this deployment does not run Accounting."
+
+  it.each([
+    [false, null, oneOf],
+    [false, "competenza", oneOf],
+    [true, null, onlyAccrued],
+    [true, "competenza", onlyAccrued],
+  ])("accounting off %s: refuses basis %s with what it may be", async (isOff, basis, message) => {
+    if (isOff) off.add("accounting")
+    expect(await revenue({ from: last, basis })).toEqual({ isError: true, text: refusal(message) })
   })
 
   it("refuses a call without basis, naming what each value means, and reads nothing", async () => {
     const res = await revenue({ from: last })
     expect(res).toEqual({
       isError: true,
-      text:
-        "Input validation error: Invalid arguments for tool get_revenue: basis: basis is required: 'invoiced' = what was invoiced (the real invoices), " +
-        "'paid' = money collected, 'accrued' = planned work from the plan, for months ahead.",
+      text: refusal(oneOf),
     })
     expect(reads).toEqual([])
   })
@@ -117,6 +137,10 @@ describe("get_revenue says which figure it gives", () => {
     const invoiced = await answer({ from: last, basis: "invoiced" })
     expect(invoiced.total).toBe(4200)
     expect(invoiced.summary).toBe(`Invoiced ${last}: €4200 net over 2 invoices (VAT €0).`)
+    const paid = await answer({ from: last, basis: "paid" })
+    expect(paid.summary).toBe(`Collected ${last}: €3000 net over 1 invoice (VAT €0).`)
+    const weighted = await answer({ from: last, basis: "accrued", scenario: "weighted" })
+    expect(weighted.summary).toBe(`Planned work ${last} (weighted): €5000.`)
     const accrued = await answer({ from: last, basis: "accrued" })
     expect(accrued.total).toBe(5000)
     expect(accrued.summary).toBe(`Planned work ${last} (committed): €5000.`)

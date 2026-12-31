@@ -632,9 +632,11 @@ export function registerCrmReadTools(server: McpServer): void {
   // required in the schema, so the assistant sees it before it calls.
   const accounting = isModuleOn("accounting")
   const basisValues = z.enum(["accrued", "invoiced", "paid"], {
-    error:
-      "basis is required: 'invoiced' = what was invoiced (the real invoices), 'paid' = money collected, " +
-      "'accrued' = planned work from the plan, for months ahead.",
+    // One wording for a missing and a wrong value; it never offers a value that would then be refused.
+    error: accounting
+      ? "basis must be one of: 'invoiced' = what was invoiced (the real invoices), 'paid' = money collected, " +
+        "'accrued' = planned work from the plan, for months ahead."
+      : "basis must be left out or be 'accrued' (planned work): this deployment does not run Accounting.",
   })
   const planned =
     "allocated days (hours ÷ 8 on an hourly contract) × the daily rate in force that month, the same engine as " +
@@ -653,7 +655,9 @@ export function registerCrmReadTools(server: McpServer): void {
             "from 2026-04, to 2026-06: real invoices by their accrual month «competenza» (one covering several months " +
             "counts in its last accrual month, yearMonth). 'paid': what was collected, «quanto ho incassato»: only " +
             "invoices actually collected, keyed on the payment month (cash). 'accrued': planned work, for months " +
-            `ahead ('how much will I make in October?'), never what was invoiced: by accrual month, ${planned}. `
+            `ahead ('how much will I make in October?'), never what was invoiced: by accrual month, ${planned}. ` +
+            "A year or quarter partly ended («quanto farò quest'anno?»): use get_quarters, invoices for the " +
+            "ended months, the plan after. One client's figure is groupBy 'client' and that client's row. "
           : "basis: 'accrued' (planned work, the default and the only one where the deployment does not run " +
             `Accounting): by accrual month «competenza», ${planned}. `) +
         "rows carry the net amount «imponibile» as " +
