@@ -480,10 +480,11 @@ export function costDraft(f: FatturaPA, { expenses, t = english }: { expenses: C
   }
 }
 
-/** A cost with the draft's document number and amount: the same invoice, recorded already. */
-export function duplicateCost(expenses: CompanyExpense[], draft: Pick<CostDraft, "documentRef" | "amount">): CompanyExpense | undefined {
+/** A cost with the draft's document number and amount: the same invoice, recorded already. `total`, VAT included, matches too when given. */
+export function duplicateCost(expenses: CompanyExpense[], draft: Pick<CostDraft, "documentRef" | "amount">, total?: number): CompanyExpense | undefined {
   const doc = draft.documentRef.trim().toLowerCase()
-  return doc === "" ? undefined : expenses.find((e) => !e.isRecurring && (e.documentRef ?? "").trim().toLowerCase() === doc && Math.abs(e.amount) === Number(draft.amount))
+  const same = (e: CompanyExpense) => Math.abs(e.amount) === Number(draft.amount) || Math.round(Math.abs(e.amount + (e.vat ?? 0)) * 100) / 100 === total
+  return doc === "" ? undefined : expenses.find((e) => !e.isRecurring && (e.documentRef ?? "").trim().toLowerCase() === doc && same(e))
 }
 
 /** A picked or dropped file read as an invoice: the XML, or the XML inside its signature. */

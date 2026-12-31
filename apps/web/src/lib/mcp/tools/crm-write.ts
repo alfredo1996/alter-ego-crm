@@ -57,8 +57,10 @@ import {
   toContractUnit,
   uncappedError,
 } from "@/lib/engagements"
+import { duplicateCost } from "@/lib/fattura-pa"
 import { checkInvoiceFile, INVOICE_FILE_MAX_BYTES } from "@/lib/invoice-files"
 import {
+  againstHours,
   amendmentEffects,
   clientBilling,
   creditsOn,
@@ -70,7 +72,9 @@ import {
   invoiceTotal,
   openCredits,
   outstanding,
+  periodMonths,
   provisionalOf,
+  suggestedDueDate,
 } from "@/lib/invoices"
 import { currentDecision, journalCascade, linkOptions, replacementOf, replaceOptions, sharesHome, threadState } from "@/lib/journal-threads"
 import { publicOrigin } from "@/lib/mcp/config"
@@ -2513,7 +2517,9 @@ export function registerCrmWriteTools(server: McpServer): void {
         "22%. Both go negative for a credit note «nota di credito». Fails on a number another of its kind (invoice or credit note) holds. The amount, " +
         "yearMonth and vat usually come from get_unbilled's suggestions. An invoice " +
         "covering several months names the first in fromMonth and the last in yearMonth: «la fattura copre " +
-        "aprile–giugno» → fromMonth 2026-04, yearMonth 2026-06 (at most 12 months); omit fromMonth for one month.",
+        "aprile–giugno» → fromMonth 2026-04, yearMonth 2026-06 (at most 12 months); omit fromMonth for one month. " +
+        "Without dueDate none is stored, and it never shows as overdue. The reply says that of an unpaid one, and " +
+        "an amount beyond the hours of its months: tell the user.",
       inputSchema: z.object({
         client: z.string().min(1),
         number: z.string().min(1).max(50),
@@ -2540,6 +2546,7 @@ export function registerCrmWriteTools(server: McpServer): void {
         const fromMonth = input.fromMonth ? normalizeMonth(input.fromMonth) : null
         const periodError = invoicePeriodError(fromMonth, yearMonth)
         if (periodError) throw new ToolInputError(periodError)
+        const [engagements, timecards] = await Promise.all([db().getEngagements(userId), db().getTimecards(userId)])
 
         const created = await db().createInvoice(userId, {
           clientId: client.id,
@@ -2552,6 +2559,37 @@ export function registerCrmWriteTools(server: McpServer): void {
           dueDate: input.dueDate ? new Date(`${input.dueDate}T00:00:00`) : null,
           paidDate: input.paidDate ? new Date(`${input.paidDate}T00:00:00`) : null,
         })
+        // The invoice form's warnings, worked on the invoices there were before this one. A credit note has neither.
+        const today = isoDate(new Date())
+        const credit = created.amount < 0
+        const billed = (list: Invoice[]) => clientBilling({ clientId: client.id, engagements, timecards, invoices: list, today })
+        const base = billed(invoices)
+        const from = created.fromMonth ?? created.yearMonth
+        const { more } = againstHours({
+          base,
+          alone: billed([created]),
+          from,
+          to: created.yearMonth,
+          net: created.amount,
+          credit,
+          today,
+        })
+        // Over ended and running months the amount is about the ended ones only. Before the first hours there is nothing to compare.
+        const currentMonth = today.slice(0, 7)
+        const running = from < currentMonth && created.yearMonth >= currentMonth
+        const until = running ? periodMonths(created).filter((m) => m < currentMonth).at(-1)! : created.yearMonth
+        const months = invoicePeriodLabel({ fromMonth: created.fromMonth, yearMonth: until })
+        let beyond = ""
+        if (more > 0 && base.loggedSince !== null && base.loggedSince <= until) {
+          beyond = running
+            ? ` Its part for ${months} is ${eurCents(more)} more than the hours of ${months}.`
+            : ` ${eurCents(more)} more than the hours of ${months}.`
+        }
+        let undue = ""
+        if (!input.dueDate && !input.paidDate && !credit) {
+          const due = suggestedDueDate(invoices.filter((i) => invoiceClientId(i, engagements) === client.id), created.yearMonth, today)
+          undue = " No due date: it never shows as overdue." + (due ? ` The form would suggest ${due.date}. ${due.basis}` : "")
+        }
         return {
           payload: {
             summary:
@@ -2560,7 +2598,9 @@ export function registerCrmWriteTools(server: McpServer): void {
               (created.fromMonth
                 ? `accrual months ${created.fromMonth}–${created.yearMonth}`
                 : `accrual month ${created.yearMonth}`) +
-              (input.dueDate ? `, due ${input.dueDate}.` : "."),
+              (input.dueDate ? `, due ${input.dueDate}.` : ".") +
+              beyond +
+              undue,
             invoice: {
               id: created.id,
               number: created.number,
@@ -3809,7 +3849,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "costCentre is a free label such as Flat Rental " +
         "(get_cash_book lists those in use). " +
         "date defaults to today and is never in the future. Refuses the same " +
-        "account, day and amount already in the book unless force.",
+        "account, day and amount already in the book, and a cost with the document number and amount of one already " +
+        "on Costs (net or total), whatever its day, a refund of it included, unless force: ask the user before passing it.",
       inputSchema: z.object({
         description: z.string().trim().min(1).max(300),
         total: z.number().positive().finite(),
@@ -3908,12 +3949,35 @@ export function registerCrmWriteTools(server: McpServer): void {
         }
         const vat = round2(input.vat ?? 0)
         if (vat >= total) throw new ToolInputError("vat is part of total, so less than it: pass the total paid, VAT included.")
+        // The cost form's "Looks recorded already": the same document and amount, net or total, any day, however it is
+        // paid. One of the same kind first: the cost for a cost, the refund for a refund.
+        const draft = { documentRef: documentRef ?? "", amount: String(round2(total - vat)) }
+        const recorded = input.force
+          ? undefined
+          : (duplicateCost(b.expenses.filter((e) => e.amount < 0 === !!input.refund), draft, total) ?? duplicateCost(b.expenses, draft, total))
+        // A supplier invoice with this number: when a twin was found, only that one, and only if it is still owed.
         const same = documentRef?.toLowerCase()
-        const bill = same && supplierDocuments(b.expenses, b.movements).docs.find((d) => d.expense.documentRef?.trim().toLowerCase() === same)
-        if (bill && !input.force) {
+        const bill =
+          !input.force &&
+          same &&
+          supplierDocuments(b.expenses, b.movements).docs.find((d) =>
+            recorded ? d.expense.id === recorded.id && d.owed > 0 : d.expense.documentRef?.trim().toLowerCase() === same
+          )
+        const asRefund = "Pass force: true if this is the refund of it."
+        if (bill) {
           throw new ToolInputError(
-            `Supplier invoice "${bill.expense.documentRef}" is already on Costs (${bill.expense.description}, ${eurCents(bill.owed)} ` +
-              `still owed). To record paying it, pass supplierInvoice "${bill.expense.documentRef}"; if this is another cost, pass force: true.`
+            `Supplier invoice "${bill.expense.documentRef}" is already on Costs (${bill.expense.description}, ${dayLabel(isoDate(bill.expense.date))}, ${eurCents(bill.owed)} ` +
+              "still owed). " +
+              (input.refund
+                ? asRefund
+                : `To record paying it, pass supplierInvoice "${bill.expense.documentRef}"; if this is another cost, pass force: true.`)
+          )
+        }
+        if (recorded) {
+          throw new ToolInputError(
+            `Already on Costs: "${recorded.description}", ${recorded.amount < 0 ? "a refund of " : ""}${eurCents(Math.abs(recorded.amount))} ` +
+              `before VAT on ${dayLabel(isoDate(recorded.date))}, document ${recorded.documentRef} (expense ${recorded.id}). ` +
+              (input.refund && recorded.amount > 0 ? asRefund : "Pass force: true if it really is a second one.")
           )
         }
         const link =
