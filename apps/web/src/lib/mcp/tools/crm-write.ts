@@ -1774,8 +1774,8 @@ export function registerCrmWriteTools(server: McpServer): void {
         "month is the last one that bills the default days; a contract that has not started yet closes " +
         "with no end, leaves the plan and takes no hours: any it holds are listed as hoursAfterEnd. " +
         "reason is appended to the notes as 'Closed on YYYY-MM-DD: …'. " +
-        "Closing keeps past revenue: the months up to the end's month still count in get_revenue and " +
-        "get_plan, and so do days stored after it — the reply lists them as allocationsAfterEnd; zero the " +
+        "Closing keeps past revenue: the months up to the end's month still count in get_revenue basis " +
+        "'accrued' and get_plan, and so do days stored after it — the reply lists them as allocationsAfterEnd; zero the " +
         "ones that will not happen with log_allocation set 0. Hours logged after the last day are kept " +
         "and listed as hoursAfterEnd: remove the ones that did not happen with log_time hours 0. 'reopen " +
         "the contract' → active true, which clears the end unless you pass a new planned one. endDate " +

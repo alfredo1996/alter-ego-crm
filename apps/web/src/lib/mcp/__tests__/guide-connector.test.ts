@@ -50,6 +50,12 @@ describe.each(["en", "it"] as const)("guide/connector.mdx (%s)", (lang) => {
   const listed = new Set(rows.map((r) => r.name))
   const words = WORDS[lang]
 
+  it("names the three figures get_revenue can give", () => {
+    const line = rows.find((r) => r.name === "get_revenue")!.line
+    const figures = { en: ["invoiced", "collected", "planned work"], it: ["fatturato", "incassato", "lavoro pianificato"] }
+    expect(figures[lang].filter((f) => !line.includes(f))).toEqual([])
+  })
+
   it("has a row for every registered tool", () => {
     expect([...registered.keys()].filter((t) => !listed.has(t)).sort()).toEqual([])
   })

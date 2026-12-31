@@ -628,18 +628,39 @@ export function registerCrmReadTools(server: McpServer): void {
     }
   )
 
+  // Planned and invoiced differ for past months too, so where both exist the caller says which (#247):
+  // required in the schema, so the assistant sees it before it calls.
+  const accounting = isModuleOn("accounting")
+  const basisValues = z.enum(["accrued", "invoiced", "paid"], {
+    // One wording for a missing and a wrong value; it never offers a value that would then be refused.
+    error: accounting
+      ? "basis must be one of: 'invoiced' = what was invoiced (the real invoices), 'paid' = money collected, " +
+        "'accrued' = planned work from the plan, for months ahead."
+      : "basis must be left out or be 'accrued' (planned work): this deployment does not run Accounting.",
+  })
+  const planned =
+    "allocated days (hours ÷ 8 on an hourly contract) × the daily rate in force that month, the same engine as " +
+    "Projections; a row says plannedHours and billableHours when every contract in it is hourly, plannedDays " +
+    "and billableDays otherwise"
+
   server.registerTool(
     "get_revenue",
     {
       title: "Revenue by Period",
       description:
-        "Revenue for an explicit month window, grouped by month, quarter, or client. Use for " +
-        "«quanto ho fatturato nel Q2?» → from 2026-04, to 2026-06, or 'how much will I make in October?'. " +
-        "Convert month and quarter names in any language to YYYY-MM yourself. basis: 'accrued' (default, by " +
-        "accrual month «competenza»: allocated days (hours ÷ 8 on an hourly contract) × the daily rate in force that month — the same engine as the Plan " +
-        "page; a row says plannedHours and billableHours when every contract in it is hourly, plannedDays and billableDays otherwise); 'invoiced' = real invoices by their accrual month (one covering several months " +
-        "counts in its last accrual month, yearMonth); 'paid' = only invoices " +
-        "actually collected, keyed on the payment month (cash). rows carry the net amount «imponibile» as " +
+        "Revenue for an explicit month window, grouped by month, quarter, or client. " +
+        "Convert month and quarter names in any language to YYYY-MM yourself. " +
+        (accounting
+          ? "basis is required and picks the question. 'invoiced': what was invoiced, «quanto ho fatturato nel Q2?» → " +
+            "from 2026-04, to 2026-06: real invoices by their accrual month «competenza» (one covering several months " +
+            "counts in its last accrual month, yearMonth). 'paid': what was collected, «quanto ho incassato»: only " +
+            "invoices actually collected, keyed on the payment month (cash). 'accrued': planned work, for months " +
+            `ahead ('how much will I make in October?'), never what was invoiced: by accrual month, ${planned}. ` +
+            "A year or quarter partly ended («quanto farò quest'anno?»): use get_quarters, invoices for the " +
+            "ended months, the plan after. One client's figure is groupBy 'client' and that client's row. "
+          : "basis: 'accrued' (planned work, the default and the only one where the deployment does not run " +
+            `Accounting): by accrual month «competenza», ${planned}. `) +
+        "rows carry the net amount «imponibile» as " +
         "revenue with VAT apart. scenario 'committed' = signed contracts only; 'weighted' adds open " +
         "pipeline at probability and only applies to 'accrued'. Note: a closed contract still counts up " +
         "to its end month.",
@@ -648,7 +669,7 @@ export function registerCrmReadTools(server: McpServer): void {
         to: monthInput.optional(),
         groupBy: z.enum(["month", "quarter", "client"]).optional(),
         scenario: z.enum(["committed", "weighted"]).optional(),
-        basis: z.enum(["accrued", "invoiced", "paid"]).optional(),
+        basis: accounting ? basisValues : basisValues.optional(),
       }),
     },
     async (input, ctx) => {
@@ -730,7 +751,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const total = round2(rows.reduce((s, r) => s + r.revenue, 0))
 
         return ok({
-          summary: `Accrued revenue ${window} (${scenario}): €${total}.`,
+          summary: `Planned work ${window} (${scenario}): €${total}.`,
           basis,
           scenario,
           from,

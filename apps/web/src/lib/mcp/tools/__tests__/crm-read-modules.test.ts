@@ -3,21 +3,21 @@
  * module's parts are absent from what a tool says, not only from what it lists.
  */
 import { setAppLanguage } from "@alter-ego/kernel/locale"
+import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server"
 import { addMonths, subMonths, format } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { registerCrmReadTools } from "@/lib/mcp/tools/crm-read"
 
-import type { McpServer } from "@modelcontextprotocol/server"
-
-const { off, rows } = vi.hoisted(() => ({
+const { off, reads, rows } = vi.hoisted(() => ({
   off: new Set<string>(),
+  reads: [] as string[],
   rows: {} as Record<string, unknown[]>,
 }))
 
 vi.mock("@/modules", () => ({ isModuleOn: (id: string) => !off.has(id) }))
 vi.mock("@/lib/backend/server-db", () => ({
-  getServerDb: () => new Proxy({}, { get: (_t, name: string) => async () => rows[name] ?? [] }),
+  getServerDb: () => new Proxy({}, { get: (_t, name: string) => async () => (reads.push(name), rows[name] ?? []) }),
 }))
 
 type Handler = (input: Record<string, unknown>, ctx: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>
@@ -33,6 +33,7 @@ const last = format(subMonths(new Date(), 1), "yyyy-MM")
 
 beforeEach(() => {
   off.clear()
+  reads.length = 0
   rows.getCompanyAccounts = [{ id: "a1", name: "Bank", openingBalance: 0, openingDate: new Date(`${last}-01T00:00:00`), statementBalance: null, statementDate: null }]
   rows.getCompanyExpenses = [
     { id: "e1", description: "Laptop", amount: 900, date: new Date(`${last}-10T00:00:00`), isRecurring: false, accountId: "a1", files: [] },
@@ -51,6 +52,103 @@ describe("get_revenue without accounting", () => {
   it("still answers the contract basis", async () => {
     off.add("accounting")
     expect((await call("get_revenue", { from: last })).isError).toBeUndefined()
+  })
+})
+
+// Through the SDK: the schema an assistant is shown and the validation it meets (#247).
+describe("get_revenue says which figure it gives", () => {
+  type Reply = { tools: { name: string; description: string; inputSchema: { required?: string[] } }[]; content: { text: string }[]; isError?: boolean }
+
+  async function session() {
+    const server = new McpServer({ name: "test", version: "0" }, { capabilities: { tools: {} } })
+    registerCrmReadTools(server)
+    const [client, serverSide] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverSide)
+    let id = 0
+    const request = (method: string, params: Record<string, unknown>) =>
+      new Promise<Reply>((resolve) => {
+        client.onmessage = (m) => resolve((m as unknown as { result: Reply }).result)
+        void client.send({ jsonrpc: "2.0", id: ++id, method, params })
+      })
+    await client.start()
+    await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "0" } })
+    return request
+  }
+
+  const revenue = async (input: Record<string, unknown>) => {
+    const res = await (await session())("tools/call", { name: "get_revenue", arguments: input })
+    return { isError: res.isError === true, text: res.content[0].text }
+  }
+  const answer = async (input: Record<string, unknown>) => JSON.parse((await revenue(input)).text)
+
+  beforeEach(() => {
+    vi.stubEnv("ALTER_EGO_USER_ID", "u1")
+    // Planned: 10 days × €500 = €5,000. Invoiced for the month: €3,000 + €1,200.
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    rows.getEngagements = [{ id: "k1", clientId: "c1", name: "Retainer", dailyRate: 500, vatApplicable: false, startMonth: null, endMonth: null, isActive: true }]
+    rows.getAllocations = [{ engagementId: "k1", yearMonth: last, days: 10 }]
+    const invoice = { clientId: "c1", fromMonth: null, yearMonth: last, vat: 0, paidDate: null }
+    rows.getInvoices = [{ ...invoice, id: "i1", amount: 3000, paidDate: new Date(`${last}-20T00:00:00`) }, { ...invoice, id: "i2", amount: 1200 }]
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])("accounting off %s: basis is in the listed schema's required: %s", async (isOff, required) => {
+    if (isOff) off.add("accounting")
+    const { tools } = await (await session())("tools/list", {})
+    const { description, inputSchema } = tools.find((t) => t.name === "get_revenue")!
+    expect(inputSchema.required?.includes("basis")).toBe(required)
+    // Each owner phrase sits under the value that answers it, and only where that value exists.
+    if (isOff) expect(description).not.toMatch(/«quanto|get_quarters/)
+    else {
+      expect(description).toMatch(/'invoiced':.*«quanto ho fatturato.*'paid':.*«quanto ho incassato.*'accrued':/)
+      expect(description).toMatch(/«quanto farò quest'anno\?»[^.]*get_quarters/)
+    }
+  })
+
+  const refusal = (message: string) => `Input validation error: Invalid arguments for tool get_revenue: basis: ${message}`
+  const oneOf =
+    "basis must be one of: 'invoiced' = what was invoiced (the real invoices), 'paid' = money collected, " +
+    "'accrued' = planned work from the plan, for months ahead."
+  const onlyAccrued = "basis must be left out or be 'accrued' (planned work): this deployment does not run Accounting."
+
+  it.each([
+    [false, null, oneOf],
+    [false, "competenza", oneOf],
+    [true, null, onlyAccrued],
+    [true, "competenza", onlyAccrued],
+  ])("accounting off %s: refuses basis %s with what it may be", async (isOff, basis, message) => {
+    if (isOff) off.add("accounting")
+    expect(await revenue({ from: last, basis })).toEqual({ isError: true, text: refusal(message) })
+  })
+
+  it("refuses a call without basis, naming what each value means, and reads nothing", async () => {
+    const res = await revenue({ from: last })
+    expect(res).toEqual({
+      isError: true,
+      text: refusal(oneOf),
+    })
+    expect(reads).toEqual([])
+  })
+
+  it("gives the invoices as Invoiced and the plan as Planned work", async () => {
+    const invoiced = await answer({ from: last, basis: "invoiced" })
+    expect(invoiced.total).toBe(4200)
+    expect(invoiced.summary).toBe(`Invoiced ${last}: €4200 net over 2 invoices (VAT €0).`)
+    const paid = await answer({ from: last, basis: "paid" })
+    expect(paid.summary).toBe(`Collected ${last}: €3000 net over 1 invoice (VAT €0).`)
+    const weighted = await answer({ from: last, basis: "accrued", scenario: "weighted" })
+    expect(weighted.summary).toBe(`Planned work ${last} (weighted): €5000.`)
+    const accrued = await answer({ from: last, basis: "accrued" })
+    expect(accrued.total).toBe(5000)
+    expect(accrued.summary).toBe(`Planned work ${last} (committed): €5000.`)
+  })
+
+  it("answers with the plan, and says so, where accounting is off and basis is left out", async () => {
+    off.add("accounting")
+    expect(await answer({ from: last })).toMatchObject({ basis: "accrued", summary: `Planned work ${last} (committed): €5000.` })
   })
 })
 

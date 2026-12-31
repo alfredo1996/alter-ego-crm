@@ -950,7 +950,7 @@ describe("a contract in hours", () => {
   it("get_revenue names a client's amounts in hours when all its contracts are hourly", async () => {
     const now = new Date()
     const month = (n: number) => format(addMonths(now, n), "yyyy-MM")
-    const { payload } = await callTool("get_revenue", { from: month(0), to: month(11), groupBy: "client" })
+    const { payload } = await callTool("get_revenue", { from: month(0), to: month(11), groupBy: "client", basis: "accrued" })
     const rows = payload.rows as Record<string, unknown>[]
     const oraria = rows.find((r) => r.key === "Oraria Srl")!
     expect(oraria).toMatchObject({ plannedHours: expect.any(Number), billableHours: expect.any(Number) })
@@ -1374,7 +1374,7 @@ describe("closing and reopening a contract", () => {
 describe("closing a contract without rewriting its months", () => {
   const month = (n: number) => format(addMonths(new Date(), n), "yyyy-MM")
   const iotaRevenue = async (ym: string) => {
-    const res = await callTool("get_revenue", { from: ym, to: ym, groupBy: "client" })
+    const res = await callTool("get_revenue", { from: ym, to: ym, groupBy: "client", basis: "accrued" })
     return (res.payload.rows as { key: string; revenue: number }[]).find((r) => r.key === "Iota Srl")?.revenue ?? 0
   }
   let iotaId = ""
