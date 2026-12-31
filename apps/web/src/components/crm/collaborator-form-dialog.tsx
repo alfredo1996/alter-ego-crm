@@ -132,16 +132,16 @@ export function CollaboratorFormDialog({ open, onOpenChange, collaborator: curre
     setErrors(found)
     if (Object.keys(found).length > 0) return
     const values = createCollaboratorSchema.parse(input(changes))
-    const before = collaborator
-      ? createCollaboratorSchema.safeParse({
-          name: collaborator.name,
-          type: collaborator.type,
-          notes: collaborator.notes?.trim() || null,
-          isActive: collaborator.isActive,
-          fee: collaborator.fee,
-        }).data
-      : undefined
-    onSubmit(values, before ? onlyChanged(before, values) : values)
+    if (!collaborator) return onSubmit(values, values)
+    const opening = {
+      name: collaborator.name,
+      type: collaborator.type,
+      notes: collaborator.notes?.trim() || null,
+      isActive: collaborator.isActive,
+      fee: collaborator.fee,
+    }
+    // A stored record the schema refuses is compared as it is: what was corrected must still be written.
+    onSubmit(values, onlyChanged(createCollaboratorSchema.safeParse(opening).data ?? opening, values))
   }
 
   const fee = draftFee(changes)

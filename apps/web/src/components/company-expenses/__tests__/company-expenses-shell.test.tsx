@@ -523,7 +523,7 @@ describe("CompanyExpensesShell", () => {
     expect(within(card("Coworking Desk")).getAllByText(/Ended after Jun 2026|Ends after Jun 2026/)).toHaveLength(1)
   })
 
-  it("counts a payment whose estimate was deleted, and drops the link on save", async () => {
+  it("counts a payment whose estimate was deleted, and writes nothing on an unchanged save", async () => {
     DATA.getCompanyExpenses = [PAID, BILL, FRIDGE]
     await show()
     // 12 + 12,000 + 480: no estimate holds October's Google payment any more.
@@ -531,9 +531,8 @@ describe("CompanyExpensesShell", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Edit Google, October" })[0])
     const dialog = await screen.findByRole("dialog", { name: "Edit Cost" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Changes" }))
-    await waitFor(() =>
-      expect(updateCompanyExpense).toHaveBeenCalledWith("u1", "oct", { recurringExpenseId: null }),
-    )
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    expect(updateCompanyExpense).not.toHaveBeenCalled()
   })
 
   it("warns when the SRL has paid the owner more than it owed", async () => {

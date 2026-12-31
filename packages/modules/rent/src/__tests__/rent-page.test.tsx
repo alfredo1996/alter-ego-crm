@@ -494,6 +494,34 @@ describe("the Rent page", () => {
     await waitFor(() => expect(update.mock.calls).toStrictEqual([[U, elena.id, { surname: "Petrova" }]]))
   })
 
+  // Stored before the form's limits: it still hands on the correction alone.
+  it("a lease the schema refuses hands on the correction alone", async () => {
+    const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
+    const lease = await db.createLease(U, leaseInput(elena.id, { startDate: "2026-01-01", endDate: "2026-12-31", rent: 500 }))
+    vi.spyOn(db, "getLeases").mockResolvedValue([{ ...lease, paidBy: "x".repeat(150) }])
+    const update = vi.spyOn(db, "updateLease")
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Edit lease of Elena Ivanova, Room 1" }))
+    const edit = await screen.findByRole("dialog", { name: "Edit Lease" })
+    fireEvent.change(within(edit).getByLabelText(/^Paid by/i), { target: { value: "Her father" } })
+    fireEvent.click(within(edit).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(update.mock.calls).toStrictEqual([[U, lease.id, { paidBy: "Her father" }]]))
+  })
+
+  it("a tenant the schema refuses hands on the correction alone", async () => {
+    const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
+    await db.createLease(U, leaseInput(elena.id, { startDate: "2026-01-01", endDate: "2026-12-31" }))
+    vi.spyOn(db, "getTenants").mockResolvedValue([{ ...elena, street: "x".repeat(300) }])
+    const update = vi.spyOn(db, "updateTenant")
+    show()
+    fireEvent.click(await screen.findByRole("button", { name: "Edit lease of Elena Ivanova, Room 1" }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Edit Lease" })).getByRole("button", { name: /Edit Tenant/i }))
+    const form = await screen.findByRole("dialog", { name: "Edit Tenant" })
+    fireEvent.change(within(form).getByLabelText("Street and Number"), { target: { value: "Short Street 1" } })
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(update.mock.calls).toStrictEqual([[U, elena.id, { street: "Short Street 1" }]]))
+  })
+
   it("keeps the dialog open and says why when a save fails", async () => {
     const elena = await db.createTenant(U, tenantInput("Elena", "Ivanova"))
     await db.createLease(U, leaseInput(elena.id, { startDate: "2026-01-01", endDate: "2026-12-31" }))

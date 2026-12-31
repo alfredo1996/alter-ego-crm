@@ -497,20 +497,19 @@ function CostForm({
       opened.leaseId ? { leaseId: opened.leaseId, month: opened.forMonth ?? "", part: "rent" } : NO_RENT_LINK,
       opened.priceChanges ?? [],
     )
-    // The one value the form opens on that may not be the stored one: an estimate picked for it, or a deleted one dropped.
-    before.recurringExpenseId = opened.recurringExpenseId
-    // Only a switch between one-off and recurring rewrites how it was paid: chat may have just paid it,
-    // and an account or an estimate link picked here says nothing about the rest.
+    // Month End opens with its estimate already picked: that is a change. A deleted estimate dropped on opening is
+    // not one, since chat may have relinked the cost meanwhile.
+    if (state.kind === "edit" && state.estimateId) before.recurringExpenseId = opened.recurringExpenseId
+    // A group only where one field without the other is refused or contradicts itself; the rest travel alone.
+    // Refused: a recurring estimate with a payment or a link. Only a switch: chat may have just paid a one-off.
     const switched: (keyof CreateCompanyExpenseInput)[][] =
-      input.isRecurring === before.isRecurring ? [] : [["isRecurring", "recurrenceMonths", "accountId", "paidByOwner", "recurringExpenseId"]]
+      input.isRecurring === before.isRecurring ? [] : [["isRecurring", "accountId", "paidByOwner", "recurringExpenseId"]]
     return onlyChanged(before, input, [
-      ["amount", "vat"],
-      ["accountId", "paidByOwner"],
+      ["amount", "vat"], // refused: VAT has the sign of the amount
+      ["accountId", "paidByOwner"], // refused: paid from an account or by the owner, not both
       ...switched,
-      // The dates a recurring cost's backend checks against each other, and its timing.
-      ["date", "endMonth", "priceChanges", "countedWhenPaid"],
-      ["collaboratorId", "engagementId", "forMonth"],
-      ["leaseId", "forMonth"],
+      ["collaboratorId", "engagementId", "forMonth"], // contradiction: a contract or a month of work with no one, or another's
+      ["leaseId", "forMonth"], // contradiction: a rent offset with no month
     ])
   }
 
@@ -552,11 +551,11 @@ function CostForm({
     }
     if (input.accountId) rememberAccount(input.accountId)
     if (state.kind === "new") state.onSaved?.(fileDraft.picked)
-    // An amount this save did not write may no longer be the stored one: it is not said.
+    // An edit states no amount or account: chat may have moved what this save did not write.
     toast({
-      title: changed && !("amount" in changed)
+      title: editing
         ? t("kit.savedNamed", { name: input.description })
-        : t("costs.form.savedToast", { edited: editing ? "yes" : "no", description: input.description, outcome: outcome(input) }),
+        : t("costs.form.savedToast", { description: input.description, outcome: outcome(input) }),
     })
     onClose()
   })

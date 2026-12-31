@@ -136,10 +136,9 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
     const parsed = parse(v, agreed)
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
-    const before = openedWith.id ? parse(openedWith.v, openedWith.agreed).data : undefined
-    // The schema checks the two dates against each other.
-    const changed = before ? onlyChanged(before, parsed.data, [["startDate", "endDate"]]) : parsed.data
-    void run(() => onSubmit(parsed.data, changed))
+    // Compared as typed, not parsed: a stored lease the schema refuses still hands on the correction alone.
+    const typed = openedWith.id ? onlyChanged({ ...openedWith.v, agreedMonths: openedWith.agreed }, { ...v, agreedMonths: agreed }) : parsed.data
+    void run(() => onSubmit(parsed.data, Object.fromEntries(Object.keys(typed).map((k) => [k, parsed.data[k as keyof typeof parsed.data]]))))
   }
 
   return (

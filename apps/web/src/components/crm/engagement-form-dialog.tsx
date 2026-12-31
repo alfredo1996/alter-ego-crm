@@ -208,13 +208,12 @@ export function EngagementFormDialog({
     // A stored contract the schema refuses is compared as it is: what was corrected must still be written.
     const opening = toStored(toShown(fieldsOf(engagement)))
     const before = (schemas.update.safeParse(opening).data ?? opening) as FormValues
-    const changed = onlyChanged(before, input, [["startMonth", "endMonth", "endDate"]])
-    // Closing takes the end the form shows with it: chat may have moved the stored one meanwhile.
-    if (changed.isActive === false) Object.assign(changed, { startMonth: input.startMonth, endMonth: input.endMonth, endDate: input.endDate })
+    // Contradiction: closed with an end to come, or open past a closed one. The start travels alone.
+    const changed = onlyChanged(before, input, [["endMonth", "endDate", "isActive"]])
     if (rateLocked) delete changed.dailyRate
-    // Sent on every save: chat cannot move a contract's client, and saving again is what finishes
-    // a journal move that failed (updateEngagement).
-    onSubmit(input, { ...changed, clientId: input.clientId })
+    // The client goes on every save, since saving again is what finishes a journal move that failed
+    // (updateEngagement). Left alone, it is the contract's client as it is now, never the one opened with.
+    onSubmit(input, { ...changed, clientId: changed.clientId ?? current?.clientId ?? input.clientId })
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {

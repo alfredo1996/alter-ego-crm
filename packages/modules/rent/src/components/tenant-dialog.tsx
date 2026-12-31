@@ -68,8 +68,9 @@ function TenantForm({ tenant, onClose, onSubmit }: { tenant: Tenant | null; onCl
     const parsed = tenantSchema(language).safeParse(v)
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
-    const before = openedWith ? tenantSchema(language).safeParse(openedWith).data : undefined
-    void run(() => onSubmit(parsed.data, before ? onlyChanged(before, parsed.data) : parsed.data))
+    // Compared as typed, not parsed: a stored tenant the schema refuses still hands on the correction alone.
+    const typed = openedWith ? Object.keys(onlyChanged(openedWith, v)) : Object.keys(v)
+    void run(() => onSubmit(parsed.data, Object.fromEntries(typed.map((k) => [k, parsed.data[k as keyof typeof v]]))))
   }
 
   return (

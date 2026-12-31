@@ -227,7 +227,8 @@ export function useContractActions({
           setAsked(null)
         }}
         onCloseAutoFocus={restoreFocus}
-        engagement={editingEngagement}
+        // As the list has it now: the dialog keeps what it opened with, and sends the client of today.
+        engagement={engagements.find((e) => e.id === editingEngagement?.id) ?? editingEngagement}
         prefill={prefill}
         allocations={allocations}
         timecards={timecards}

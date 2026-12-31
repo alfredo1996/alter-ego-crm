@@ -121,8 +121,7 @@ export function CollaboratorAssignments({ collaborator, onDirtyChange }: { colla
     }
     const done = { onSuccess: () => setForm(null) }
     if (!form?.editing) return create.mutate(input, done)
-    // From and Until are checked against each other.
-    const changed = onlyChanged(form.opened ?? terms, terms, [["from", "until"]])
+    const changed = onlyChanged(form.opened ?? terms, terms)
     if (Object.keys(changed).length === 0) return setForm(null)
     update.mutate({ id: form.editing.id, input: changed }, done)
   }

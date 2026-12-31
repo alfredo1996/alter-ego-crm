@@ -250,11 +250,12 @@ export function DayForm({ request, data, onDirty, onDone, onCancel }: {
         const parsed = schemas.update.safeParse(fields)
         if (!parsed.success) return setErrors([...refused, ...issueLines(parsed.error.issues, labels)])
         // Against the entry as the form opened on it: one field edited writes that one.
-        const before = schemas.update.safeParse({
+        const opening = {
           date: saved.date, time: saved.time || null, text: saved.text,
           follows: saved.follows === NONE ? null : saved.follows, next: saved.next.trim() || null,
-        }).data
-        const changed = before ? onlyChanged(before, parsed.data) : parsed.data
+        }
+        // A stored entry the schema refuses is compared as it is: what was corrected must still be written.
+        const changed = onlyChanged(schemas.update.safeParse(opening).data ?? opening, parsed.data)
         if (Object.keys(changed).length > 0) writeEntry = () => updateEntry.mutateAsync({ id: editing.id, input: changed })
       } else {
         const parsed = schemas.create.safeParse({ solutionId: data.solutionId, engagementId: e.id, clientId: e.clientId, kind: form.kind, ...fields })

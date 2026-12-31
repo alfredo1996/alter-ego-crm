@@ -602,10 +602,11 @@ function MovementForm({
     const link: RentLink = movement?.leaseId
       ? { leaseId: movement.leaseId, month: movement.rentMonth ?? "", part: movement.rentPart ?? "rent" }
       : NO_RENT_LINK
-    // Apart: a changed account must not restore the kind chat changed meanwhile, nor the reverse.
+    // A group only where one field without the other is refused or contradicts itself; the rest travel alone.
     return onlyChanged(inputOf(form.formState.defaultValues as Values, link), inputOf(v), [
-      ["accountId", "toAccountId"],
+      // Refused: a transfer goes out, a supplier payment names its invoice; and a type belongs to its direction.
       ["kind", "direction", "expenseId"],
+      // Contradiction: a month or a part of no lease.
       ["leaseId", "rentMonth", "rentPart"],
     ])
   }
@@ -629,11 +630,11 @@ function MovementForm({
           : t(v.direction === "in" ? "cashBook.movement.whereIn" : "cashBook.movement.whereOut", { account: accountLabel(v.accountId) })
       rememberAccount(v.accountId)
       if (!again) {
-        // An amount this save did not write may no longer be the stored one: it is not said.
+        // An edit states no amount or account: chat may have moved what this save did not write.
         toast({
-          title: movement && changed && !("amount" in changed)
+          title: movement
             ? t("kit.savedNamed", { name: v.description.trim() || movement.description })
-            : t(movement ? "cashBook.movement.saved" : "cashBook.movement.added", { what, where }),
+            : t("cashBook.movement.added", { what, where }),
         })
         return onClose()
       }

@@ -507,10 +507,6 @@ export function MarkPaidForm({
     fields.current?.querySelector<HTMLElement>(":focus")?.scrollIntoView?.({ block: "nearest" })
   }, [bookFee])
 
-  // What this popup has itself written, by invoice: a retry after a failed fee goes on from there.
-  const [written] = useState(() => new Map<string, string>())
-  const asWritten = (date: Date, account: string | null | undefined) => `${date.getTime()} ${account ?? ""}`
-
   const submit = form.handleSubmit(async ({ paidDate, settle: ids, accountId: picked }) => {
     const paid = new Date(`${paidDate}T00:00:00`)
     const marked = [invoice, ...credits.filter((c) => ids.includes(c.id))]
@@ -528,7 +524,7 @@ export function MarkPaidForm({
     }
     for (const i of marked) {
       const now = stored.find((x) => x.id === i.id)
-      if (now && (!now.paidDate || written.get(i.id) === asWritten(now.paidDate, now.paidAccountId))) continue
+      if (now && !now.paidDate) continue
       // Nothing is written, the credit notes included: the amounts on screen no longer add up.
       void queryClient.invalidateQueries({ queryKey: ["invoices", userId] })
       onDone()
@@ -550,15 +546,12 @@ export function MarkPaidForm({
       })
       return
     }
+    const undo = into === undefined ? { paidDate: null } : { paidDate: null, paidAccountId: null }
+    // The fee first: the list reads again on a marked invoice and takes this popup with it, so a fee
+    // that failed afterwards could not be retried.
+    // ponytail: several writes, not a batch; a page closed between them leaves a fee Check Balance shows.
     let feeId: string | null = null
     try {
-      await Promise.all(
-        marked.map(async (i) => {
-          await updateInvoice.mutateAsync({ id: i.id, input })
-          written.set(i.id, asWritten(paid, into))
-        }),
-      )
-      // ponytail: two writes, not a batch; a failed fee shows as "Missing OUT" in Check Balance.
       if (bookFee && into) {
         const created = await createExpense.mutateAsync({
           description: words(lang).bankFeeOn(invoice.number),
@@ -571,6 +564,15 @@ export function MarkPaidForm({
       }
     } catch {
       // The MutationCache's onError has already said why; the popup stays open to retry.
+      return
+    }
+    const results = await Promise.allSettled(marked.map((i) => updateInvoice.mutateAsync({ id: i.id, input })))
+    if (results.some((r) => r.status === "rejected")) {
+      // All or nothing, so that a retry does the whole thing: take back what did go through.
+      await Promise.allSettled([
+        ...marked.filter((_, n) => results[n].status === "fulfilled").map((i) => updateInvoice.mutateAsync({ id: i.id, input: undo })),
+        ...(feeId ? [deleteExpense.mutateAsync(feeId)] : []),
+      ])
       return
     }
     if (into && into !== NON_CASH) rememberAccount(into)
@@ -593,7 +595,6 @@ export function MarkPaidForm({
         <ToastAction
           altText={t("accounting.undo")}
           onClick={() => {
-            const undo = into === undefined ? { paidDate: null } : { paidDate: null, paidAccountId: null }
             marked.forEach((i) => updateInvoice.mutate({ id: i.id, input: undo }))
             if (feeId) deleteExpense.mutate(feeId)
           }}

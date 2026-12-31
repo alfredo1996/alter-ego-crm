@@ -90,9 +90,11 @@ function LogWorkBody({ entry, solution, entries, engagements, userId, today, onC
   const kindLabels: [JournalKind, string][] = [["work", t("kinds.work")], ["decision", t("kinds.decision")], ["event", t("kinds.event")]]
   const textLabel = isDecision ? t("decision") : kind === "event" ? t("happened") : t("did")
 
-  const step = String((stepTitle !== null && stepNumberOf(solution.steps, stepTitle)) || NO_STEP)
-  // An entry whose step left the road keeps the title it was filed under unless another is picked.
-  const kept = stepTitle ?? (editing?.stepTitle && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : null)
+  const number = stepTitle === null ? null : stepNumberOf(solution.steps, stepTitle)
+  const step = String(number ?? NO_STEP)
+  // What the field shows is what is filed; an entry whose step left the road keeps the title it was filed
+  // under unless another is picked.
+  const kept = number ? stepTitle : editing?.stepTitle && stepNumberOf(solution.steps, editing.stepTitle) === null ? editing.stepTitle : null
   const fields = {
     engagementId,
     date,

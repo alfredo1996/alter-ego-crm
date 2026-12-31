@@ -197,7 +197,10 @@ describe("Providers background refresh", () => {
     }
     const root = join(__dirname, "../..")
     expect(keysUnder(join(root, "../../../packages/modules/finance/src"))).toEqual([...FINANCE_QUERY_KEYS].sort())
-    const others = [...keysUnder(join(root, "hooks")), ...keysUnder(join(root, "../../../packages/modules/rent/src"))]
+    const others = [
+      ...["hooks", "components", "lib"].flatMap((dir) => keysUnder(join(root, dir))),
+      ...keysUnder(join(root, "../../../packages/modules/rent/src")),
+    ]
     expect(others.filter((k) => FINANCE_QUERY_KEYS.has(k))).toEqual([])
   })
 
