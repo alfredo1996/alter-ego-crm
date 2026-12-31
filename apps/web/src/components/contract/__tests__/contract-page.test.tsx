@@ -267,6 +267,44 @@ describe("ContractPage", () => {
     expect(document.body.textContent).not.toContain("All ended months invoiced")
   })
 
+  // July to September at €500 a day, 4 days logged in September: €2,000. October has no contract.
+  const summer = (invoices: [yearMonth: string, amount: number][], timecards = [{ ...TIMECARDS[0], engagementId: "e2", date: "2026-09-10", hours: 32 }]) =>
+    Object.assign(DATA, {
+      getEngagements: [{ ...RETAINER, dailyRate: 500, startMonth: "2026-07", endMonth: "2026-09", endDate: "2026-09-30" }],
+      getTimecards: timecards,
+      getInvoices: invoices.map(([yearMonth, amount]) => ({ ...INVOICES[0], id: yearMonth, number: yearMonth, yearMonth, amount, fromMonth: null, paidDate: null })),
+      getAssignments: [],
+    })
+  const NOTHING_HERE =
+    "Nothing to invoice and no invoice on this contract. An invoice for a month in which none of the client’s contracts was running or had hours logged stays on the client."
+  const NIENTE_QUI =
+    "Niente da fatturare e nessuna fattura su questo contratto. Una fattura per un mese in cui nessun contratto del cliente era in corso né aveva ore registrate resta sul cliente."
+
+  it.each([
+    ["en", NOTHING_HERE],
+    ["it", NIENTE_QUI],
+  ] as const)("with hours logged and their invoice on a month no contract ran, says where it is (%s)", async (locale, text) => {
+    summer([["2026-10", 2000]])
+    await show("e2", locale)
+    expect(document.querySelector("#billing")!.textContent).toContain(text)
+  })
+
+  it("with no hours and nothing billed, says the first month comes with the hours", async () => {
+    summer([], [])
+    await show("e2")
+    expect(screen.getByText("Nothing to invoice yet. The first month appears here once its hours are logged.")).toBeDefined()
+  })
+
+  // A credit note on October, which no contract takes, leaves the client €2,000 to invoice again.
+  it.each([
+    ["not while the client has money to invoice that no contract holds", [["2026-09", 2000], ["2026-10", -2000]], false],
+    ["when nothing is left over", [["2026-09", 2000]], true],
+  ] as const)("says the ended months are all invoiced %s", async (_, invoices, said) => {
+    summer(invoices.map(([ym, amount]) => [ym, amount]))
+    await show("e2")
+    expect(screen.queryByText("All ended months invoiced") !== null).toBe(said)
+  })
+
   it("says both what is to invoice and what is still provisional", async () => {
     DATA.getInvoices = [INVOICES[0], { ...INVOICES[0], id: "q", number: "5/2026", fromMonth: "2026-11", yearMonth: "2026-12", amount: 3000, vat: 0 }]
     DATA.getTimecards = TIMECARDS.filter((t) => t.date < "2026-12")

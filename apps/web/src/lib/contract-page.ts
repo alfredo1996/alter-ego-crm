@@ -283,6 +283,8 @@ export function contractFigures(input: {
     toInvoice: sum.toInvoice,
     invoiced: sum.invoiced,
     bills: billing.bills,
+    /** What the client still has to invoice that no contract holds: not in toInvoice, and the client is not all invoiced. */
+    unassigned: billing.unassigned,
     /** This contract's part of what running invoices can still cover: not in toInvoice. */
     provisional: provisionalOf([...billing.months.values()]),
     /** The ended months still holding something of this contract's, oldest first. */

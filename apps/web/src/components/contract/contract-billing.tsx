@@ -51,7 +51,7 @@ export function ContractBillingSection({ userId, engagement, engagements, figure
       }
     >
       {due.length === 0 && bills.length === 0 && !worked ? (
-        <EmptyPrompt variant="inline" title={t("contractPage.billing.empty")} />
+        <EmptyPrompt variant="inline" title={t(figures.used > 0 ? "contractPage.billing.noInvoice" : "contractPage.billing.empty")} />
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
           <div className="flex min-w-0 flex-col">

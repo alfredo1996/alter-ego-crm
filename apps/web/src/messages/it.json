@@ -4234,6 +4234,7 @@
     "billing": {
       "desc": "Netto, solo la parte di questo contratto di ogni fattura",
       "empty": "Ancora niente da fatturare. Il primo mese compare qui quando ne registri le ore.",
+      "noInvoice": "Niente da fatturare e nessuna fattura su questo contratto. Una fattura per un mese in cui nessun contratto del cliente era in corso né aveva ore registrate resta sul cliente.",
       "toInvoice": "Da fatturare · {amount}",
       "nothingEnded": "Da fatturare · niente dai mesi conclusi",
       "ofDays": "{n} di {total}",

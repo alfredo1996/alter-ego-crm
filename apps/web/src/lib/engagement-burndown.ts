@@ -126,7 +126,7 @@ export function addedDaysBy(amendments: readonly DatedTerms[] | undefined, yearM
 
 // ─── Sources ─────────────────────────────────────────────────────────────────
 
-/** A contract closed with no last month was closed before it started: it runs in no month. */
+/** Closed with no last month (closed before it started): the plan leaves it out. Hours logged on it still count. */
 export const neverRan = (e: Pick<Engagement, "isActive" | "endMonth">) => !e.isActive && e.endMonth == null
 
 /**

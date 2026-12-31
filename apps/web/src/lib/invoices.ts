@@ -505,6 +505,8 @@ export type ContractBilling = {
    * `clientUnbilled` is the whole client's, which is what an invoice for the month starts from.
    */
   months: Map<string, { invoiced: number; unbilled: number; clientUnbilled: number; provisional: number; covering: Invoice[] }>
+  /** What the client still has to invoice in months no contract takes (a credit note there): the whole client's. */
+  unassigned: number
   /** The invoices with a share on the contract, newest period first: `part` is this contract's net share. */
   bills: { invoice: Invoice; part: number }[]
 }
@@ -535,8 +537,8 @@ export function contractBilling(input: {
   const billing = clientBilling({ clientId, engagements, timecards, invoices, today })
   const lines = new Map(billing.months.map((m) => [m.yearMonth, m.contracts]))
 
-  /** This contract's share of `amount` of a month. */
-  const share = (amount: number, yearMonth: string): number => {
+  /** The contracts a month is split between, with their weights: empty when none takes it. */
+  const takers = (yearMonth: string): [string, number][] => {
     const candidates = own.filter((e) => !neverRan(e) && (e.startMonth === null || e.startMonth <= yearMonth) && (e.endMonth === null || e.endMonth >= yearMonth))
     const logged = (lines.get(yearMonth) ?? []).map((l): [string, number] => [l.engagementId, l.logged])
     const plan = candidates.map((e): [string, number] => [e.id, planned(e.id, yearMonth) * rateAt(e, yearMonth)])
@@ -544,7 +546,12 @@ export function contractBilling(input: {
       ...(yearMonth < today.slice(0, 7) ? [logged, plan] : [plan, logged]),
       candidates.map((e): [string, number] => [e.id, 1]),
     ]
-    const pick = weights.map((w) => w.filter(([, x]) => x > 0)).find((w) => w.length > 0) ?? []
+    return weights.map((w) => w.filter(([, x]) => x > 0)).find((w) => w.length > 0) ?? []
+  }
+
+  /** This contract's share of `amount` of a month. */
+  const share = (amount: number, yearMonth: string): number => {
+    const pick = takers(yearMonth)
     const worth = pick.reduce((s, [, x]) => s + x, 0)
     let rest = amount
     for (let k = 0; k < pick.length; k++) {
@@ -561,7 +568,9 @@ export function contractBilling(input: {
     months.set(yearMonth, m)
     return m
   }
+  let unassigned = 0
   for (const m of billing.months) {
+    if (m.unbilled > 0 && takers(m.yearMonth).length === 0) unassigned = round2(unassigned + m.unbilled)
     if (m.unbilled > 0) Object.assign(at(m.yearMonth), { unbilled: share(m.unbilled, m.yearMonth), clientUnbilled: m.unbilled })
     const provisional = m.provisional > 0 ? share(m.provisional, m.yearMonth) : 0
     if (provisional > 0) Object.assign(at(m.yearMonth), { provisional, covering: m.covering })
@@ -578,7 +587,7 @@ export function contractBilling(input: {
     }
     if (part !== 0) bills.push({ invoice, part })
   }
-  return { months, bills }
+  return { months, unassigned, bills }
 }
 
 // ─── Amendment effects: what an amendment changes, before it is saved ───────
