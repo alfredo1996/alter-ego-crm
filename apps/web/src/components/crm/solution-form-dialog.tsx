@@ -1,6 +1,7 @@
 "use client"
 
 
+import { laidOver } from "@alter-ego/kernel/changes"
 import { Badge } from "@alter-ego/ui/ui/badge"
 import { Button } from "@alter-ego/ui/ui/button"
 import {
@@ -21,6 +22,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
 import { useCreateClient } from "@/hooks/use-clients"
+import { useMounted } from "@/hooks/use-mounted"
 import { useCreateSolution, useUpdateSolution } from "@/hooks/use-solutions"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { engagementLabel } from "@/lib/engagements"
@@ -186,6 +188,7 @@ function SolutionFormBody({
   const createSolution = useCreateSolution(userId)
   const updateSolution = useUpdateSolution(userId)
   const createClient = useCreateClient(userId)
+  const mounted = useMounted()
   // The solution as opened: a refetch while the dialog is open must not turn an
   // untouched field into an "edit" that reverts what chat wrote.
   const [solution] = useState(opened)
@@ -224,7 +227,17 @@ function SolutionFormBody({
       const parsed = updateSolutionSchema.safeParse(update)
       if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues))
       if (nameTaken(parsed.data.name)) return
-      updateSolution.mutate({ id: solution.id, input: parsed.data }, { onSuccess: onClose })
+      const { stack } = parsed.data
+      // The stack is stored whole: what was added and removed here goes onto the one stored now.
+      const input = stack
+        ? (stored: Solution) => {
+            if (!mounted.current) return null
+            const both = laidOver(solution.stack, stack, stored.stack, (tag) => tag.toLowerCase())
+            if (both.length > MAX_SOLUTION_STACK) throw new Error(t("solutions.form.stackOver", { total: both.length, max: MAX_SOLUTION_STACK }))
+            return { ...parsed.data, stack: both }
+          }
+        : parsed.data
+      updateSolution.mutate({ id: solution.id, input }, { onSuccess: (written) => written && onClose() })
     } else {
       const parsed = createSolutionSchema.safeParse({ ...values, target: values.target.trim() || null, domain: values.domain.trim() || null })
       if (!parsed.success) return setErrors(fieldErrors(parsed.error.issues))

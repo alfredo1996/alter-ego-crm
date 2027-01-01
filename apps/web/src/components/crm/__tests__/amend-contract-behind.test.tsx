@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { ContractPage } from "@/components/contract/contract-page"
 import { ClientPage } from "@/components/crm/client-page"
 import { getBackend } from "@/lib/backend"
 import { __resetMockState } from "@/lib/backend/mock"
@@ -233,5 +234,140 @@ describe("Amend Contract while chat writes the same contract", () => {
     save(dialog)
     await closed()
     expect(write.mock.calls.map((c) => c[2])).toEqual([{ amendments: [] }, { amendments: [amendment("2027-01", 800)] }])
+  })
+})
+
+const DATA_CHANGED = "Invoices, hours or planned days changed while this window was open, so nothing was saved."
+const invoice = () => db().createInvoice("u1", { clientId, number: "7", yearMonth: "2026-09", amount: 700, vat: 0 })
+const september = () => db().setTimecard("u1", { engagementId: contract.id, date: "2026-09-01", hours: 8 })
+
+describe("Amend Contract while chat writes what its preview reads", () => {
+  it("shows an invoice issued meanwhile, with Save and Reprice, before anything is written", async () => {
+    await september()
+    const dialog = await openAmend()
+    rateFrom(dialog, "2026-09", "900")
+    await invoice()
+    const write = vi.spyOn(db(), "updateEngagement")
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(`${DATA_CHANGED} Check the new outcome, then save again.`)
+    expect(dialog).toHaveTextContent("Sep 2026 is invoiced")
+    expect(write).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save and Reprice" }))
+    await closed()
+    expect(await months()).toEqual([["2026-09", 900], ["2026-12", 750]])
+  })
+
+  it("does not ask again for an hour logged for another client", async () => {
+    const other = await db().createEngagement("u1", {
+      clientId: (await db().createClient("u1", { name: "Other" })).id, name: "Else", dailyRate: 500, vatApplicable: false, contractedDays: null, defaultDaysPerMonth: 5, startMonth: "2026-01",
+    })
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    await db().setTimecard("u1", { engagementId: other.id, date: "2026-10-01", hours: 8 })
+    save(dialog)
+    await closed()
+    expect(await months()).toEqual([["2026-12", 750], ["2027-01", 800]])
+  })
+
+  it("asks before removing an amendment whose months were invoiced meanwhile", async () => {
+    await chat({ amendments: [amendment("2026-09", 900)] })
+    await september()
+    const dialog = await openAmend()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove the Sep 2026 amendment" }))
+    const confirm = await screen.findByRole("alertdialog")
+    await invoice()
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirmRemoval(confirm)
+    await waitFor(() => expect(within(confirm).getByRole("alert")).toHaveTextContent(`${DATA_CHANGED} Check what removing does now, then confirm again.`))
+    expect(write).not.toHaveBeenCalled()
+    confirmRemoval(confirm)
+    await waitFor(async () => expect(await months()).toEqual([]))
+  })
+
+  it.each(["getInvoices", "getTimecards", "getAllocations"] as const)("writes nothing when %s fails", async (method) => {
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    const write = vi.spyOn(db(), "updateEngagement")
+    vi.spyOn(db(), method).mockRejectedValue(new Error("offline"))
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The contract couldn't be read again")
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe("Close Contract while chat writes the same contract", () => {
+  const PAGE_CHANGED = "This contract changed while this window was open, so nothing was saved. Check what closing does now, then confirm again."
+  const current = async () => (await db().getEngagements("u1")).find((e) => e.id === contract.id)!
+  /** From the contract's page, which offers Close with or without hours. */
+  async function askClose() {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })}>
+        <ContractPage contractId={contract.id} />
+      </QueryClientProvider>,
+    )
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "More actions for Migration" }), { button: 0, ctrlKey: false })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close Contract" }))
+    return screen.findByRole("alertdialog", { name: "Close Contract" })
+  }
+  const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Close Contract" }))
+  beforeEach(() => chat({ amendments: [] }))
+
+  it("refuses the close once an amendment past today was added, and leaves the contract open", async () => {
+    const dialog = await askClose()
+    await chat({ amendments: [DEC] })
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirm(dialog)
+    await waitFor(() => expect(dialog).toHaveTextContent("The end moves before the Dec 2026 amendment"))
+    expect(within(dialog).queryByRole("button", { name: "Close Contract" })).not.toBeInTheDocument()
+    expect(write).not.toHaveBeenCalled()
+    expect((await current()).isActive).toBe(true)
+  })
+
+  it("asks again after any other change, then closes", async () => {
+    const dialog = await askClose()
+    await chat({ name: "Migration", dailyRate: 720 })
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirm(dialog)
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent(PAGE_CHANGED))
+    expect(write).not.toHaveBeenCalled()
+    confirm(dialog)
+    await waitFor(async () => expect((await current()).isActive).toBe(false))
+    await closed()
+  })
+
+  it("never turns into Delete when chat closed the contract meanwhile", async () => {
+    const dialog = await askClose()
+    await chat({ isActive: false })
+    const write = vi.spyOn(db(), "updateEngagement")
+    const remove = vi.spyOn(db(), "deleteEngagement")
+    confirm(dialog)
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("This contract was closed in the meantime. Nothing is left to confirm."))
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel"])
+    expect(screen.queryByRole("alertdialog", { name: "Delete Contract" })).not.toBeInTheDocument()
+    expect(write).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it("closes on one click when nothing changed", async () => {
+    const dialog = await askClose()
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirm(dialog)
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    expect(write.mock.calls.map((c) => c[2])).toEqual([{ isActive: false, endDate: "2026-10-07", endMonth: "2026-10" }])
+  })
+
+  it("writes nothing when the window is cancelled while it reads", async () => {
+    const dialog = await askClose()
+    const real = db().getEngagements.bind(db())
+    let release = () => {}
+    const write = vi.spyOn(db(), "updateEngagement")
+    const read = vi.spyOn(db(), "getEngagements").mockImplementationOnce(async (u) => (await new Promise<void>((done) => (release = done)), real(u)))
+    confirm(dialog)
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    release()
+    await new Promise((done) => setTimeout(done, 20))
+    expect(write).not.toHaveBeenCalled()
   })
 })

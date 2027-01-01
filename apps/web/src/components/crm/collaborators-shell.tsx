@@ -1,5 +1,6 @@
 "use client"
 
+import { laidOver, onlyChanged } from "@alter-ego/kernel/changes"
 import { eur } from "@alter-ego/kernel/currency"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { MetaRow } from "@alter-ego/ui/page/meta-row"
@@ -34,11 +35,13 @@ import { countedIn, liveAssignments, onContract } from "@/lib/assignment-plan"
 import { assignmentUsage } from "@/lib/assignments"
 import { earlierGapBlock, lastQuarterBlock } from "@/lib/collaborator-invoices"
 import { monthlyFees, plannedQuarter } from "@/lib/collaborators"
+import { useCrmMessages } from "@/lib/crm-messages"
 import { toRevenueSources } from "@/lib/engagement-burndown"
 import { engagementLabel } from "@/lib/engagements"
 import { buildProjection } from "@/lib/projection"
 import { planCells } from "@/lib/timecards"
 import { isModuleOn } from "@/modules"
+import { MAX_FEE_CHANGES, collaboratorSchemas } from "@/types/schemas"
 
 import type { Collaborator, CollaboratorFee } from "@/types"
 
@@ -52,6 +55,7 @@ function quarterOf(date: Date): { year: number; q: 1 | 2 | 3 | 4 } {
 /** The Collaborators page: a strip of what the fixed fees cost, All / Active / Inactive, one card each. */
 export function CollaboratorsShell() {
   const t = useTranslations()
+  const messages = useCrmMessages()
   const { user } = useAuth()
   const collaboratorsQuery = useCollaborators(user?.id)
   // The dialog's preview: the Plan's net with this fee in it, from the Plan's own inputs.
@@ -86,6 +90,34 @@ export function CollaboratorsShell() {
     if (!opener.current?.isConnected) return
     event.preventDefault()
     opener.current.focus()
+  }
+
+  /** Which opening of the form is on screen: a save that reads first writes nothing once it has closed. */
+  const session = useRef(0)
+  const setShown = (next: boolean) => {
+    if (!next) session.current++
+    setFormOpen(next)
+  }
+
+  /**
+   * The fee is stored whole. What the dialog changed of it is applied to the fee as stored now: its
+   * amount and months one by one, its changes by month. Checked again as a whole, on that record.
+   */
+  const feeOnStored = (opened: CollaboratorFee | null, edited: CollaboratorFee, stored: CollaboratorFee | null): CollaboratorFee => {
+    // Switched on here: nothing was opened with, so all of it is the page's, and chat's changes stay.
+    if (!opened) return checked({ ...edited, changes: merged([], edited.changes, stored?.changes ?? []) })
+    if (!stored) throw new Error(t("collaborators.form.feeRemoved"))
+    const { changes: before, ...was } = opened
+    const { changes: after, ...is } = edited
+    return checked({ ...stored, ...onlyChanged(was, is), changes: merged(before, after, stored.changes) })
+  }
+  const merged = (...lists: [CollaboratorFee["changes"], CollaboratorFee["changes"], CollaboratorFee["changes"]]) =>
+    laidOver(...lists, (c) => c.from).sort((a, b) => a.from.localeCompare(b.from))
+  const checked = (fee: CollaboratorFee) => {
+    if (fee.changes.length > MAX_FEE_CHANGES) throw new Error(t("collaborators.form.tooManyChanges", { max: MAX_FEE_CHANGES }))
+    const parsed = collaboratorSchemas(messages).fee.safeParse(fee)
+    if (!parsed.success) throw new Error(parsed.error.issues[0].message)
+    return parsed.data
   }
 
   const gate = pageState([collaboratorsQuery, clientsQuery, engagementsQuery, opportunitiesQuery, allocationsQuery, ...(hasAccounting ? [expensesQuery] : []), assignmentsQuery, timecardsQuery])
@@ -139,6 +171,7 @@ export function CollaboratorsShell() {
 
   const open = (c: Collaborator | null, from: HTMLElement | null) => {
     opener.current = from
+    session.current++
     setEditing(c)
     setFormOpen(true)
   }
@@ -221,16 +254,22 @@ export function CollaboratorsShell() {
 
       <CollaboratorFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={setShown}
         onCloseAutoFocus={restoreFocus}
         collaborator={editing}
         isPending={createCollaborator.isPending || updateCollaborator.isPending}
         planNet={planNet}
-        onDelete={editing ? () => { setFormOpen(false); setDeleting(editing) } : undefined}
+        onDelete={editing ? () => { setShown(false); setDeleting(editing) } : undefined}
         onSubmit={(values, changed) => {
           if (editing) {
             if (Object.keys(changed).length === 0) return setFormOpen(false)
-            updateCollaborator.mutate({ id: editing.id, input: changed }, { onSuccess: () => setFormOpen(false) })
+            const at = session.current
+            const { fee } = changed
+            // Switched off writes null, whatever the stored fee holds.
+            const input = fee
+              ? (stored: Collaborator) => (session.current === at ? { ...changed, fee: feeOnStored(editing.fee, fee, stored.fee) } : null)
+              : changed
+            updateCollaborator.mutate({ id: editing.id, input }, { onSuccess: (written) => written && setShown(false) })
           }
           // Stays open on the new record: On Contracts needs its id.
           else createCollaborator.mutate(values, { onSuccess: setEditing })

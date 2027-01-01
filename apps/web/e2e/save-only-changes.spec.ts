@@ -128,3 +128,44 @@ test("Mark Paid on an invoice paid meanwhile writes nothing and says when and wh
   }, number)
   expect(after).toEqual(paid)
 })
+
+test("a price chat added behind the open form is kept beside the one added on the page", async ({ page }) => {
+  const name = uniqueName("Hosting")
+  await page.evaluate(async (description) => {
+    const backend = (window as MockWindow).__mockBackend!
+    const u = (await backend.auth.getCurrentUser())!.id
+    await backend.db.createCompanyExpense(u, {
+      description, category: "software", amount: 100, date: new Date(2026, 0, 1), isRecurring: true, recurrenceMonths: 1,
+    })
+  }, name)
+
+  await navigateTo(page, "Costs", "/costs")
+  await page.getByRole("button", { name: new RegExp(`^More for ${name}`) }).click()
+  await page.getByRole("menuitem", { name: "Edit Recurring Cost" }).click()
+  const dialog = page.getByRole("dialog", { name: "Edit Recurring Cost" })
+  await expect(dialog).toBeVisible()
+
+  await page.evaluate(async (description) => {
+    const backend = (window as MockWindow).__mockBackend!
+    const u = (await backend.auth.getCurrentUser())!.id
+    const cost = (await backend.db.getCompanyExpenses(u)).find((e) => e.description === description)!
+    await backend.db.updateCompanyExpense(u, cost.id, { priceChanges: [{ from: "2030-04", amount: 150 }] })
+  }, name)
+
+  await dialog.getByRole("button", { name: "Add Change" }).click()
+  await dialog.getByLabel("Change From").fill("2030-01")
+  await dialog.getByLabel("New Amount Each Time").fill("120")
+  await dialog.getByRole("button", { name: "Save Change", exact: true }).click()
+  await dialog.getByRole("button", { name: "Save Changes" }).click()
+  await expect(dialog).toBeHidden()
+  await expect
+    .poll(() =>
+      page.evaluate(async (description) => {
+        const backend = (window as MockWindow).__mockBackend!
+        const u = (await backend.auth.getCurrentUser())!.id
+        const cost = (await backend.db.getCompanyExpenses(u)).find((e) => e.description === description)!
+        return (cost.priceChanges ?? []).map((c) => [c.from, c.amount])
+      }, name),
+    )
+    .toEqual([["2030-01", 120], ["2030-04", 150]])
+})

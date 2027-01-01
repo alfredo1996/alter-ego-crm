@@ -23,9 +23,11 @@ export const useCreateSolution = createMutationHook<CreateSolutionInput, Solutio
   (userId, input) => getBackend().db.createSolution(userId, input),
 )
 
-export const useUpdateSolution = createUpdateHook<UpdateSolutionInput>(
+export const useUpdateSolution = createUpdateHook<UpdateSolutionInput, Solution>(
   SOLUTIONS_KEY,
   (userId, solutionId, input) => getBackend().db.updateSolution(userId, solutionId, input),
+  undefined,
+  (userId) => getBackend().db.getSolutions(userId),
 )
 
 export const useDeleteSolution = createDeleteHook(

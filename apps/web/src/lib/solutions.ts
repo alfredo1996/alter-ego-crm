@@ -4,6 +4,7 @@
  * solution's own status (the two are separate on purpose: a delivered solution
  * on a closed contract is the normal end of the story).
  */
+import { same } from "@alter-ego/kernel/changes"
 import { decimal } from "@alter-ego/kernel/currency"
 import { formatShortDate, formatYearMonth } from "@alter-ego/kernel/dates"
 
@@ -329,6 +330,18 @@ export function moveStep<T>(steps: T[], from: number, to: number): T[] {
   const next = [...steps]
   next.splice(to, 0, ...next.splice(from, 1))
   return next
+}
+
+/**
+ * Where the step a window opened on is now, on a road written since: steps have no id, and `at` may
+ * be another step. The same content, else the same title when only one step has it; -1 when neither.
+ */
+export function followStep(steps: SolutionStep[], opened: SolutionStep, at: number): number {
+  if (steps[at] && same(steps[at], opened)) return at
+  const copy = steps.findIndex((s) => same(s, opened))
+  if (copy !== -1) return copy
+  const titled = steps.flatMap((s, i) => (s.title === opened.title ? [i] : []))
+  return titled.length === 1 ? titled[0] : -1
 }
 
 /** "Oct – Nov 2026", "Oct 2026", "From Oct 2026": the months a step spans, the year once where it ends (or twice if it differs). */

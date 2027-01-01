@@ -1,6 +1,7 @@
 "use client"
 
 
+import { laidOver } from "@alter-ego/kernel/changes"
 import { formatDate } from "@alter-ego/kernel/dates"
 import { TagChip } from "@alter-ego/ui/page/status-pill"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -24,6 +25,7 @@ import { useState } from "react"
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { ClientLink, ContractLink } from "@/components/entity-link"
 import { useLeaveGuard } from "@/components/use-leave-guard"
+import { useMounted } from "@/hooks/use-mounted"
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks"
 import { engagementLabel } from "@/lib/engagements"
 import {
@@ -158,6 +160,7 @@ function TaskDetails({
   const t = useTranslations()
   const updateTask = useUpdateTask(userId)
   const deleteTask = useDeleteTask(userId)
+  const mounted = useMounted()
   // The task as opened: a refetch while the dialog is open must not turn an
   // untouched field into an "edit" that reverts someone else's change.
   const [task] = useState(opened)
@@ -186,7 +189,18 @@ function TaskDetails({
   function save() {
     if (!form.title.trim()) return
     if (!dirty) return onClose()
-    updateTask.mutate({ id: task.id, input: update }, { onSuccess: onClose })
+    const { labels } = update
+    // The labels are stored whole: what was added and removed here goes onto those stored now.
+    const input = labels
+      ? (stored: Task) => {
+          if (!mounted.current) return null
+          const both = laidOver(task.labels, labels, stored.labels, (label) => label.toLowerCase())
+          // normalizeLabels cuts at the cap without a word, so over it nothing is written.
+          if (both.length > MAX_LABELS) throw new Error(t("tasks.detail.labelsOver", { total: both.length, max: MAX_LABELS }))
+          return { ...update, labels: both }
+        }
+      : update
+    updateTask.mutate({ id: task.id, input }, { onSuccess: (written) => written && onClose() })
   }
 
   const leave = useLeaveGuard(dirty, onClose)

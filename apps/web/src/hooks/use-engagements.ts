@@ -27,10 +27,11 @@ export const useCreateEngagement = createMutationHook<CreateEngagementInput, Eng
 
 // Moving a contract to another client moves its tasks, verbali and solutions too
 // (the adapter rewrites their clientId), so each query has to hear about it.
-export const useUpdateEngagement = createUpdateHook<UpdateEngagementInput>(
+export const useUpdateEngagement = createUpdateHook<UpdateEngagementInput, Engagement>(
   ENGAGEMENTS_KEY,
   (userId, engagementId, input) => getBackend().db.updateEngagement(userId, engagementId, input),
   [["tasks"], ["meetings"], ["solutions"], ["journal"]],
+  (userId) => getBackend().db.getEngagements(userId),
 )
 
 // The adapter refuses a contract with hours (close it instead), deletes its

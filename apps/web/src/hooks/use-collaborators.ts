@@ -23,9 +23,11 @@ export const useCreateCollaborator = createMutationHook<CreateCollaboratorInput,
   (userId, input) => getBackend().db.createCollaborator(userId, input),
 )
 
-export const useUpdateCollaborator = createUpdateHook<UpdateCollaboratorInput>(
+export const useUpdateCollaborator = createUpdateHook<UpdateCollaboratorInput, Collaborator>(
   COLLABORATORS_KEY,
   (userId, collaboratorId, input) => getBackend().db.updateCollaborator(userId, collaboratorId, input),
+  undefined,
+  (userId) => getBackend().db.getCollaborators(userId),
 )
 
 export const useDeleteCollaborator = createDeleteHook(

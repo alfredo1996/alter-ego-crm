@@ -13,7 +13,7 @@ import { eurCents } from "@/lib/invoices"
 
 import type { FeeChange } from "@/types"
 
-const MAX_CHANGES = 24
+export const MAX_CHANGES = 24
 const mon = (yearMonth: string) => formatYearMonth(yearMonth, "MMM yyyy")
 
 /**

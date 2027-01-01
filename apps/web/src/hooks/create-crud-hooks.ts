@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 
 /**
  * Creates a standard list query hook that fetches data for a given userId.
@@ -47,17 +48,37 @@ export function createMutationHook<TInput, TResult = unknown>(
 
 /**
  * Creates a mutation hook for update operations where the input is { id, input }.
+ *
+ * `reader` lets the input be a function of the stored record, for what is saved whole (a list) or only
+ * on what was shown: the list is read again past the cache, the record handed over, and what comes back
+ * is written. `null` writes nothing. A failed or empty read (a refused one is an empty list) and a
+ * record that is gone throw, so nothing is written. Resolves to whether it wrote.
  */
-export function createUpdateHook<TInput>(
+export function createUpdateHook<TInput, TItem extends { id: string } = never>(
   key: readonly string[],
   mutator: (userId: string, id: string, input: TInput) => Promise<unknown>,
   extraInvalidations?: readonly (readonly string[])[],
+  reader?: (userId: string) => Promise<TItem[]>,
 ) {
   return function useUpdateHook(userId: string | undefined) {
     const queryClient = useQueryClient()
+    const t = useTranslations()
     return useMutation({
-      mutationFn: ({ id, input }: { id: string; input: TInput }) =>
-        mutator(userId!, id, input),
+      mutationFn: async ({ id, input }: { id: string; input: TInput | ((stored: TItem) => TInput | null) }) => {
+        let write = input as TInput | null
+        if (typeof input === "function") {
+          const list = await reader!(userId!).catch((): TItem[] => [])
+          if (list.length === 0) throw new Error(t("lists.unread"))
+          // The page shows the record as it is now, whether or not anything is written.
+          queryClient.setQueryData([...key, userId], list)
+          const stored = list.find((item) => item.id === id)
+          if (!stored) throw new Error(t("lists.gone"))
+          write = (input as (stored: TItem) => TInput | null)(stored)
+        }
+        if (write === null) return false
+        await mutator(userId!, id, write)
+        return true
+      },
       // Returned, so the mutation stays pending until the list is refetched: a dialog left open
       // on the item (Amend Contract after a Remove) must not write again from the copy before it.
       onSuccess: () => {

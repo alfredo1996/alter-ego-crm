@@ -40,3 +40,55 @@ describe("createUpdateHook", () => {
     expect(result.current.list.data).toEqual(["after"])
   })
 })
+
+describe("createUpdateHook with an input worked out from the stored record", () => {
+  type Item = { id: string; tags: string[] }
+  function setup(read: () => Promise<Item[]>) {
+    const write = vi.fn(async () => {})
+    const reader = vi.fn(read)
+    const useUpdate = createUpdateHook<{ tags: string[] }, Item>(["items"], write, undefined, reader)
+    const client = new QueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useUpdate("u1"), { wrapper })
+    const run = async (input: Parameters<typeof result.current.mutateAsync>[0]["input"]) => {
+      let out: unknown
+      await act(async () => {
+        out = await result.current.mutateAsync({ id: "x", input }).catch((e: Error) => e.message)
+      })
+      return out
+    }
+    return { write, reader, client, run }
+  }
+  const stored = async () => [{ id: "x", tags: ["chat"] }]
+
+  it("reads nothing for a plain input", async () => {
+    const { reader, write, run } = setup(stored)
+    await run({ tags: ["page"] })
+    expect(reader).not.toHaveBeenCalled()
+    expect(write).toHaveBeenCalledWith("u1", "x", { tags: ["page"] })
+  })
+
+  it("hands the stored record over, writes what comes back and keeps the list read", async () => {
+    const { write, client, run } = setup(stored)
+    expect(await run((item) => ({ tags: [...item.tags, "page"] }))).toBe(true)
+    expect(write).toHaveBeenCalledWith("u1", "x", { tags: ["chat", "page"] })
+    expect(client.getQueryData(["items", "u1"])).toEqual([{ id: "x", tags: ["chat"] }])
+  })
+
+  it("writes nothing when the function answers null", async () => {
+    const { write, run } = setup(stored)
+    expect(await run(() => null)).toBe(false)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  const UNREAD = "The saved record couldn’t be read again, so nothing was saved. Reload the page."
+  it.each([
+    ["the read fails", () => Promise.reject(new Error("offline")), UNREAD],
+    ["the read is empty, as a refused one is", async () => [], UNREAD],
+    ["the record is gone", async () => [{ id: "other", tags: [] }], "It was deleted in the meantime, so nothing was saved."],
+  ])("writes nothing and says why when %s", async (_, read, message) => {
+    const { write, run } = setup(read)
+    expect(await run(() => ({ tags: [] }))).toBe(message)
+    expect(write).not.toHaveBeenCalled()
+  })
+})
