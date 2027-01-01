@@ -1,6 +1,6 @@
 "use client"
 
-import { onlyChanged } from "@alter-ego/kernel/changes"
+import { laidOver, onlyChanged } from "@alter-ego/kernel/changes"
 import { eur } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -31,6 +31,7 @@ import { useCollaborators } from "@/hooks/use-collaborators"
 import { useCreateCompanyExpense, useUpdateCompanyExpense } from "@/hooks/use-company-expenses"
 import { draftChanges, FileUploadError, handOver, newFill, NO_FILE_CHANGE, useChangeFiles, writeWithInvoiceFiles, type FileDraft, type FileFill } from "@/hooks/use-company-files"
 import { useEngagements } from "@/hooks/use-engagements"
+import { useMounted } from "@/hooks/use-mounted"
 import { useTimecards } from "@/hooks/use-timecards"
 import { COST_CATEGORY_LABELS, pickEstimate, round2 } from "@/lib/cash-book"
 import { nextPaymentsLine, payHint } from "@/lib/cash-book-recurring"
@@ -45,9 +46,9 @@ import { type Translator } from "@/lib/translate"
 import { z } from "@/lib/zod"
 import { companyExpenseCategorySchema } from "@/types/schemas"
 
-import { PriceChangesField } from "./price-changes-field"
+import { MAX_CHANGES, PriceChangesField } from "./price-changes-field"
 
-import type { CompanyAccount, CompanyExpense, CompanyExpenseCategory, CompanyMovement, CreateCompanyExpenseInput, FeeChange } from "@/types"
+import type { CompanyAccount, CompanyExpense, CompanyExpenseCategory, CompanyMovement, CreateCompanyExpenseInput, FeeChange, UpdateCompanyExpenseInput } from "@/types"
 
 /** Paid From: the owner's own card, or not paid yet (a supplier invoice); else an account id. */
 export const OWNER = "owner"
@@ -274,6 +275,7 @@ function CostForm({
   const createExpense = useCreateCompanyExpense(userId)
   const updateExpense = useUpdateCompanyExpense(userId)
   const changeFiles = useChangeFiles(userId)
+  const mounted = useMounted()
   const { data: collaborators = [] } = useCollaborators(userId)
   const { data: assignments = [] } = useAssignments(userId)
   const { data: engagements = [] } = useEngagements(userId)
@@ -513,6 +515,34 @@ function CostForm({
     ])
   }
 
+  /**
+   * A recurring cost's price changes are stored whole, and are checked against its start and end: chat
+   * may have added one meanwhile, so an edit of any of the three is applied to the cost as stored now.
+   */
+  function onStored(opened: CompanyExpense, update: UpdateCompanyExpenseInput) {
+    const listed = ["priceChanges", "endMonth", "date"].some((key) => key in update)
+    // A one-off holds no price changes to lose.
+    if (!listed || !opened.isRecurring) return update
+    return (stored: CompanyExpense) => {
+      if (!mounted.current) return null
+      if (!(update.isRecurring ?? stored.isRecurring)) return update
+      const prices = update.priceChanges
+        ? laidOver(opened.priceChanges ?? [], update.priceChanges, stored.priceChanges ?? [], (c) => c.from).sort((a, b) => a.from.localeCompare(b.from))
+        : (stored.priceChanges ?? [])
+      const start = isoDate(update.date ?? stored.date).slice(0, 7)
+      const end = update.endMonth !== undefined ? update.endMonth : stored.endMonth
+      // The form checked its own values: a refusal here comes from what changed meanwhile, which it does not show.
+      const refuse = (reason: string) => {
+        throw new Error(t("lists.changedRefused", { reason }))
+      }
+      if (end && end < start) refuse(t("costs.form.endBeforeStart"))
+      if (end && prices.some((c) => c.from > end)) refuse(t("costs.form.changeAfterEnd"))
+      if (prices.some((c) => c.from <= start)) refuse(t("costs.form.changeBeforeStart"))
+      if (prices.length > MAX_CHANGES) refuse(t("costs.changes.atMost", { max: MAX_CHANGES }))
+      return update.priceChanges ? { ...update, priceChanges: prices } : update
+    }
+  }
+
   const save = form.handleSubmit(async (values) => {
     const recurring = values.isRecurring
     // A change typed into the inline pair and not kept would be lost silently.
@@ -536,7 +566,9 @@ function CostForm({
             // Any date edit makes the day a real one.
             const dateEdited = values.date !== isoDate(editing.date)
             const update = { ...changed, ...withFile, ...(dateEdited && { dateEstimated: false }) }
-            if (Object.keys(update).length > 0) await updateExpense.mutateAsync({ id: editing.id, input: update })
+            if (Object.keys(update).length === 0) return
+            // Closed while it read: the files must not change either.
+            if (!(await updateExpense.mutateAsync({ id: editing.id, input: onStored(editing, update) }))) throw new Error("closed")
           } else {
             await createExpense.mutateAsync({ ...input, ...withFile })
           }

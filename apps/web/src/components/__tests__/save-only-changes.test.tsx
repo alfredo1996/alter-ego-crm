@@ -492,6 +492,8 @@ it.each([
   ],
 ])("a recurring cost left open writes %s alone", async (_, edit, written) => {
   openThenChange(costForm, RECURRING, BY_CHAT)
+  // A date is checked against the price changes, so the cost is read again.
+  DATA.getCompanyExpenses = [BY_CHAT]
   edit()
   save()
   await waitFor(() => expect(writes).toStrictEqual([["updateCompanyExpense", written]]))

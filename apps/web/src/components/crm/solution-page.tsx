@@ -1,7 +1,9 @@
 "use client"
 
 
+import { laidOver, onlyChanged, same as unchanged } from "@alter-ego/kernel/changes"
 import { decimal } from "@alter-ego/kernel/currency"
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { InlineEditor } from "@alter-ego/ui/page/inline-editor"
@@ -39,7 +41,7 @@ import { SolutionFormDialog } from "@/components/crm/solution-form-dialog"
 import { SolutionGraph } from "@/components/crm/solution-graph"
 import { SolutionJournal } from "@/components/crm/solution-journal"
 import { SolutionRoad } from "@/components/crm/solution-road"
-import { StepDialog, type StepPayerOption } from "@/components/crm/step-dialog"
+import { StepDialog, type RoadWrite, type StepPayerOption } from "@/components/crm/step-dialog"
 import { NewTaskForm, newTaskInitial } from "@/components/crm/task-board"
 import { TaskDetailDialog } from "@/components/crm/task-detail-dialog"
 import { ClientLink, ContractLink } from "@/components/entity-link"
@@ -59,7 +61,7 @@ import { contractUnit, countIn, engagementLabel, inContractUnit, isOverBudget } 
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
 import { OPEN_STAGES, STAGE_TONE } from "@/lib/opportunities"
-import { SOLUTION_STATUS, contractStateLabel, historyEntries, isStepLate, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, stepContract, stepUsage } from "@/lib/solutions"
+import { SOLUTION_STATUS, contractStateLabel, followStep, historyEntries, isStepLate, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, soleTitle, stepContract, stepUsage } from "@/lib/solutions"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { english, type Translator } from "@/lib/translate"
 import {
@@ -144,6 +146,33 @@ export function dataModelUpdate(
         typeof i === "number" && row[list as PropertyKey] ? t(row[list as PropertyKey], { n: i + 1, message }) : message,
       ),
   }
+}
+
+/**
+ * The edits from `base` to `draft` laid over the model stored now: entities by name, relations by
+ * their ends and type. A relation left without one of its ends keeps its row, that end empty. An entity
+ * edited here keeps what is stored in the fields left alone; a renamed one is a remove plus an add.
+ */
+function layModel(base: DataModelDraft, draft: DataModelDraft, stored: DataModelDraft): DataModelDraft {
+  const named = (m: DataModelDraft) => {
+    const name = (row: number | null) => (row === null ? null : m.entities[row].name)
+    return m.relations.map((r) => ({ from: name(r.from), to: name(r.to), type: r.type }))
+  }
+  const byName = (m: DataModelDraft) => new Map(m.entities.map((e) => [e.name, e]))
+  const was = byName(base)
+  const is = byName(stored)
+  const edited = draft.entities.map((e) => {
+    const before = was.get(e.name)
+    const now = is.get(e.name)
+    return before && now && !unchanged(before, e) ? { ...now, ...onlyChanged(before, e) } : e
+  })
+  const entities = laidOver(base.entities, edited, stored.entities, (e) => e.name)
+  const row = (name: string | null) => {
+    const i = entities.findIndex((e) => e.name === name)
+    return i < 0 ? null : i
+  }
+  const relations = laidOver(named(base), named(draft), named(stored), (r) => JSON.stringify(r))
+  return { entities, relations: relations.map((r) => ({ from: row(r.from), to: row(r.to), type: r.type })) }
 }
 
 /** Entity i removed: a relation to it keeps its row with that end empty, refused on save until another is picked. */
@@ -309,6 +338,8 @@ function SolutionBody({
   /** The stored data model the draft started from: Unsaved changes is the draft against it, never against a refetch. */
   const [base, setBase] = useState(stored)
   const [modelErrors, setModelErrors] = useState<string[]>([])
+  /** The draft a Save laid over a changed model: said until the next edit makes another. */
+  const [askedModel, setAskedModel] = useState<DataModelDraft | null>(null)
   // An empty model has no graph to show: it opens on its first table.
   const [tab, setTab] = useState(solution.entities.length > 0 ? "graph" : "entities")
   const [editing, setEditing] = useState(false)
@@ -318,7 +349,10 @@ function SolutionBody({
   const [added, setAdded] = useState<SolutionSectionKey[]>([])
   /** Edit Step's step ("new" = Add Step) and its opening, so a draft never outlives it. */
   const [stepEdit, setStepEdit] = useState<{ index: number | "new"; session: number } | null>(null)
-  const [deletingStep, setDeletingStep] = useState<number | null>(null)
+  /** The step Delete Step was pressed on, where it was and `sole` (followStep); `changed`: the road moved under the confirm. */
+  const [deletingStep, setDeletingStep] = useState<{ step: SolutionStep; index: number; sole: boolean; changed?: boolean } | null>(null)
+  /** Which delete confirm is open: one closed while its write read the road writes nothing. */
+  const deleteAsk = useRef(0)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const [addingTask, setAddingTask] = useState(false)
   const createTask = useCreateTask(userId)
@@ -450,13 +484,16 @@ function SolutionBody({
     if (!active || active === document.body || inside) document.getElementById(`solution-edit-${key}`)?.focus()
   }
 
-  /** Writes one part beside any other save still running. False when it failed. */
-  async function write(key: SolutionSectionKey | "model" | "road", input: UpdateSolutionInput) {
+  /**
+   * Writes one part beside any other save still running. False when it failed, null when `input`,
+   * worked out on the stored solution, had nothing to write.
+   */
+  async function write(key: SolutionSectionKey | "model" | "road", input: UpdateSolutionInput | ((stored: Solution) => UpdateSolutionInput | null)) {
     setSaves((s) => ({ ...s, [key]: "saving" }))
     try {
-      await update.mutateAsync({ id: solution.id, input })
+      const written = await update.mutateAsync({ id: solution.id, input })
       setSaves((s) => ({ ...s, [key]: undefined }))
-      return true
+      return written ? true : null
     } catch {
       setSaves((s) => ({ ...s, [key]: "failed" }))
       return false
@@ -471,25 +508,77 @@ function SolutionBody({
     if (await write(key, { sections })) closeEditor(key)
   }
 
-  /** Writes the road. Steps were parsed by saveStep; a reorder or a delete changes none of their fields. */
-  async function saveRoad(steps: SolutionStep[]) {
-    const ok = await write("road", { steps })
-    if (ok) setStepEdit(null)
-    return ok
+  /**
+   * Writes the road, only if the stored steps are still `shown`: chat writing anything else of the
+   * solution is no reason to ask. Steps were parsed by saveStep; a reorder or a delete changes none.
+   */
+  async function writeRoad(shown: SolutionStep[], steps: SolutionStep[], stillOpen: () => boolean = () => true): Promise<RoadWrite> {
+    let changed = false as boolean
+    const written = await write("road", (stored) => {
+      if (!stillOpen()) return null
+      changed = !unchanged(stored.steps, shown)
+      return changed ? null : { steps }
+    })
+    if (written === false) return "failed"
+    return written ? "saved" : changed ? "changed" : "closed"
+  }
+
+  async function saveRoad(shown: SolutionStep[], steps: SolutionStep[], stillOpen: () => boolean) {
+    const result = await writeRoad(shown, steps, stillOpen)
+    if (result === "saved") setStepEdit(null)
+    return result
   }
 
   async function moveTo(from: number, to: number) {
     // A second write built from the stale road would undo the first.
     if (from === to || saves.road === "saving") return
-    // Edit Step follows its step to the new place.
-    if (await write("road", { steps: moveStep(solution.steps, from, to) })) setStepEdit((e) => (e && e.index === from ? { ...e, index: to } : e))
+    if ((await writeRoad(solution.steps, moveStep(solution.steps, from, to))) === "changed") toast({ title: t("solutionPage.road.notMoved") })
+  }
+
+  function closeDelete() {
+    deleteAsk.current++
+    setDeletingStep(null)
+  }
+
+  async function deleteStep(at: number) {
+    const asked = deleteAsk.current
+    const result = await writeRoad(
+      solution.steps,
+      solution.steps.filter((_, i) => i !== at),
+      () => deleteAsk.current === asked,
+    )
+    if (deleteAsk.current !== asked) return
+    if (result === "changed") return setDeletingStep((d) => d && { ...d, changed: true })
+    closeDelete()
+    if (result === "saved") setStepEdit(null)
   }
 
   async function saveModel() {
+    // What is wrong now wins over "it changed" from the last Save.
+    setAskedModel(null)
     const result = dataModelUpdate(model, t, messages)
     if ("errors" in result) return setModelErrors(result.errors)
     setModelErrors([])
-    if (!(await write("model", result.input))) return setModelErrors([t("consulting.meeting.saveFailed")])
+    let moved = null as DataModelDraft | null
+    const written = await write("model", (current) => {
+      const now = dataModelDraft(current)
+      if (same(now, base)) return result.input
+      // An untouched draft just follows (above); an edited one is laid over what is stored, and asks.
+      if (!same(model, base)) moved = now
+      return null
+    })
+    if (written === false) return setModelErrors([t("consulting.meeting.saveFailed")])
+    if (moved) {
+      const theirs = moved
+      let both = null as DataModelDraft | null
+      // Over the latest draft, what was typed while it read included; flushed, so that draft is the one marked.
+      flushSync(() => {
+        setBase(theirs)
+        setModel((m) => (both = layModel(base, m, theirs)))
+      })
+      return setAskedModel(both)
+    }
+    if (!written) return
     const saved = dataModelDraft({ entities: result.input.entities ?? [], relations: result.input.relations ?? [] })
     setBase(saved)
     // An edit made while it saved stays, and stays unsaved.
@@ -503,6 +592,17 @@ function SolutionBody({
   }
 
   const savingModel = saves.model === "saving"
+  const modelAlerts = askedModel === model ? [t("solutionPage.model.changed")] : modelErrors
+  const deleteAt = deletingStep ? followStep(solution.steps, deletingStep.step, deletingStep.index, deletingStep.sole) : -1
+  if (deletingStep && deleteAt !== -1) {
+    const step = solution.steps[deleteAt]
+    const sole = soleTitle(solution.steps, step.title)
+    if (deleteAt !== deletingStep.index || sole !== deletingStep.sole || !unchanged(step, deletingStep.step)) {
+      setDeletingStep({ ...deletingStep, step, index: deleteAt, sole })
+    }
+  }
+  // Not while this delete's own write is landing.
+  const deleteGone = !!deletingStep && deleteAt === -1 && saves.road !== "saving"
   const setEntity = (i: number, patch: Partial<DataModelDraft["entities"][number]>) =>
     setModel((m) => ({ ...m, entities: m.entities.map((e, j) => (j === i ? { ...e, ...patch } : e)) }))
   const setRelation = (i: number, patch: Partial<DataModelDraft["relations"][number]>) =>
@@ -879,9 +979,9 @@ function SolutionBody({
             )}
           </TabsContent>
 
-          {modelErrors.length > 0 && (
+          {modelAlerts.length > 0 && (
             <ul role="alert" className="space-y-1 text-sm text-destructive">
-              {modelErrors.map((m, i) => (
+              {modelAlerts.map((m, i) => (
                 <li key={i}>{m}</li>
               ))}
             </ul>
@@ -1257,7 +1357,7 @@ function SolutionBody({
         today={today}
         onSave={saveRoad}
         onMove={moveTo}
-        onDelete={setDeletingStep}
+        onDelete={(step, index, sole) => setDeletingStep({ step, index, sole })}
         onClose={() => setStepEdit(null)}
       />
       <Dialog open={addingTask} onOpenChange={setAddingTask}>
@@ -1286,16 +1386,31 @@ function SolutionBody({
       />
       <ConfirmDeleteDialog
         open={deletingStep !== null}
-        onOpenChange={(o) => !o && setDeletingStep(null)}
+        onOpenChange={(o) => !o && closeDelete()}
         title={t("solutionPage.deleteStep.title")}
-        description={t("solutionPage.deleteStep.description", { title: deletingStep === null ? "" : (solution.steps[deletingStep]?.title ?? "") })}
+        description={
+          deleteGone ? (
+            <span role="alert">{t("solutionPage.road.stepGone")}</span>
+          ) : (
+            <>
+              {deletingStep?.changed && (
+                <span role="alert">{`${t("solutionPage.road.changed")} ${t("solutionPage.road.confirmAgain")}`} </span>
+              )}
+              {deletingStep && t("solutionPage.deleteStep.description", { title: deletingStep.step.title, month: formatYearMonth(deletingStep.step.fromMonth, "MMM yyyy") })}
+            </>
+          )
+        }
         confirmLabel={t("solutionPage.deleteStep.title")}
         isPending={saves.road === "saving"}
-        onConfirm={async () => {
-          const at = deletingStep!
-          setDeletingStep(null)
-          await saveRoad(solution.steps.filter((_, i) => i !== at))
-        }}
+        onConfirm={
+          deleteAt === -1
+            ? undefined
+            : (event) => {
+                // Stays open until the road read says it is the one shown.
+                event.preventDefault()
+                void deleteStep(deleteAt)
+              }
+        }
       />
       <SolutionFormDialog
         open={editing}

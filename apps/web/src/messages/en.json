@@ -2884,7 +2884,9 @@
       "month": " · this month {used} of {planned}",
       "over": " · over this month"
     },
-    "more": "More actions for {name}"
+    "more": "More actions for {name}",
+    "closeAgain": "Check what closing does now, then confirm again.",
+    "closedMeanwhile": "This contract was closed in the meantime. Nothing is left to confirm."
   },
   "contractForm": {
     "titleNew": "New Contract",
@@ -3016,7 +3018,8 @@
     "gone": "This contract was deleted meanwhile, so nothing was saved.",
     "changed": "This contract changed while this window was open, so nothing was saved.",
     "saveAgain": "Check the new outcome, then save again.",
-    "removeAgain": "Check what removing does now, then confirm again."
+    "removeAgain": "Check what removing does now, then confirm again.",
+    "dataChanged": "Invoices, hours or planned days changed while this window was open, so nothing was saved."
   },
   "clientPage": {
     "endedCount": "{n} ended",
@@ -3355,7 +3358,9 @@
       "active": "Active",
       "activeHint": "Shown in the list and the plan",
       "delete": "Delete",
-      "create": "Create Collaborator"
+      "create": "Create Collaborator",
+      "feeRemoved": "The fixed fee was removed while this window was open, so nothing was saved. Close this window and open it again.",
+      "tooManyChanges": "With what was added in the meantime the fee has more than {max} changes. Remove some and save again."
     },
     "assignments": {
       "title": "On Contracts",
@@ -3469,7 +3474,8 @@
       "started": "Started",
       "updated": "Updated",
       "delete": "Delete Task",
-      "deleteDescription": "\"{title}\" is removed from the board, the client and the calendar."
+      "deleteDescription": "\"{title}\" is removed from the board, the client and the calendar.",
+      "labelsOver": "With what was added in the meantime this is {total} labels, and the most is {max}. Remove some and save again."
     }
   },
   "solutions": {
@@ -3563,7 +3569,8 @@
       "stackHint": "Type one, then press Enter or comma",
       "saveChanges": "Save Changes",
       "create": "Create Solution",
-      "nameTaken": "{client} already has a solution named \"{name}\"."
+      "nameTaken": "{client} already has a solution named \"{name}\".",
+      "stackOver": "With what was added in the meantime this is {total} technologies, and the most is {max}. Remove some and save again."
     }
   },
   "solutionPage": {
@@ -3706,11 +3713,12 @@
       "save": "Save Data Model",
       "pickEnds": "Relation {n}: pick an entity at each end",
       "rowEntity": "Entity {n}: {message}",
-      "rowRelation": "Relation {n}: {message}"
+      "rowRelation": "Relation {n}: {message}",
+      "changed": "The data model changed while this page was open, so nothing was saved. Your edits are on top of what is stored: check them, then save again."
     },
     "deleteStep": {
       "title": "Delete Step",
-      "description": "\"{title}\" is removed from the road. This can't be undone."
+      "description": "\"{title}\" ({month}) is removed from the road. This can't be undone."
     },
     "deleteSolution": {
       "description": "\"{name}\" is deleted, with its nine sections and its data model. This can't be undone.",
@@ -3738,7 +3746,12 @@
       "contractGone": "Contract · not found",
       "opportunity": "Opportunity · {stage}",
       "opportunityGone": "Opportunity · not found",
-      "from": "From {month}"
+      "from": "From {month}",
+      "changed": "The roadmap changed while this window was open, so nothing was saved.",
+      "saveAgain": "Check it, then save again.",
+      "confirmAgain": "Check it, then confirm again.",
+      "notMoved": "The roadmap changed in the meantime, so nothing was moved.",
+      "stepGone": "This step was removed, renamed or changed in the meantime, so nothing was saved. Close this window and check the roadmap."
     },
     "state": {
       "done": "Done",
@@ -4343,5 +4356,10 @@
       "unfiled": "{n, plural, one {# entry} other {# entries}} on the solution <link>{name}</link>, filed with no contract.",
       "callKeepsNone": "A call keeps no next step or link: clear them or pick another type."
     }
+  },
+  "lists": {
+    "unread": "The saved record couldn’t be read again, so nothing was saved. Reload the page.",
+    "gone": "It was deleted in the meantime, so nothing was saved.",
+    "changedRefused": "It changed in the meantime, so nothing was saved. {reason} Close this window and open it again to see it."
   }
 }

@@ -23,9 +23,11 @@ export const useCreateCompanyExpense = createMutationHook<CreateCompanyExpenseIn
   (userId, input) => getBackend().db.createCompanyExpense(userId, input),
 )
 
-export const useUpdateCompanyExpense = createUpdateHook<UpdateCompanyExpenseInput>(
+export const useUpdateCompanyExpense = createUpdateHook<UpdateCompanyExpenseInput, CompanyExpense>(
   EXPENSES_KEY,
   (userId, id, input) => getBackend().db.updateCompanyExpense(userId, id, input),
+  undefined,
+  (userId) => getBackend().db.getCompanyExpenses(userId),
 )
 
 export const useDeleteCompanyExpense = createDeleteHook(

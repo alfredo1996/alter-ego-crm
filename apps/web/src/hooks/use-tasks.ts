@@ -23,9 +23,11 @@ export const useCreateTask = createMutationHook<CreateTaskInput, Task>(
   (userId, input) => getBackend().db.createTask(userId, input),
 )
 
-export const useUpdateTask = createUpdateHook<UpdateTaskInput>(
+export const useUpdateTask = createUpdateHook<UpdateTaskInput, Task>(
   TASKS_KEY,
   (userId, taskId, input) => getBackend().db.updateTask(userId, taskId, input),
+  undefined,
+  (userId) => getBackend().db.getTasks(userId),
 )
 
 export const useDeleteTask = createDeleteHook(

@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged, same } from "@alter-ego/kernel/changes"
 import { formatYearMonth, parseYearMonth } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@alter-ego/ui/ui/dialog"
@@ -13,11 +14,29 @@ import { ArrowLeft, ArrowRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useRef, useState } from "react"
 
+import { useMounted } from "@/hooks/use-mounted"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { monthsFrom } from "@/lib/engagement-burndown"
-import { saveStep, type StepDraft } from "@/lib/solutions"
+import { followStep, saveStep, soleTitle, type StepDraft } from "@/lib/solutions"
 
 import type { SolutionStep, SolutionStepPayer } from "@/types"
+
+/** How a write of the road ended. "closed": its window went while the road was read. */
+export type RoadWrite = "saved" | "changed" | "failed" | "closed"
+
+/** The fields as a step fills them; a step still to be added takes the defaults. */
+function draftOf(step: SolutionStep | undefined, today: string): StepDraft {
+  return {
+    title: step?.title ?? "",
+    state: step?.state ?? "next",
+    fromMonth: step?.fromMonth ?? today.slice(0, 7),
+    toMonth: step?.toMonth ?? "",
+    paidBy: step?.paidBy ?? null,
+    goal: step?.goal ?? "",
+    outcome: step?.outcome ?? "",
+    doneOn: step?.state === "done" ? (step.doneOn ?? "") : today,
+  }
+}
 
 /** A contract or an opportunity of the solution's client that can pay for a step. */
 export interface StepPayerOption extends SolutionStepPayer {
@@ -101,10 +120,14 @@ interface Props {
   /** The road is being written: Move Earlier and Move Later wait. */
   busy: boolean
   today: string
-  /** Writes the road. False when it failed. */
-  onSave: (steps: SolutionStep[]) => Promise<boolean>
+  /**
+   * Writes the road, only if it is still `shown`: "changed" wrote nothing and read it again.
+   * `stillOpen` is asked once it has been read.
+   */
+  onSave: (shown: SolutionStep[], steps: SolutionStep[], stillOpen: () => boolean) => Promise<RoadWrite>
   onMove: (from: number, to: number) => void
-  onDelete: (index: number) => void
+  /** The step as shown, where it is, and whether its title named it alone. */
+  onDelete: (step: SolutionStep, index: number, sole: boolean) => void
   onClose: () => void
 }
 
@@ -119,32 +142,48 @@ export function StepDialog({ index, session, ...rest }: Props) {
 function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today, onSave, onMove, onDelete, onClose }: Omit<Props, "session" | "index"> & { index: number | "new" }) {
   const t = useTranslations()
   const messages = useCrmMessages()
-  const step = index === "new" ? undefined : steps[index]
-  const [draft, setDraft] = useState<StepDraft>({
-    title: step?.title ?? "",
-    state: step?.state ?? "next",
-    fromMonth: step?.fromMonth ?? today.slice(0, 7),
-    toMonth: step?.toMonth ?? "",
-    paidBy: step?.paidBy ?? null,
-    goal: step?.goal ?? "",
-    outcome: step?.outcome ?? "",
-    doneOn: step?.state === "done" ? (step.doneOn ?? "") : today,
-  })
+  // The step opened on, and where it was last found: chat may write the road behind the dialog.
+  const [opened, setOpened] = useState(() => (index === "new" ? undefined : { step: steps[index], sole: soleTitle(steps, steps[index].title) }))
+  const [found, setFound] = useState(index === "new" ? -1 : index)
+  const [draft, setDraft] = useState<StepDraft>(() => draftOf(opened?.step, today))
+  const at = opened ? followStep(steps, opened.step, found, opened.sole) : -1
+  const step = opened && at !== -1 ? steps[at] : opened?.step
+  const sole = at !== -1 && soleTitle(steps, steps[at].title)
+  // A field left alone takes what the step holds now; one typed here stays.
+  if (opened && at !== -1 && (at !== found || sole !== opened.sole || !same(steps[at], opened.step))) {
+    setOpened({ step: steps[at], sole })
+    setFound(at)
+    setDraft({ ...draftOf(steps[at], today), ...onlyChanged(draftOf(opened.step, today), draft, [["state", "doneOn"]]) })
+  }
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
-  const set = (patch: Partial<StepDraft>) => setDraft((d) => ({ ...d, ...patch }))
-  const position = index === "new" ? steps.length + 1 : index + 1
+  const mounted = useMounted()
+  // A message about the last click does not outlive the next change.
+  const set = (patch: Partial<StepDraft>) => {
+    setDraft((d) => ({ ...d, ...patch }))
+    setErrors([])
+  }
+  const position = index === "new" ? steps.length + 1 : (at === -1 ? found : at) + 1
+  // Removed or renamed meanwhile; not while a write of this dialog's own is landing.
+  const gone = index !== "new" && at === -1 && !saving && !busy
   // A payer the step already has but the client no longer offers (a lost opportunity) stays choosable.
   const options = step?.paidBy && !payers.some((p) => key(p) === key(step.paidBy!)) ? [...payers, { ...step.paidBy, label: payerLabel(step.paidBy) }] : payers
 
+  function move(to: number) {
+    setErrors([])
+    onMove(at, to)
+  }
+
   async function submit() {
-    const result = saveStep(steps, index === "new" ? null : index, draft, today, t, messages)
+    if (index !== "new" && at === -1) return
+    const result = saveStep(steps, index === "new" ? null : at, draft, today, t, messages)
     if ("errors" in result) return setErrors(result.errors)
     setErrors([])
     setSaving(true)
-    const saved = await onSave(result.steps)
+    const saved = await onSave(steps, result.steps, () => mounted.current)
     setSaving(false)
-    if (!saved) setErrors([t("consulting.meeting.saveFailed")])
+    if (saved === "failed") setErrors([t("consulting.meeting.saveFailed")])
+    if (saved === "changed") setErrors([`${t("solutionPage.road.changed")} ${t("solutionPage.road.saveAgain")}`])
   }
 
   return (
@@ -154,7 +193,7 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
         <DialogDescription>
           {index === "new"
             ? t("solutionPage.step.descNew", { position, name: solutionName })
-            : t("solutionPage.step.descEdit", { position, total: steps.length, name: solutionName })}
+            : t("solutionPage.step.descEdit", { position, total: Math.max(steps.length, position), name: solutionName })}
         </DialogDescription>
       </DialogHeader>
       <form
@@ -234,26 +273,26 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
             onChange={(e) => set({ outcome: e.target.value })}
           />
         </div>
-        {errors.length > 0 && (
+        {(gone || errors.length > 0) && (
           <ul role="alert" className="space-y-1 text-sm text-destructive">
-            {errors.map((m) => (
+            {(gone ? [t("solutionPage.road.stepGone")] : errors).map((m) => (
               <li key={m}>{m}</li>
             ))}
           </ul>
         )}
         {index !== "new" && (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={busy || index === 0} onClick={() => onMove(index, index - 1)}>
+            <Button type="button" variant="outline" disabled={busy || at <= 0} onClick={() => move(at - 1)}>
               <ArrowLeft aria-hidden /> {t("solutionPage.step.earlier")}
             </Button>
-            <Button type="button" variant="outline" disabled={busy || index === steps.length - 1} onClick={() => onMove(index, index + 1)}>
+            <Button type="button" variant="outline" disabled={busy || at === -1 || at === steps.length - 1} onClick={() => move(at + 1)}>
               {t("solutionPage.step.later")} <ArrowRight aria-hidden />
             </Button>
           </div>
         )}
         <DialogFooter className="sm:justify-between">
           {index !== "new" ? (
-            <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(index)}>
+            <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(step!, at === -1 ? found : at, opened!.sole)}>
               {t("solutionPage.step.delete")}
             </Button>
           ) : (

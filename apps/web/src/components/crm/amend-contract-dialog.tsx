@@ -1,6 +1,6 @@
 "use client"
 
-import { onlyChanged } from "@alter-ego/kernel/changes"
+import { same } from "@alter-ego/kernel/changes"
 import { decimal, eurShort } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -16,9 +16,10 @@ import { Label } from "@alter-ego/ui/ui/label"
 import { toast } from "@alter-ego/ui/use-toast"
 import { addDays, parseISO } from "date-fns"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
+import { useMounted } from "@/hooks/use-mounted"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
 import {
   amendContract,
@@ -44,8 +45,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
 const day = (iso: string) => formatDate(parseISO(iso), "d MMM yyyy")
 /** The same contract but for when it was read or written. */
-const sameContract = (a: Engagement, b: Engagement) =>
-  Object.keys(onlyChanged({ c: { ...a, createdAt: null, updatedAt: null } }, { c: { ...b, createdAt: null, updatedAt: null } })).length === 0
+export const sameContract = (a: Engagement, b: Engagement) => same({ ...a, createdAt: null, updatedAt: null }, { ...b, createdAt: null, updatedAt: null })
 
 /** "€800/day · +40 days · until 31 Jan 2027 · Addendum 2": one history row, and a merge's before and after. Told in the contract's unit. */
 export function amendmentTerms(a: ContractAmendment, unit: ContractUnit = "day", t: Translator = english): string {
@@ -59,6 +59,14 @@ export function amendmentTerms(a: ContractAmendment, unit: ContractUnit = "day",
     .join(" · ")
 }
 
+/** What the preview reads besides the contract itself. */
+export interface AmendData {
+  engagements: Engagement[]
+  allocations: Allocation[]
+  invoices: Invoice[]
+  timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
+}
+
 interface Props {
   /** The contract to amend; null keeps the dialog closed. */
   engagement: Engagement | null
@@ -70,8 +78,8 @@ interface Props {
   invoices: Invoice[]
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
   isPending: boolean
-  /** The contracts as stored now, past the cache, handed to `engagements` too; empty when the read fails. */
-  onReread: () => Promise<Engagement[]>
+  /** The contracts, plan, invoices and hours as stored now, past the cache, handed to the props too; null when the read fails. */
+  onReread: () => Promise<AmendData | null>
   /** One updateEngagement with amendContract's changes; onSuccess after it lands. */
   onSubmit: (changes: UpdateEngagementInput, onSuccess: () => void) => void
   /** No DialogTrigger: the caller puts focus back on the button that opened it. */
@@ -135,13 +143,9 @@ function AmendForm({
   const [note, setNote] = useState("")
   const [removing, setRemoving] = useState<ContractAmendment | null>(null)
   const [reading, setReading] = useState(false)
-  // What stopped the last save or removal: the read failed, or it found this other contract.
-  const [stopped, setStopped] = useState<"unread" | Engagement | null>(null)
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => void (mounted.current = false)
-  }, [])
+  // What stopped the last save or removal: the read failed, it found this other contract, or this other outcome.
+  const [stopped, setStopped] = useState<"unread" | Engagement | { what: "save" | "remove"; now: string } | null>(null)
+  const mounted = useMounted()
   const busy = isPending || reading
   // No trigger for the Remove confirm either: its row's button on Cancel, the History heading once the row is gone.
   const removeFocus = useRef<HTMLElement | null>(null)
@@ -168,68 +172,82 @@ function AmendForm({
     note: note.trim() || undefined,
   }
   const empty = input.dailyRate === undefined && input.addDays === undefined && input.lastDay === undefined
-  const context = { today, allocations, t }
-  const result = empty ? null : amendContract(e, input, context)
-  const ok = result && "changes" in result ? result : null
-  // Only a whole month is shown in words: a browser without a month picker hands over what is typed so far.
-  const shownFrom =
-    ok?.entry?.from ?? (input.from && MONTH.test(input.from) ? input.from : lastDay && afterEnd ? afterEnd : firstMonth)
-  const followsEnd = !from && !!lastDay && !!ok?.entry
+  /** Everything the window works out from `data`: the same twice over, on screen and on a fresh read. */
+  function outcomeOn({ engagements, allocations, invoices, timecards }: AmendData) {
+    const context = { today, allocations, t }
+    const result = empty ? null : amendContract(e, input, context)
+    const ok = result && "changes" in result ? result : null
+    // Only a whole month is shown in words: a browser without a month picker hands over what is typed so far.
+    const shownFrom =
+      ok?.entry?.from ?? (input.from && MONTH.test(input.from) ? input.from : lastDay && afterEnd ? afterEnd : firstMonth)
+    const followsEnd = !from && !!lastDay && !!ok?.entry
+    const effectsOf = (after: Engagement, at: string) =>
+      amendmentEffects({ before: e, after, from: at, engagements, allocations, timecards, invoices, today, t })
+    const after = ok ? { ...e, ...ok.changes } : null
+    const effects = ok?.entry && after ? effectsOf(after, ok.entry.from) : null
+    const repriced = effects?.invoicedRepriced ?? []
+    const lastRepriced = repriced.at(-1)?.yearMonth
+    // The outcome in one sentence, beside the button that confirms it: amendmentEffects' lines carry the detail.
+    const repricedTotal = Math.round(repriced.reduce((sum, r) => sum + r.delta, 0) * 100) / 100
+    const summary = lastRepriced
+      ? t("amend.summary", {
+          run: monthRun(repriced.map((r) => r.yearMonth)),
+          dir: repricedTotal === 0 ? "zero" : repricedTotal > 0 ? "more" : "less",
+          amount: eurShort(Math.abs(repricedTotal)),
+          provisional: effects?.provisionalDelta ? "yes" : "no",
+        })
+      : null
+
+    // The live preview: the amended contract through the resolver the Clients row and the Plan use.
+    let preview = ""
+    if (ok?.entry && after) {
+      const burn = computeBurnDown({
+        sources: toRevenueSources({ engagements: [after], opportunities: [], clients: [], scenario: "committed" }),
+        allocations,
+        fromMonth: currentMonth,
+        months: 36,
+      })[0]
+      const total = contractDays(after)
+      const usage = contractUsage({ engagement: after, timecards, cells: [], today })
+      const runOut = runOutMonth(usage, burn?.exhaustionMonth ?? null)
+      const lastNow = contractEndDate(after)
+      preview = [
+        t("amend.preview.from", { month: mon(ok.entry.from), rate: rateIn(rateAt(after, ok.entry.from), unit) }),
+        total === null
+          ? t("amend.tm")
+          : `${countIn(total, unit)}${total !== after.contractedDays ? ` (${inContractUnit(after.contractedDays ?? 0, unit)} + ${inContractUnit(total - (after.contractedDays ?? 0), unit)})` : ""}`,
+        // Used stays what it is: an amendment moves the budget, not the hours. Past it, nothing runs out.
+        runOut && t(runOut < currentMonth ? "amend.preview.ranOut" : "amend.preview.runsOut", { month: mon(runOut) }),
+        lastNow && t("amend.preview.ends", { date: day(lastNow) }),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    }
+
+    // The row as the contract has it now: chat may have rewritten it, or removed it.
+    const row = removing && (list.find((a) => a.from === removing.from) ?? null)
+    const removal = row ? amendContract(e, { from: row.from, remove: true }, context) : null
+    const removalOk = removal && "changes" in removal ? removal : null
+    const afterRemoval = removalOk ? { ...e, ...removalOk.changes } : null
+    const removalEffects = afterRemoval && row ? effectsOf(afterRemoval, row.from) : null
+    const endBack = afterRemoval && removalOk?.changes.endDate !== undefined ? contractEndDate(afterRemoval) : null
+
+    return { result, ok, shownFrom, followsEnd, effects, repriced, lastRepriced, summary, preview, row, removal, removalOk, afterRemoval, removalEffects, endBack }
+  }
+  const shownData = { engagements, allocations, invoices, timecards }
+  const outcome = outcomeOn(shownData)
+  const { result, ok, shownFrom, followsEnd, effects, lastRepriced, summary, preview, row, removal, removalOk, afterRemoval, removalEffects, endBack } = outcome
   // A rate or days typed pins From where it shows, so a New End Date typed next never moves them.
   const pinFrom = () => {
     if (from === null) setFrom(shownFrom)
   }
-
-  const effectsOf = (after: Engagement, at: string) =>
-    amendmentEffects({ before: e, after, from: at, engagements, allocations, timecards, invoices, today, t })
-  const after = ok ? { ...e, ...ok.changes } : null
-  const effects = ok?.entry && after ? effectsOf(after, ok.entry.from) : null
-  const repriced = effects?.invoicedRepriced ?? []
-  const lastRepriced = repriced.at(-1)?.yearMonth
-  // The outcome in one sentence, beside the button that confirms it: amendmentEffects' lines carry the detail.
-  const repricedTotal = Math.round(repriced.reduce((sum, r) => sum + r.delta, 0) * 100) / 100
-  const summary = lastRepriced
-    ? t("amend.summary", {
-        run: monthRun(repriced.map((r) => r.yearMonth)),
-        dir: repricedTotal === 0 ? "zero" : repricedTotal > 0 ? "more" : "less",
-        amount: eurShort(Math.abs(repricedTotal)),
-        provisional: effects?.provisionalDelta ? "yes" : "no",
-      })
-    : null
-
-  // The live preview: the amended contract through the resolver the Clients row and the Plan use.
-  let preview = ""
-  if (ok?.entry && after) {
-    const burn = computeBurnDown({
-      sources: toRevenueSources({ engagements: [after], opportunities: [], clients: [], scenario: "committed" }),
-      allocations,
-      fromMonth: currentMonth,
-      months: 36,
-    })[0]
-    const total = contractDays(after)
-    const usage = contractUsage({ engagement: after, timecards, cells: [], today })
-    const runOut = runOutMonth(usage, burn?.exhaustionMonth ?? null)
-    const lastNow = contractEndDate(after)
-    preview = [
-      t("amend.preview.from", { month: mon(ok.entry.from), rate: rateIn(rateAt(after, ok.entry.from), unit) }),
-      total === null
-        ? t("amend.tm")
-        : `${countIn(total, unit)}${total !== after.contractedDays ? ` (${inContractUnit(after.contractedDays ?? 0, unit)} + ${inContractUnit(total - (after.contractedDays ?? 0), unit)})` : ""}`,
-      // Used stays what it is: an amendment moves the budget, not the hours. Past it, nothing runs out.
-      runOut && t(runOut < currentMonth ? "amend.preview.ranOut" : "amend.preview.runsOut", { month: mon(runOut) }),
-      lastNow && t("amend.preview.ends", { date: day(lastNow) }),
-    ]
-      .filter(Boolean)
-      .join(" · ")
-  }
-
-  // The row as the contract has it now: chat may have rewritten it, or removed it.
-  const row = removing && (list.find((a) => a.from === removing.from) ?? null)
-  const removal = row ? amendContract(e, { from: row.from, remove: true }, context) : null
-  const removalOk = removal && "changes" in removal ? removal : null
-  const afterRemoval = removalOk ? { ...e, ...removalOk.changes } : null
-  const removalEffects = afterRemoval && row ? effectsOf(afterRemoval, row.from) : null
-  const endBack = afterRemoval && removalOk?.changes.endDate !== undefined ? contractEndDate(afterRemoval) : null
+  /** What the click would do, as the user was told it. */
+  const said = (o: ReturnType<typeof outcomeOn>, what: "save" | "remove") =>
+    JSON.stringify(
+      what === "save"
+        ? [o.result, o.preview, o.effects?.warnings, o.effects?.invoicedRepriced, o.effects?.provisionalDelta]
+        : [o.removal, o.endBack, o.removalEffects?.warnings, o.removalEffects?.invoicedRepriced],
+    )
   const refused = !removing
     ? null
     : !row
@@ -238,13 +256,14 @@ function AmendForm({
         ? removal.error
         : null
 
-  // The list is written whole, so the contract is read again first: only an outcome the user has seen is written.
-  async function writeIfUnchanged(write: () => void) {
+  // The list is written whole, and the preview reads the billing, the hours and the plan: all are read
+  // again first, and only an outcome the user has seen is written.
+  async function writeIfUnchanged(what: "save" | "remove", write: () => void) {
     setStopped(null)
     setReading(true)
-    const contracts = await onReread()
-    const stored = contracts.find((c) => c.id === e.id)
-    if (contracts.length > 0 && !stored) {
+    const data = await onReread()
+    const stored = data?.engagements.find((c) => c.id === e.id)
+    if (data && !stored) {
       toast({ variant: "destructive", title: t("amend.gone") })
       onOpenChange(false)
       return
@@ -252,13 +271,23 @@ function AmendForm({
     // Closed while it read: nothing to write.
     if (!mounted.current) return
     setReading(false)
-    if (!stored) return setStopped("unread")
+    if (!data || !stored) return setStopped("unread")
     if (!sameContract(e, stored)) return setStopped(stored)
+    const now = said(outcomeOn(data), what)
+    if (now !== said(outcome, what)) return setStopped({ what, now })
     write()
   }
-  // Said once the contract on screen is the one the read found, so it never sits above the old outcome.
+  // Said once what is on screen is what the read found, so it never sits above the old outcome.
   const notice =
-    stopped === "unread" ? t("amend.unread") : stopped && sameContract(e, stopped) ? t("amend.changed") : null
+    stopped === "unread"
+      ? t("amend.unread")
+      : stopped && "what" in stopped
+        ? said(outcome, stopped.what) === stopped.now
+          ? t("amend.dataChanged")
+          : null
+        : stopped && sameContract(e, stopped)
+          ? t("amend.changed")
+          : null
   const again = notice && stopped !== "unread"
 
   const signedEnd = list.find((a) => a.lastDay)?.lastDayBefore ?? end
@@ -321,7 +350,7 @@ function AmendForm({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (ok) void writeIfUnchanged(() => onSubmit(ok.changes, () => onOpenChange(false)))
+          if (ok) void writeIfUnchanged("save", () => onSubmit(ok.changes, () => onOpenChange(false)))
         }}
         // A message about the last click does not outlive the next change.
         onChange={() => setStopped(null)}
@@ -535,7 +564,7 @@ function AmendForm({
             ? (ev) => {
                 // Stays open until the read says the contract is the one described.
                 ev.preventDefault()
-                void writeIfUnchanged(() => {
+                void writeIfUnchanged("remove", () => {
                   removeFocus.current = historyHeading.current
                   setRemoving(null)
                   onSubmit(removalOk.changes, () => {})

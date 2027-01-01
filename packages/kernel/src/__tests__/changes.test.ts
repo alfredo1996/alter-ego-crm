@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { onlyChanged } from "../changes"
+import { laidOver, onlyChanged } from "../changes"
 
 describe("onlyChanged", () => {
   const opened = {
@@ -33,5 +33,23 @@ describe("onlyChanged", () => {
   it("brings a whole group along with one changed key, and only the keys the new input has", () => {
     const groups: (keyof typeof opened | "gone")[][] = [["amount", "vat", "gone"], ["vat", "name"]]
     expect(onlyChanged<typeof opened & { gone?: number }>(opened, { ...opened, amount: 200 }, groups)).toStrictEqual({ amount: 200, vat: 22 })
+  })
+})
+
+describe("laidOver", () => {
+  const item = (k: string, v = 1) => ({ k, v })
+  const a = item("a"), b = item("b"), c = item("c"), d = item("d")
+  it.each([
+    ["nothing changed gives the stored list", [a, b], [a, b], [a, c, b], [a, c, b]],
+    ["an added item goes after the stored ones", [a], [a, b], [a, c], [a, c, b]],
+    ["a removed item goes, what was added meanwhile stays", [a, b], [a], [a, b, c], [a, c]],
+    ["a changed item keeps its stored place", [a, b], [a, item("b", 2)], [c, b, a], [c, item("b", 2), a]],
+    ["the same item changed in both: the edit wins", [a], [item("a", 2)], [item("a", 3)], [item("a", 2)]],
+    ["an item left alone keeps what was stored", [a, b], [a, b, d], [item("a", 3), b], [item("a", 3), b, d]],
+    ["an item left alone and removed meanwhile stays removed", [a, b], [a, b], [b], [b]],
+    ["an edited item removed meanwhile comes back", [a], [item("a", 2)], [], [item("a", 2)]],
+    ["added on both sides: the edit's version, once", [], [item("a", 2)], [a], [item("a", 2)]],
+  ])("%s", (_, opened, saved, stored, expected) => {
+    expect(laidOver(opened, saved, stored, (x) => x.k)).toStrictEqual(expected)
   })
 })

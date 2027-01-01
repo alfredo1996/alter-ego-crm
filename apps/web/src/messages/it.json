@@ -2884,7 +2884,9 @@
       "month": " · questo mese {used} di {planned}",
       "over": " · oltre il piano questo mese"
     },
-    "more": "Altre azioni per {name}"
+    "more": "Altre azioni per {name}",
+    "closeAgain": "Controlla cosa comporta ora la chiusura e conferma di nuovo.",
+    "closedMeanwhile": "Nel frattempo il contratto è stato chiuso. Non c'è più nulla da confermare."
   },
   "contractForm": {
     "titleNew": "Nuovo contratto",
@@ -3016,7 +3018,8 @@
     "gone": "Nel frattempo il contratto è stato eliminato, quindi non è stato salvato nulla.",
     "changed": "Il contratto è cambiato mentre questa finestra era aperta, quindi non è stato salvato nulla.",
     "saveAgain": "Controlla il nuovo risultato e salva di nuovo.",
-    "removeAgain": "Controlla cosa comporta ora la rimozione e conferma di nuovo."
+    "removeAgain": "Controlla cosa comporta ora la rimozione e conferma di nuovo.",
+    "dataChanged": "Fatture, ore o giorni pianificati sono cambiati mentre questa finestra era aperta, quindi non è stato salvato nulla."
   },
   "clientPage": {
     "endedCount": "{n, plural, one {# concluso} other {# conclusi}}",
@@ -3355,7 +3358,9 @@
       "active": "Attivo",
       "activeHint": "Mostrato nell'elenco e nel piano",
       "delete": "Elimina",
-      "create": "Crea collaboratore"
+      "create": "Crea collaboratore",
+      "feeRemoved": "Il compenso fisso è stato tolto mentre questa finestra era aperta, quindi non è stato salvato nulla. Chiudi la finestra e riaprila.",
+      "tooManyChanges": "Con quanto aggiunto nel frattempo il compenso supera le {max} variazioni. Togline qualcuna e salva di nuovo."
     },
     "assignments": {
       "title": "Sui contratti",
@@ -3469,7 +3474,8 @@
       "started": "Iniziata",
       "updated": "Aggiornata",
       "delete": "Elimina attività",
-      "deleteDescription": "\"{title}\" è rimossa dalla bacheca, dal cliente e dal calendario."
+      "deleteDescription": "\"{title}\" è rimossa dalla bacheca, dal cliente e dal calendario.",
+      "labelsOver": "Con quanto aggiunto nel frattempo le etichette sono {total} e il massimo è {max}. Togline qualcuna e salva di nuovo."
     }
   },
   "solutions": {
@@ -3563,7 +3569,8 @@
       "stackHint": "Scrivine una, poi premi Invio o virgola",
       "saveChanges": "Salva modifiche",
       "create": "Crea soluzione",
-      "nameTaken": "{client} ha già una soluzione chiamata \"{name}\"."
+      "nameTaken": "{client} ha già una soluzione chiamata \"{name}\".",
+      "stackOver": "Con quanto aggiunto nel frattempo le tecnologie sono {total} e il massimo è {max}. Togline qualcuna e salva di nuovo."
     }
   },
   "solutionPage": {
@@ -3706,11 +3713,12 @@
       "save": "Salva modello dati",
       "pickEnds": "Relazione {n}: scegli un'entità a ogni estremo",
       "rowEntity": "Entità {n}: {message}",
-      "rowRelation": "Relazione {n}: {message}"
+      "rowRelation": "Relazione {n}: {message}",
+      "changed": "Il modello dati è cambiato mentre questa pagina era aperta, quindi non è stato salvato nulla. Le tue modifiche sono applicate a quanto salvato: controllale e salva di nuovo."
     },
     "deleteStep": {
       "title": "Elimina passo",
-      "description": "\"{title}\" viene tolto dal percorso. Non si può annullare."
+      "description": "\"{title}\" ({month}) viene tolto dal percorso. Non si può annullare."
     },
     "deleteSolution": {
       "description": "\"{name}\" viene eliminata, con le sue nove sezioni e il suo modello dati. Non si può annullare.",
@@ -3738,7 +3746,12 @@
       "contractGone": "Contratto · non trovato",
       "opportunity": "Trattativa · {stage}",
       "opportunityGone": "Trattativa · non trovata",
-      "from": "Da {month}"
+      "from": "Da {month}",
+      "changed": "Il percorso è cambiato mentre questa finestra era aperta, quindi non è stato salvato nulla.",
+      "saveAgain": "Controlla e salva di nuovo.",
+      "confirmAgain": "Controlla e conferma di nuovo.",
+      "notMoved": "Nel frattempo il percorso è cambiato, quindi non è stato spostato nulla.",
+      "stepGone": "Nel frattempo questo passo è stato tolto, rinominato o modificato, quindi non è stato salvato nulla. Chiudi la finestra e controlla il percorso."
     },
     "state": {
       "done": "Fatto",
@@ -4343,5 +4356,10 @@
       "unfiled": "{n, plural, one {# voce} other {# voci}} sulla soluzione <link>{name}</link>, senza contratto.",
       "callKeepsNone": "Una chiamata non tiene un prossimo passo né un collegamento: svuotali o scegli un altro tipo."
     }
+  },
+  "lists": {
+    "unread": "Non è stato possibile rileggere i dati salvati, quindi non è stato salvato nulla. Ricarica la pagina.",
+    "gone": "Nel frattempo è stato eliminato, quindi non è stato salvato nulla.",
+    "changedRefused": "Nel frattempo è cambiato, quindi non è stato salvato nulla. {reason} Chiudi la finestra e riaprila per vederlo."
   }
 }

@@ -61,7 +61,7 @@ function open(
       invoices={o.invoices ?? []}
       timecards={o.timecards ?? []}
       isPending={o.isPending ?? false}
-      onReread={() => Promise.resolve([engagement])}
+      onReread={() => Promise.resolve({ engagements: [engagement], allocations: [], invoices: o.invoices ?? [], timecards: o.timecards ?? [] })}
       onSubmit={onSubmit}
       onCloseAutoFocus={o.onCloseAutoFocus}
     />,

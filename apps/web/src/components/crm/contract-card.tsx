@@ -20,7 +20,7 @@ import { useTranslations } from "next-intl"
 import { useId, useRef, useState, type RefObject } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
-import { AmendContractDialog } from "@/components/crm/amend-contract-dialog"
+import { AmendContractDialog, sameContract } from "@/components/crm/amend-contract-dialog"
 import { ContractMarginTable, MarginPill, type ContractMargin } from "@/components/crm/contract-margin"
 import { EngagementFormDialog } from "@/components/crm/engagement-form-dialog"
 import { ContractLink, toastContractCreated } from "@/components/entity-link"
@@ -58,6 +58,7 @@ import { eurCents } from "@/lib/invoices"
 import { MEETING_HEALTH, formatMeetingDate } from "@/lib/meetings"
 import { weekMonday } from "@/lib/timecards"
 import { say, sentenceCase, type Translator } from "@/lib/translate"
+import { isModuleOn } from "@/modules"
 
 import type { EngagementBurnDown } from "@/lib/engagement-burndown"
 import type { ContractUsage } from "@/lib/engagements"
@@ -130,8 +131,10 @@ export function useContractActions({
     else fallbackFocus?.current?.focus()
   }
   const shown = (action: ContractAction) => (asked?.status === "open" && asked.action === action ? asked.engagement : null)
-  // Close Contract opens the same dialog as Delete, in its Close mode.
-  const deletingEngagement = shown("delete") ?? shown("close")
+  // Close Contract opens the same dialog as Delete, in its Close mode. By id: as the list reads now.
+  const deletingEngagement = engagements.find((e) => e.id === (shown("delete") ?? shown("close"))?.id) ?? null
+  /** The contract a close found changed, so nothing was written. */
+  const [changedOnClose, setChangedOnClose] = useState<Engagement | null>(null)
   // By id: after a Remove the dialog stays open on the contract as it now reads.
   const amending = engagements.find((e) => e.id === shown("amend")?.id) ?? null
   // Only the dialogs read the hours (past a new end, the rate lock, a delete, a reprice); a page that
@@ -144,6 +147,7 @@ export function useContractActions({
     opener.current = from
     if (action === "edit" || action === "reopen") setEditingEngagement(engagement)
     const ask = ++asks.current
+    setChangedOnClose(null)
     const settle = (status: "open" | "failed") => setAsked((cur) => (cur?.ask === ask ? { ...cur, status } : cur))
     setAsked({ action, engagement, ask, status: "loading" })
     Promise.all([
@@ -177,6 +181,8 @@ export function useContractActions({
       ) / 100
     : 0
   const closing = !!deletingEngagement?.isActive && (deletingHours > 0 || asked?.action === "close")
+  // Chat closed it under Close Contract: asked to close never turns into Delete. Not while our own close lands.
+  const closedMeanwhile = asked?.action === "close" && !!deletingEngagement && !deletingEngagement.isActive && !updateEngagement.isPending
   // Entries on no solution go with the contract (lib/journal-threads).
   const onlyHere = journal.filter((e) => e.engagementId === deletingEngagement?.id && !e.solutionId).length
   const hoursSentence = deletingEngagement
@@ -192,6 +198,10 @@ export function useContractActions({
         : contractEndDate(deletingEngagement)
   // Refused, as Edit and update_engagement refuse it: closing today must not strand a later amendment.
   const closeError = closing ? endBeforeAmendmentError(deletingEngagement, lastDay?.slice(0, 7) ?? null, "app", t) : null
+  // Said once the contract on screen is the one the read found; "confirm again" only with a button to confirm.
+  const closeAgain = changedOnClose && deletingEngagement && sameContract(changedOnClose, deletingEngagement)
+    ? [t("amend.changed"), ...(closing && !closeError ? [t("contractCard.closeAgain")] : [])].join(" ")
+    : null
   const lateHours =
     deletingEngagement && deletingHours > 0 ? timecardsAfterEnd(timecards, deletingEngagement.id, lastDay ?? "") : []
   const lateTotal = Math.round(lateHours.reduce((h, c) => h + c.hours, 0) * 100) / 100
@@ -262,10 +272,25 @@ export function useContractActions({
         timecards={timecards}
         isPending={updateEngagement.isPending}
         onReread={async () => {
-          const stored = await getBackend().db.getEngagements(userId!).catch(() => [])
-          // A refused read is an empty list: the page keeps what it has.
-          if (stored.length > 0) queryClient.setQueryData(["engagements", userId], stored)
-          return stored
+          const { db } = getBackend()
+          const read = await Promise.all([
+            db.getEngagements(userId!),
+            db.getAllocations(userId!),
+            isModuleOn("accounting") ? db.getInvoices(userId!) : [],
+            db.getTimecards(userId!),
+          ]).catch(() => null)
+          if (!read) return null
+          const [contracts, plan, billed, hours] = read
+          // A refused read is an empty list: one the page holds rows of was not read. So it says "couldn't be
+          // read" even when chat deleted the last row: taking an empty list for real would hide "already
+          // invoiced". Reloading, as the sentence asks, clears it.
+          const refused = !contracts.length || (allocations.length && !plan.length) || (invoices.length && !billed.length) || (timecards.length && !hours.length)
+          if (refused) return null
+          queryClient.setQueryData(["engagements", userId], contracts)
+          queryClient.setQueryData(["allocations", userId], plan)
+          if (isModuleOn("accounting")) queryClient.setQueryData(["invoices", userId], billed)
+          queryClient.setQueryData(["timecards", userId], hours)
+          return { engagements: contracts, allocations: plan, invoices: billed, timecards: hours }
         }}
         onSubmit={(input, onSuccess) => amending && updateEngagement.mutate({ id: amending.id, input }, { onSuccess })}
       />
@@ -273,11 +298,17 @@ export function useContractActions({
       {/* Opens once the hours are in: never offer Delete on data that has not loaded. */}
       <ConfirmDeleteDialog
         open={!!deletingEngagement}
-        onOpenChange={(open) => !open && setAsked(null)}
+        onOpenChange={(open) => {
+          if (open) return
+          asks.current++
+          setAsked(null)
+        }}
         onCloseAutoFocus={restoreFocus}
-        title={closing ? t("contractCard.close") : t("contractCard.deleteContract")}
+        title={closing || closedMeanwhile ? t("contractCard.close") : t("contractCard.deleteContract")}
         description={
-          deletingHours === 0 && !closing
+          closedMeanwhile ? <span role="alert">{t("contractCard.closedMeanwhile")}</span> : <>
+          {closeAgain && <span role="alert">{closeAgain} </span>}
+          {deletingHours === 0 && !closing
             ? [t("contractCard.delete.leaves"), ...(onlyHere > 0 ? [t("contractCard.delete.journal", { n: onlyHere })] : [])].join(" ")
             // Asked to close: nothing about deleting. A Delete turned into a Close says why.
             : asked?.action === "close"
@@ -286,13 +317,14 @@ export function useContractActions({
               ? `${hoursSentence} ${closeError}`
             : closing
               ? t("contractCard.delete.closeIt", { sentence: hoursSentence, leftover: leftoverSentence })
-              : t("contractCard.delete.closedAlready", { sentence: hoursSentence, leftover: leftoverSentence })
+              : t("contractCard.delete.closedAlready", { sentence: hoursSentence, leftover: leftoverSentence })}
+          </>
         }
         isPending={deleteEngagement.isPending || updateEngagement.isPending}
         confirmLabel={closing ? t("contractCard.close") : undefined}
         pendingLabel={closing ? t("contractCard.closing") : undefined}
         onConfirm={
-          !deletingEngagement ? undefined
+          !deletingEngagement || closedMeanwhile ? undefined
           : deletingHours === 0 && !closing ? () =>
               deleteEngagement.mutate(deletingEngagement.id, {
                 onSuccess: () => {
@@ -303,15 +335,29 @@ export function useContractActions({
                 // dialog, so fetch them again and reopen it, as Close.
                 onError: () => ask("delete", deletingEngagement, opener.current),
               })
-          : closing && !closeError ? () =>
-              // The same close as update_engagement, so the page and chat end a contract alike.
+          : closing && !closeError ? (event) => {
+              // Stays open until the read says the contract is the one shown.
+              event.preventDefault()
+              const at = asks.current
+              let found: Engagement | null = null
+              setChangedOnClose(null)
               updateEngagement.mutate(
                 {
                   id: deletingEngagement.id,
-                  input: { isActive: false, ...endFields(closingEndDate(deletingEngagement, isoDate(new Date()))) },
+                  input: (stored) => {
+                    // Cancelled while it read.
+                    if (asks.current !== at) return null
+                    if (!sameContract(deletingEngagement, stored)) {
+                      found = stored
+                      return null
+                    }
+                    // The same close as update_engagement, so the page and chat end a contract alike.
+                    return { isActive: false, ...endFields(closingEndDate(stored, isoDate(new Date()))) }
+                  },
                 },
-                { onSuccess: () => setAsked(null) },
+                { onSuccess: (written) => (written ? setAsked(null) : setChangedOnClose(found)) },
               )
+            }
           : undefined
         }
       />
