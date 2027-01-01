@@ -1,6 +1,6 @@
 "use client"
 
-import { onlyChanged } from "@alter-ego/kernel/changes"
+import { onlyChanged, same } from "@alter-ego/kernel/changes"
 import { eurShort } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate, parseYearMonth } from "@alter-ego/kernel/dates"
 import { SegmentedButtons } from "@alter-ego/ui/page/segmented-buttons"
@@ -22,36 +22,29 @@ import { cn } from "@alter-ego/ui/utils"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { addMonths, differenceInCalendarMonths, format, parseISO } from "date-fns"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useMemo } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { type Resolver, useForm, useWatch } from "react-hook-form"
-import { type z } from "zod"
 
 import { ClientCombobox } from "@/components/crm/client-combobox"
 import { useAsOpened } from "@/hooks/use-as-opened"
+import { type ContractValues as FormValues, editRefusal, fieldsOf, leftAfter, leftKey, refuses } from "@/lib/contract-edit"
 import { repriceWarnings } from "@/lib/contract-page"
 import { useCrmMessages } from "@/lib/crm-messages"
 import {
-  allocationsAfterEnd,
   closingEndDate,
   contractDays,
-  contractUnit,
   contractEndDate,
   endBeforeAmendmentError,
   endFields,
   fromContractUnit,
   inContractUnit,
   rateSteps,
-  timecardsAfterEnd,
   toContractUnit,
-  uncappedError,
   unitNoun,
 } from "@/lib/engagements"
-import { type createEngagementSchema, engagementSchemas } from "@/types/schemas"
+import { engagementSchemas } from "@/types/schemas"
 
 import type { Allocation, Client, Engagement, Timecard } from "@/types"
-
-// isActive exists on edit only: a new contract is always active.
-type FormValues = z.infer<typeof createEngagementSchema> & { isActive?: boolean }
 
 /**
  * What the form holds and shows is in the contract's unit (€/h and hours on an hourly one);
@@ -80,22 +73,8 @@ const EMPTY: FormValues = {
   notes: null,
 }
 
-/** A stored contract as the form holds it, before it is shown in the contract's unit. */
-const fieldsOf = (e: Engagement): FormValues => ({
-  clientId: e.clientId,
-  name: e.name,
-  opportunityId: e.opportunityId,
-  unit: contractUnit(e),
-  dailyRate: e.dailyRate,
-  vatApplicable: e.vatApplicable,
-  contractedDays: e.contractedDays,
-  defaultDaysPerMonth: e.defaultDaysPerMonth,
-  startMonth: e.startMonth,
-  endMonth: e.endMonth,
-  endDate: e.endDate,
-  isActive: e.isActive,
-  notes: e.notes,
-})
+/** `stillOpen` is asked once everything is read: a window closed meanwhile writes nothing. */
+export type SaveEdit = (stored: Engagement, stillOpen: () => boolean) => Promise<Partial<FormValues> | null>
 
 interface Props {
   open: boolean
@@ -111,8 +90,13 @@ interface Props {
   reopen?: boolean
   clients: Client[]
   onCreateClient: (name: string) => Promise<string>
-  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
-  onSubmit: (values: FormValues, changed: Partial<FormValues>) => void
+  /**
+   * `changed`: what an edit writes, only the fields that differ from those the dialog opened with.
+   * `save` is that write checked on the contract as it is stored at this moment: what to write, or null.
+   */
+  onSubmit: (values: FormValues, changed: Partial<FormValues>, save?: SaveEdit) => void
+  /** Reads the hours and the plan again, for an edit that is checked on them; throws when one is refused. */
+  onReread?: (want: { hours: boolean; plan: boolean }) => Promise<{ timecards: Timecard[]; allocations: Allocation[] }>
   isPending: boolean
   /** No DialogTrigger: the caller puts focus back on the button that opened it. */
   onCloseAutoFocus?: (event: Event) => void
@@ -129,13 +113,22 @@ export function EngagementFormDialog({
   clients,
   onCreateClient,
   onSubmit,
+  onReread,
   isPending,
   onCloseAutoFocus,
 }: Props) {
   const t = useTranslations()
   const messages = useCrmMessages()
   const schemas = useMemo(() => engagementSchemas(messages), [messages])
-  const engagement = useAsOpened(open, current)
+  const asOpened = useAsOpened(open, current)
+  // A save that wrote nothing moves the window onto the contract as stored; the form keeps what was typed.
+  const [moved, setMoved] = useState<{ from: Engagement; to: Engagement } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  if (!open && (moved || notice)) {
+    setMoved(null)
+    setNotice(null)
+  }
+  const engagement = moved && moved.from === asOpened ? moved.to : asOpened
   const isEditing = !!engagement
   const unitLabelId = useId()
   const isConversion = !isEditing && !!prefill?.opportunityId
@@ -161,10 +154,8 @@ export function EngagementFormDialog({
   // Closing a contract that has not started leaves it with no end: any month would bill.
   const notStarted = !!startMonth && startMonth > today.slice(0, 7)
   const end = contractEndDate({ endMonth: endMonth ?? null, endDate: endDate ?? null })
-  const afterEnd = engagement && endMonth ? allocationsAfterEnd(allocations, engagement.id, endMonth) : []
-  // Closed with no end, the contract takes no hours at all: every one it holds is late ("" is before any day).
-  const hoursAfterEnd =
-    engagement && (end || !isActive) ? timecardsAfterEnd(timecards, engagement.id, end ?? "") : []
+  const left = engagement ? leftAfter(engagement.id, end, !isActive, timecards, allocations) : { hours: [], days: [] }
+  const { days: afterEnd, hours: hoursAfterEnd } = left
 
   // Owner decision (2026-10-07), as update_engagement: once hours exist the signed rate is what
   // invoiced months were priced at, so a new one is an amendment from a month on.
@@ -190,30 +181,86 @@ export function EngagementFormDialog({
       )
     : []
 
+  /** The stored contract as the form compares with it: one the schema refuses is compared as it is. */
+  function openingOf(e: Engagement): FormValues {
+    const opening = toStored(toShown(fieldsOf(e)))
+    return (schemas.update.safeParse(opening).data ?? opening) as FormValues
+  }
+
+  /** What the form is filled with for a contract: Reopen opens it with Active on and no end. */
+  const filled = (e: Engagement) => toShown({ ...fieldsOf(e), ...(reopen && { isActive: true, ...endFields(null) }) })
+
+  /**
+   * Moves the window onto `stored`: a field left alone takes what it holds now, one typed here stays, and
+   * what refuses the edit shows under its field. An end the Active switch wrote is worked out again.
+   */
+  async function showStored(
+    stored: Engagement,
+    input: FormValues,
+    why: ReturnType<typeof editRefusal>,
+  ) {
+    const typed = onlyChanged(openingOf(engagement!), input)
+    const shown = form.getValues()
+    const switched = typed.isActive === false && same(shown.endDate ?? null, endOn(false).endDate)
+    // A locked rate shows the signed one, whatever was typed.
+    if (why.rateLocked) delete typed.dailyRate
+    setMoved({ from: asOpened!, to: stored })
+    // Reset, then typed over: the defaults stay the stored values, which the repricing warnings compare with.
+    form.reset(filled(stored))
+    for (const key of Object.keys(typed) as (keyof FormValues)[]) form.setValue(key, shown[key])
+    if (switched) setEnd(endOn(false, stored))
+    await form.trigger()
+    if (why.uncapped) form.setError("contractedDays", { message: why.uncapped })
+  }
+
+  function saveOnStored(input: FormValues, changed: Partial<FormValues>): SaveEdit {
+    const base = engagement!
+    // endMonth is there whenever any of the three is (onlyChanged's group).
+    const endTyped = "endMonth" in changed
+    const lastDayOf = (v: FormValues) => contractEndDate({ endMonth: v.endMonth ?? null, endDate: v.endDate ?? null })
+    const leftBy = (v: FormValues, hours: Timecard[], plan: Allocation[]) =>
+      leftKey(leftAfter(base.id, lastDayOf(v), v.isActive === false, hours, plan))
+    const three = (v: Partial<FormValues>) => [v.endMonth ?? null, v.endDate ?? null, v.isActive]
+
+    return async (stored, stillOpen) => {
+      const read = await onReread!({ hours: endTyped || changed.dailyRate !== undefined, plan: endTyped })
+      if (!stillOpen()) return null
+      const now = fieldsOf(stored)
+      const next = { ...now, ...changed }
+      const why = editRefusal(stored, changed, read.timecards, messages, t)
+      // Someone else's end or close, which this edit would take back without having shown it.
+      const overwrites = endTyped && !same(three(now), three(fieldsOf(base))) && !same(three(now), three(next))
+      const leftChanged = endTyped && leftBy(next, timecards, allocations) !== leftBy(next, read.timecards, read.allocations)
+      // The client goes on every save, since saving again is what finishes a journal move that failed
+      // (updateEngagement). Left alone, it is the contract's client as it is now, never the one opened with.
+      if (!refuses(why) && !overwrites && !leftChanged) return { ...changed, clientId: changed.clientId ?? stored.clientId }
+
+      await showStored(stored, input, why)
+      const otherwise = !!(why.uncapped || why.stranded || why.invalid)
+      const what = why.rateLocked
+        ? t("contractForm.rateLockedMeanwhile")
+        : otherwise || overwrites
+          ? t("amend.changed")
+          : t("contractForm.lateChanged")
+      setNotice(otherwise ? what : `${what} ${t("solutionPage.road.saveAgain")}`)
+      return null
+    }
+  }
+
   function submit(values: FormValues) {
-    // Added days need a budget to add to, as update_engagement says.
-    const uncapped = engagement && values.contractedDays === null ? uncappedError(engagement, null, "app", t) : null
-    if (uncapped) {
-      form.setError("contractedDays", { message: uncapped })
-      return
-    }
-    if (endsBeforeError) {
-      form.setFocus("endDate")
-      return
-    }
+    setNotice(null)
     // Locked, the field shows the signed rate whatever was typed before hours arrived: that is what is sent.
     const input = rateLocked && engagement ? { ...values, dailyRate: engagement.dailyRate } : values
     if (!engagement) return onSubmit(input, input)
     // Compared with the stored contract, not with the form's opening values: Reopen opens already changed.
     // A stored contract the schema refuses is compared as it is: what was corrected must still be written.
-    const opening = toStored(toShown(fieldsOf(engagement)))
-    const before = (schemas.update.safeParse(opening).data ?? opening) as FormValues
     // Contradiction: closed with an end to come, or open past a closed one. The start travels alone.
-    const changed = onlyChanged(before, input, [["endMonth", "endDate", "isActive"]])
+    const changed = onlyChanged(openingOf(engagement), input, [["endMonth", "endDate", "isActive"]])
     if (rateLocked) delete changed.dailyRate
-    // The client goes on every save, since saving again is what finishes a journal move that failed
-    // (updateEngagement). Left alone, it is the contract's client as it is now, never the one opened with.
-    onSubmit(input, { ...changed, clientId: changed.clientId ?? current?.clientId ?? input.clientId })
+    const why = editRefusal(engagement, changed, timecards, messages, t)
+    if (why.uncapped) return form.setError("contractedDays", { message: why.uncapped })
+    if (why.stranded) return form.setFocus("endDate")
+    onSubmit(input, { ...changed, clientId: changed.clientId ?? current?.clientId ?? input.clientId }, saveOnStored(input, changed))
   }
 
   function setEnd(fields: Pick<Engagement, "endMonth" | "endDate">) {
@@ -224,27 +271,33 @@ export function EngagementFormDialog({
   // Switching back to how the contract was when the dialog opened restores its end,
   // so off-and-on cannot wipe a planned end. A real change computes one: closing ends
   // today, never moves an end already past (closingEndDate), and reopening clears it.
-  function endOn(on: boolean): Pick<Engagement, "endMonth" | "endDate"> {
-    if (!engagement || on === engagement.isActive) {
-      return { endMonth: engagement?.endMonth ?? null, endDate: engagement?.endDate ?? null }
+  function endOn(on: boolean, of = engagement): Pick<Engagement, "endMonth" | "endDate"> {
+    if (!of || on === of.isActive) {
+      return { endMonth: of?.endMonth ?? null, endDate: of?.endDate ?? null }
     }
     if (on) return endFields(null)
     return endFields(
-      closingEndDate({ startMonth: startMonth ?? null, endMonth: engagement.endMonth, endDate: engagement.endDate }, today),
+      closingEndDate({ startMonth: startMonth ?? null, endMonth: of.endMonth, endDate: of.endDate }, today),
     )
   }
 
+  // On the contract as opened: a newer one taken by a save keeps what was typed (showStored).
   useEffect(() => {
     if (!open) return
     form.reset(
       toShown(
-        engagement
-          ? { ...fieldsOf(engagement), ...(reopen && { isActive: true, ...endFields(null) }) }
+        asOpened
+          ? { ...fieldsOf(asOpened), ...(reopen && { isActive: true, ...endFields(null) }) }
           : // This month unless prefilled: a contract with no start plans days in past months.
             { ...EMPTY, startMonth: format(new Date(), "yyyy-MM"), ...prefill, unit: prefill?.unit ?? "day" },
       ),
     )
-  }, [open, engagement, prefill, reopen, form])
+  }, [open, asOpened, prefill, reopen, form])
+
+  // A message about the last click does not outlive the next change.
+  useEffect(() => {
+    return form.subscribe({ formState: { values: true }, callback: () => setNotice(null) })
+  }, [form])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -262,7 +315,7 @@ export function EngagementFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(submit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(submit, () => setNotice(null))} className="space-y-4">
             <FormField
               control={form.control}
               name="clientId"
@@ -562,6 +615,12 @@ export function EngagementFormDialog({
                   <li key={w}>{w}</li>
                 ))}
               </ul>
+            )}
+
+            {notice && (
+              <p role="alert" className="text-sm text-destructive">
+                {notice}
+              </p>
             )}
 
             <DialogFooter>

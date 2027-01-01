@@ -51,7 +51,7 @@ export function createMutationHook<TInput, TResult = unknown>(
  *
  * `reader` lets the input be a function of the stored record, for what is saved whole (a list) or only
  * on what was shown: the list is read again past the cache, the record handed over, and what comes back
- * is written. `null` writes nothing. A failed or empty read (a refused one is an empty list) and a
+ * (or what it resolves to, if it reads more first) is written. `null` writes nothing. A failed or empty read (a refused one is an empty list) and a
  * record that is gone throw, so nothing is written. Resolves to whether it wrote.
  */
 export function createUpdateHook<TInput, TItem extends { id: string } = never>(
@@ -64,7 +64,7 @@ export function createUpdateHook<TInput, TItem extends { id: string } = never>(
     const queryClient = useQueryClient()
     const t = useTranslations()
     return useMutation({
-      mutationFn: async ({ id, input }: { id: string; input: TInput | ((stored: TItem) => TInput | null) }) => {
+      mutationFn: async ({ id, input }: { id: string; input: TInput | ((stored: TItem) => TInput | null | Promise<TInput | null>) }) => {
         let write = input as TInput | null
         if (typeof input === "function") {
           const list = await reader!(userId!).catch((): TItem[] => [])
@@ -73,7 +73,7 @@ export function createUpdateHook<TInput, TItem extends { id: string } = never>(
           queryClient.setQueryData([...key, userId], list)
           const stored = list.find((item) => item.id === id)
           if (!stored) throw new Error(t("lists.gone"))
-          write = (input as (stored: TItem) => TInput | null)(stored)
+          write = await (input as (stored: TItem) => TInput | null | Promise<TInput | null>)(stored)
         }
         if (write === null) return false
         await mutator(userId!, id, write)

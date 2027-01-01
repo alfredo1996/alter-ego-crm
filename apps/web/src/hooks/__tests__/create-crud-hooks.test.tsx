@@ -75,6 +75,19 @@ describe("createUpdateHook with an input worked out from the stored record", () 
     expect(client.getQueryData(["items", "u1"])).toEqual([{ id: "x", tags: ["chat"] }])
   })
 
+  it("awaits a function that reads more before it answers", async () => {
+    const { write, run } = setup(stored)
+    expect(await run(async (item) => ({ tags: [...item.tags, "later"] }))).toBe(true)
+    expect(write).toHaveBeenCalledWith("u1", "x", { tags: ["chat", "later"] })
+  })
+
+  it("writes nothing when that function rejects or answers null later", async () => {
+    const { write, run } = setup(stored)
+    expect(await run(async () => Promise.reject(new Error("unread")))).toBe("unread")
+    expect(await run(async () => null)).toBe(false)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it("writes nothing when the function answers null", async () => {
     const { write, run } = setup(stored)
     expect(await run(() => null)).toBe(false)
