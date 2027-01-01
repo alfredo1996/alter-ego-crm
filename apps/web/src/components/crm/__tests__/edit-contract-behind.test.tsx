@@ -224,9 +224,9 @@ describe("Edit Contract, changed in chat while its window is open", () => {
   })
 
   it.each([
-    ["typing an end over a close made meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, ...ends("2026-09-30") }, "It is now closed, its last day 30 Sep 2026.", { isActive: true, ...ends("2027-05-31") }],
+    ["typing an end over a close made meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, ...ends("2026-09-30") }, "It is now closed, its last day 30 Sep 2026.", { isActive: false, ...ends("2027-05-31") }],
     ["switching Active off over an earlier end set meanwhile", (d: HTMLElement) => fireEvent.click(active(d)), ends("2026-09-30"), "It now ends on 30 Sep 2026.", { isActive: false, ...ends("2026-09-30") }],
-    ["typing an end over a close with no last day", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, endMonth: null, endDate: null }, "It is now closed, with no last day.", { isActive: true, ...ends("2027-05-31") }],
+    ["typing an end over a close with no last day", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, endMonth: null, endDate: null }, "It is now closed, with no last day.", { isActive: false, ...ends("2027-05-31") }],
     ["typing an end over one removed meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { endMonth: null, endDate: null }, "It now has no end.", { isActive: true, ...ends("2027-05-31") }],
   ])("asks again when %s", async (_, typed, theirs, now, second) => {
     const dialog = await edit()
@@ -236,6 +236,8 @@ describe("Edit Contract, changed in chat while its window is open", () => {
     save(dialog)
     await alertSays(dialog, `${CHANGED} ${now} ${AGAIN}`)
     expect(write).not.toHaveBeenCalled()
+    // What the second save writes is on screen first: a typed end alone never reopens what chat closed.
+    expect(active(dialog).getAttribute("aria-checked")).toBe(String(second.isActive))
     save(dialog)
     await closed()
     expect(await stored()).toMatchObject(second)

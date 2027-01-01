@@ -206,14 +206,18 @@ export function EngagementFormDialog({
    */
   async function showStored(stored: Engagement, changed: Partial<FormValues>, why: ReturnType<typeof editRefusal>) {
     const shown = form.getValues()
+    // It goes along with a typed end (onlyChanged's group), which is not a wish to reopen what chat closed.
+    const activeTouched = shown.isActive !== engagement!.isActive
     setMoved({ from: asOpened!, to: stored })
     // Reset, then typed over: the defaults stay the stored values, which the repricing warnings compare with.
     form.reset(toShown(fieldsOf(stored)), { keepIsSubmitted: true })
     for (const key of Object.keys(changed) as (keyof FormValues)[]) {
       // A locked rate shows the signed one, whatever was typed.
-      if (!(key === "dailyRate" && why.rateLocked)) form.setValue(key, shown[key])
+      if (key === "dailyRate" && why.rateLocked) continue
+      if (key === "isActive" && !activeTouched) continue
+      form.setValue(key, shown[key])
     }
-    // The end and Active are changed together or not at all (onlyChanged's group).
+    // An end nobody typed came from the switch or Reopen: worked out again on the stored contract.
     if ("endMonth" in changed && !typedEnd.current) setEnd(endOn(shown.isActive!, stored, form.getValues("startMonth")))
     const valid = await form.trigger()
     if (why.uncapped) form.setError("contractedDays", { message: why.uncapped })
