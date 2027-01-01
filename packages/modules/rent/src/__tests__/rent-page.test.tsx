@@ -720,6 +720,62 @@ describe("the Rent page", () => {
       expect(await stored()).toEqual(expected)
     })
 
+    // A field left alone never overwrites what was written meanwhile: September opens at 1,100 with no note.
+    const CHAT = { amount: 900, note: "By chat" }
+    const type = (month: HTMLElement, label: string, value: string) => value && fireEvent.change(within(month).getByLabelText(label), { target: { value } })
+    const saveMonth = (month: HTMLElement) => fireEvent.click(within(month).getByRole("button", { name: "Save" }))
+
+    it.each([
+      ["nothing typed", "", "", CHAT],
+      ["only the note typed", "", "Paid late", { amount: 900, note: "Paid late" }],
+      ["only the amount typed", "950", "", { amount: 950, note: "By chat" }],
+    ])("a Save over a month chat rewrote, %s, keeps what was left alone", async (_label, amount, note, expected) => {
+      const l = await marcoAgreed()
+      const month = await september()
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-09": CHAT } })
+      type(month, "For This Month", amount)
+      type(month, "Note", note)
+      saveMonth(month)
+      await closed()
+      expect((await stored())["2026-09"]).toEqual(expected)
+    })
+
+    it("a Save with nothing changed neither reads nor writes", async () => {
+      // Wrapped before marcoAgreed renders: the page holds a copy of `db`.
+      const read = vi.spyOn(db, "getLeases")
+      const write = vi.spyOn(db, "updateLease")
+      await marcoAgreed()
+      const month = await september()
+      read.mockClear()
+      write.mockClear()
+      saveMonth(month)
+      await closed()
+      expect(read).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+    })
+
+    it("a new amount for a month chat agreed meanwhile keeps chat's note", async () => {
+      const l = await marco()
+      show()
+      fireEvent.click(await cell("October"))
+      const month = await screen.findByRole("dialog", { name: "October 2026" })
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-10": CHAT } })
+      type(month, "For This Month", "700")
+      saveMonth(month)
+      await closed()
+      expect(await stored()).toEqual({ "2026-10": { amount: 700, note: "By chat" } })
+    })
+
+    it("a note alone for a month no longer agreed writes nothing, and says so", async () => {
+      const l = await marcoAgreed()
+      const month = await september()
+      await db.updateLease(U, l.id, { agreedMonths: {} })
+      type(month, "Note", "Paid late")
+      saveMonth(month)
+      expect(await within(month).findByRole("alert")).toHaveTextContent("September 2026 no longer has an agreed amount, so nothing was saved. Reload the page.")
+      expect(await stored()).toEqual({})
+    })
+
     it("Edit Lease removes its month and keeps the one chat agreed meanwhile", async () => {
       const l = await marcoAgreed()
       fireEvent.click(await screen.findByRole("button", { name: /^Edit lease/ }))
@@ -736,8 +792,8 @@ describe("the Rent page", () => {
     const full = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`${2028 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, DEC]))
     it.each([
       ["the lease is gone", "gone", "This lease no longer exists, so nothing was saved."],
-      ["the read comes back empty", "empty", "The lease could not be read again, so nothing was saved. Try again."],
-      ["the read fails", "fails", "The lease could not be read again, so nothing was saved. Try again."],
+      ["the read comes back empty", "empty", "The lease could not be read again, so nothing was saved. Reload the page."],
+      ["the read fails", "fails", "The lease could not be read again, so nothing was saved. Reload the page."],
       ["the tenancy has ended", "ended", "This lease no longer runs in October 2026, so nothing was saved."],
       ["24 months are agreed already", "full", "Too many agreed months"],
     ])("a month's Save writes nothing when %s, and says so", async (_label, how, said) => {

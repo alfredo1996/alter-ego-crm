@@ -70,7 +70,7 @@ interface Props {
   invoices: Invoice[]
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
   isPending: boolean
-  /** The contracts as stored now, past the cache, handed to \`engagements\` too; empty when the read fails. */
+  /** The contracts as stored now, past the cache, handed to `engagements` too; empty when the read fails. */
   onReread: () => Promise<Engagement[]>
   /** One updateEngagement with amendContract's changes; onSuccess after it lands. */
   onSubmit: (changes: UpdateEngagementInput, onSuccess: () => void) => void
@@ -499,13 +499,16 @@ function AmendForm({
           setRemoving(null)
           setStopped(null)
         }}
-        title={refused && removing ? t("amend.cantRemove", { month: mon(removing.from) }) : t("amend.removeTitle")}
+        // A row already gone has nothing it "can't" remove yet.
+        title={refused && row ? t("amend.cantRemove", { month: mon(row.from) }) : t("amend.removeTitle")}
+        // What changed under the open confirm is an alert of its own: the whole description is not read out again.
         description={
-          !row || !afterRemoval
-            ? (refused ?? "")
-            : [
-                notice,
-                again ? t("amend.removeAgain") : null,
+          !row || !afterRemoval ? (
+            <span role="alert">{refused}</span>
+          ) : (
+            <>
+              {notice && <span role="alert">{[notice, again ? t("amend.removeAgain") : null].filter(Boolean).join(" ")}</span>}{" "}
+              {[
                 t("amend.remove.removes", { month: mon(row.from), terms: amendmentTerms(row, unit, t) }),
                 row.dailyRate !== null
                   ? t("amend.remove.rate", { month: mon(row.from), rate: rateIn(rateAt(afterRemoval, row.from), unit) })
@@ -515,7 +518,9 @@ function AmendForm({
                 ...(removalEffects?.warnings ?? []),
               ]
                 .filter(Boolean)
-                .join(" ")
+                .join(" ")}
+            </>
+          )
         }
         isPending={busy}
         confirmLabel={t("amend.removeTitle")}

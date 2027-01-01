@@ -41,8 +41,10 @@ export function CellDialog({ open, onOpenChange, ...rest }: Props) {
 function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, onOpenPayment, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
   const t = useTranslations("rent")
-  const [amount, setAmount] = useState(cell.agreed ? String(cell.agreed.amount) : "")
-  const [note, setNote] = useState(cell.agreed?.note ?? "")
+  // What the window opened with: only what differs from it is written, over what is stored by then.
+  const [opened] = useState(() => ({ amount: cell.agreed ? String(cell.agreed.amount) : "", note: cell.agreed?.note ?? "" }))
+  const [amount, setAmount] = useState(opened.amount)
+  const [note, setNote] = useState(opened.note)
   const [problem, setProblem] = useState<string | null>(null)
   const { busy, error, run } = useSubmit(onClose)
   const standard = Math.round((lease.rent + (lease.contribution ?? 0)) * 100) / 100
@@ -50,10 +52,14 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
   const save = (ev: React.FormEvent) => {
     ev.preventDefault()
     const value = toAmount(amount)
-    if (value === undefined) return void run(() => (cell.agreed ? onSaveAgreed({ [month]: null }) : Promise.resolve()))
+    if (value === undefined) return void run(() => (opened.amount ? onSaveAgreed({ [month]: null }) : Promise.resolve()))
     if (!(value >= 0)) return setProblem(t("cell.negative"))
     setProblem(null)
-    void run(() => onSaveAgreed({ [month]: { amount: value, note: note.trim() } }))
+    const edit = {
+      ...(value !== toAmount(opened.amount) && { amount: value }),
+      ...(note.trim() !== opened.note.trim() && { note: note.trim() }),
+    }
+    void run(() => (Object.keys(edit).length > 0 ? onSaveAgreed({ [month]: edit }) : Promise.resolve()))
   }
   const remove = () => void run(() => onSaveAgreed({ [month]: null }))
 

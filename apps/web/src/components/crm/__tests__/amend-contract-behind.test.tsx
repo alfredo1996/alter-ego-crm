@@ -150,7 +150,7 @@ describe("Amend Contract while chat writes the same contract", () => {
     vi.spyOn(db(), "getEngagements").mockImplementation(answer)
     const write = vi.spyOn(db(), "updateEngagement")
     save(dialog)
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The contract couldn't be read again, so nothing was saved. Try again in a moment.")
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The contract couldn't be read again, so nothing was saved. Reload the page.")
     expect(write).not.toHaveBeenCalled()
   })
 
@@ -177,7 +177,50 @@ describe("Amend Contract while chat writes the same contract", () => {
     await waitFor(() => expect(confirm).toHaveTextContent("The Dec 2026 amendment has already been removed."))
     expect(confirm).not.toHaveTextContent("confirm again")
     expect(within(confirm).queryByRole("button", { name: "Remove Amendment" })).not.toBeInTheDocument()
+    expect(confirm).toHaveAccessibleName("Remove Amendment")
+    expect(within(confirm).getByRole("alert")).toHaveTextContent("The Dec 2026 amendment has already been removed.")
+    await waitFor(() => expect(within(confirm).getByRole("button", { name: "OK" })).toHaveFocus())
     expect(write).not.toHaveBeenCalled()
+  })
+
+  it("words the confirm from the amendment as stored now, announcing only that it changed", async () => {
+    const dialog = await openAmend()
+    const confirm = await askRemoval(dialog)
+    await chat({ amendments: [amendment("2026-12", 780)] })
+    confirmRemoval(confirm)
+    await waitFor(() => expect(confirm).toHaveTextContent("Removes the Dec 2026 amendment: €780/day."))
+    expect(within(confirm).getByRole("alert").textContent).toBe(`${CHANGED} Check what removing does now, then confirm again.`)
+  })
+
+  it("while it reads: buttons off, Escape keeps the confirm, a closed window writes nothing", async () => {
+    let dialog = await openAmend()
+    const real = db().getEngagements.bind(db())
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    const read = vi.spyOn(db(), "getEngagements").mockImplementation(async (u) => (await held, real(u)))
+    const write = vi.spyOn(db(), "updateEngagement")
+    rateFrom(dialog, "2027-01", "800")
+    save(dialog)
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Saving…" })).toBeDisabled())
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await closed()
+    release()
+    await held
+    await new Promise((done) => setTimeout(done, 20))
+    expect(write).not.toHaveBeenCalled()
+
+    let answer = () => {}
+    const again = new Promise<void>((done) => (answer = done))
+    read.mockImplementation(async (u) => (await again, real(u)))
+    fireEvent.click(screen.getByRole("button", { name: "Amend Contract" }))
+    dialog = await screen.findByRole("dialog", { name: "Amend Contract" })
+    const confirm = await askRemoval(dialog)
+    confirmRemoval(confirm)
+    await waitFor(() => expect(within(confirm).getByRole("button", { name: "Removing…" })).toBeDisabled())
+    fireEvent.keyDown(confirm, { key: "Escape" })
+    expect(confirm).toBeInTheDocument()
+    answer()
+    await waitFor(async () => expect(await months()).toEqual([]))
   })
 
   it("takes one click each for a removal and a new amendment in the same window", async () => {

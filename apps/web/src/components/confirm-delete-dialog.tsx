@@ -11,6 +11,7 @@ import {
   AlertDialogTitle,
 } from "@alter-ego/ui/ui/alert-dialog"
 import { useTranslations } from "next-intl"
+import { useEffect, useRef } from "react"
 
 interface ConfirmDeleteDialogProps {
   open: boolean
@@ -42,6 +43,12 @@ export function ConfirmDeleteDialog({
   onCloseAutoFocus,
 }: ConfirmDeleteDialogProps) {
   const t = useTranslations("confirmDelete")
+  // The confirm button can go while the dialog is open: focus moves to the one that is left.
+  const cancel = useRef<HTMLButtonElement>(null)
+  const onlyExplains = !onConfirm && !isPending
+  useEffect(() => {
+    if (open && onlyExplains) cancel.current?.focus()
+  }, [open, onlyExplains])
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
@@ -50,7 +57,7 @@ export function ConfirmDeleteDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isPending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
+          <AlertDialogCancel ref={cancel} disabled={isPending}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
           {onConfirm && (
             <AlertDialogAction
               onClick={onConfirm}

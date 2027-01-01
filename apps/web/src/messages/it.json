@@ -3012,7 +3012,7 @@
       "zeroRows": "{months} {n, plural, one {ha} other {hanno}} 0 {unit, select, hour {ore} other {giorni}} nel Piano, quindi la proroga non fattura nulla: {unit, select, hour {imposta le ore} other {imposta i giorni}} in Modifica piano su Proiezioni.",
       "pastMonths": "{months} {n, plural, one {è passato e ora pianifica} other {sono passati e ora pianificano}} {qty} per impostazione predefinita ({amount}) nel Piano: se lì non si è lavorato, {n, plural, one {portalo} other {portali}} a 0 in Modifica piano su Proiezioni, oppure fai del rinnovo un nuovo contratto."
     },
-    "unread": "Non è stato possibile rileggere il contratto, quindi non è stato salvato nulla. Riprova tra poco.",
+    "unread": "Non è stato possibile rileggere il contratto, quindi non è stato salvato nulla. Ricarica la pagina.",
     "gone": "Nel frattempo il contratto è stato eliminato, quindi non è stato salvato nulla.",
     "changed": "Il contratto è cambiato mentre questa finestra era aperta, quindi non è stato salvato nulla.",
     "saveAgain": "Controlla il nuovo risultato e salva di nuovo.",

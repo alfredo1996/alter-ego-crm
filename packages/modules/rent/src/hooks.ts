@@ -9,8 +9,8 @@ import { fullMonth } from "./words"
 import type { RentAdapter } from "./adapter"
 import type { AgreedMonth, CreateLeaseInput, CreateTenantInput, UpdateLeaseInput, UpdateTenantInput } from "./types"
 
-/** A change to a lease's agreed months: the amount of a month, or null to drop it. */
-export type AgreedChange = Record<string, AgreedMonth | null>
+/** A change to a lease's agreed months: what to lay over a month's amount and note, or null to drop the month. */
+export type AgreedChange = Record<string, Partial<AgreedMonth> | null>
 
 /** Everything the page reads and writes, over the `db` the app hands in. */
 export function useRent(db: RentAdapter, userId: string) {
@@ -28,10 +28,16 @@ export function useRent(db: RentAdapter, userId: string) {
     const lease = stored.find((l) => l.id === leaseId)
     if (!lease) throw new Error(t("errors.gone"))
     let months = lease.agreedMonths
-    for (const [month, agreed] of Object.entries(change)) {
-      if (!agreed) months = withoutMonth(months, month)
-      else if (!runsIn(lease, month)) throw new Error(t("errors.notRunning", { month: fullMonth(month) }))
-      else months = { ...months, [month]: agreed }
+    for (const [month, edit] of Object.entries(change)) {
+      if (!edit) {
+        months = withoutMonth(months, month)
+        continue
+      }
+      if (!runsIn(lease, month)) throw new Error(t("errors.notRunning", { month: fullMonth(month) }))
+      const agreed: Partial<AgreedMonth> = { ...months[month], ...edit }
+      // The note alone, for a month chat no longer agrees.
+      if (agreed.amount === undefined) throw new Error(t("errors.notAgreed", { month: fullMonth(month) }))
+      months = { ...months, [month]: { amount: agreed.amount, note: agreed.note ?? "" } }
     }
     // The schema's cap (schemas.ts), on what is stored.
     if (Object.keys(months).length > 24) throw new Error(t("errors.tooManyAgreed"))

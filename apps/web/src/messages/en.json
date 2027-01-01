@@ -3012,7 +3012,7 @@
       "zeroRows": "{months} {n, plural, one {holds} other {hold}} 0 {unit, select, hour {hours} other {days}} in the Plan, so the extension bills nothing there: set their {unit, select, hour {hours} other {days}} in Edit Plan on Projections.",
       "pastMonths": "{months} {n, plural, one {is past and now plans} other {are past and now plan}} {qty} by default ({amount}) in the Plan: if no work happened there, set {n, plural, one {it} other {them}} to 0 in Edit Plan on Projections, or make the renewal a new contract."
     },
-    "unread": "The contract couldn't be read again, so nothing was saved. Try again in a moment.",
+    "unread": "The contract couldn't be read again, so nothing was saved. Reload the page.",
     "gone": "This contract was deleted meanwhile, so nothing was saved.",
     "changed": "This contract changed while this window was open, so nothing was saved.",
     "saveAgain": "Check the new outcome, then save again.",
