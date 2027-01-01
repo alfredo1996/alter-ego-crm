@@ -37,6 +37,14 @@ const read = async () => {
   return readLog.map(({ label, docs }) => ({ label, docs })).sort((a, b) => a.label.localeCompare(b.label))
 }
 
+// Neither write reads anything but the document it just wrote.
+const write = async () => {
+  readLog.length = 0
+  await db.createClient(uid, { name: "Globex" }) // the app adapter's readBack
+  await db.createAccount(uid, { name: "Savings", type: "savings", currency: "EUR", balance: 0, color: "#000000", icon: "wallet" }) // the finance adapter's
+  return readLog.map(({ label, docs }) => ({ label, docs }))
+}
+
 describe("firebase — the read log", () => {
   it("says each read's collection and documents when the switch is on", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "read-log" ? "1" : null) })
@@ -59,7 +67,16 @@ describe("firebase — the read log", () => {
     ])
   })
 
+  it("says the re-read after a write", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "read-log" ? "1" : null) })
+    expect(await write()).toEqual([
+      { label: "clients", docs: 1 },
+      { label: "accounts", docs: 1 },
+    ])
+  })
+
   it("logs nothing when the switch is off", async () => {
     expect(await read()).toEqual([])
+    expect(await write()).toEqual([])
   })
 })

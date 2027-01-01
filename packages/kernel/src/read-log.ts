@@ -3,7 +3,8 @@
  * `localStorage["read-log"] = "1"`: read at call time, so a running build needs no rebuild.
  * On, each read writes one console.debug line and lands in `readLog` (also `globalThis.readLog`,
  * which appears with the first logged read). Chrome shows debug lines only at the "Verbose" level.
- * Not logged: the re-read after a write and the reads inside a transaction.
+ * Not logged: the reads inside a transaction. The re-read after a write may be answered from the
+ * cache, so its line is not always a server read.
  */
 export const readLog: { label: string; docs: number; ms: number }[] = []
 
