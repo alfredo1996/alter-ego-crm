@@ -34,6 +34,7 @@ const STRANDED = "The end moves before the Mar 2027 amendment: it would never ap
 const UNREAD = "The saved record couldn’t be read again, so nothing was saved. Reload the page."
 
 const db = () => getBackend().db
+let queries: QueryClient
 /** What the app's cache-level handler would toast. */
 let failed: string[]
 let clientId: string
@@ -70,14 +71,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const page = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ mutationCache: new MutationCache({ onError: (e) => void failed.push(e.message) }), defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })}
-    >
-      {node}
-    </QueryClientProvider>,
-  )
+const page = (node: React.ReactNode) => {
+  queries = new QueryClient({ mutationCache: new MutationCache({ onError: (e) => void failed.push(e.message) }), defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
+  return render(<QueryClientProvider client={queries}>{node}</QueryClientProvider>)
+}
 const menu = async (name: RegExp, item: RegExp) => {
   const button = (await screen.findAllByRole("button", { name }))[0]
   button.focus()
@@ -170,6 +167,8 @@ describe("Edit Contract, changed in chat while its window is open", () => {
     fix(dialog)
     // A message about the last click does not outlive the next change.
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument()
+    // The words under the field corrected go too.
+    if (says.startsWith("Amendments add")) await waitFor(() => expect(within(dialog).queryByText(says)).not.toBeInTheDocument())
     save(dialog)
     await closed()
     expect(write).toHaveBeenCalledOnce()
@@ -225,15 +224,17 @@ describe("Edit Contract, changed in chat while its window is open", () => {
   })
 
   it.each([
-    ["typing an end over a close made meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, ...ends("2026-09-30") }, { isActive: false, ...ends("2027-05-31") }],
-    ["switching Active off over an earlier end set meanwhile", (d: HTMLElement) => fireEvent.click(active(d)), ends("2026-09-30"), { isActive: false, ...ends("2026-09-30") }],
-  ])("asks again when %s", async (_, typed, theirs, second) => {
+    ["typing an end over a close made meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, ...ends("2026-09-30") }, "It is now closed, its last day 30 Sep 2026.", { isActive: true, ...ends("2027-05-31") }],
+    ["switching Active off over an earlier end set meanwhile", (d: HTMLElement) => fireEvent.click(active(d)), ends("2026-09-30"), "It now ends on 30 Sep 2026.", { isActive: false, ...ends("2026-09-30") }],
+    ["typing an end over a close with no last day", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { isActive: false, endMonth: null, endDate: null }, "It is now closed, with no last day.", { isActive: true, ...ends("2027-05-31") }],
+    ["typing an end over one removed meanwhile", (d: HTMLElement) => type(d, "End date", "2027-05-31"), { endMonth: null, endDate: null }, "It now has no end.", { isActive: true, ...ends("2027-05-31") }],
+  ])("asks again when %s", async (_, typed, theirs, now, second) => {
     const dialog = await edit()
     typed(dialog)
     await chat(theirs)
     const write = spy()
     save(dialog)
-    await alertSays(dialog, `${CHANGED} ${AGAIN}`)
+    await alertSays(dialog, `${CHANGED} ${now} ${AGAIN}`)
     expect(write).not.toHaveBeenCalled()
     save(dialog)
     await closed()
@@ -246,7 +247,7 @@ describe("Edit Contract, changed in chat while its window is open", () => {
     await chat(ends("2026-09-30"))
     const write = spy()
     save(dialog)
-    await alertSays(dialog, `${CHANGED} ${AGAIN}`)
+    await alertSays(dialog, `${CHANGED} It is now closed, its last day 30 Sep 2026. ${AGAIN}`)
     expect(write).not.toHaveBeenCalled()
     expect(active(dialog)).toBeChecked()
     save(dialog)
@@ -366,6 +367,248 @@ describe("Edit Contract, changed in chat while its window is open", () => {
     await waitFor(async () => expect((await stored()).name).toBe("Move"))
     await new Promise((r) => setTimeout(r, 300))
     expect(screen.getByRole("dialog", { name: "Edit Contract" })).toBeInTheDocument()
+  })
+})
+
+describe("Edit Contract after it asked again", () => {
+  const CLOSED = { isActive: false, ...ends("2026-09-30") }
+  const reopen = async (theirs: UpdateEngagementInput = CLOSED) => {
+    await chat(theirs)
+    return onContractPage(/^Reopen/, "dialog", "Edit Contract")
+  }
+  const asked = async (dialog: HTMLElement, text: string) => {
+    save(dialog)
+    await alertSays(dialog, text)
+  }
+  const saved = async (dialog: HTMLElement, write: ReturnType<typeof spy>) => {
+    save(dialog)
+    await closed()
+    return write.mock.calls.map((c) => c[2])
+  }
+
+  it("keeps a day typed in the month of the old end, month and day together", async () => {
+    const dialog = await edit()
+    type(dialog, "End date", "2027-06-15")
+    await chat(ends("2027-09-30"))
+    const write = spy()
+    await asked(dialog, `${CHANGED} It now ends on 30 Sep 2027. ${AGAIN}`)
+    expect(field(dialog, "End date")).toHaveValue("2027-06-15")
+    expect(await saved(dialog, write)).toStrictEqual([{ clientId, ...ends("2027-06-15"), isActive: true }])
+  })
+
+  it("stays closed when Reopen was switched back off, and reprices nothing of the locked rate", async () => {
+    const dialog = await reopen()
+    fireEvent.click(active(dialog))
+    type(dialog, "Name", "Move")
+    type(dialog, "Day rate", "950")
+    await hours("2026-09-01")
+    const write = spy()
+    await asked(dialog, `${LOCKED} ${AGAIN}`)
+    expect(active(dialog)).not.toBeChecked()
+    expect(field(dialog, "End date")).toHaveValue("2026-09-30")
+    expect(dialog).not.toHaveTextContent("every month since the start")
+    expect(await saved(dialog, write)).toStrictEqual([{ clientId, name: "Move" }])
+    expect(await stored()).toMatchObject(CLOSED)
+  })
+
+  it("shows the end chat gave a contract it already reopened, not the one Reopen wrote", async () => {
+    const dialog = await reopen()
+    type(dialog, "Name", "Move")
+    await chat({ isActive: true, ...ends("2027-03-31") })
+    const write = spy()
+    await asked(dialog, `${CHANGED} It now ends on 31 Mar 2027. ${AGAIN}`)
+    expect(field(dialog, "End date")).toHaveValue("2027-03-31")
+    await saved(dialog, write)
+    expect(await stored()).toMatchObject({ isActive: true, ...ends("2027-03-31"), name: "Move" })
+  })
+
+  it("names the stored end beside the locked rate", async () => {
+    const dialog = await edit()
+    type(dialog, "Day rate", "950")
+    type(dialog, "End date", "2027-05-31")
+    await hours("2026-10-01")
+    await chat(ends("2027-09-30"))
+    await asked(dialog, `${LOCKED} It now ends on 30 Sep 2027. ${AGAIN}`)
+  })
+
+  /** Started after today, so closing takes no last day: chat moves the start into the past. */
+  it("fills in today when the start it would close with is no longer to come", async () => {
+    await db().deleteEngagement("u1", contract.id)
+    await make({ startMonth: "2026-11" }, {})
+    const dialog = await edit()
+    fireEvent.click(active(dialog))
+    await chat({ startMonth: "2026-03" })
+    const write = spy()
+    await asked(dialog, `${CHANGED} ${AGAIN}`)
+    expect(write).not.toHaveBeenCalled()
+    expect(field(dialog, "End date")).toHaveValue("2026-10-07")
+    await saved(dialog, write)
+    expect(await stored()).toMatchObject({ isActive: false, startMonth: "2026-03", ...ends("2026-10-07") })
+  })
+
+  it("works the switch's end out from the start as it is now", async () => {
+    const dialog = await edit()
+    fireEvent.click(active(dialog))
+    await chat({ startMonth: "2026-12" })
+    const write = spy()
+    await asked(dialog, `${CHANGED} ${AGAIN}`)
+    expect(field(dialog, "End date")).toHaveValue("")
+    await saved(dialog, write)
+    expect(await stored()).toMatchObject({ isActive: false, startMonth: "2026-12", endMonth: null, endDate: null })
+  })
+
+  it("asks a second time when chat changed the end again", async () => {
+    const dialog = await edit()
+    type(dialog, "End date", "2027-05-31")
+    await chat(ends("2027-09-30"))
+    const write = spy()
+    await asked(dialog, `${CHANGED} It now ends on 30 Sep 2027. ${AGAIN}`)
+    await chat(ends("2027-10-31"))
+    write.mockClear()
+    await asked(dialog, `${CHANGED} It now ends on 31 Oct 2027. ${AGAIN}`)
+    expect(write).not.toHaveBeenCalled()
+    await saved(dialog, write)
+    expect(await stored()).toMatchObject(ends("2027-05-31"))
+  })
+
+  it("passes once chat removes the amendment that refused it and the page reads the list again", async () => {
+    const dialog = await edit()
+    type(dialog, "End date", "2026-12-31")
+    await chat({ amendments: [amendment({ dailyRate: 900 })] })
+    const write = spy()
+    await asked(dialog, CHANGED)
+    await chat({ amendments: [] })
+    await queries.refetchQueries({ queryKey: ["engagements", "u1"] })
+    await waitFor(() => expect(within(dialog).queryByText(STRANDED)).not.toBeInTheDocument())
+    write.mockClear()
+    await saved(dialog, write)
+    expect(await stored()).toMatchObject(ends("2026-12-31"))
+  })
+
+  it("asks on the click after the plan was read and the hours were not", async () => {
+    await db().setTimecard("u1", { engagementId: "other", date: "2026-10-01", hours: 8 })
+    const dialog = await edit()
+    type(dialog, "End date", "2027-04-30")
+    await planned("2027-05", 4)
+    vi.spyOn(db(), "getTimecards").mockRejectedValueOnce(new Error("offline"))
+    const write = spy()
+    save(dialog)
+    await waitFor(() => expect(failed).toEqual([UNREAD]))
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save" })).toBeEnabled())
+    await asked(dialog, `${LATE} ${AGAIN}`)
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe("Edit Contract while it saves", () => {
+  /** A browser takes the focus off a field that becomes disabled; jsdom does not, so the test does. */
+  const saveHeld = async (dialog: HTMLElement, from: HTMLElement) => {
+    let release = () => {}
+    const read = db().getEngagements.bind(db())
+    const held = vi.spyOn(db(), "getEngagements").mockImplementationOnce(
+      (u) => new Promise((resolve) => (release = () => void read(u).then(resolve))),
+    )
+    from.focus()
+    save(dialog)
+    // save() clicks, which moves no focus in jsdom: the key press that submits leaves it on the field.
+    await waitFor(() => expect(held).toHaveBeenCalled())
+    return () => {
+      from.blur()
+      release()
+    }
+  }
+
+  it("takes no typing, and Cancel stays", async () => {
+    const dialog = await edit()
+    type(dialog, "End date", "2027-04-30")
+    const release = await saveHeld(dialog, field(dialog, "Name"))
+    for (const el of [field(dialog, "Name"), field(dialog, "End date"), field(dialog, "Day rate"), active(dialog)]) expect(el).toBeDisabled()
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled()
+    release()
+    await closed()
+  })
+
+  it.each([
+    ["the refused field", () => chat({ amendments: [amendment({ dailyRate: 900 })] }), "End date"],
+    ["the refused field, under its error", () => chat({ amendments: [amendment({ addedDays: 10 })] }), "Signed days"],
+    ["where it was", () => chat(ends("2026-09-30")), "Name"],
+  ])("puts the focus back on %s once it wrote nothing", async (_, meanwhile, on) => {
+    const dialog = await edit()
+    if (on === "Signed days") type(dialog, "Signed days", "")
+    else type(dialog, "End date", "2026-12-31")
+    await meanwhile()
+    const release = await saveHeld(dialog, field(dialog, "Name"))
+    release()
+    await waitFor(() => expect(field(dialog, on)).toHaveFocus())
+  })
+})
+
+describe("Close Contract, its window and its reads", () => {
+  const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Close Contract" }))
+  const open = () => onContractPage(/^Close Contract/, "alertdialog", "Close Contract")
+
+  it.each([
+    ["the hours, after a change to the contract", "getTimecards", () => chat({ notes: "Agreed on the call" }), CHANGED],
+    ["the hours, after the plan was read", "getTimecards", () => planned("2026-11", 4), LATE],
+    ["the plan, after the hours were read", "getAllocations", () => hours("2026-10-20"), LATE],
+  ] as const)("asks on the click after a failed read of %s", async (_, method, meanwhile, alert) => {
+    // Rows on another contract, so the page holds both lists.
+    await db().setTimecard("u1", { engagementId: "other", date: "2026-10-01", hours: 8 })
+    await db().createAllocation("u1", { engagementId: "other", yearMonth: "2026-10", days: 1 })
+    const dialog = await open()
+    await meanwhile()
+    vi.spyOn(db(), method).mockRejectedValueOnce(new Error("offline"))
+    const write = spy()
+    write.mockClear()
+    confirm(dialog)
+    await waitFor(() => expect(failed).toEqual([UNREAD]))
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Close Contract" })).toBeEnabled())
+    confirm(dialog)
+    await alertSays(dialog, `${alert} Check what closing does now, then confirm again.`)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("asks a second time when chat logs more days", async () => {
+    const dialog = await open()
+    await planned("2026-11", 4)
+    const write = spy()
+    confirm(dialog)
+    await alertSays(dialog, `${LATE} Check what closing does now, then confirm again.`)
+    await planned("2026-12", 2)
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Close Contract" })).toBeEnabled())
+    confirm(dialog)
+    await waitFor(() => expect(dialog).toHaveTextContent("6 days planned after Oct 2026"))
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("leaves another contract's window alone when a cancelled close lands", async () => {
+    await db().createEngagement("u1", { clientId, name: "Other", dailyRate: 500, vatApplicable: false, contractedDays: null, defaultDaysPerMonth: 5 })
+    const other = (await db().getEngagements("u1")).find((e) => e.name === "Other")!
+    await hours("2026-09-01")
+    await db().setTimecard("u1", { engagementId: other.id, date: "2026-09-01", hours: 8 })
+    page(<ClientPage clientId={clientId} />)
+    const closeOf = async (name: string) => {
+      const card = await screen.findByRole("article", { name })
+      const more = within(card).getByRole("button", { name: /More actions/ })
+      more.focus()
+      fireEvent.keyDown(more, { key: "Enter" })
+      fireEvent.click(await screen.findByRole("menuitem", { name: /^Close Contract/ }))
+      return screen.findByRole("alertdialog", { name: "Close Contract" })
+    }
+    const first = await closeOf("Migration")
+    let land = () => {}
+    const real = db().updateEngagement.bind(db())
+    const write = spy().mockImplementationOnce((...args) => new Promise((resolve) => (land = () => void real(...args).then(resolve))))
+    confirm(first)
+    await waitFor(() => expect(write).toHaveBeenCalled())
+    // Cancel is off while it saves; Escape is not.
+    fireEvent.keyDown(first, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    await closeOf("Other")
+    land()
+    await waitFor(async () => expect((await stored()).isActive).toBe(false))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.getByRole("alertdialog", { name: "Close Contract" })).toHaveTextContent("Other")
   })
 })
 

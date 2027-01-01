@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { setAppLanguage } from "@alter-ego/kernel/locale"
+import { createTranslator } from "next-intl"
+import { afterEach, describe, expect, it } from "vitest"
 
-import { editRefusal, leftAfter, leftKey, refuses } from "@/lib/contract-edit"
-import { english } from "@/lib/translate"
+import { editRefusal, leftAfter, leftKey, refuses, storedEndSentence } from "@/lib/contract-edit"
+import { english, type Translator } from "@/lib/translate"
+import enMessages from "@/messages/en.json"
+import itMessages from "@/messages/it.json"
 import { crmEnglish } from "@/types/schemas"
 
 import type { Allocation, Engagement, Timecard } from "@/types"
@@ -16,7 +20,7 @@ const contract: Engagement = {
 const hour = (date: string, engagementId = "e1", hours = 8): Timecard => ({ id: date, userId: "u1", engagementId, collaboratorId: null, date, hours, notes: null, createdAt: at, updatedAt: at })
 const plan = (yearMonth: string, days: number): Allocation => ({ id: yearMonth, userId: "u1", engagementId: "e1", yearMonth, days, createdAt: at, updatedAt: at })
 
-const NOTHING = { rateLocked: false, uncapped: null, stranded: null, invalid: false }
+const NOTHING = { rateLocked: false, uncapped: null, stranded: null, invalid: false, unended: false }
 
 describe("editRefusal: what Edit Contract refuses, on a contract with the edit laid over it", () => {
   it.each([
@@ -27,6 +31,9 @@ describe("editRefusal: what Edit Contract refuses, on a contract with the edit l
     ["a new rate once hours exist", { dailyRate: 950 }, [hour("2026-10-01")], { ...NOTHING, rateLocked: true }],
     ["a new rate with hours on another contract only", { dailyRate: 950 }, [hour("2026-10-01", "e2")], NOTHING],
     ["a rename with hours", { name: "New" }, [hour("2026-10-01")], NOTHING],
+    ["closed with no last day, started", { isActive: false, endMonth: null, endDate: null, startMonth: "2026-01" }, [], { ...NOTHING, unended: true }],
+    ["closed with no last day and no start", { isActive: false, endMonth: null, endDate: null, startMonth: null }, [], { ...NOTHING, unended: true }],
+    ["closed with no last day, not started", { isActive: false, endMonth: null, endDate: null, startMonth: "2999-01" }, [], NOTHING],
   ])("%s", (_, changed, hours, expected) => {
     const why = editRefusal(contract, changed, hours, crmEnglish, english)
     expect(why).toEqual(expected)
@@ -39,6 +46,22 @@ describe("editRefusal on a stored contract the schema already refuses", () => {
     const broken = { ...contract, amendments: [], startMonth: "2027-09" }
     expect(refuses(editRefusal(broken, { startMonth: "2026-01" }, [], crmEnglish, english))).toBe(false)
     expect(editRefusal(broken, { name: "New" }, [], crmEnglish, english).invalid).toBe(true)
+  })
+})
+
+describe("storedEndSentence: what the contract says now", () => {
+  afterEach(() => setAppLanguage("en"))
+  const none = { endMonth: null, endDate: null }
+  it.each([
+    [{}, "It now ends on 30 Jun 2027.", "Ora la data di fine è 30 giu 2027."],
+    [{ isActive: false }, "It is now closed, its last day 30 Jun 2027.", "Ora è chiuso, ultimo giorno 30 giu 2027."],
+    [none, "It now has no end.", "Ora non ha una data di fine."],
+    [{ ...none, isActive: false }, "It is now closed, with no last day.", "Ora è chiuso, senza un ultimo giorno."],
+  ])("%j", (over, en, it_) => {
+    for (const [language, messages, text] of [["en", enMessages, en], ["it", itMessages, it_]] as const) {
+      setAppLanguage(language)
+      expect(storedEndSentence({ ...contract, ...over }, createTranslator({ locale: language, messages }) as unknown as Translator)).toBe(text)
+    }
   })
 })
 

@@ -51,8 +51,9 @@ export function createMutationHook<TInput, TResult = unknown>(
  *
  * `reader` lets the input be a function of the stored record, for what is saved whole (a list) or only
  * on what was shown: the list is read again past the cache, the record handed over, and what comes back
- * (or what it resolves to, if it reads more first) is written. `null` writes nothing. A failed or empty read (a refused one is an empty list) and a
- * record that is gone throw, so nothing is written. Resolves to whether it wrote.
+ * (or what it resolves to, if it reads more first) is written. `null` writes nothing. A failed or empty
+ * read (a refused one is an empty list), a record that is gone and a function that rejects throw, so
+ * nothing is written. Resolves to whether it wrote.
  */
 export function createUpdateHook<TInput, TItem extends { id: string } = never>(
   key: readonly string[],
@@ -69,11 +70,16 @@ export function createUpdateHook<TInput, TItem extends { id: string } = never>(
         if (typeof input === "function") {
           const list = await reader!(userId!).catch((): TItem[] => [])
           if (list.length === 0) throw new Error(t("lists.unread"))
-          // The page shows the record as it is now, whether or not anything is written.
-          queryClient.setQueryData([...key, userId], list)
+          // The page shows the record as it is now, written or not, but only once the function has read
+          // what it needs: shown before a failed read, the next click would compare it with itself.
+          const show = () => queryClient.setQueryData([...key, userId], list)
           const stored = list.find((item) => item.id === id)
-          if (!stored) throw new Error(t("lists.gone"))
+          if (!stored) {
+            show()
+            throw new Error(t("lists.gone"))
+          }
           write = await (input as (stored: TItem) => TInput | null | Promise<TInput | null>)(stored)
+          show()
         }
         if (write === null) return false
         await mutator(userId!, id, write)

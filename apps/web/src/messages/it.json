@@ -2923,6 +2923,7 @@
     "endBeforeAmendment": "La fine precede {n, plural, one {l'addendum di {months}: non si applicherebbe mai} other {gli addendum di {months}: non si applicherebbero mai}}. {n, plural, one {Rimuovilo} other {Rimuovili}} prima con Aggiungi addendum.",
     "rateLockedMeanwhile": "Mentre questa finestra era aperta sono state registrate ore su questo contratto: la tariffa firmata è bloccata e non è stato salvato nulla.",
     "lateChanged": "Mentre questa finestra era aperta sono cambiate le ore o i giorni pianificati dopo l’ultimo giorno, quindi non è stato salvato nulla.",
+    "storedEnd": "{state, select, ends {Ora la data di fine è {date}.} open {Ora non ha una data di fine.} closed {Ora è chiuso, ultimo giorno {date}.} other {Ora è chiuso, senza un ultimo giorno.}}",
     "name": "Nome",
     "summary": "Riepilogo"
   },

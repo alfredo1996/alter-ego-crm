@@ -168,18 +168,24 @@ export function useContractActions({
   }
 
   /**
-   * A list read again past the cache, and put there. A refused read is an empty list: one the page holds
+   * A list read again past the cache. A refused read is an empty list: one the page holds
    * rows of was not read, so it throws. That holds even when chat deleted the last row: taking an empty
    * list for real would hide "already invoiced". Reloading, as the sentence asks, clears it.
    */
-  async function reread<T>(name: string, held: readonly unknown[], read: () => Promise<T[]>): Promise<T[]> {
+  async function reread<T>(held: readonly unknown[], read: () => Promise<T[]>): Promise<T[]> {
     const rows = await read().catch(() => null)
     if (!rows || (held.length > 0 && rows.length === 0)) throw new Error(t("lists.unread"))
-    queryClient.setQueryData([name, userId], rows)
     return rows
   }
-  const rereadHours = () => reread("timecards", timecards, () => getBackend().db.getTimecards(userId!))
-  const rereadPlan = () => reread("allocations", allocations, () => getBackend().db.getAllocations(userId!))
+  const rereadHours = () => reread(timecards, () => getBackend().db.getTimecards(userId!))
+  const rereadPlan = () => reread(allocations, () => getBackend().db.getAllocations(userId!))
+  /**
+   * Puts what was read in the cache, once all of one save's reads succeeded: a list shown after
+   * another failed would be what the next click compares with, and it would write without asking.
+   */
+  function cache(lists: Record<string, unknown[] | null>) {
+    for (const [name, rows] of Object.entries(lists)) if (rows) queryClient.setQueryData([name, userId], rows)
+  }
 
   async function handleCreateClient(name: string): Promise<string> {
     const created = await createClient.mutateAsync({ name })
@@ -269,10 +275,11 @@ export function useContractActions({
         onCreateClient={handleCreateClient}
         isPending={createEngagement.isPending || updateEngagement.isPending}
         onReread={async ({ hours, plan }) => {
-          const [read, planned] = await Promise.all([hours ? rereadHours() : timecards, plan ? rereadPlan() : allocations])
-          return { timecards: read, allocations: planned }
+          const [read, planned] = await Promise.all([hours ? rereadHours() : null, plan ? rereadPlan() : null])
+          cache({ timecards: read, allocations: planned })
+          return { timecards: read ?? timecards, allocations: planned ?? allocations }
         }}
-        onSubmit={(values, _changed, save) => {
+        onSubmit={(values, save) => {
           if (editingEngagement) {
             const at = asks.current
             updateEngagement.mutate(
@@ -305,12 +312,15 @@ export function useContractActions({
         onReread={() => {
           const { db } = getBackend()
           return Promise.all([
-            reread("engagements", engagements, () => db.getEngagements(userId!)),
+            reread(engagements, () => db.getEngagements(userId!)),
             rereadPlan(),
-            isModuleOn("accounting") ? reread("invoices", invoices, () => db.getInvoices(userId!)) : [],
+            isModuleOn("accounting") ? reread(invoices, () => db.getInvoices(userId!)) : null,
             rereadHours(),
           ]).then(
-            ([contracts, plan, billed, hours]) => ({ engagements: contracts, allocations: plan, invoices: billed, timecards: hours }),
+            ([contracts, plan, billed, hours]) => {
+              cache({ engagements: contracts, allocations: plan, invoices: billed, timecards: hours })
+              return { engagements: contracts, allocations: plan, invoices: billed ?? [], timecards: hours }
+            },
             () => null,
           )
         }}
@@ -368,6 +378,7 @@ export function useContractActions({
                   id: deletingEngagement.id,
                   input: async (stored) => {
                     const [hours, plan] = await Promise.all([rereadHours(), rereadPlan()])
+                    cache({ timecards: hours, allocations: plan })
                     // Cancelled while it read.
                     if (asks.current !== at) return null
                     const contractChanged = !sameContract(deletingEngagement, stored)
@@ -380,7 +391,8 @@ export function useContractActions({
                     return { isActive: false, ...endFields(closingEndDate(stored, isoDate(new Date()))) }
                   },
                 },
-                { onSuccess: (written) => (written ? setAsked(null) : setChangedOnClose(found)) },
+                // Cancelled since: another contract's window may be open by now.
+                { onSuccess: (written) => asks.current === at && (written ? setAsked(null) : setChangedOnClose(found)) },
               )
             }
           : undefined

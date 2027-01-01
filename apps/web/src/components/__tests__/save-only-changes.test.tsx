@@ -182,7 +182,12 @@ it("a company account left open writes only the name", async () => {
 // The CRM dialogs hand their caller two things: every value, and what the caller writes on an edit.
 const onSubmit = vi.fn()
 const common = { open: true, onOpenChange: vi.fn(), isPending: false, onSubmit }
-const crm = { clients: [CLIENT], onCreateClient: vi.fn() }
+const crm = { clients: [CLIENT], onCreateClient: vi.fn(), onReread: async () => ({ timecards: [], allocations: [] }) }
+/** What the caller writes. A contract edit hands on `save` instead: asked here on the contract as stored. */
+const handedOn = (stored: unknown) => {
+  const second = onSubmit.mock.calls[0][1]
+  return typeof second === "function" ? second(stored, () => true) : second
+}
 
 it.each([
   [
@@ -216,7 +221,7 @@ it.each([
   type(label, value)
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual(changed)
+  expect(await handedOn(before)).toStrictEqual(changed)
 })
 
 // Reopen opens with Active on and no end, as the switch leaves it: that IS the change.
@@ -225,7 +230,7 @@ it("a contract opened to reopen writes the reopening", async () => {
   openThenChange((e: Engagement) => <EngagementFormDialog {...common} {...crm} reopen engagement={e} />, CONTRACT, CONTRACT)
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "cl1", isActive: true, endMonth: null, endDate: null })
+  expect(await handedOn(CONTRACT)).toStrictEqual({ clientId: "cl1", isActive: true, endMonth: null, endDate: null })
 })
 
 // A stored record the form's own schema refuses (imported, or written before the limit) is still edited.
@@ -257,7 +262,7 @@ it.each([
   type(label, value)
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual(changed)
+  expect(await handedOn(record)).toStrictEqual(changed)
 })
 
 // Chat extends the end while the form is open; switching Active off closes it on the end the form shows.
@@ -272,7 +277,7 @@ it("a contract closed while chat extends it takes the end the form shows with it
   fireEvent.click(screen.getByRole("switch", { name: /Active/i }))
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "cl1", isActive: false, endMonth: "2025-06", endDate: "2025-06-30" })
+  expect(await handedOn(past)).toStrictEqual({ clientId: "cl1", isActive: false, endMonth: "2025-06", endDate: "2025-06-30" })
 })
 
 const pick = async (combo: string | RegExp, option: string) => {
@@ -553,7 +558,7 @@ it("a contract moved to another client meanwhile is not moved back", async () =>
   type("Name", "Migration 2")
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "cl2", name: "Migration 2" })
+  expect(await handedOn({ ...CONTRACT, clientId: "cl2" })).toStrictEqual({ clientId: "cl2", name: "Migration 2" })
 })
 
 // The start goes alone; the end and Active go together, whichever of them was changed.
@@ -568,7 +573,7 @@ it.each([
   edit()
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "cl1", ...written })
+  expect(await handedOn(RUNNING)).toStrictEqual({ clientId: "cl1", ...written })
 })
 
 it("a contract with hours never writes its locked rate", async () => {
@@ -580,7 +585,7 @@ it("a contract with hours never writes its locked rate", async () => {
   type("Name", "Migration 2")
   save()
   await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-  expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "cl1", name: "Migration 2" })
+  expect(await handedOn(hourly)).toStrictEqual({ clientId: "cl1", name: "Migration 2" })
 })
 
 // The fallback of the other forms: a stored record the schema refuses is compared as it is.

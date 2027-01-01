@@ -2923,6 +2923,7 @@
     "endBeforeAmendment": "The end moves before the {months} {n, plural, one {amendment} other {amendments}}: {n, plural, one {it} other {they}} would never apply. Remove {n, plural, one {it} other {them}} with Amend Contract first.",
     "rateLockedMeanwhile": "Hours were logged on this contract while this window was open, so its signed rate is locked and nothing was saved.",
     "lateChanged": "The hours or planned days after the last day changed while this window was open, so nothing was saved.",
+    "storedEnd": "{state, select, ends {It now ends on {date}.} open {It now has no end.} closed {It is now closed, its last day {date}.} other {It is now closed, with no last day.}}",
     "name": "Name",
     "summary": "Summary"
   },

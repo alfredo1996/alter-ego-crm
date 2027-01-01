@@ -1,11 +1,17 @@
 /** What Edit and Close Contract are checked on: at Save, on the record the form holds and on the stored one (#276). */
+import { formatDate, isoDate } from "@alter-ego/kernel/dates"
+import { parseISO } from "date-fns"
+
 import {
   allocationsAfterEnd,
+  closingEndDate,
+  contractEndDate,
   contractUnit,
   endBeforeAmendmentError,
   timecardsAfterEnd,
   uncappedError,
 } from "@/lib/engagements"
+import { say } from "@/lib/translate"
 import { type createEngagementSchema, type CrmMessages, engagementSchemas } from "@/types/schemas"
 
 import type { Translator } from "@/lib/translate"
@@ -50,10 +56,23 @@ export function editRefusal(
     uncapped: next.contractedDays === null ? uncappedError(contract, null, "app", t) : null,
     stranded: endBeforeAmendmentError(contract, next.endMonth ?? null, "app", t),
     invalid: !engagementSchemas(messages).update.safeParse(next).success,
+    // Closing with no last day drops the contract from past months too: only one not started takes none.
+    unended:
+      contract.isActive && next.isActive === false && !next.endMonth &&
+      closingEndDate({ startMonth: next.startMonth ?? null, endMonth: null, endDate: null }, isoDate(new Date())) !== null,
   }
 }
 
 export const refuses = (why: ReturnType<typeof editRefusal>) => Object.values(why).some(Boolean)
+
+/** Whether the contract is closed and when it ends, said when an end typed in the window goes over it. */
+export function storedEndSentence(contract: Engagement, t: Translator): string {
+  const lastDay = contractEndDate(contract)
+  return say(t)("contractForm.storedEnd", {
+    state: contract.isActive ? (lastDay ? "ends" : "open") : lastDay ? "closed" : "other",
+    date: lastDay ? formatDate(parseISO(lastDay), "d MMM yyyy") : "",
+  })
+}
 
 /**
  * What a contract ending on `lastDay` leaves behind, as its warnings say: hours dated after it (closed
