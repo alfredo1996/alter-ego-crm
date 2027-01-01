@@ -691,6 +691,151 @@ describe("the Rent page", () => {
       expect((await db.getLeases(U))[0].agreedMonths).toEqual({})
     })
 
+    // #259: the month is written with the whole map, so chat's write BEHIND the open window must survive.
+    const NOV = { amount: 500, note: "By chat" }
+    const DEC = { amount: 600, note: "" }
+    const stored = async () => (await db.getLeases(U))[0].agreedMonths
+    const september = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /^Marco Gallo, September:/ }))
+      return screen.findByRole("dialog", { name: "September 2026" })
+    }
+    const marcoAgreed = async () => {
+      const l = await marco()
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-09": { amount: 1100, note: "" } } })
+      show({ movements: [paid(l.id, "2026-09", "rent", 800)] })
+      return l
+    }
+    const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+
+    it.each([
+      ["Save", { "2026-09": { amount: 900, note: "" }, "2026-11": NOV }],
+      ["Remove Agreed", { "2026-11": NOV }],
+    ])("%s on a month keeps the one chat agreed meanwhile", async (button, expected) => {
+      const l = await marcoAgreed()
+      const month = await september()
+      fireEvent.change(within(month).getByLabelText("For This Month"), { target: { value: "900" } })
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-09": { amount: 1100, note: "" }, "2026-11": NOV } })
+      fireEvent.click(within(month).getByRole("button", { name: button }))
+      await closed()
+      expect(await stored()).toEqual(expected)
+    })
+
+    // A field left alone never overwrites what was written meanwhile: September opens at 1,100 with no note.
+    const CHAT = { amount: 900, note: "By chat" }
+    const type = (month: HTMLElement, label: string, value: string) => value && fireEvent.change(within(month).getByLabelText(label), { target: { value } })
+    const saveMonth = (month: HTMLElement) => fireEvent.click(within(month).getByRole("button", { name: "Save" }))
+
+    it.each([
+      ["nothing typed", "", "", CHAT],
+      ["only the note typed", "", "Paid late", { amount: 900, note: "Paid late" }],
+      ["only the amount typed", "950", "", { amount: 950, note: "By chat" }],
+    ])("a Save over a month chat rewrote, %s, keeps what was left alone", async (_label, amount, note, expected) => {
+      const l = await marcoAgreed()
+      const month = await september()
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-09": CHAT } })
+      type(month, "For This Month", amount)
+      type(month, "Note", note)
+      saveMonth(month)
+      await closed()
+      expect((await stored())["2026-09"]).toEqual(expected)
+    })
+
+    it("a Save with nothing changed neither reads nor writes", async () => {
+      // Wrapped before marcoAgreed renders: the page holds a copy of `db`.
+      const read = vi.spyOn(db, "getLeases")
+      const write = vi.spyOn(db, "updateLease")
+      await marcoAgreed()
+      const month = await september()
+      read.mockClear()
+      write.mockClear()
+      saveMonth(month)
+      await closed()
+      expect(read).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+    })
+
+    it("a new amount for a month chat agreed meanwhile keeps chat's note", async () => {
+      const l = await marco()
+      show()
+      fireEvent.click(await cell("October"))
+      const month = await screen.findByRole("dialog", { name: "October 2026" })
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-10": CHAT } })
+      type(month, "For This Month", "700")
+      saveMonth(month)
+      await closed()
+      expect(await stored()).toEqual({ "2026-10": { amount: 700, note: "By chat" } })
+    })
+
+    it("a note alone for a month no longer agreed writes nothing, and says so", async () => {
+      const l = await marcoAgreed()
+      const month = await september()
+      await db.updateLease(U, l.id, { agreedMonths: {} })
+      type(month, "Note", "Paid late")
+      saveMonth(month)
+      expect(await within(month).findByRole("alert")).toHaveTextContent("September 2026 no longer has an agreed amount, so nothing was saved. Reload the page.")
+      expect(await stored()).toEqual({})
+    })
+
+    // A renewal from the 15th shares September with the old lease, which holds the agreed amount the window shows.
+    it.each([
+      ["a note", "Note", "Paid late", "Save", { "2026-09": { amount: 1100, note: "Paid late" } }],
+      ["an amount", "For This Month", "900", "Save", { "2026-09": { amount: 900, note: "" } }],
+      ["Remove Agreed", "", "", "Remove Agreed", {}],
+    ])("%s on a month two leases share goes to the one that holds the agreed amount", async (_label, field, value, button, expected) => {
+      const old = await marco()
+      await db.updateLease(U, old.id, { endDate: "2026-09-14", agreedMonths: { "2026-09": { amount: 1100, note: "" } } })
+      const renewal = await db.createLease(U, { ...leaseInput(old.tenantId), property: old.property, room: old.room, startDate: "2026-09-15", endDate: "2027-08-31" })
+      show()
+      const month = await september()
+      type(month, field, value)
+      fireEvent.click(within(month).getByRole("button", { name: button }))
+      await closed()
+      const leases = await db.getLeases(U)
+      expect(leases.find((l) => l.id === old.id)!.agreedMonths).toEqual(expected)
+      expect(leases.find((l) => l.id === renewal.id)!.agreedMonths).toEqual({})
+    })
+
+    it("Edit Lease removes its month and keeps the one chat agreed meanwhile", async () => {
+      const l = await marcoAgreed()
+      fireEvent.click(await screen.findByRole("button", { name: /^Edit lease/ }))
+      const dialog = await screen.findByRole("dialog", { name: "Edit Lease" })
+      await db.updateLease(U, l.id, { agreedMonths: { "2026-09": { amount: 1100, note: "" }, "2026-11": NOV } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove agreed amount for Sep 2026" }))
+      fireEvent.change(within(dialog).getByLabelText("Room (optional)"), { target: { value: "Room 9" } })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }))
+      await closed()
+      expect(await stored()).toEqual({ "2026-11": NOV })
+      expect((await db.getLeases(U))[0].room).toBe("Room 9")
+    })
+
+    const full = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`${2028 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, DEC]))
+    it.each([
+      ["the lease is gone", "gone", "This lease no longer exists, so nothing was saved."],
+      ["the read comes back empty", "empty", "The lease could not be read again, so nothing was saved. Reload the page."],
+      ["the read fails", "fails", "The lease could not be read again, so nothing was saved. Reload the page."],
+      ["the tenancy has ended", "ended", "This lease no longer runs in October 2026, so nothing was saved."],
+      ["24 months are agreed already", "full", "Too many agreed months"],
+    ])("a month's Save writes nothing when %s, and says so", async (_label, how, said) => {
+      const l = await marco()
+      const real = db.getLeases.bind(db)
+      let answer = real
+      db.getLeases = (u) => answer(u)
+      show()
+      fireEvent.click(await cell("October"))
+      const month = await screen.findByRole("dialog", { name: "October 2026" })
+      if (how === "ended") await db.updateLease(U, l.id, { endDate: "2026-09-30" })
+      if (how === "full") await db.updateLease(U, l.id, { agreedMonths: full })
+      if (how === "gone") answer = async (u) => (await real(u)).map((x) => ({ ...x, id: "other" }))
+      if (how === "empty") answer = async () => []
+      if (how === "fails") answer = () => Promise.reject(new Error("offline"))
+      const before = how === "full" ? full : {}
+      fireEvent.change(within(month).getByLabelText("For This Month"), { target: { value: "700" } })
+      fireEvent.click(within(month).getByRole("button", { name: "Save" }))
+      expect(await within(month).findByRole("alert")).toHaveTextContent(said)
+      answer = real
+      expect(await stored()).toEqual(before)
+    })
+
     it("shows one month at a time on a phone, with what is owed from earlier months", async () => {
       await marco()
       vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, addEventListener: () => {}, removeEventListener: () => {} }))

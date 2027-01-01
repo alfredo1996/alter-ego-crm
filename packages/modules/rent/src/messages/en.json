@@ -237,7 +237,11 @@
       "tooHigh": "{what, select, rent {Rent} contribution {Contribution} other {Agreed amount}} is too high",
       "agreedMonth": "Agreed month is a month, YYYY-MM",
       "tooManyAgreed": "Too many agreed months",
-      "endBeforeStart": "End cannot be before start"
+      "endBeforeStart": "End cannot be before start",
+      "unread": "The lease could not be read again, so nothing was saved. Reload the page.",
+      "notAgreed": "{month} no longer has an agreed amount, so nothing was saved. Reload the page.",
+      "gone": "This lease no longer exists, so nothing was saved.",
+      "notRunning": "This lease no longer runs in {month}, so nothing was saved."
     },
     "link": {
       "rent": "Rent",

@@ -237,7 +237,11 @@
       "tooHigh": "{what, select, rent {L'affitto è troppo alto} contribution {Il contributo spese è troppo alto} other {L'importo concordato è troppo alto}}",
       "agreedMonth": "Il mese concordato è un mese, AAAA-MM",
       "tooManyAgreed": "Troppi mesi concordati",
-      "endBeforeStart": "La fine non può precedere l'inizio"
+      "endBeforeStart": "La fine non può precedere l'inizio",
+      "unread": "Non è stato possibile rileggere il contratto, quindi non è stato salvato nulla. Ricarica la pagina.",
+      "notAgreed": "{month} non ha più un importo concordato, quindi non è stato salvato nulla. Ricarica la pagina.",
+      "gone": "Questo contratto non esiste più, quindi non è stato salvato nulla.",
+      "notRunning": "Questo contratto non copre più {month}, quindi non è stato salvato nulla."
     },
     "link": {
       "rent": "Affitto",

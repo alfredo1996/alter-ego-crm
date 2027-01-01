@@ -1,5 +1,6 @@
 "use client"
 
+import { onlyChanged } from "@alter-ego/kernel/changes"
 import { decimal, eurShort } from "@alter-ego/kernel/currency"
 import { formatDate, formatYearMonth, isoDate } from "@alter-ego/kernel/dates"
 import { Button } from "@alter-ego/ui/ui/button"
@@ -12,9 +13,10 @@ import {
 } from "@alter-ego/ui/ui/dialog"
 import { Input } from "@alter-ego/ui/ui/input"
 import { Label } from "@alter-ego/ui/ui/label"
+import { toast } from "@alter-ego/ui/use-toast"
 import { addDays, parseISO } from "date-fns"
 import { useTranslations } from "next-intl"
-import { useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { ConfirmDeleteDialog } from "@/components/confirm-delete-dialog"
 import { computeBurnDown, monthsFrom, rateAt, toRevenueSources } from "@/lib/engagement-burndown"
@@ -41,6 +43,9 @@ const HEADING = "text-xs font-medium uppercase tracking-wide text-muted-foregrou
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
 const day = (iso: string) => formatDate(parseISO(iso), "d MMM yyyy")
+/** The same contract but for when it was read or written. */
+const sameContract = (a: Engagement, b: Engagement) =>
+  Object.keys(onlyChanged({ c: { ...a, createdAt: null, updatedAt: null } }, { c: { ...b, createdAt: null, updatedAt: null } })).length === 0
 
 /** "€800/day · +40 days · until 31 Jan 2027 · Addendum 2": one history row, and a merge's before and after. Told in the contract's unit. */
 export function amendmentTerms(a: ContractAmendment, unit: ContractUnit = "day", t: Translator = english): string {
@@ -65,6 +70,8 @@ interface Props {
   invoices: Invoice[]
   timecards: Pick<Timecard, "engagementId" | "date" | "hours">[]
   isPending: boolean
+  /** The contracts as stored now, past the cache, handed to `engagements` too; empty when the read fails. */
+  onReread: () => Promise<Engagement[]>
   /** One updateEngagement with amendContract's changes; onSuccess after it lands. */
   onSubmit: (changes: UpdateEngagementInput, onSuccess: () => void) => void
   /** No DialogTrigger: the caller puts focus back on the button that opened it. */
@@ -111,6 +118,7 @@ function AmendForm({
   invoices,
   timecards,
   isPending,
+  onReread,
   onSubmit,
   onCloseAutoFocus,
 }: Omit<Props, "engagement"> & { engagement: Engagement }) {
@@ -126,6 +134,15 @@ function AmendForm({
   const [lastDay, setLastDay] = useState("")
   const [note, setNote] = useState("")
   const [removing, setRemoving] = useState<ContractAmendment | null>(null)
+  const [reading, setReading] = useState(false)
+  // What stopped the last save or removal: the read failed, or it found this other contract.
+  const [stopped, setStopped] = useState<"unread" | Engagement | null>(null)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
+  const busy = isPending || reading
   // No trigger for the Remove confirm either: its row's button on Cancel, the History heading once the row is gone.
   const removeFocus = useRef<HTMLElement | null>(null)
   const historyHeading = useRef<HTMLHeadingElement>(null)
@@ -206,12 +223,43 @@ function AmendForm({
       .join(" · ")
   }
 
-  const removal = removing ? amendContract(e, { from: removing.from, remove: true }, context) : null
+  // The row as the contract has it now: chat may have rewritten it, or removed it.
+  const row = removing && (list.find((a) => a.from === removing.from) ?? null)
+  const removal = row ? amendContract(e, { from: row.from, remove: true }, context) : null
   const removalOk = removal && "changes" in removal ? removal : null
   const afterRemoval = removalOk ? { ...e, ...removalOk.changes } : null
-  const removalEffects = afterRemoval && removing ? effectsOf(afterRemoval, removing.from) : null
+  const removalEffects = afterRemoval && row ? effectsOf(afterRemoval, row.from) : null
   const endBack = afterRemoval && removalOk?.changes.endDate !== undefined ? contractEndDate(afterRemoval) : null
-  const refused = removing && removal && "error" in removal ? removal.error : null
+  const refused = !removing
+    ? null
+    : !row
+      ? t("amend.remove.gone", { month: mon(removing.from) })
+      : removal && "error" in removal
+        ? removal.error
+        : null
+
+  // The list is written whole, so the contract is read again first: only an outcome the user has seen is written.
+  async function writeIfUnchanged(write: () => void) {
+    setStopped(null)
+    setReading(true)
+    const contracts = await onReread()
+    const stored = contracts.find((c) => c.id === e.id)
+    if (contracts.length > 0 && !stored) {
+      toast({ variant: "destructive", title: t("amend.gone") })
+      onOpenChange(false)
+      return
+    }
+    // Closed while it read: nothing to write.
+    if (!mounted.current) return
+    setReading(false)
+    if (!stored) return setStopped("unread")
+    if (!sameContract(e, stored)) return setStopped(stored)
+    write()
+  }
+  // Said once the contract on screen is the one the read found, so it never sits above the old outcome.
+  const notice =
+    stopped === "unread" ? t("amend.unread") : stopped && sameContract(e, stopped) ? t("amend.changed") : null
+  const again = notice && stopped !== "unread"
 
   const signedEnd = list.find((a) => a.lastDay)?.lastDayBefore ?? end
   const signed = [
@@ -253,8 +301,9 @@ function AmendForm({
                 className="shrink-0"
                 aria-label={t("amend.removeName", { month: mon(a.from) })}
                 // Off while a write lands: the list it would rewrite is the one before it.
-                disabled={isPending}
+                disabled={busy}
                 onClick={(ev) => {
+                  setStopped(null)
                   removeFocus.current = ev.currentTarget
                   setRemoving(a)
                 }}
@@ -272,8 +321,10 @@ function AmendForm({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          if (ok) onSubmit(ok.changes, () => onOpenChange(false))
+          if (ok) void writeIfUnchanged(() => onSubmit(ok.changes, () => onOpenChange(false)))
         }}
+        // A message about the last click does not outlive the next change.
+        onChange={() => setStopped(null)}
       >
         <h3 className={HEADING}>{t("amend.new")}</h3>
         <Field
@@ -413,6 +464,11 @@ function AmendForm({
 
         {/* Pinned to the bottom with its question: on a phone the € outcome is read before the click. */}
         <div className="sticky -bottom-6 -mx-6 -mb-6 space-y-3 border-t bg-background px-6 py-4">
+          {notice && !removing && (
+            <p role="alert" className="text-[0.8rem] font-medium text-destructive">
+              {[notice, again && ok ? t("amend.saveAgain") : null].filter(Boolean).join(" ")}
+            </p>
+          )}
           {summary && (
             <p id={`${ids}-summary`} className="text-[0.8rem] font-medium text-info-soft-foreground">
               {summary}
@@ -426,10 +482,10 @@ function AmendForm({
             {/* The label is the confirmation: an invoiced month's price moves only on this click. */}
             <Button
               type="submit"
-              disabled={!ok || isPending}
+              disabled={!ok || busy}
               aria-describedby={summary ? `${ids}-summary ${ids}-warnings` : undefined}
             >
-              {isPending ? t("consulting.common.saving") : lastRepriced ? t("amend.saveReprice") : t("amend.save")}
+              {busy ? t("consulting.common.saving") : lastRepriced ? t("amend.saveReprice") : t("amend.save")}
             </Button>
           </div>
         </div>
@@ -437,24 +493,36 @@ function AmendForm({
 
       <ConfirmDeleteDialog
         open={!!removing}
-        onOpenChange={(open) => !open && setRemoving(null)}
-        title={refused && removing ? t("amend.cantRemove", { month: mon(removing.from) }) : t("amend.removeTitle")}
+        onOpenChange={(open) => {
+          // Escape while it reads would still remove.
+          if (open || reading) return
+          setRemoving(null)
+          setStopped(null)
+        }}
+        // A row already gone has nothing it "can't" remove yet.
+        title={refused && row ? t("amend.cantRemove", { month: mon(row.from) }) : t("amend.removeTitle")}
+        // What changed under the open confirm is an alert of its own: the whole description is not read out again.
         description={
-          !removing || !afterRemoval
-            ? (refused ?? "")
-            : [
-                t("amend.remove.removes", { month: mon(removing.from), terms: amendmentTerms(removing, unit, t) }),
-                removing.dailyRate !== null
-                  ? t("amend.remove.rate", { month: mon(removing.from), rate: rateIn(rateAt(afterRemoval, removing.from), unit) })
+          !row || !afterRemoval ? (
+            <span role="alert">{refused}</span>
+          ) : (
+            <>
+              {notice && <span role="alert">{[notice, again ? t("amend.removeAgain") : null].filter(Boolean).join(" ")}</span>}{" "}
+              {[
+                t("amend.remove.removes", { month: mon(row.from), terms: amendmentTerms(row, unit, t) }),
+                row.dailyRate !== null
+                  ? t("amend.remove.rate", { month: mon(row.from), rate: rateIn(rateAt(afterRemoval, row.from), unit) })
                   : null,
                 endBack ? t("amend.remove.end", { date: day(endBack) }) : null,
                 removalEffects?.invoicedRepriced.length ? null : t("amend.remove.noChange"),
                 ...(removalEffects?.warnings ?? []),
               ]
                 .filter(Boolean)
-                .join(" ")
+                .join(" ")}
+            </>
+          )
         }
-        isPending={isPending}
+        isPending={busy}
         confirmLabel={t("amend.removeTitle")}
         pendingLabel={t("amend.removing")}
         cancelLabel={refused ? t("amend.ok") : t("consulting.common.cancel")}
@@ -464,9 +532,14 @@ function AmendForm({
         }}
         onConfirm={
           removalOk
-            ? () => {
-                removeFocus.current = historyHeading.current
-                onSubmit(removalOk.changes, () => setRemoving(null))
+            ? (ev) => {
+                // Stays open until the read says the contract is the one described.
+                ev.preventDefault()
+                void writeIfUnchanged(() => {
+                  removeFocus.current = historyHeading.current
+                  setRemoving(null)
+                  onSubmit(removalOk.changes, () => {})
+                })
               }
             : undefined
         }

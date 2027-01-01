@@ -9,13 +9,13 @@ import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
-import { withoutMonth } from "../rent"
 import { fullMonth, monthName } from "../words"
 import { Field, dayLabel, toAmount, useSubmit } from "./form-kit"
 import { StatusBadge } from "./status-badge"
 
+import type { AgreedChange } from "../hooks"
 import type { Cell } from "../rent"
-import type { AgreedMonth, Lease } from "../types"
+import type { Lease } from "../types"
 
 interface Props {
   open: boolean
@@ -24,8 +24,8 @@ interface Props {
   tenant: string
   month: string
   cell: Cell
-  /** Replaces the lease's agreed months. */
-  onSaveAgreed: (agreedMonths: Record<string, AgreedMonth>) => Promise<unknown>
+  /** Changes this month alone; the others stay as they are stored. */
+  onSaveAgreed: (change: AgreedChange) => Promise<unknown>
   onRecordPayment: () => void
   onOpenPayment: (movementId: string) => void
 }
@@ -41,8 +41,10 @@ export function CellDialog({ open, onOpenChange, ...rest }: Props) {
 function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, onOpenPayment, onClose }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId()
   const t = useTranslations("rent")
-  const [amount, setAmount] = useState(cell.agreed ? String(cell.agreed.amount) : "")
-  const [note, setNote] = useState(cell.agreed?.note ?? "")
+  // What the window opened with: only what differs from it is written, over what is stored by then.
+  const [opened] = useState(() => ({ amount: cell.agreed ? String(cell.agreed.amount) : "", note: cell.agreed?.note ?? "" }))
+  const [amount, setAmount] = useState(opened.amount)
+  const [note, setNote] = useState(opened.note)
   const [problem, setProblem] = useState<string | null>(null)
   const { busy, error, run } = useSubmit(onClose)
   const standard = Math.round((lease.rent + (lease.contribution ?? 0)) * 100) / 100
@@ -50,16 +52,16 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
   const save = (ev: React.FormEvent) => {
     ev.preventDefault()
     const value = toAmount(amount)
-    const others = withoutMonth(lease.agreedMonths, month)
-    if (value === undefined) return void run(() => (cell.agreed ? onSaveAgreed(others) : Promise.resolve()))
+    if (value === undefined) return void run(() => (opened.amount ? onSaveAgreed({ [month]: null }) : Promise.resolve()))
     if (!(value >= 0)) return setProblem(t("cell.negative"))
     setProblem(null)
-    void run(() => onSaveAgreed({ ...others, [month]: { amount: value, note: note.trim() } }))
+    const edit = {
+      ...(value !== toAmount(opened.amount) && { amount: value }),
+      ...(note.trim() !== opened.note.trim() && { note: note.trim() }),
+    }
+    void run(() => (Object.keys(edit).length > 0 ? onSaveAgreed({ [month]: edit }) : Promise.resolve()))
   }
-  const remove = () => {
-    const others = withoutMonth(lease.agreedMonths, month)
-    void run(() => onSaveAgreed(others))
-  }
+  const remove = () => void run(() => onSaveAgreed({ [month]: null }))
 
   return (
     <>

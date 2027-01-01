@@ -503,6 +503,55 @@ test.describe("CRM", () => {
     })
   })
 
+  test.describe("amendments written while the window is open", () => {
+    test("Amend Contract shows an amendment chat added meanwhile, then keeps both", async ({ page }) => {
+      const client = uniqueName("Behind")
+      const [soon, later] = [1, 4].map((n) => addMonths(new Date(), n))
+      await page.evaluate(
+        async ({ client, start }) => {
+          const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend
+          if (!backend) throw new Error("window.__mockBackend is missing: the e2e server must run the mock backend")
+          const user = await backend.auth.getCurrentUser()
+          if (!user) throw new Error("not signed in")
+          const { id: clientId } = await backend.db.createClient(user.id, { name: client })
+          await backend.db.createEngagement(user.id, {
+            clientId, name: "PCM", dailyRate: 700, vatApplicable: false, contractedDays: 80, defaultDaysPerMonth: 10, startMonth: start,
+          })
+        },
+        { client, start: format(new Date(), "yyyy-MM") },
+      )
+      await navigateTo(page, "Clients", "/clients")
+      await openClient(page, client)
+      await page.getByRole("article", { name: "PCM", exact: true }).getByRole("button", { name: "Amend Contract" }).click()
+      const amend = page.getByRole("dialog", { name: "Amend Contract" })
+      await amend.getByLabel("New Day Rate").fill("800")
+
+      // As chat writes it: the backend, behind the open window.
+      await page.evaluate(
+        async ({ client, from }) => {
+          const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+          const user = (await backend.auth.getCurrentUser())!
+          const { id } = (await backend.db.getClients(user.id)).find((c) => c.name === client)!
+          const e = (await backend.db.getEngagements(user.id)).find((x) => x.clientId === id)!
+          await backend.db.updateEngagement(user.id, e.id, {
+            amendments: [{ from, dailyRate: 900, addedDays: null, lastDay: null, lastDayBefore: null, note: null }],
+          })
+        },
+        { client, from: format(later, "yyyy-MM") },
+      )
+      await amend.getByRole("button", { name: "Save Amendment" }).click()
+      await expect(amend.getByRole("alert")).toContainText("This contract changed while this window was open")
+      const history = amend.getByRole("region", { name: "History" })
+      await expect(history).toContainText(`${format(later, "MMM yyyy")} · €900/day`)
+      await amend.getByRole("button", { name: "Save Amendment" }).click()
+      await expect(amend).toBeHidden()
+
+      await page.getByRole("article", { name: "PCM", exact: true }).getByRole("button", { name: "Amend Contract" }).click()
+      await expect(history).toContainText(`${format(soon, "MMM yyyy")} · €800/day`)
+      await expect(history).toContainText(`${format(later, "MMM yyyy")} · €900/day`)
+    })
+  })
+
   test.describe("task board", () => {
     // The board and the checklist on the client's page read the same task, so
     // moving it to Done on one must tick it on the other.

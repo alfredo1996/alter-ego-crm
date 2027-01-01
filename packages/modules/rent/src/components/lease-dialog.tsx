@@ -18,6 +18,7 @@ import { monthLabel, wordsOf } from "../words"
 import { Field, fieldErrors, toAmount, useSubmit } from "./form-kit"
 import { PropertyField } from "./property-field"
 
+import type { AgreedChange } from "../hooks"
 import type { PropertyChoice } from "./property-field"
 import type { CreateLeaseInput, Lease, Tenant } from "../types"
 import type { AppLanguage } from "@alter-ego/kernel/locale"
@@ -35,8 +36,11 @@ interface Props {
   /** Every lease, to say who already has a room. */
   leases: Lease[]
   properties: PropertyChoice[]
-  /** `changed`: what an edit writes, only the fields that differ from those the dialog opened with. */
-  onSubmit: (input: CreateLeaseInput, changed: Partial<CreateLeaseInput>) => Promise<unknown>
+  /**
+   * `changed`: what an edit writes, only the fields that differ from those the dialog opened with.
+   * `agreed`: the months removed here; an edit hands them over instead of the map.
+   */
+  onSubmit: (input: CreateLeaseInput, changed: Partial<CreateLeaseInput>, agreed: AgreedChange) => Promise<unknown>
   /** Opens New Tenant; `picked` selects the tenant that gets created. */
   onNewTenant: (picked: (tenantId: string) => void) => void
   /** Opens the picked tenant to edit. */
@@ -137,8 +141,9 @@ function LeaseForm({ lease, tenantId, tenants, leases, properties, onSubmit, onN
     if (!parsed.success) return setErrors(fieldErrors(parsed.error))
     setErrors({})
     // Compared as typed, not parsed: a stored lease the schema refuses still hands on the correction alone.
-    const typed = openedWith.id ? onlyChanged({ ...openedWith.v, agreedMonths: openedWith.agreed }, { ...v, agreedMonths: agreed }) : parsed.data
-    void run(() => onSubmit(parsed.data, Object.fromEntries(Object.keys(typed).map((k) => [k, parsed.data[k as keyof typeof parsed.data]]))))
+    const typed = openedWith.id ? onlyChanged(openedWith.v, v) : parsed.data
+    const removed = Object.fromEntries(Object.keys(openedWith.agreed).filter((m) => !(m in agreed)).map((m) => [m, null]))
+    void run(() => onSubmit(parsed.data, Object.fromEntries(Object.keys(typed).map((k) => [k, parsed.data[k as keyof typeof parsed.data]])), removed))
   }
 
   return (
