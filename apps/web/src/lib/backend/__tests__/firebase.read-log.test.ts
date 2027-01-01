@@ -12,12 +12,14 @@ import { getFirebaseAuth } from "@/lib/firebase-client"
 
 const db = createFirebaseAdapter().db
 let uid: string
+let accountId: string
 
 beforeAll(async () => {
   uid = (await createUserWithEmailAndPassword(getFirebaseAuth(), `read-log-${Date.now()}@example.com`, "Test1234!")).user.uid
   const client = await db.createClient(uid, { name: "Acme" })
   const solution = await db.createSolution(uid, { clientId: client.id, name: "Portal" })
   const account = await db.createAccount(uid, { name: "Checking", type: "checking", currency: "EUR", balance: 100, color: "#000000", icon: "wallet" })
+  accountId = account.id
   for (const text of ["One", "Two", "Three"]) {
     await db.createJournalEntry(uid, { clientId: client.id, solutionId: solution.id, date: "2026-11-07", text })
     await db.createTransaction(uid, { accountId: account.id, type: "expense", amount: 10, currency: "EUR", date: new Date(2026, 10, 7), description: text })
@@ -43,6 +45,17 @@ describe("firebase — the read log", () => {
       { label: "transactions", docs: 2 },
       // a count returns a number, no documents
       { label: "transactions count", docs: 0 },
+    ])
+  })
+
+  it("says 1 for a document that is there and 0 for one that is not", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "read-log" ? "1" : null) })
+    readLog.length = 0
+    await db.getAccount(uid, accountId) // the finance adapter's getDoc
+    await db.getCompanySettings(uid) // the app adapter's getDoc; never saved, so no document
+    expect(readLog.map(({ label, docs }) => ({ label, docs }))).toEqual([
+      { label: "accounts", docs: 1 },
+      { label: "company_settings", docs: 0 },
     ])
   })
 
