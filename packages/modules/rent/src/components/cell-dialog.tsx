@@ -9,13 +9,13 @@ import { useTranslations } from "next-intl"
 import { useId, useState } from "react"
 
 import { roomPart } from "../details"
-import { withoutMonth } from "../rent"
 import { fullMonth, monthName } from "../words"
 import { Field, dayLabel, toAmount, useSubmit } from "./form-kit"
 import { StatusBadge } from "./status-badge"
 
+import type { AgreedChange } from "../hooks"
 import type { Cell } from "../rent"
-import type { AgreedMonth, Lease } from "../types"
+import type { Lease } from "../types"
 
 interface Props {
   open: boolean
@@ -24,8 +24,8 @@ interface Props {
   tenant: string
   month: string
   cell: Cell
-  /** Replaces the lease's agreed months. */
-  onSaveAgreed: (agreedMonths: Record<string, AgreedMonth>) => Promise<unknown>
+  /** Changes this month alone; the others stay as they are stored. */
+  onSaveAgreed: (change: AgreedChange) => Promise<unknown>
   onRecordPayment: () => void
   onOpenPayment: (movementId: string) => void
 }
@@ -50,16 +50,12 @@ function CellForm({ lease, tenant, month, cell, onSaveAgreed, onRecordPayment, o
   const save = (ev: React.FormEvent) => {
     ev.preventDefault()
     const value = toAmount(amount)
-    const others = withoutMonth(lease.agreedMonths, month)
-    if (value === undefined) return void run(() => (cell.agreed ? onSaveAgreed(others) : Promise.resolve()))
+    if (value === undefined) return void run(() => (cell.agreed ? onSaveAgreed({ [month]: null }) : Promise.resolve()))
     if (!(value >= 0)) return setProblem(t("cell.negative"))
     setProblem(null)
-    void run(() => onSaveAgreed({ ...others, [month]: { amount: value, note: note.trim() } }))
+    void run(() => onSaveAgreed({ [month]: { amount: value, note: note.trim() } }))
   }
-  const remove = () => {
-    const others = withoutMonth(lease.agreedMonths, month)
-    void run(() => onSaveAgreed(others))
-  }
+  const remove = () => void run(() => onSaveAgreed({ [month]: null }))
 
   return (
     <>

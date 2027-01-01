@@ -61,6 +61,7 @@ function open(
       invoices={o.invoices ?? []}
       timecards={o.timecards ?? []}
       isPending={o.isPending ?? false}
+      onReread={() => Promise.resolve([engagement])}
       onSubmit={onSubmit}
       onCloseAutoFocus={o.onCloseAutoFocus}
     />,
@@ -82,7 +83,7 @@ describe("AmendContractDialog", () => {
     expect(dialog).toHaveTextContent("Months before Nov 2026 keep their terms. Amendments start on the 1st.")
   })
 
-  it("previews the amended contract in one sentence, and sends amendContract's changes", () => {
+  it("previews the amended contract in one sentence, and sends amendContract's changes", async () => {
     const { dialog, onSubmit } = open(AMENDED)
     expect(within(dialog).getByRole("button", { name: "Save Amendment" })).toBeDisabled()
     type(dialog, "From", "2027-01")
@@ -90,6 +91,7 @@ describe("AmendContractDialog", () => {
     expect(dialog).toHaveTextContent("From Jan 2027: €800/day · 120 days (80 + 40) · runs out Jan 2027 · ends 31 Jan 2027")
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Amendment" }))
     const expected = amendContract(AMENDED, { from: "2027-01", dailyRate: 800 }, { today: "2026-10-07", allocations: [] })
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     expect(onSubmit).toHaveBeenCalledWith("changes" in expected ? expected.changes : null, expect.any(Function))
   })
 
@@ -133,13 +135,14 @@ describe("AmendContractDialog", () => {
     )
   })
 
-  it("keeps From where it showed once a rate is typed: a new end typed next does not move it", () => {
+  it("keeps From where it showed once a rate is typed: a new end typed next does not move it", async () => {
     const { dialog, onSubmit } = open(MIGRATION)
     type(dialog, "New Day Rate", "800")
     type(dialog, "New End Date", "2027-06-30")
     expect(within(dialog).getByLabelText("From")).toHaveValue("2026-11")
     expect(dialog).toHaveTextContent("From Nov 2026: €800/day")
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Amendment" }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     expect(onSubmit.mock.calls[0][0].amendments[0]).toMatchObject({ from: "2026-11", dailyRate: 800, lastDay: "2027-06-30" })
   })
 
@@ -198,7 +201,7 @@ describe("AmendContractDialog", () => {
     expect(dialog).not.toHaveTextContent("also set a New End Date")
   })
 
-  it("asks before repricing an invoiced month: the € sentence, and Save and Reprice", () => {
+  it("asks before repricing an invoiced month: the € sentence, and Save and Reprice", async () => {
     const { dialog, onSubmit } = open(PLATFORM, { timecards: [SEP_HOURS], invoices: [SEP_INVOICE] })
     type(dialog, "From", "2026-09")
     type(dialog, "New Day Rate", "1050")
@@ -214,6 +217,7 @@ describe("AmendContractDialog", () => {
     expect(save).toHaveAccessibleDescription(expect.stringContaining(summary))
     expect(save).toHaveAccessibleDescription(expect.stringContaining("€400 more to invoice (a top-up)"))
     fireEvent.click(save)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     expect(onSubmit).toHaveBeenCalledOnce()
 
     // October touches nothing invoiced: a plain save.
@@ -242,7 +246,7 @@ describe("AmendContractDialog", () => {
     expect(confirm).not.toHaveTextContent("less to invoice")
   })
 
-  it("removes an amendment only through a confirm that says what the removal does", () => {
+  it("removes an amendment only through a confirm that says what the removal does", async () => {
     const { dialog, onSubmit } = open(AMENDED)
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove the Oct 2026 amendment" }))
     const confirm = screen.getByRole("alertdialog", { name: "Remove Amendment" })
@@ -252,6 +256,7 @@ describe("AmendContractDialog", () => {
     )
     expect(onSubmit).not.toHaveBeenCalled()
     fireEvent.click(within(confirm).getByRole("button", { name: "Remove Amendment" }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     expect(onSubmit).toHaveBeenCalledWith(
       { amendments: [], endDate: "2026-12-31", endMonth: "2026-12" },
       expect.any(Function),
@@ -294,7 +299,7 @@ describe("AmendContractDialog", () => {
     const onCloseAutoFocus = vi.fn()
     const props = {
       clientName: "Lumon Limited", onOpenChange: vi.fn(), engagements: [AMENDED], allocations: [], invoices: [],
-      timecards: [], isPending: false, onSubmit: vi.fn(), onCloseAutoFocus,
+      timecards: [], isPending: false, onReread: vi.fn(), onSubmit: vi.fn(), onCloseAutoFocus,
     }
     const { rerender } = render(<AmendContractDialog engagement={AMENDED} {...props} />)
     // The shell closes it by dropping the contract, on Escape, Cancel or a save.
@@ -349,7 +354,7 @@ describe("AmendContractDialog on an hourly contract", () => {
   // €75/h for 100 h, stored as €600/day for 12.5 days; ends Dec 2026.
   const HOURLY = contract({ unit: "hour", dailyRate: 600, contractedDays: 12.5, defaultDaysPerMonth: 5, startMonth: "2026-01" })
 
-  it("asks in hours and €/h, previews in them, and sends days and €/day", () => {
+  it("asks in hours and €/h, previews in them, and sends days and €/day", async () => {
     const { dialog, onSubmit } = open(HOURLY)
     expect(dialog).toHaveTextContent("Signed · €75/h · 100 hours · from Jan 2026 · until 31 Dec 2026")
     expect(within(dialog).getByLabelText("New Hourly Rate")).toHaveAttribute("placeholder", "75")
@@ -358,6 +363,7 @@ describe("AmendContractDialog on an hourly contract", () => {
     expect(dialog).toHaveTextContent("From Nov 2026: €80/h · 140 hours (100 + 40)")
     fireEvent.click(within(dialog).getByRole("button", { name: "Save Amendment" }))
     // €80/h is €640/day and 40 h is 5 days: what amendContract and every money path read.
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ amendments: [expect.objectContaining({ from: "2026-11", dailyRate: 640, addedDays: 5 })] }),
       expect.any(Function),

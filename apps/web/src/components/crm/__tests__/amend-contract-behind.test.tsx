@@ -1,0 +1,194 @@
+/**
+ * Amend Contract writes the whole list of amendments (#259): the contract changes in the
+ * backend BEHIND the open window, as chat does, and nothing it added may be lost. The
+ * client page over the real mock backend, on a fixed clock (7 Oct 2026).
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { ClientPage } from "@/components/crm/client-page"
+import { getBackend } from "@/lib/backend"
+import { __resetMockState } from "@/lib/backend/mock"
+
+import type { ContractAmendment, Engagement } from "@/types"
+
+const toasts = vi.hoisted(() => [] as { title?: string }[])
+vi.mock("@alter-ego/ui/use-toast", () => ({ toast: (x: { title?: string }) => void toasts.push(x) }))
+vi.mock("@/lib/backend", async () => {
+  const { createMockAdapter } = await import("@/lib/backend/mock")
+  const adapter = createMockAdapter()
+  return { getBackend: () => adapter }
+})
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { id: "u1" } }) }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/",
+}))
+
+const amendment = (from: string, dailyRate: number): ContractAmendment => ({
+  from, dailyRate, addedDays: null, lastDay: null, lastDayBefore: null, note: null,
+})
+const DEC = amendment("2026-12", 750)
+const APRIL = amendment("2027-04", 900)
+const CHANGED = "This contract changed while this window was open, so nothing was saved."
+
+const db = () => getBackend().db
+let contract: Engagement
+let clientId: string
+const stored = async () => (await db().getEngagements("u1")).find((e) => e.id === contract.id)?.amendments ?? []
+const months = async () => (await stored()).map((a) => [a.from, a.dailyRate])
+/** As chat writes it: the adapter, never through the page. */
+const chat = (input: Parameters<ReturnType<typeof db>["updateEngagement"]>[2]) => db().updateEngagement("u1", contract.id, input)
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date(2026, 9, 7, 12))
+  __resetMockState()
+  toasts.length = 0
+  clientId = (await db().createClient("u1", { name: "Lumon" })).id
+  contract = await db().createEngagement("u1", {
+    clientId, name: "Migration", dailyRate: 700, vatApplicable: false, contractedDays: 80, defaultDaysPerMonth: 10, startMonth: "2026-01",
+  })
+  await chat({ amendments: [DEC] })
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+async function openAmend() {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })}>
+      <ClientPage clientId={clientId} />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole("button", { name: "Amend Contract" }))
+  return screen.findByRole("dialog", { name: "Amend Contract" })
+}
+const rateFrom = (dialog: HTMLElement, from: string, rate: string) => {
+  fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: from } })
+  fireEvent.change(within(dialog).getByLabelText("New Day Rate"), { target: { value: rate } })
+}
+const save = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Save Amendment" }))
+const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+const askRemoval = async (dialog: HTMLElement) => {
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove the Dec 2026 amendment" }))
+  return screen.findByRole("alertdialog")
+}
+const confirmRemoval = (confirm: HTMLElement) => fireEvent.click(within(confirm).getByRole("button", { name: "Remove Amendment" }))
+
+describe("Amend Contract while chat writes the same contract", () => {
+  it("shows an amendment added meanwhile before saving, then keeps both", async () => {
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    await chat({ amendments: [DEC, APRIL] })
+    const write = vi.spyOn(db(), "updateEngagement")
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(`${CHANGED} Check the new outcome, then save again.`)
+    expect(write).not.toHaveBeenCalled()
+    expect(within(dialog).getByRole("region", { name: "History" })).toHaveTextContent("Apr 2027")
+    expect(within(dialog).getByLabelText("New Day Rate")).toHaveValue(800)
+    save(dialog)
+    await closed()
+    expect(await months()).toEqual([["2026-12", 750], ["2027-01", 800], ["2027-04", 900]])
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it("says what an amendment for the same month added meanwhile reads now, and writes nothing", async () => {
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-04", "800")
+    await chat({ amendments: [DEC, APRIL] })
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(CHANGED)
+    expect(dialog).toHaveTextContent("The Apr 2027 amendment now reads €800/day (was €900/day).")
+    expect(await months()).toEqual([["2026-12", 750], ["2027-04", 900]])
+    // A message about the last click does not outlive the next keystroke.
+    rateFrom(dialog, "2027-05", "800")
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("shows the refusal of a contract closed meanwhile, and writes nothing", async () => {
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    await chat({ isActive: false, endMonth: "2026-12", endDate: "2026-12-31" })
+    save(dialog)
+    await waitFor(() => expect(dialog).toHaveTextContent(`${CHANGED}`))
+    expect(dialog).toHaveTextContent("The contract ends on 31 Dec 2026")
+    expect(dialog).not.toHaveTextContent("then save again")
+    expect(within(dialog).getByRole("button", { name: "Save Amendment" })).toBeDisabled()
+    expect(await months()).toEqual([["2026-12", 750]])
+  })
+
+  it("closes on a contract deleted meanwhile, saying nothing was saved", async () => {
+    await db().createEngagement("u1", { clientId, name: "Other", dailyRate: 500, vatApplicable: false, contractedDays: null, defaultDaysPerMonth: 5 })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ClientPage clientId={clientId} />
+      </QueryClientProvider>,
+    )
+    const card = await screen.findByRole("article", { name: "Migration" })
+    fireEvent.click(within(card).getByRole("button", { name: "Amend Contract" }))
+    const dialog = await screen.findByRole("dialog", { name: "Amend Contract" })
+    rateFrom(dialog, "2027-01", "800")
+    await db().deleteEngagement("u1", contract.id)
+    const write = vi.spyOn(db(), "updateEngagement")
+    save(dialog)
+    await closed()
+    expect(toasts.map((x) => x.title)).toEqual(["This contract was deleted meanwhile, so nothing was saved."])
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["comes back empty", () => Promise.resolve([])],
+    ["fails", () => Promise.reject(new Error("offline"))],
+  ])("writes nothing when the read %s, and stays open", async (_label, answer) => {
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    vi.spyOn(db(), "getEngagements").mockImplementation(answer)
+    const write = vi.spyOn(db(), "updateEngagement")
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The contract couldn't be read again, so nothing was saved. Try again in a moment.")
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("asks again before a removal when the contract changed, then keeps what chat added", async () => {
+    const dialog = await openAmend()
+    const confirm = await askRemoval(dialog)
+    await chat({ amendments: [DEC, APRIL] })
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirmRemoval(confirm)
+    await waitFor(() => expect(confirm).toHaveTextContent(`${CHANGED} Check what removing does now, then confirm again.`))
+    expect(write).not.toHaveBeenCalled()
+    confirmRemoval(confirm)
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    await waitFor(async () => expect(await months()).toEqual([["2027-04", 900]]))
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it("says an amendment removed meanwhile is already gone, in its own words", async () => {
+    const dialog = await openAmend()
+    const confirm = await askRemoval(dialog)
+    await chat({ amendments: [APRIL] })
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirmRemoval(confirm)
+    await waitFor(() => expect(confirm).toHaveTextContent("The Dec 2026 amendment has already been removed."))
+    expect(confirm).not.toHaveTextContent("confirm again")
+    expect(within(confirm).queryByRole("button", { name: "Remove Amendment" })).not.toBeInTheDocument()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("takes one click each for a removal and a new amendment in the same window", async () => {
+    const dialog = await openAmend()
+    const write = vi.spyOn(db(), "updateEngagement")
+    confirmRemoval(await askRemoval(dialog))
+    await waitFor(() => expect(dialog).toHaveTextContent("No amendments yet."))
+    rateFrom(dialog, "2027-01", "800")
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Save Amendment" })).toBeEnabled())
+    save(dialog)
+    await closed()
+    expect(write.mock.calls.map((c) => c[2])).toEqual([{ amendments: [] }, { amendments: [amendment("2027-01", 800)] }])
+  })
+})

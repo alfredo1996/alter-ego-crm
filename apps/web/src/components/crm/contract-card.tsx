@@ -29,6 +29,7 @@ import { useCreateClient } from "@/hooks/use-clients"
 import { useCreateEngagement, useDeleteEngagement, useUpdateEngagement } from "@/hooks/use-engagements"
 import { fetchJournal, useJournal } from "@/hooks/use-journal"
 import { fetchTimecards, useTimecards } from "@/hooks/use-timecards"
+import { getBackend } from "@/lib/backend"
 import { rateAt } from "@/lib/engagement-burndown"
 import {
   allocationsAfterEnd,
@@ -260,6 +261,12 @@ export function useContractActions({
         invoices={invoices}
         timecards={timecards}
         isPending={updateEngagement.isPending}
+        onReread={async () => {
+          const stored = await getBackend().db.getEngagements(userId!).catch(() => [])
+          // A refused read is an empty list: the page keeps what it has.
+          if (stored.length > 0) queryClient.setQueryData(["engagements", userId], stored)
+          return stored
+        }}
         onSubmit={(input, onSuccess) => amending && updateEngagement.mutate({ id: amending.id, input }, { onSuccess })}
       />
 

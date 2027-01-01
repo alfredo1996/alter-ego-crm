@@ -421,6 +421,36 @@ test.describe("Rent: who paid", () => {
     await expect(month).toBeHidden()
     await expect(page.getByRole("button", { name: `${tenant}, November: missing, agreed 800 euro` })).toBeVisible()
   })
+
+  test("an agreed amount keeps the one chat agreed while the month was open", async ({ page }) => {
+    const surname = uniqueName("Gallo")
+    const tenant = `Marco ${surname}`
+    await seedLease(page, uniqueName("Via Aurora 7"), surname)
+    await navigateTo(page, "Rent", "/rent")
+    await page.getByRole("button", { name: "Previous year" }).click()
+    await page.getByRole("button", { name: `${tenant}, November: missing` }).click()
+    const month = page.getByRole("dialog", { name: `November ${new Date().getFullYear() - 1}` })
+    await month.getByLabel("For This Month", { exact: true }).fill("800")
+
+    // As chat writes it: the backend, behind the open window.
+    await page.evaluate(
+      async ({ surname, december }) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend
+        if (!backend) throw new Error("window.__mockBackend is missing: the e2e server must run the mock backend")
+        const user = await backend.auth.getCurrentUser()
+        if (!user) throw new Error("not signed in")
+        const tenant = (await backend.db.getTenants(user.id)).find((t) => t.surname === surname)
+        const lease = (await backend.db.getLeases(user.id)).find((l) => l.tenantId === tenant?.id)
+        if (!lease) throw new Error("no lease seeded")
+        await backend.db.updateLease(user.id, lease.id, { agreedMonths: { [december]: { amount: 500, note: "" } } })
+      },
+      { surname, december: `${new Date().getFullYear() - 1}-12` },
+    )
+    await month.getByRole("button", { name: "Save" }).click()
+    await expect(month).toBeHidden()
+    await expect(page.getByRole("button", { name: `${tenant}, November: missing, agreed 800 euro` })).toBeVisible()
+    await expect(page.getByRole("button", { name: `${tenant}, December: missing, agreed 500 euro` })).toBeVisible()
+  })
 })
 
 test.describe("Rent: on a phone", () => {

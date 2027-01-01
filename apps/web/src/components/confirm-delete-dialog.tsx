@@ -18,7 +18,8 @@ interface ConfirmDeleteDialogProps {
   title: string
   description: React.ReactNode
   /** Omitted = nothing to confirm: the dialog only explains, with Cancel alone. */
-  onConfirm?: () => void
+  /** The dialog closes on the click unless the handler prevents it. */
+  onConfirm?: (event: React.MouseEvent) => void
   isPending: boolean
   confirmLabel?: string
   pendingLabel?: string

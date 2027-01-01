@@ -274,9 +274,9 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
         tenants={tenants}
         leases={leases}
         properties={houses}
-        onSubmit={async (input, changed) => {
+        onSubmit={async (input, changed, agreed) => {
           if (!leaseDialog?.lease) return rent.createLease.mutateAsync(input)
-          if (Object.keys(changed).length > 0) await rent.updateLease.mutateAsync({ id: leaseDialog.lease.id, input: changed })
+          if (Object.keys(changed).length + Object.keys(agreed).length > 0) await rent.updateLease.mutateAsync({ id: leaseDialog.lease.id, input: changed, agreed })
         }}
         onNewTenant={(picked) => setTenantDialog({ tenant: null, picked })}
         onEditTenant={(tenant) => setTenantDialog({ tenant })}
@@ -343,7 +343,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
           tenant={nameOf(openedLease)}
           month={opened.month}
           cell={cellFor(opened, openedLease)}
-          onSaveAgreed={(agreedMonths) => rent.updateLease.mutateAsync({ id: openedLease.id, input: { agreedMonths } })}
+          onSaveAgreed={(agreed) => rent.updateLease.mutateAsync({ id: openedLease.id, input: {}, agreed })}
           onOpenPayment={(id) => {
             setOpened(null)
             onOpenPayment(id, opened.button)
