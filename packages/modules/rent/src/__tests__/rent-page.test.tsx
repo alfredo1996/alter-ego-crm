@@ -776,6 +776,25 @@ describe("the Rent page", () => {
       expect(await stored()).toEqual({})
     })
 
+    // A renewal from the 15th shares September with the old lease, which holds the agreed amount the window shows.
+    it.each([
+      ["a note", "Note", "Paid late", "Save", { "2026-09": { amount: 1100, note: "Paid late" } }],
+      ["an amount", "For This Month", "900", "Save", { "2026-09": { amount: 900, note: "" } }],
+      ["Remove Agreed", "", "", "Remove Agreed", {}],
+    ])("%s on a month two leases share goes to the one that holds the agreed amount", async (_label, field, value, button, expected) => {
+      const old = await marco()
+      await db.updateLease(U, old.id, { endDate: "2026-09-14", agreedMonths: { "2026-09": { amount: 1100, note: "" } } })
+      const renewal = await db.createLease(U, { ...leaseInput(old.tenantId), property: old.property, room: old.room, startDate: "2026-09-15", endDate: "2027-08-31" })
+      show()
+      const month = await september()
+      type(month, field, value)
+      fireEvent.click(within(month).getByRole("button", { name: button }))
+      await closed()
+      const leases = await db.getLeases(U)
+      expect(leases.find((l) => l.id === old.id)!.agreedMonths).toEqual(expected)
+      expect(leases.find((l) => l.id === renewal.id)!.agreedMonths).toEqual({})
+    })
+
     it("Edit Lease removes its month and keeps the one chat agreed meanwhile", async () => {
       const l = await marcoAgreed()
       fireEvent.click(await screen.findByRole("button", { name: /^Edit lease/ }))

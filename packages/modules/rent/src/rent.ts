@@ -74,6 +74,8 @@ export interface Cell {
   /** Owed to date: the shortfall of a month that has ended. 0 for the current month and later ones. */
   owed: number
   agreed: AgreedMonth | null
+  /** The lease that holds `agreed`, where a change to it goes: the old one's, in a month a renewal shares with it. */
+  agreedOn: string | null
   /** Every payment of a paid month has an invoice number. Meaningful for Paid only. */
   invoiced: boolean
   payments: RentMovement[]
@@ -110,9 +112,11 @@ export function monthsBetween(from: string, to: string): string[] {
  */
 export function cellOf(l: Lease, month: string, data: RentData, today: string, family: readonly Lease[] = [l]): Cell {
   const ids = new Set([l.id, ...family.map((x) => x.id)])
-  const agreed = [l, ...family].find((x) => x.agreedMonths[month])?.agreedMonths[month] ?? null
+  const holder = [l, ...family].find((x) => x.agreedMonths[month])
+  const agreed = holder?.agreedMonths[month] ?? null
+  const agreedOn = holder?.id ?? null
   const due = agreed?.amount ?? dueIn(l, month)
-  if (!runsIn(l, month)) return { leaseId: l.id, status: "outside", due, paid: 0, offset: 0, owed: 0, agreed, invoiced: true, payments: [] }
+  if (!runsIn(l, month)) return { leaseId: l.id, status: "outside", due, paid: 0, offset: 0, owed: 0, agreed, agreedOn, invoiced: true, payments: [] }
 
   const payments = data.movements.filter((m) => m.leaseId && ids.has(m.leaseId) && m.rentMonth === month && m.rentPart)
   const paid = round2(payments.reduce((s, m) => s + m.amount, 0))
@@ -126,7 +130,7 @@ export function cellOf(l: Lease, month: string, data: RentData, today: string, f
   else if (paid > 0) status = "partial"
   else if (month > now) status = "due-later"
   else status = month === now ? "not-yet" : "missing"
-  return { leaseId: l.id, status, due, paid, offset, owed: month < now && short > 0 ? short : 0, agreed, invoiced, payments }
+  return { leaseId: l.id, status, due, paid, offset, owed: month < now && short > 0 ? short : 0, agreed, agreedOn, invoiced, payments }
 }
 
 export interface GridRow {

@@ -343,7 +343,7 @@ export function RentPage({ db, userId, movements, costs, accounts, figures, cost
           tenant={nameOf(openedLease)}
           month={opened.month}
           cell={cellFor(opened, openedLease)}
-          onSaveAgreed={(agreed) => rent.updateLease.mutateAsync({ id: openedLease.id, input: {}, agreed })}
+          onSaveAgreed={(agreed) => rent.updateLease.mutateAsync({ id: cellFor(opened, openedLease).agreedOn ?? openedLease.id, input: {}, agreed })}
           onOpenPayment={(id) => {
             setOpened(null)
             onOpenPayment(id, opened.button)
