@@ -333,8 +333,10 @@ test.describe("Italiano: Consulenza", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Ore" })).toBeVisible()
     const week = page.getByRole("table", { name: /^Ore dal / })
     const row = week.getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(client) }) })
-    await row.getByRole("textbox").first().fill("8")
-    await row.getByRole("textbox").first().blur()
+    // The contract starts this month: in its first week the days of the month before are locked.
+    const day = row.getByRole("textbox", { disabled: false }).first()
+    await day.fill("8")
+    await day.blur()
     await expect(row.getByRole("cell").last()).toContainText("8 h")
 
     await navigateTo(page, "Scadenze", "/deadlines")

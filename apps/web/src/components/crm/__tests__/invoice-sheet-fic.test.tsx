@@ -52,6 +52,9 @@ const created = { state: "created", fic: link, number: "14", url: "https://fic.t
 let answers: Record<string, unknown>
 const calls: string[] = []
 beforeEach(() => {
+  // The fixtures are dated 2026, and another year is written out ("31 Dec 2026").
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(at)
   calls.length = 0
   getIdToken.mockReset().mockResolvedValue("id-token")
   failing = {}
@@ -72,6 +75,7 @@ beforeEach(() => {
   }))
 })
 afterEach(() => {
+  vi.useRealTimers()
   // Before the fetch stub goes: a page still mounted would read again, from the network.
   cleanup()
   vi.unstubAllGlobals()
