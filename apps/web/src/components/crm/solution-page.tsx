@@ -1,8 +1,9 @@
 "use client"
 
 
-import { laidOver, same as unchanged } from "@alter-ego/kernel/changes"
+import { laidOver, onlyChanged, same as unchanged } from "@alter-ego/kernel/changes"
 import { decimal } from "@alter-ego/kernel/currency"
+import { formatYearMonth } from "@alter-ego/kernel/dates"
 import { ContentCard } from "@alter-ego/ui/page/content-card"
 import { EmptyPrompt } from "@alter-ego/ui/page/empty-prompt"
 import { InlineEditor } from "@alter-ego/ui/page/inline-editor"
@@ -60,7 +61,7 @@ import { contractUnit, countIn, engagementLabel, inContractUnit, isOverBudget } 
 import { openThreads } from "@/lib/journal-threads"
 import { MEETING_HEALTH, formatMeetingDate, healthByContract, sortMeetings } from "@/lib/meetings"
 import { OPEN_STAGES, STAGE_TONE } from "@/lib/opportunities"
-import { SOLUTION_STATUS, contractStateLabel, followStep, historyEntries, isStepLate, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, stepContract, stepUsage } from "@/lib/solutions"
+import { SOLUTION_STATUS, contractStateLabel, followStep, historyEntries, isStepLate, lineLabel, moveStep, nowStep, pipelineSteps, sectionsFor, solutionContractIds, shortDay, soleTitle, stepContract, stepUsage } from "@/lib/solutions"
 import { isTaskOverdue, sortTasks } from "@/lib/tasks"
 import { english, type Translator } from "@/lib/translate"
 import {
@@ -149,14 +150,23 @@ export function dataModelUpdate(
 
 /**
  * The edits from `base` to `draft` laid over the model stored now: entities by name, relations by
- * their ends and type. A relation left without one of its ends keeps its row, that end empty.
+ * their ends and type. A relation left without one of its ends keeps its row, that end empty. An entity
+ * edited here keeps what is stored in the fields left alone; a renamed one is a remove plus an add.
  */
 function layModel(base: DataModelDraft, draft: DataModelDraft, stored: DataModelDraft): DataModelDraft {
   const named = (m: DataModelDraft) => {
     const name = (row: number | null) => (row === null ? null : m.entities[row].name)
     return m.relations.map((r) => ({ from: name(r.from), to: name(r.to), type: r.type }))
   }
-  const entities = laidOver(base.entities, draft.entities, stored.entities, (e) => e.name)
+  const byName = (m: DataModelDraft) => new Map(m.entities.map((e) => [e.name, e]))
+  const was = byName(base)
+  const is = byName(stored)
+  const edited = draft.entities.map((e) => {
+    const before = was.get(e.name)
+    const now = is.get(e.name)
+    return before && now && !unchanged(before, e) ? { ...now, ...onlyChanged(before, e) } : e
+  })
+  const entities = laidOver(base.entities, edited, stored.entities, (e) => e.name)
   const row = (name: string | null) => {
     const i = entities.findIndex((e) => e.name === name)
     return i < 0 ? null : i
@@ -339,8 +349,8 @@ function SolutionBody({
   const [added, setAdded] = useState<SolutionSectionKey[]>([])
   /** Edit Step's step ("new" = Add Step) and its opening, so a draft never outlives it. */
   const [stepEdit, setStepEdit] = useState<{ index: number | "new"; session: number } | null>(null)
-  /** The step Delete Step was pressed on and where it was; `changed`: the road moved under the confirm. */
-  const [deletingStep, setDeletingStep] = useState<{ step: SolutionStep; index: number; changed?: boolean } | null>(null)
+  /** The step Delete Step was pressed on, where it was and `sole` (followStep); `changed`: the road moved under the confirm. */
+  const [deletingStep, setDeletingStep] = useState<{ step: SolutionStep; index: number; sole: boolean; changed?: boolean } | null>(null)
   /** Which delete confirm is open: one closed while its write read the road writes nothing. */
   const deleteAsk = useRef(0)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
@@ -544,10 +554,11 @@ function SolutionBody({
   }
 
   async function saveModel() {
+    // What is wrong now wins over "it changed" from the last Save.
+    setAskedModel(null)
     const result = dataModelUpdate(model, t, messages)
     if ("errors" in result) return setModelErrors(result.errors)
     setModelErrors([])
-    setAskedModel(null)
     let moved = null as DataModelDraft | null
     const written = await write("model", (current) => {
       const now = dataModelDraft(current)
@@ -558,9 +569,13 @@ function SolutionBody({
     })
     if (written === false) return setModelErrors([t("consulting.meeting.saveFailed")])
     if (moved) {
-      const both = layModel(base, model, moved)
-      setBase(moved)
-      setModel(both)
+      const theirs = moved
+      let both = null as DataModelDraft | null
+      // Over the latest draft, what was typed while it read included; flushed, so that draft is the one marked.
+      flushSync(() => {
+        setBase(theirs)
+        setModel((m) => (both = layModel(base, m, theirs)))
+      })
       return setAskedModel(both)
     }
     if (!written) return
@@ -578,7 +593,14 @@ function SolutionBody({
 
   const savingModel = saves.model === "saving"
   const modelAlerts = askedModel === model ? [t("solutionPage.model.changed")] : modelErrors
-  const deleteAt = deletingStep ? followStep(solution.steps, deletingStep.step, deletingStep.index) : -1
+  const deleteAt = deletingStep ? followStep(solution.steps, deletingStep.step, deletingStep.index, deletingStep.sole) : -1
+  if (deletingStep && deleteAt !== -1) {
+    const step = solution.steps[deleteAt]
+    const sole = soleTitle(solution.steps, step.title)
+    if (deleteAt !== deletingStep.index || sole !== deletingStep.sole || !unchanged(step, deletingStep.step)) {
+      setDeletingStep({ ...deletingStep, step, index: deleteAt, sole })
+    }
+  }
   // Not while this delete's own write is landing.
   const deleteGone = !!deletingStep && deleteAt === -1 && saves.road !== "saving"
   const setEntity = (i: number, patch: Partial<DataModelDraft["entities"][number]>) =>
@@ -1335,7 +1357,7 @@ function SolutionBody({
         today={today}
         onSave={saveRoad}
         onMove={moveTo}
-        onDelete={(step, index) => setDeletingStep({ step, index })}
+        onDelete={(step, index, sole) => setDeletingStep({ step, index, sole })}
         onClose={() => setStepEdit(null)}
       />
       <Dialog open={addingTask} onOpenChange={setAddingTask}>
@@ -1374,7 +1396,7 @@ function SolutionBody({
               {deletingStep?.changed && (
                 <span role="alert">{`${t("solutionPage.road.changed")} ${t("solutionPage.road.confirmAgain")}`} </span>
               )}
-              {t("solutionPage.deleteStep.description", { title: solution.steps[deleteAt]?.title ?? deletingStep?.step.title ?? "" })}
+              {deletingStep && t("solutionPage.deleteStep.description", { title: deletingStep.step.title, month: formatYearMonth(deletingStep.step.fromMonth, "MMM yyyy") })}
             </>
           )
         }

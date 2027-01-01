@@ -232,7 +232,7 @@ function AmendForm({
     const removalEffects = afterRemoval && row ? effectsOf(afterRemoval, row.from) : null
     const endBack = afterRemoval && removalOk?.changes.endDate !== undefined ? contractEndDate(afterRemoval) : null
 
-  return { result, ok, shownFrom, followsEnd, effects, repriced, lastRepriced, summary, preview, row, removal, removalOk, afterRemoval, removalEffects, endBack }
+    return { result, ok, shownFrom, followsEnd, effects, repriced, lastRepriced, summary, preview, row, removal, removalOk, afterRemoval, removalEffects, endBack }
   }
   const shownData = { engagements, allocations, invoices, timecards }
   const outcome = outcomeOn(shownData)

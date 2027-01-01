@@ -3718,7 +3718,7 @@
     },
     "deleteStep": {
       "title": "Delete Step",
-      "description": "\"{title}\" is removed from the road. This can't be undone."
+      "description": "\"{title}\" ({month}) is removed from the road. This can't be undone."
     },
     "deleteSolution": {
       "description": "\"{name}\" is deleted, with its nine sections and its data model. This can't be undone.",
@@ -3751,7 +3751,7 @@
       "saveAgain": "Check it, then save again.",
       "confirmAgain": "Check it, then confirm again.",
       "notMoved": "The roadmap changed in the meantime, so nothing was moved.",
-      "stepGone": "This step was removed or renamed in the meantime, so nothing was saved. Close this window and check the roadmap."
+      "stepGone": "This step was removed, renamed or changed in the meantime, so nothing was saved. Close this window and check the roadmap."
     },
     "state": {
       "done": "Done",
@@ -4359,6 +4359,7 @@
   },
   "lists": {
     "unread": "The saved record couldn’t be read again, so nothing was saved. Reload the page.",
-    "gone": "It was deleted in the meantime, so nothing was saved."
+    "gone": "It was deleted in the meantime, so nothing was saved.",
+    "changedRefused": "It changed in the meantime, so nothing was saved. {reason} Close this window and open it again to see it."
   }
 }

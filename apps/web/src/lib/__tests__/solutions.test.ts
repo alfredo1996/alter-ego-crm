@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { contractUsage } from "@/lib/engagements"
 import {
+  followStep,
   completeStep,
   contractState,
   filledSections,
@@ -502,4 +503,17 @@ describe("solutionContractIds", () => {
     const s = solution({ id: "s1", engagementId: "e1", steps: [paid({ type: "contract", id: "e1" }), paid({ type: "opportunity", id: "o1" }), paid({ type: "opportunity", id: "o2" }), paid(null)] })
     expect(solutionContractIds(s, [{ id: "o1", engagementId: "e7" }, { id: "o2", engagementId: null }])).toEqual(["e1", "e7"])
   })
+})
+
+describe("followStep", () => {
+  const s = (title: string, goal: string | null = null): SolutionStep => ({ title, state: "later", fromMonth: "2026-10", toMonth: null, paidBy: null, goal, outcome: null, doneOn: null })
+  const opened = s("Review", "a")
+  it.each([
+    ["the same step in place", [s("Review", "a"), s("Review", "b")], true, 0],
+    ["the same step moved, its title shared", [s("Review", "b"), s("Review", "a")], false, 1],
+    ["changed, its title the only one then and now", [s("Other"), s("Review", "x")], true, 1],
+    ["gone, the one other of its title left", [s("Review", "b")], false, -1],
+    ["changed, its title now on two", [s("Review", "x"), s("Review", "b")], true, -1],
+    ["gone", [s("Other")], true, -1],
+  ])("%s", (_, steps, soleTitle, at) => expect(followStep(steps, opened, 0, soleTitle)).toBe(at))
 })

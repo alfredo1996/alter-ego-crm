@@ -332,16 +332,19 @@ export function moveStep<T>(steps: T[], from: number, to: number): T[] {
   return next
 }
 
+/** Whether one step of the road, and no more, has this title. */
+export const soleTitle = (steps: SolutionStep[], title: string) => steps.filter((s) => s.title === title).length === 1
+
 /**
  * Where the step a window opened on is now, on a road written since: steps have no id, and `at` may
- * be another step. The same content, else the same title when only one step has it; -1 when neither.
+ * be another step. The same content; else the same title, only if it named that step alone when the
+ * window saw it (`sole`) and names one step now; -1 otherwise.
  */
-export function followStep(steps: SolutionStep[], opened: SolutionStep, at: number): number {
+export function followStep(steps: SolutionStep[], opened: SolutionStep, at: number, sole: boolean): number {
   if (steps[at] && same(steps[at], opened)) return at
   const copy = steps.findIndex((s) => same(s, opened))
   if (copy !== -1) return copy
-  const titled = steps.flatMap((s, i) => (s.title === opened.title ? [i] : []))
-  return titled.length === 1 ? titled[0] : -1
+  return sole && soleTitle(steps, opened.title) ? steps.findIndex((s) => s.title === opened.title) : -1
 }
 
 /** "Oct – Nov 2026", "Oct 2026", "From Oct 2026": the months a step spans, the year once where it ends (or twice if it differs). */

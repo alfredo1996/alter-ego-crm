@@ -531,10 +531,14 @@ function CostForm({
         : (stored.priceChanges ?? [])
       const start = isoDate(update.date ?? stored.date).slice(0, 7)
       const end = update.endMonth !== undefined ? update.endMonth : stored.endMonth
-      if (end && end < start) throw new Error(t("costs.form.endBeforeStart"))
-      if (end && prices.some((c) => c.from > end)) throw new Error(t("costs.form.changeAfterEnd"))
-      if (prices.some((c) => c.from <= start)) throw new Error(t("costs.form.changeBeforeStart"))
-      if (prices.length > MAX_CHANGES) throw new Error(t("costs.changes.atMost", { max: MAX_CHANGES }))
+      // The form checked its own values: a refusal here comes from what changed meanwhile, which it does not show.
+      const refuse = (reason: string) => {
+        throw new Error(t("lists.changedRefused", { reason }))
+      }
+      if (end && end < start) refuse(t("costs.form.endBeforeStart"))
+      if (end && prices.some((c) => c.from > end)) refuse(t("costs.form.changeAfterEnd"))
+      if (prices.some((c) => c.from <= start)) refuse(t("costs.form.changeBeforeStart"))
+      if (prices.length > MAX_CHANGES) refuse(t("costs.changes.atMost", { max: MAX_CHANGES }))
       return update.priceChanges ? { ...update, priceChanges: prices } : update
     }
   }

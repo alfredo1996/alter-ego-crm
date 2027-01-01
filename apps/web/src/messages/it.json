@@ -3718,7 +3718,7 @@
     },
     "deleteStep": {
       "title": "Elimina passo",
-      "description": "\"{title}\" viene tolto dal percorso. Non si può annullare."
+      "description": "\"{title}\" ({month}) viene tolto dal percorso. Non si può annullare."
     },
     "deleteSolution": {
       "description": "\"{name}\" viene eliminata, con le sue nove sezioni e il suo modello dati. Non si può annullare.",
@@ -3751,7 +3751,7 @@
       "saveAgain": "Controlla e salva di nuovo.",
       "confirmAgain": "Controlla e conferma di nuovo.",
       "notMoved": "Nel frattempo il percorso è cambiato, quindi non è stato spostato nulla.",
-      "stepGone": "Nel frattempo questo passo è stato tolto o rinominato, quindi non è stato salvato nulla. Chiudi la finestra e controlla il percorso."
+      "stepGone": "Nel frattempo questo passo è stato tolto, rinominato o modificato, quindi non è stato salvato nulla. Chiudi la finestra e controlla il percorso."
     },
     "state": {
       "done": "Fatto",
@@ -4359,6 +4359,7 @@
   },
   "lists": {
     "unread": "Non è stato possibile rileggere i dati salvati, quindi non è stato salvato nulla. Ricarica la pagina.",
-    "gone": "Nel frattempo è stato eliminato, quindi non è stato salvato nulla."
+    "gone": "Nel frattempo è stato eliminato, quindi non è stato salvato nulla.",
+    "changedRefused": "Nel frattempo è cambiato, quindi non è stato salvato nulla. {reason} Chiudi la finestra e riaprila per vederlo."
   }
 }

@@ -198,9 +198,9 @@ export function useContractActions({
         : contractEndDate(deletingEngagement)
   // Refused, as Edit and update_engagement refuse it: closing today must not strand a later amendment.
   const closeError = closing ? endBeforeAmendmentError(deletingEngagement, lastDay?.slice(0, 7) ?? null, "app", t) : null
-  // Said once the contract on screen is the one the read found.
+  // Said once the contract on screen is the one the read found; "confirm again" only with a button to confirm.
   const closeAgain = changedOnClose && deletingEngagement && sameContract(changedOnClose, deletingEngagement)
-    ? `${t("amend.changed")} ${t("contractCard.closeAgain")}`
+    ? [t("amend.changed"), ...(closing && !closeError ? [t("contractCard.closeAgain")] : [])].join(" ")
     : null
   const lateHours =
     deletingEngagement && deletingHours > 0 ? timecardsAfterEnd(timecards, deletingEngagement.id, lastDay ?? "") : []
@@ -281,7 +281,9 @@ export function useContractActions({
           ]).catch(() => null)
           if (!read) return null
           const [contracts, plan, billed, hours] = read
-          // A refused read is an empty list: one the page holds rows of was not read.
+          // A refused read is an empty list: one the page holds rows of was not read. So it says "couldn't be
+          // read" even when chat deleted the last row: taking an empty list for real would hide "already
+          // invoiced". Reloading, as the sentence asks, clears it.
           const refused = !contracts.length || (allocations.length && !plan.length) || (invoices.length && !billed.length) || (timecards.length && !hours.length)
           if (refused) return null
           queryClient.setQueryData(["engagements", userId], contracts)

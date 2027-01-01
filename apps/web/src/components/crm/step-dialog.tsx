@@ -17,7 +17,7 @@ import { useRef, useState } from "react"
 import { useMounted } from "@/hooks/use-mounted"
 import { useCrmMessages } from "@/lib/crm-messages"
 import { monthsFrom } from "@/lib/engagement-burndown"
-import { followStep, saveStep, type StepDraft } from "@/lib/solutions"
+import { followStep, saveStep, soleTitle, type StepDraft } from "@/lib/solutions"
 
 import type { SolutionStep, SolutionStepPayer } from "@/types"
 
@@ -126,8 +126,8 @@ interface Props {
    */
   onSave: (shown: SolutionStep[], steps: SolutionStep[], stillOpen: () => boolean) => Promise<RoadWrite>
   onMove: (from: number, to: number) => void
-  /** The step as shown, and where it is. */
-  onDelete: (step: SolutionStep, index: number) => void
+  /** The step as shown, where it is, and whether its title named it alone. */
+  onDelete: (step: SolutionStep, index: number, sole: boolean) => void
   onClose: () => void
 }
 
@@ -143,16 +143,17 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
   const t = useTranslations()
   const messages = useCrmMessages()
   // The step opened on, and where it was last found: chat may write the road behind the dialog.
-  const [opened, setOpened] = useState(() => (index === "new" ? undefined : steps[index]))
+  const [opened, setOpened] = useState(() => (index === "new" ? undefined : { step: steps[index], sole: soleTitle(steps, steps[index].title) }))
   const [found, setFound] = useState(index === "new" ? -1 : index)
-  const [draft, setDraft] = useState<StepDraft>(() => draftOf(opened, today))
-  const at = opened ? followStep(steps, opened, found) : -1
-  const step = opened && at !== -1 ? steps[at] : opened
+  const [draft, setDraft] = useState<StepDraft>(() => draftOf(opened?.step, today))
+  const at = opened ? followStep(steps, opened.step, found, opened.sole) : -1
+  const step = opened && at !== -1 ? steps[at] : opened?.step
+  const sole = at !== -1 && soleTitle(steps, steps[at].title)
   // A field left alone takes what the step holds now; one typed here stays.
-  if (opened && at !== -1 && (at !== found || !same(steps[at], opened))) {
-    setOpened(steps[at])
+  if (opened && at !== -1 && (at !== found || sole !== opened.sole || !same(steps[at], opened.step))) {
+    setOpened({ step: steps[at], sole })
     setFound(at)
-    setDraft({ ...draftOf(steps[at], today), ...onlyChanged(draftOf(opened, today), draft, [["state", "doneOn"]]) })
+    setDraft({ ...draftOf(steps[at], today), ...onlyChanged(draftOf(opened.step, today), draft, [["state", "doneOn"]]) })
   }
   const [errors, setErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -167,6 +168,11 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
   const gone = index !== "new" && at === -1 && !saving && !busy
   // A payer the step already has but the client no longer offers (a lost opportunity) stays choosable.
   const options = step?.paidBy && !payers.some((p) => key(p) === key(step.paidBy!)) ? [...payers, { ...step.paidBy, label: payerLabel(step.paidBy) }] : payers
+
+  function move(to: number) {
+    setErrors([])
+    onMove(at, to)
+  }
 
   async function submit() {
     if (index !== "new" && at === -1) return
@@ -276,17 +282,17 @@ function StepBody({ index, steps, solutionName, payers, payerLabel, busy, today,
         )}
         {index !== "new" && (
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={busy || at <= 0} onClick={() => onMove(at, at - 1)}>
+            <Button type="button" variant="outline" disabled={busy || at <= 0} onClick={() => move(at - 1)}>
               <ArrowLeft aria-hidden /> {t("solutionPage.step.earlier")}
             </Button>
-            <Button type="button" variant="outline" disabled={busy || at === -1 || at === steps.length - 1} onClick={() => onMove(at, at + 1)}>
+            <Button type="button" variant="outline" disabled={busy || at === -1 || at === steps.length - 1} onClick={() => move(at + 1)}>
               {t("solutionPage.step.later")} <ArrowRight aria-hidden />
             </Button>
           </div>
         )}
         <DialogFooter className="sm:justify-between">
           {index !== "new" ? (
-            <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(step!, at === -1 ? found : at)}>
+            <Button type="button" variant="ghost" className="text-destructive" onClick={() => onDelete(step!, at === -1 ? found : at, opened!.sole)}>
               {t("solutionPage.step.delete")}
             </Button>
           ) : (

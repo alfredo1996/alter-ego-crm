@@ -51,17 +51,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const page = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider
-      client={new QueryClient({
-        defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
-        mutationCache: new MutationCache({ onError: (e) => void refused.push(e.message) }),
-      })}
-    >
-      {node}
-    </QueryClientProvider>,
-  )
+/** The page's cache: invalidating it is a plain refetch. */
+let cache: QueryClient
+const page = (node: React.ReactNode) => {
+  cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 60_000 } },
+    mutationCache: new MutationCache({ onError: (e) => void refused.push(e.message) }),
+  })
+  return render(<QueryClientProvider client={cache}>{node}</QueryClientProvider>)
+}
+/** Holds the next read of a list: a window closed while it waits must write nothing. */
+const held = (method: "getCompanyExpenses" | "getCollaborators" | "getSolutions" | "getTasks") => {
+  const real = db()[method].bind(db())
+  let release = () => {}
+  const read = vi.spyOn(db(), method).mockImplementationOnce((async (u: string) => {
+    await new Promise<void>((resolve) => (release = resolve))
+    return real(u)
+  }) as never)
+  return { read, release: () => release() }
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+/** A refusal of what chat changed, around its reason. */
+const REOPEN = (reason: string) => `It changed in the meantime, so nothing was saved. ${reason} Close this window and open it again to see it.`
 const type = (el: Element, value: string) => fireEvent.change(el, { target: { value } })
 const click = (scope: HTMLElement, name: string | RegExp) => fireEvent.click(within(scope).getByRole("button", { name }))
 const openMenu = async (name: RegExp, item: RegExp) => {
@@ -112,8 +123,8 @@ describe("Edit Recurring Cost while chat writes the same cost", () => {
   })
 
   it.each([
-    ["an end typed before chat's price", "Ends After (optional)", "2027-02", "A price change falls after this end: remove it first."],
-    ["a start moved past chat's price", "Starts On", "2027-06-01", "A price change starts before this date: remove it first."],
+    ["an end typed before chat's price", "Ends After (optional)", "2027-02", REOPEN("A price change falls after this end: remove it first.")],
+    ["a start moved past chat's price", "Starts On", "2027-06-01", REOPEN("A price change starts before this date: remove it first.")],
   ])("refuses %s and writes nothing", async (_, label, value, message) => {
     const dialog = await cost({ priceChanges: [] })
     await chat([APRIL])
@@ -134,22 +145,27 @@ describe("Edit Recurring Cost while chat writes the same cost", () => {
     expect(write.mock.calls.map((c) => c[2])).toEqual([{ priceChanges: [DEC, price("2027-01", 120)] }])
   })
 
+  it("refuses a price over the cap, around the reason", async () => {
+    const dialog = await cost({ priceChanges: [] })
+    await chat(Array.from({ length: 24 }, (_, i) => price(`20${28 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, 200)))
+    const write = vi.spyOn(db(), "updateCompanyExpense")
+    addPrice(dialog)
+    click(dialog, "Save Changes")
+    await waitFor(() => expect(refused).toEqual([REOPEN("At most 24 changes.")]))
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it("writes nothing when the window is closed while it reads", async () => {
     const dialog = await cost()
     const write = vi.spyOn(db(), "updateCompanyExpense")
-    const real = db().getCompanyExpenses.bind(db())
-    let release = () => {}
-    vi.spyOn(db(), "getCompanyExpenses").mockImplementationOnce(async (u) => {
-      await new Promise<void>((resolve) => (release = resolve))
-      return real(u)
-    })
+    const { read, release } = held("getCompanyExpenses")
     addPrice(dialog)
     click(dialog, "Save Changes")
-    await waitFor(() => expect(db().getCompanyExpenses).toHaveBeenCalled())
+    await waitFor(() => expect(read).toHaveBeenCalled())
     click(dialog, "Cancel")
     await closed()
     release()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await settle()
     expect(write).not.toHaveBeenCalled()
   })
 })
@@ -198,7 +214,7 @@ describe("Edit Collaborator while chat writes the same fee", () => {
   })
 
   it.each([
-    ["an end before chat's change", () => ({ ...FEE, changes: [APRIL] }), "Until", "2027-02", "A change falls after the end"],
+    ["an end before chat's change", () => ({ ...FEE, changes: [APRIL] }), "Until", "2027-02", REOPEN("A change falls after the end.")],
     ["a part of a fee chat removed", () => null, "Until", "2027-12", "The fixed fee was removed while this window was open, so nothing was saved. Close this window and open it again."],
   ])("refuses %s and writes nothing", async (_, fee, label, value, message) => {
     const dialog = await edit()
@@ -207,6 +223,46 @@ describe("Edit Collaborator while chat writes the same fee", () => {
     type(within(dialog).getByLabelText(label), value)
     click(dialog, "Save")
     await waitFor(() => expect(refused).toEqual([message]))
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("refuses a change over the cap", async () => {
+    const dialog = await edit()
+    await chat({ ...FEE, changes: Array.from({ length: 24 }, (_, i) => ({ from: `20${28 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, amount: 3000 })) })
+    const write = vi.spyOn(db(), "updateCollaborator")
+    click(dialog, "Add Change")
+    type(within(dialog).getByLabelText("Change From"), "2027-01")
+    type(within(dialog).getByLabelText("New Amount a Month"), "2600")
+    click(dialog, "Save Change")
+    click(dialog, "Save")
+    await waitFor(() => expect(refused).toEqual(["With what was added in the meantime the fee has more than 24 changes. Remove some and save again."]))
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it("keeps chat's changes on a fee switched on here", async () => {
+    id = (await db().createCollaborator(U, { name: "Studio Verdi", type: "company", fee: null })).id
+    page(<CollaboratorsShell />)
+    await openMenu(/^More actions for Studio Verdi/, /Edit Collaborator/)
+    const dialog = await dialogNamed("Edit Collaborator")
+    await chat(FEE)
+    fireEvent.click(within(dialog).getByRole("switch", { name: "A fee every month" }))
+    type(within(dialog).getByLabelText("A month"), "2000")
+    click(dialog, "Save")
+    await closed()
+    expect(await stored()).toEqual({ amount: 2000, from: "2026-10", until: null, changes: FEE.changes })
+  })
+
+  it("writes nothing when the window is closed while it reads", async () => {
+    const dialog = await edit()
+    const write = vi.spyOn(db(), "updateCollaborator")
+    const { read, release } = held("getCollaborators")
+    type(within(dialog).getByLabelText("A month"), "2700")
+    click(dialog, "Save")
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    click(dialog, "Cancel")
+    await closed()
+    release()
+    await settle()
     expect(write).not.toHaveBeenCalled()
   })
 
@@ -301,7 +357,7 @@ describe("a solution's road while chat writes it", () => {
     const write = vi.spyOn(db(), "updateSolution")
     type(goal(dialog), "By page")
     click(dialog, "Save Step")
-    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("This step was removed or renamed in the meantime"))
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("This step was removed, renamed or changed in the meantime"))
     click(dialog, "Save Step")
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(write).not.toHaveBeenCalled()
@@ -341,7 +397,7 @@ describe("a solution's road while chat writes it", () => {
     click(confirm, "Delete Step")
     await waitFor(() => expect(within(confirm).getByRole("alert")).toHaveTextContent(`${CHANGED} Check it, then confirm again.`))
     expect(write).not.toHaveBeenCalled()
-    expect(confirm).toHaveTextContent('"Two" is removed')
+    expect(confirm).toHaveTextContent('"Two" (Nov 2026) is removed')
     click(confirm, "Delete Step")
     await closed()
     expect((await road()).map(([t]) => t)).toEqual(["One", "Chat step"])
@@ -354,8 +410,113 @@ describe("a solution's road while chat writes it", () => {
     await chatSolution({ steps: [step("One"), step("Other", { goal: "x" })] })
     const write = vi.spyOn(db(), "updateSolution")
     click(confirm, "Delete Step")
-    await waitFor(() => expect(within(confirm).getByRole("alert")).toHaveTextContent("This step was removed or renamed in the meantime"))
+    await waitFor(() => expect(within(confirm).getByRole("alert")).toHaveTextContent("This step was removed, renamed or changed in the meantime"))
     expect(within(confirm).queryByRole("button", { name: "Delete Step" })).not.toBeInTheDocument()
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe("two steps with one title", () => {
+  const OCT = step("Review", { fromMonth: "2026-10" })
+  const MARCH = step("Review", { fromMonth: "2027-03", goal: "March" })
+  /** A window open on October's Review. */
+  const openOctober = async (steps: SolutionStep[] = [OCT, MARCH]) => {
+    await solution()
+    await chatSolution({ steps })
+    await cache.invalidateQueries()
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Review/ }).length).toBeGreaterThanOrEqual(steps.length))
+    fireEvent.click(screen.getAllByRole("button", { name: /Review/ })[0])
+    return dialogNamed("Edit Step")
+  }
+  const GONE = "This step was removed, renamed or changed in the meantime"
+
+  it.each([
+    ["Edit Step", "on Save", false, false],
+    ["Edit Step", "after a refetch", false, true],
+    ["Delete Step", "on confirm", true, false],
+    ["Delete Step", "after a refetch", true, true],
+  ])("%s never moves to the other one, %s", async (_, __, deleting, refetch) => {
+    let window = await openOctober()
+    if (deleting) {
+      click(window, "Delete Step")
+      window = await screen.findByRole("alertdialog")
+      expect(window).toHaveTextContent('"Review" (Oct 2026) is removed')
+    }
+    await chatSolution({ steps: [MARCH] })
+    const write = vi.spyOn(db(), "updateSolution")
+    if (refetch) await cache.invalidateQueries()
+    else click(window, deleting ? "Delete Step" : "Save Step")
+    await waitFor(() => expect(within(window).getByRole("alert")).toHaveTextContent(GONE))
+    if (deleting) expect(within(window).queryByRole("button", { name: "Delete Step" })).not.toBeInTheDocument()
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])("stops following by title once a second step takes it (delete confirm: %s)", async (deleting) => {
+    let window = await openOctober([OCT])
+    if (deleting) {
+      click(window, "Delete Step")
+      window = await screen.findByRole("alertdialog")
+    }
+    await chatSolution({ steps: [OCT, MARCH] })
+    await cache.invalidateQueries()
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /Review/, hidden: true }).length).toBeGreaterThan(1))
+    await chatSolution({ steps: [MARCH] })
+    await cache.invalidateQueries()
+    await waitFor(() => expect(within(window).getByRole("alert")).toHaveTextContent(GONE))
+  })
+})
+
+describe("Edit Step behind the dialog", () => {
+  const openTwo = async () => {
+    await solution()
+    fireEvent.click(screen.getByRole("button", { name: /Two/ }))
+    return dialogNamed("Edit Step")
+  }
+
+  it("keeps a typed Done On with the state it belongs to", async () => {
+    await solution()
+    await chatSolution({ steps: [step("One"), step("Two", { state: "done", doneOn: "2026-09-01", outcome: "Ok" })] })
+    await cache.invalidateQueries()
+    await waitFor(() => expect(screen.getByRole("button", { name: /Two/ })).toHaveTextContent(/Done/))
+    fireEvent.click(screen.getByRole("button", { name: /Two/ }))
+    const dialog = await dialogNamed("Edit Step")
+    type(within(dialog).getByLabelText("Done on"), "2026-09-15")
+    await chatSolution({ steps: [step("One"), step("Two", { state: "next", outcome: "Ok" })] })
+    click(dialog, "Save Step")
+    await within(dialog).findByRole("alert")
+    click(dialog, "Save Step")
+    await closed()
+    expect((await storedSolution()).steps[1]).toMatchObject({ state: "done", doneOn: "2026-09-15" })
+  })
+
+  it("drops the changed message once the step is moved", async () => {
+    const dialog = await openTwo()
+    await chatSolution({ steps: [step("One"), step("Two"), step("Chat step")] })
+    click(dialog, "Save Step")
+    await within(dialog).findByRole("alert")
+    click(dialog, "Move Earlier")
+    await waitFor(async () => expect((await road()).map(([t]) => t)).toEqual(["Two", "One", "Chat step"]))
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["Save Step", false],
+    ["Delete Step", true],
+  ])("%s writes nothing when the window is closed while it reads", async (name, deleting) => {
+    let window = await openTwo()
+    if (deleting) {
+      click(window, "Delete Step")
+      window = await screen.findByRole("alertdialog")
+    }
+    const write = vi.spyOn(db(), "updateSolution")
+    const { read, release } = held("getSolutions")
+    click(window, name)
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    // The delete confirm's Cancel is off while its write runs: Escape is the way out.
+    if (deleting) fireEvent.keyDown(window, { key: "Escape" })
+    else click(window, "Cancel")
+    release()
+    await settle()
     expect(write).not.toHaveBeenCalled()
   })
 })
@@ -382,6 +543,59 @@ describe("the data model while chat writes it", () => {
     await waitFor(async () => expect(await model()).toEqual([[["Product", "One per SKU"], ["Brand", null]], ["Product OF Brand"]]))
     expect(write).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("keeps chat's field on an entity edited here", async () => {
+    await solution()
+    type(screen.getByRole("textbox", { name: "Entity 1 notes" }), "One per SKU")
+    await chatSolution({ entities: [{ name: "Product", source: "erp", notes: null }] })
+    save()
+    await screen.findByRole("alert")
+    save()
+    await waitFor(async () => expect((await storedSolution()).entities).toEqual([{ name: "Product", source: "erp", notes: "One per SKU" }]))
+  })
+
+  it("removes the relation removed here while chat added an entity", async () => {
+    await solution()
+    await chatSolution(BRAND)
+    await cache.invalidateQueries()
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Relations/ }), { button: 0 })
+    fireEvent.click(await screen.findByRole("button", { name: "Remove relation 1" }))
+    await chatSolution({ entities: [entity("Product"), entity("Brand"), entity("Store")] })
+    save()
+    await screen.findByRole("alert")
+    save()
+    await waitFor(async () => expect(await model()).toEqual([[["Product", null], ["Brand", null], ["Store", null]], []]))
+  })
+
+  it.each([
+    ["a relation that lost an end", () => BRAND, "Relation 1: pick an entity at each end"],
+    ["more entities than the cap", () => ({ entities: [entity("Product"), ...Array.from({ length: 99 }, (_, i) => entity(`E${i}`))] }), "100"],
+  ])("says %s on the next Save, not that it changed again", async (_, fromChat, message) => {
+    await solution()
+    if (message === "100") {
+      click(document.body, "Add Entity")
+      type(screen.getByRole("textbox", { name: "Entity 2 name" }), "Mine")
+    } else type(screen.getByRole("textbox", { name: "Entity 1 name" }), "Article")
+    await chatSolution(fromChat())
+    save()
+    expect(await screen.findByRole("alert")).toHaveTextContent(ASK)
+    save()
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message))
+    expect(screen.getByRole("alert")).not.toHaveTextContent(ASK)
+  })
+
+  it("keeps what is typed while Save reads", async () => {
+    await solution()
+    type(screen.getByRole("textbox", { name: "Entity 1 notes" }), "One per SKU")
+    await chatSolution(BRAND)
+    const { read, release } = held("getSolutions")
+    save()
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    type(screen.getByRole("textbox", { name: "Entity 1 name" }), "Article")
+    release()
+    expect(await screen.findByRole("alert")).toHaveTextContent(ASK)
+    expect((screen.getByRole("textbox", { name: "Entity 2 name" }) as HTMLInputElement).value).toBe("Article")
   })
 
   it("removes what was removed on the page while chat added", async () => {
@@ -419,6 +633,20 @@ describe("Edit Solution's stack while chat writes it", () => {
     click(dialog, "Save Changes")
     await closed()
     expect((await storedSolution()).stack).toEqual(["kafka"])
+  })
+
+  it("writes nothing when the window is closed while it reads", async () => {
+    const dialog = await edit()
+    const write = vi.spyOn(db(), "updateSolution")
+    const { read, release } = held("getSolutions")
+    add(dialog, "Python")
+    click(dialog, "Save Changes")
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    click(dialog, "Cancel")
+    await closed()
+    release()
+    await settle()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it("refuses more technologies than the cap, and drops none", async () => {
@@ -461,6 +689,28 @@ describe("a task's labels while chat writes them", () => {
     click(dialog, "Save")
     await closed()
     expect(await stored()).toEqual(["by chat"])
+  })
+
+  it("takes a label that differs only in case for the same one", async () => {
+    const dialog = await open()
+    await chat(["Sales", "by chat"])
+    click(dialog, "Remove Label sales")
+    click(dialog, "Save")
+    await closed()
+    expect(await stored()).toEqual(["by chat"])
+  })
+
+  it("writes nothing when the window is closed while it reads", async () => {
+    const dialog = await open()
+    const write = vi.spyOn(db(), "updateTask")
+    const { read, release } = held("getTasks")
+    add(dialog, "urgent")
+    click(dialog, "Save")
+    await waitFor(() => expect(read).toHaveBeenCalled())
+    click(dialog, "Close")
+    release()
+    await settle()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it("refuses more labels than the cap, and drops none", async () => {

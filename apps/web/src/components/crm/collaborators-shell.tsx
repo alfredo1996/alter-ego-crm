@@ -116,7 +116,8 @@ export function CollaboratorsShell() {
   const checked = (fee: CollaboratorFee) => {
     if (fee.changes.length > MAX_FEE_CHANGES) throw new Error(t("collaborators.form.tooManyChanges", { max: MAX_FEE_CHANGES }))
     const parsed = collaboratorSchemas(messages).fee.safeParse(fee)
-    if (!parsed.success) throw new Error(parsed.error.issues[0].message)
+    // The form checked its own values: this comes from what changed meanwhile, which it does not show.
+    if (!parsed.success) throw new Error(t("lists.changedRefused", { reason: parsed.error.issues[0].message.replace(/\.?$/, ".") }))
     return parsed.data
   }
 
