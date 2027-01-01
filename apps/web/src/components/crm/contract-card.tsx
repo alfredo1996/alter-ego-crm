@@ -273,7 +273,8 @@ export function useContractActions({
         timecards={timecards}
         clients={clients}
         onCreateClient={handleCreateClient}
-        isPending={createEngagement.isPending || updateEngagement.isPending}
+        // Only for its own contract: a cancelled save of another one may still be landing.
+        isPending={createEngagement.isPending || (updateEngagement.isPending && updateEngagement.variables?.id === editingEngagement?.id)}
         onReread={async ({ hours, plan }) => {
           const [read, planned] = await Promise.all([hours ? rereadHours() : null, plan ? rereadPlan() : null])
           cache({ timecards: read, allocations: planned })

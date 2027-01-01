@@ -130,13 +130,13 @@ export function EngagementFormDialog({
   const schemas = useMemo(() => engagementSchemas(messages), [messages])
   const asOpened = useAsOpened(open, current)
   // A save that wrote nothing moves the window onto the contract as stored; the form keeps what was typed.
-  const [moved, setMoved] = useState<{ from: Engagement; to: Engagement } | null>(null)
+  const [moved, setMoved] = useState<Engagement | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   if (!open && (moved || notice)) {
     setMoved(null)
     setNotice(null)
   }
-  const engagement = moved && moved.from === asOpened ? moved.to : asOpened
+  const engagement = moved ?? asOpened
   const isEditing = !!engagement
   const unitLabelId = useId()
   const isConversion = !isEditing && !!prefill?.opportunityId
@@ -177,8 +177,10 @@ export function EngagementFormDialog({
   const addedDays = contractDays({ contractedDays: 0, amendments }) ?? 0
   const addedShown = inContractUnit(addedDays, unit)
   const mon = (ym: string) => formatYearMonth(ym, "MMM yyyy")
-  // Refused, as Close and update_engagement refuse it: by the amendments the list has now.
-  const endsBeforeError = endBeforeAmendmentError(current ?? { amendments }, endMonth ?? null, "app", t)
+  // Refused, as Close and update_engagement refuse it: by the amendments the list has now, against the
+  // list's own end while the window's is untouched, or a contract chat extended would be warned about.
+  const endLeft = !!engagement && end === contractEndDate(engagement) && isActive === engagement.isActive
+  const endsBeforeError = endBeforeAmendmentError(current ?? { amendments }, (endLeft ? current?.endMonth : endMonth) ?? null, "app", t)
   // Against the values the form opened with: before the reset lands they equal the empty form's, so nothing flashes.
   const opened = form.formState.defaultValues
   const repriceList = engagement
@@ -208,7 +210,7 @@ export function EngagementFormDialog({
     const shown = form.getValues()
     // It goes along with a typed end (onlyChanged's group), which is not a wish to reopen what chat closed.
     const activeTouched = shown.isActive !== engagement!.isActive
-    setMoved({ from: asOpened!, to: stored })
+    setMoved(stored)
     // Reset, then typed over: the defaults stay the stored values, which the repricing warnings compare with.
     form.reset(toShown(fieldsOf(stored)), { keepIsSubmitted: true })
     for (const key of Object.keys(changed) as (keyof FormValues)[]) {
@@ -342,7 +344,7 @@ export function EngagementFormDialog({
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
-          <form ref={formRef} onSubmit={(e) => void form.handleSubmit(submit, () => setNotice(null))(e)} className="space-y-4">
+          <form ref={formRef} onSubmit={(e) => void form.handleSubmit(submit)(e)} className="space-y-4">
             {/* Nothing can be typed while it saves: it would be dropped, or mixed with what is stored. */}
             <fieldset disabled={isPending} className="min-w-0 space-y-4">
               <FormField

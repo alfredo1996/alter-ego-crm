@@ -209,6 +209,19 @@ describe("Edit Contract, changed in chat while its window is open", () => {
     expect(await stored()).toMatchObject({ ...theirs, endDate: "2027-04-30" })
   })
 
+  it("says nothing of an end nobody typed once chat extends the contract with an amendment", async () => {
+    const dialog = await edit()
+    type(dialog, "Name", "Move")
+    await chat({ amendments: [amendment({ from: "2027-07", lastDay: "2027-12-31", lastDayBefore: "2027-06-30" })], ...ends("2027-12-31") })
+    await queries.refetchQueries({ queryKey: ["engagements", "u1"] })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(dialog).not.toHaveTextContent("The end moves before")
+    const write = spy()
+    save(dialog)
+    await closed()
+    expect(write.mock.calls.map((c) => c[2])).toStrictEqual([{ clientId, name: "Move" }])
+  })
+
   it.each([
     ["a rename", (d: HTMLElement) => type(d, "Name", "Move"), { name: "Move" }],
     ["a rate", (d: HTMLElement) => type(d, "Day rate", "800"), { dailyRate: 800 }],
@@ -372,6 +385,45 @@ describe("Edit Contract, changed in chat while its window is open", () => {
   })
 })
 
+describe("Edit Contract of another contract while a cancelled save lands", () => {
+  it("can be typed in and saved, and the first one landing leaves it saving", async () => {
+    await db().createEngagement("u1", { clientId, name: "Other", dailyRate: 500, vatApplicable: false, contractedDays: null, defaultDaysPerMonth: 5 })
+    const names = async () => (await db().getEngagements("u1")).map((e) => e.name).sort()
+    page(<ClientPage clientId={clientId} />)
+    const editOf = async (name: string) => {
+      const more = within(await screen.findByRole("article", { name })).getByRole("button", { name: /More actions/ })
+      more.focus()
+      fireEvent.keyDown(more, { key: "Enter" })
+      fireEvent.click(await screen.findByRole("menuitem", { name: /^Edit/ }))
+      return screen.findByRole("dialog", { name: "Edit Contract" })
+    }
+    const lands: (() => void)[] = []
+    const real = db().updateEngagement.bind(db())
+    const write = spy().mockImplementation((...args) => new Promise((resolve) => lands.push(() => void real(...args).then(resolve))))
+
+    const first = await editOf("Migration")
+    type(first, "Name", "Move")
+    save(first)
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+    fireEvent.click(within(first).getByRole("button", { name: "Cancel" }))
+    await closed()
+    const second = await editOf("Other")
+    expect(field(second, "Name")).toBeEnabled()
+    type(second, "Name", "Another")
+    save(second)
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2))
+
+    lands[0]()
+    await waitFor(async () => expect(await names()).toEqual(["Move", "Other"]))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(screen.getByRole("dialog", { name: "Edit Contract" })).toBeInTheDocument()
+    expect(within(second).getByRole("button", { name: "Saving…" })).toBeDisabled()
+    lands[1]()
+    await closed()
+    expect(await names()).toEqual(["Another", "Move"])
+  })
+})
+
 describe("Edit Contract after it asked again", () => {
   const CLOSED = { isActive: false, ...ends("2026-09-30") }
   const reopen = async (theirs: UpdateEngagementInput = CLOSED) => {
@@ -457,6 +509,39 @@ describe("Edit Contract after it asked again", () => {
     expect(field(dialog, "End date")).toHaveValue("")
     await saved(dialog, write)
     expect(await stored()).toMatchObject({ isActive: false, startMonth: "2026-12", endMonth: null, endDate: null })
+  })
+
+  it("works the end out again once the Active switch replaces a typed one", async () => {
+    const dialog = await edit()
+    type(dialog, "End date", "2027-05-31")
+    fireEvent.click(active(dialog))
+    await chat(ends("2026-09-30"))
+    await asked(dialog, `${CHANGED} It now ends on 30 Sep 2026. ${AGAIN}`)
+    expect(field(dialog, "End date")).toHaveValue("2026-09-30")
+  })
+
+  it("forgets an end typed in a window closed since", async () => {
+    await chat(CLOSED)
+    const dialog = await onContractPage(/^Edit/, "dialog", "Edit Contract")
+    type(dialog, "End date", "2027-05-31")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await closed()
+    await menu(/^More actions/, /^Reopen/)
+    const again = await screen.findByRole("dialog", { name: "Edit Contract" })
+    await chat({ isActive: true, ...ends("2027-03-31") })
+    await asked(again, `${CHANGED} It now ends on 31 Mar 2027. ${AGAIN}`)
+    expect(field(again, "End date")).toHaveValue("2027-03-31")
+  })
+
+  it("asks again for the first hour logged on a contract switched off before it starts", async () => {
+    await db().deleteEngagement("u1", contract.id)
+    await make({ startMonth: "2026-11" }, {})
+    const dialog = await edit()
+    fireEvent.click(active(dialog))
+    await hours("2026-10-01")
+    const write = spy()
+    await asked(dialog, `${LATE} ${AGAIN}`)
+    expect(write).not.toHaveBeenCalled()
   })
 
   it("asks a second time when chat changed the end again", async () => {

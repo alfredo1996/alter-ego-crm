@@ -134,6 +134,11 @@ describe("Edit Recurring Cost while chat writes the same cost", () => {
     await waitFor(() => expect(refused).toEqual([message]))
     expect(write).not.toHaveBeenCalled()
     expect(dialog).toBeInTheDocument()
+    // "Open it again to see it": the window opens on chat's price.
+    click(dialog, "Cancel")
+    await closed()
+    await openMenu(/^More for Hosting/, /Edit Recurring Cost/)
+    expect(within(await dialogNamed("Edit Recurring Cost")).getByRole("button", { name: "Remove the change from Apr 2027" })).toBeInTheDocument()
   })
 
   it("writes once, and what it wrote before, when nothing changed meanwhile", async () => {
@@ -214,9 +219,9 @@ describe("Edit Collaborator while chat writes the same fee", () => {
   })
 
   it.each([
-    ["an end before chat's change", () => ({ ...FEE, changes: [APRIL] }), "Until", "2027-02", REOPEN("A change falls after the end.")],
-    ["a part of a fee chat removed", () => null, "Until", "2027-12", "The fixed fee was removed while this window was open, so nothing was saved. Close this window and open it again."],
-  ])("refuses %s and writes nothing", async (_, fee, label, value, message) => {
+    ["an end before chat's change", () => ({ ...FEE, changes: [APRIL] }), "Until", "2027-02", REOPEN("A change falls after the end."), (d: HTMLElement) => expect(within(d).getByRole("button", { name: "Remove the change from Apr 2027" })).toBeInTheDocument()],
+    ["a part of a fee chat removed", () => null, "Until", "2027-12", "The fixed fee was removed while this window was open, so nothing was saved. Close this window and open it again.", (d: HTMLElement) => expect(within(d).getByRole("switch", { name: "A fee every month" })).not.toBeChecked()],
+  ])("refuses %s and writes nothing", async (_, fee, label, value, message, seen) => {
     const dialog = await edit()
     await chat(fee())
     const write = vi.spyOn(db(), "updateCollaborator")
@@ -224,6 +229,10 @@ describe("Edit Collaborator while chat writes the same fee", () => {
     click(dialog, "Save")
     await waitFor(() => expect(refused).toEqual([message]))
     expect(write).not.toHaveBeenCalled()
+    click(dialog, "Cancel")
+    await closed()
+    await openMenu(/^More actions for Studio Verdi/, /Edit Collaborator/)
+    seen(await dialogNamed("Edit Collaborator"))
   })
 
   it("refuses a change over the cap", async () => {
@@ -658,6 +667,10 @@ describe("Edit Solution's stack while chat writes it", () => {
     click(dialog, "Save Changes")
     await waitFor(() => expect(refused).toEqual(["With what was added in the meantime this is 31 technologies, and the most is 30. Remove some and save again."]))
     expect(write).not.toHaveBeenCalled()
+    click(dialog, "Cancel")
+    await closed()
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit Details" })[0])
+    expect(within(await dialogNamed("Edit Solution")).getByRole("button", { name: /t29/ })).toBeInTheDocument()
   })
 })
 

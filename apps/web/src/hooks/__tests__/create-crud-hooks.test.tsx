@@ -96,12 +96,14 @@ describe("createUpdateHook with an input worked out from the stored record", () 
 
   const UNREAD = "The saved record couldn’t be read again, so nothing was saved. Reload the page."
   it.each([
-    ["the read fails", () => Promise.reject(new Error("offline")), UNREAD],
-    ["the read is empty, as a refused one is", async () => [], UNREAD],
-    ["the record is gone", async () => [{ id: "other", tags: [] }], "It was deleted in the meantime, so nothing was saved."],
-  ])("writes nothing and says why when %s", async (_, read, message) => {
-    const { write, run } = setup(read)
+    ["the read fails", () => Promise.reject(new Error("offline")), UNREAD, undefined],
+    ["the read is empty, as a refused one is", async () => [], UNREAD, undefined],
+    // The list is shown, so the deleted record leaves the page.
+    ["the record is gone", async () => [{ id: "other", tags: [] }], "It was deleted in the meantime, so nothing was saved.", [{ id: "other", tags: [] }]],
+  ])("writes nothing and says why when %s", async (_, read, message, shown) => {
+    const { write, client, run } = setup(read)
     expect(await run(() => ({ tags: [] }))).toBe(message)
+    expect(client.getQueryData(["items", "u1"])).toEqual(shown)
     expect(write).not.toHaveBeenCalled()
   })
 })

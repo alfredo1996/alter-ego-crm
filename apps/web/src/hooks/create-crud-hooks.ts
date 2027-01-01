@@ -78,7 +78,15 @@ export function createUpdateHook<TInput, TItem extends { id: string } = never>(
             show()
             throw new Error(t("lists.gone"))
           }
-          write = await (input as (stored: TItem) => TInput | null | Promise<TInput | null>)(stored)
+          // A refusal thrown at once has nothing left to read, and says to open the window again to see the record.
+          let answer: TInput | null | Promise<TInput | null>
+          try {
+            answer = (input as (stored: TItem) => TInput | null | Promise<TInput | null>)(stored)
+          } catch (e) {
+            show()
+            throw e
+          }
+          write = await answer
           show()
         }
         if (write === null) return false
