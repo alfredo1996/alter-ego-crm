@@ -193,7 +193,7 @@ function quartersSentence(rows: QuarterRow[], total: YearTotals, soFar: Totals, 
   const figure = (all: number, ended: number, done: string, ahead: string, from = "") =>
     both
       ? `${money(all)}, of which ${money(ended)} ${done ? `${done} ` : ""}${until} and ${money(round2(all - ended))} ${ahead}${from}`
-      : `${money(all)}${done ? ` ${lastEnded ? done : ahead}` : ""}`
+      : `${money(all)}${lastEnded ? (done && ` ${done}`) : ` ${ahead}`}`
   const year = [
     `revenue ${figure(total.revenue, soFar.revenue, "invoiced", "planned", both ? ` from ${formatYearMonth(firstPlanned, "MMMM")}` : "")}`,
     ...(withRent ? [`rent ${figure(total.rent, soFar.rent, "received", "expected")}`] : []),
@@ -204,8 +204,8 @@ function quartersSentence(rows: QuarterRow[], total: YearTotals, soFar: Totals, 
     if (r.status !== "in-progress") return `Q${r.quarter} ${r.status}`
     const ended = r.months.filter((m) => m.source === "invoiced")
     const invoiced = round2(ended.reduce((s, m) => s + m.revenue, 0))
-    const done = ended.length ? `${money(invoiced)} invoiced, ` : ""
-    return `Q${r.quarter} ${r.status} (${done}${money(round2(r.revenue - invoiced))} planned)`
+    const done = ended.length ? `${money(invoiced)} invoiced ${until}, ` : ""
+    return `Q${r.quarter} ${r.status} (revenue ${done}${money(round2(r.revenue - invoiced))} planned)`
   })
   return `${year}. ${quarters.join(", ")}`
 }
