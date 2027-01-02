@@ -657,8 +657,8 @@ export function registerCrmReadTools(server: McpServer): void {
         (accounting
           ? "basis is required and picks the question. 'invoiced': what was invoiced, «quanto ho fatturato nel Q2?» → " +
             "from 2026-04, to 2026-06: real invoices by their accrual month «competenza» (one covering several months " +
-            "is shared over them by the hours logged, evenly with none, as the pages do; the share of one still " +
-            "running moves until its last month ends). 'paid': what was collected, «quanto ho incassato»: only " +
+            "is shared over them by the value of the hours logged in each ended month, evenly with none, as the " +
+            "pages do; the share of one still running moves until its last month ends). 'paid': what was collected, «quanto ho incassato»: only " +
             "invoices actually collected, keyed on the payment month (cash). 'accrued': planned work, for months " +
             `ahead ('how much will I make in October?'), never what was invoiced: by accrual month, ${planned}. ` +
             "A year or quarter partly ended («quanto farò quest'anno?»): use get_quarters, invoices for the " +

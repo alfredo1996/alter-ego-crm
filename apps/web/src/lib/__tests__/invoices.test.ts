@@ -605,8 +605,6 @@ describe("clientBilling: an invoice covering several months", () => {
   })
 })
 
-// ─── Dated rates: an amendment never reprices the months before it ──────────
-
 describe("invoiceShares", () => {
   const shares = (i: Partial<Invoice>, timecards: ReturnType<typeof tc>[] = [], today = TODAY) =>
     invoiceShares({ invoices: [invoice({ clientId: "c", engagementId: "e1", ...i })], engagements: [E1], timecards, today }).map(
@@ -625,8 +623,13 @@ describe("invoiceShares", () => {
     ["still running into the current month: even shares for it", { ...two, fromMonth: "2026-08", yearMonth: "2026-09" }, [tc("2026-08-03", 8)],
       [["2026-08", 1000, 220], ["2026-09", 1000, 220]]],
     ["one month: its own figures", { yearMonth: "2026-07", amount: 10.005, vat: 2.2 }, [], [["2026-07", 10.005, 2.2]]],
-  ])("%s", (_name, i, timecards, expected) => {
-    expect(shares(i, timecards)).toEqual(expected)
+    ["no client on it: the contract's, by its hours", { ...two, clientId: null }, [tc("2026-07-03", 8), tc("2026-08-03", 24)],
+      [["2026-07", 500, 110], ["2026-08", 1500, 330]]],
+    ["a last month of €0 net: no VAT on it", { ...two, fromMonth: "2026-06", yearMonth: "2026-09", amount: 1000, vat: 220 },
+      [tc("2026-06-03", 56), tc("2026-07-03", 88), tc("2026-08-03", 40)],
+      [["2026-06", 304.35, 66.96], ["2026-07", 478.26, 105.22], ["2026-08", 217.39, 47.82], ["2026-09", 0, 0]], "2026-10-15"],
+  ])("%s", (_name, i, timecards, expected, today?: string) => {
+    expect(shares(i, timecards, today)).toEqual(expected)
   })
 
   it("adds up to the invoice's net and VAT to the cent, over 2 to 12 months", () => {
@@ -643,6 +646,8 @@ describe("invoiceShares", () => {
     }
   })
 })
+
+// ─── Dated rates: an amendment never reprices the months before it ──────────
 
 describe("clientBilling with dated rates", () => {
   const amend = (from: string, dailyRate: number) =>

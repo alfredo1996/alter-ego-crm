@@ -435,9 +435,11 @@ export function provisionalOf(months: { provisional: number; covering: Invoice[]
 
 /**
  * Each invoice's share of each month it covers: the net as clientBilling splits it
- * (by hours, evenly with none), evenly when no client is known; the VAT in the net's
- * proportion, to the cent, the remainder on the last month. Timecards are only
- * read for an invoice covering several months.
+ * (by the value of the hours logged in each ended month, evenly with none; an even
+ * share for the current month and later ones), evenly when no client is known; the
+ * VAT in the net's proportion, to the cent, the remainder on the last month whose
+ * net share isn't 0 (on the last month when all are), so a €0 month has no VAT.
+ * Timecards are only read for an invoice covering several months.
  */
 export function invoiceShares(input: Omit<Parameters<typeof clientBilling>[0], "clientId">) {
   const { engagements, timecards, today } = input
@@ -451,15 +453,18 @@ export function invoiceShares(input: Omit<Parameters<typeof clientBilling>[0], "
         ? null
         : new Map(clientBilling({ clientId, engagements, timecards, invoices: [invoice], today }).months.map((m) => [m.yearMonth, m.invoiced]))
     let rest = invoice.amount
-    let restVat = invoice.vat
-    return period.map((yearMonth, k) => {
-      const last = k === period.length - 1
-      const amount = byMonth ? byMonth.get(yearMonth)! : round2(last ? rest : invoice.amount / period.length)
-      const vat = round2(last ? restVat : invoice.amount === 0 ? invoice.vat / period.length : (invoice.vat * amount) / invoice.amount)
+    const amounts = period.map((yearMonth, k) => {
+      const amount = byMonth ? byMonth.get(yearMonth)! : round2(k === period.length - 1 ? rest : invoice.amount / period.length)
       rest -= amount
-      restVat -= vat
-      return { invoice, yearMonth, amount, vat }
+      return amount
     })
+    const lastWithNet = amounts.findLastIndex((a) => a !== 0)
+    const remainderAt = lastWithNet === -1 ? period.length - 1 : lastWithNet
+    const vats = amounts.map((amount, k) =>
+      k === remainderAt ? 0 : round2(invoice.amount === 0 ? invoice.vat / period.length : (invoice.vat * amount) / invoice.amount)
+    )
+    vats[remainderAt] = round2(vats.reduce((left, v) => left - v, invoice.vat))
+    return period.map((yearMonth, k) => ({ invoice, yearMonth, amount: amounts[k], vat: vats[k] }))
   })
 }
 

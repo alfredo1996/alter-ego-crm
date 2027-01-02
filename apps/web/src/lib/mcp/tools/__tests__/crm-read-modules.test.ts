@@ -322,10 +322,34 @@ describe("get_revenue invoiced shares an invoice over its months", () => {
     expect((await revenue("2026-09", "2026-10")).summary).toBe("Invoiced 2026-09–2026-10: €2000 net over 1 invoice (VAT €440).")
   })
 
-  it("leaves basis paid whole, in the payment month", async () => {
-    rows.getInvoices = [{ ...invoice("7/2026", "2026-09", "2026-10", 2000, 440), paidDate: new Date("2026-11-03T12:00:00") }]
-    const res = await call("get_revenue", { from: "2026-11", basis: "paid" })
-    expect(res.rows).toEqual([{ key: "2026-11", revenue: 2000, vat: 440, count: 1 }])
+  // A closed contract, hours by date.
+  const closed = (hours: [string, number][]) => {
+    rows.getEngagements = [{ id: "k1", clientId: "c1", dailyRate: 500, startMonth: null, endMonth: "2026-10", isActive: false }]
+    rows.getTimecards = hours.map(([date, n]) => ({ engagementId: "k1", date, hours: n }))
+  }
+
+  it("names an older invoice's client from its contract, and shares it by those hours", async () => {
+    closed([["2026-09-07", 8], ["2026-10-05", 24]])
+    rows.getInvoices = [{ ...invoice("7/2026", "2026-09", "2026-10", 2000, 440), clientId: null, engagementId: "k1" }]
+    expect((await revenue("2026-09", "2026-09", { groupBy: "client" })).rows).toEqual([
+      { key: "Nordwind", revenue: 500, vat: 110, count: 1 },
+    ])
+  })
+
+  it("holds an even share for the current month, with hours in the ended one only", async () => {
+    closed([["2026-10-05", 8]])
+    rows.getInvoices = [invoice("7/2026", "2026-10", "2026-11", 2000, 440)]
+    expect((await revenue("2026-10", "2026-11")).rows.map((r: Row) => [r.key, r.revenue])).toEqual([
+      ["2026-10", 1000],
+      ["2026-11", 1000],
+    ])
+  })
+
+  it("leaves basis paid whole, in the payment month, even one the invoice covers", async () => {
+    rows.getInvoices = [{ ...invoice("7/2026", "2026-09", "2026-10", 2000, 440), paidDate: new Date("2026-10-03T12:00:00") }]
+    const res = await call("get_revenue", { from: "2026-10", basis: "paid" })
+    expect(res.rows).toEqual([{ key: "2026-10", revenue: 2000, vat: 440, count: 1 }])
+    expect(res.summary).toBe("Collected 2026-10: €2000 net over 1 invoice (VAT €440).")
     expect(reads).not.toContain("getTimecards")
   })
 
