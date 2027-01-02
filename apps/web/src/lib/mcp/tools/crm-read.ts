@@ -110,7 +110,7 @@ import {
   weightedMonthlyValue,
   weightedPipelineMonthly,
 } from "@/lib/opportunities"
-import { margin as quarterMargin, quarterRows } from "@/lib/quarters"
+import { margin as quarterMargin, quarterRows, type QuarterRow, type Totals, type YearTotals } from "@/lib/quarters"
 import { buildRunway } from "@/lib/runway"
 import { filterSolutions, sectionsFor, solutionContractIds } from "@/lib/solutions"
 import { isTaskOverdue, normalizeLabels, sortTasks, statusOf, taskClientId } from "@/lib/tasks"
@@ -179,6 +179,35 @@ function opportunityCard(o: Opportunity) {
     nextActionNote: o.nextActionNote,
     actionOverdue: isActionOverdue(o, new Date()),
   }
+}
+
+// get_quarters' first sentences. A year or quarter that holds both ended and planned months says which part of
+// revenue, rent and net is which: read out as one, the plan passes for invoices (#260). English whatever the app speaks.
+function quartersSentence(rows: QuarterRow[], total: YearTotals, soFar: Totals, withRent: boolean): string {
+  const money = (n: number) => eurCents(n, "en")
+  const months = rows.flatMap((r) => r.months)
+  const lastEnded = months.findLast((m) => m.source === "invoiced")?.yearMonth
+  const firstPlanned = months.find((m) => m.source === "plan")?.yearMonth
+  const both = lastEnded && firstPlanned
+  const until = both ? `to the end of ${formatYearMonth(lastEnded, "MMMM")}` : ""
+  const figure = (all: number, ended: number, done: string, ahead: string, from = "") =>
+    both
+      ? `${money(all)}, of which ${money(ended)} ${done ? `${done} ` : ""}${until} and ${money(round2(all - ended))} ${ahead}${from}`
+      : `${money(all)}${done ? ` ${lastEnded ? done : ahead}` : ""}`
+  const year = [
+    `revenue ${figure(total.revenue, soFar.revenue, "invoiced", "planned", both ? ` from ${formatYearMonth(firstPlanned, "MMMM")}` : "")}`,
+    ...(withRent ? [`rent ${figure(total.rent, soFar.rent, "received", "expected")}`] : []),
+    `costs ${money(total.costs)} (collaborators ${money(total.collaborators)}, other ${money(total.otherCosts)})`,
+    `net ${figure(total.net, soFar.net, "", "planned")}`,
+  ].join(both ? "; " : ", ")
+  const quarters = rows.map((r) => {
+    if (r.status !== "in-progress") return `Q${r.quarter} ${r.status}`
+    const ended = r.months.filter((m) => m.source === "invoiced")
+    const invoiced = round2(ended.reduce((s, m) => s + m.revenue, 0))
+    const done = ended.length ? `${money(invoiced)} invoiced, ` : ""
+    return `Q${r.quarter} ${r.status} (${done}${money(round2(r.revenue - invoiced))} planned)`
+  })
+  return `${year}. ${quarters.join(", ")}`
 }
 
 export function registerCrmReadTools(server: McpServer): void {
@@ -1221,6 +1250,7 @@ export function registerCrmReadTools(server: McpServer): void {
         "ended month (by the month it covers), the rent the leases ask for in the current and later ones. " +
         "Costs split into collaborators and other; net = revenue plus rent less costs; margin = net over " +
         "revenue plus rent in whole percent (null with neither). status: closed (all three months ended), in-progress or planned. " +
+        "The summary splits the year into what was invoiced and what is planned: never read the two out as one. " +
         "Net of VAT, cash flow only, no taxes. Defaults to this year. «come va il trimestre?» «come chiude l'anno?»",
       inputSchema: z.object({ year: z.number().int().min(2000).max(2100).optional() }),
     },
@@ -1276,9 +1306,7 @@ export function registerCrmReadTools(server: McpServer): void {
         const gaps = rows.flatMap((r) => r.months.flatMap((m) => m.missing.map((x) => `${x.name} in ${m.yearMonth}`)))
         return ok({
           summary:
-            `${y}: revenue ${eurCents(total.revenue)}, ${rent ? `rent ${eurCents(total.rent)}, ` : ""}costs ${eurCents(total.costs)} (collaborators ${eurCents(total.collaborators)}, other ${eurCents(total.otherCosts)}), ` +
-            `net ${eurCents(total.net)}. ` +
-            rows.map((r) => `Q${r.quarter} ${r.status}`).join(", ") +
+            `${y}: ${quartersSentence(rows, total, soFar, !!rent)}` +
             (gaps.length ? `. Collaborators not invoiced: ${gaps.join(", ")}.` : "."),
           year: y,
           quarters,

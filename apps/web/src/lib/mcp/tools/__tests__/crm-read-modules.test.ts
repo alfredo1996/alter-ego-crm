@@ -363,3 +363,78 @@ describe("get_revenue invoiced shares an invoice over its months", () => {
     expect(reads.includes("getTimecards")).toBe(read)
   })
 })
+
+// The year's sentence never adds what was invoiced to what is only planned without saying so (#260).
+describe("get_quarters says what is invoiced and what is planned", () => {
+  const invoice = (yearMonth: string, amount: number) => ({
+    id: `${yearMonth}:${amount}`, clientId: "c1", fromMonth: null, yearMonth, amount, vat: 0, paidDate: null, createdAt: new Date("2026-01-01"),
+  })
+  const quarters = async (today: string, year: number) => {
+    vi.setSystemTime(new Date(`${today}T12:00:00`))
+    return (await call("get_quarters", { year })).summary as string
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    off.add("rent")
+    rows.getClients = [{ id: "c1", name: "Nordwind", isActive: true }]
+    rows.getEngagements = [{ id: "k1", clientId: "c1", dailyRate: 500.05, startMonth: null, endMonth: null, isActive: true }]
+    // 8 days × €500.05 = €4,000.40 planned in each of these months.
+    rows.getAllocations = ["2026-12", "2027-01"].map((yearMonth) => ({ engagementId: "k1", yearMonth, days: 8 }))
+    rows.getInvoices = [invoice("2026-03", 6200.1), invoice("2025-05", 900)]
+    rows.getTimecards = []
+    rows.getCompanyExpenses = []
+    rows.getCompanyMovements = []
+    rows.getLeases = []
+    rows.getCollaborators = []
+    rows.getAssignments = []
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    setAppLanguage("en")
+  })
+
+  const split = "2026: revenue €10,200.50, of which €6,200.10 invoiced to the end of November and €4,000.40 planned from December; " +
+    "costs €0.00 (collaborators €0.00, other €0.00); net €10,200.50, of which €6,200.10 to the end of November and €4,000.40 planned. " +
+    "Q1 closed, Q2 closed, Q3 closed, Q4 in-progress (€0.00 invoiced, €4,000.40 planned)."
+
+  it.each([
+    ["both kinds of month, on the last of December", "2026-12-31", 2026, split],
+    ["a year all ended", "2026-12-31", 2025,
+      "2025: revenue €900.00 invoiced, costs €0.00 (collaborators €0.00, other €0.00), net €900.00. Q1 closed, Q2 closed, Q3 closed, Q4 closed."],
+    ["a year all ahead", "2026-12-31", 2027,
+      "2027: revenue €4,000.40 planned, costs €0.00 (collaborators €0.00, other €0.00), net €4,000.40. Q1 planned, Q2 planned, Q3 planned, Q4 planned."],
+    ["the first of January", "2027-01-01", 2027,
+      "2027: revenue €4,000.40 planned, costs €0.00 (collaborators €0.00, other €0.00), net €4,000.40. Q1 in-progress (€4,000.40 planned), Q2 planned, Q3 planned, Q4 planned."],
+  ])("%s", async (_, today, year, summary) => {
+    expect(await quarters(today, year)).toBe(summary)
+  })
+
+  it("answers in English with the app in Italian", async () => {
+    setAppLanguage("it")
+    expect(await quarters("2026-12-31", 2026)).toBe(split)
+  })
+
+  it("keeps a credit note's negative side true", async () => {
+    rows.getInvoices = [invoice("2026-11", -200)]
+    expect(await quarters("2026-12-31", 2026)).toBe(
+      "2026: revenue €3,800.40, of which -€200.00 invoiced to the end of November and €4,000.40 planned from December; " +
+        "costs €0.00 (collaborators €0.00, other €0.00); net €3,800.40, of which -€200.00 to the end of November and €4,000.40 planned. " +
+        "Q1 closed, Q2 closed, Q3 closed, Q4 in-progress (-€200.00 invoiced, €4,000.40 planned).",
+    )
+  })
+
+  it("splits rent into received and expected, and counts each on its side of the net", async () => {
+    off.delete("rent")
+    rows.getLeases = [{ id: "l1", tenantId: "t1", property: "Via Esempio 1", room: null, rent: 600, contribution: 100, startDate: "2026-11-01", endDate: "2027-12-31", agreedMonths: {} }]
+    rows.getCompanyMovements = [["rent", 600], ["contribution", 100]].map(([rentPart, amount]) => ({
+      id: `p-${rentPart}`, kind: "income", direction: "in", amount, leaseId: "l1", rentMonth: "2026-11", rentPart, date: new Date("2026-11-05"), createdAt: new Date("2026-11-05"),
+    }))
+    expect(await quarters("2026-12-31", 2026)).toContain(
+      "rent €1,400.00, of which €700.00 received to the end of November and €700.00 expected; " +
+        "costs €0.00 (collaborators €0.00, other €0.00); net €11,600.50, of which €6,900.10 to the end of November and €4,700.40 planned.",
+    )
+    expect(await quarters("2026-12-31", 2025)).toContain("rent €0.00 received, ")
+    expect(await quarters("2026-12-31", 2027)).toContain("rent €8,400.00 expected, ")
+  })
+})

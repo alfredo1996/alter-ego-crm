@@ -62,7 +62,7 @@ Some write tools **preview first**, as the tables below mark: called without `co
 | `get_revenue` | read | Revenue for a window of months, by month, quarter or client. With Accounting on, the assistant must say which figure it asks for: invoiced («how much did I invoice»: the invoices), collected, or planned work (from the plan, for months ahead). In the invoiced figure, an invoice covering several months counts in each of them, as on the pages: shared by the value of the hours logged in each ended month, evenly with none. Without Accounting there is only planned work. Each answer opens with which one it is. |
 | `list_deadlines` | read | The deadlines you stored, soonest first, with an overdue flag. |
 | `get_plan` | read | The next months' plan as Edit Plan, on Projections, shows it: days, revenue, costs and net; with Accounting, the bank balance ahead. |
-| `get_quarters` | read | Revenue, costs and net per quarter and month (needs Accounting). |
+| `get_quarters` | read | Revenue, costs and net per quarter and month, invoiced and planned told apart (needs Accounting). |
 | `get_capacity` | read | Available against allocated days per month, with time off and overbooked months. |
 | `list_tasks` | read | To-dos by board column, client and contract, with an overdue flag. |
 | `list_time` | read | Hours worked from the timecards, with days at 8 hours each. |
