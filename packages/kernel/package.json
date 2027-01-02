@@ -8,7 +8,8 @@
     "./currency": "./src/currency.ts",
     "./dates": "./src/dates.ts",
     "./locale": "./src/locale.ts",
-    "./module": "./src/module.ts"
+    "./module": "./src/module.ts",
+    "./read-log": "./src/read-log.ts"
   },
   "dependencies": {
     "date-fns": "^4.1.0"

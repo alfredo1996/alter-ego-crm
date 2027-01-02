@@ -8,6 +8,7 @@ export const parallelFiles = [
   "src/lib/backend/__tests__/firebase.freshness.test.ts",
   "src/lib/backend/__tests__/firebase.budgets.test.ts",
   "src/lib/backend/__tests__/firebase.dashboard.test.ts",
+  "src/lib/backend/__tests__/firebase.read-log.test.ts",
   "src/lib/backend/__tests__/firebase.files.test.ts",
   "src/lib/backend/__tests__/firebaseadmin.adapter.test.ts",
   "src/lib/backend/__tests__/firebase.api-keys.test.ts",

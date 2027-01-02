@@ -1,4 +1,5 @@
 import { createFirebaseFinance } from "@alter-ego/finance/adapter-firebase"
+import { logged } from "@alter-ego/kernel/read-log"
 import { createFirebaseRent } from "@alter-ego/rent/adapter-firebase"
 import {
   signInWithEmailAndPassword,
@@ -146,9 +147,11 @@ function plainOffline(err: unknown): never {
   }
   throw err
 }
-const getDoc = <A, D extends DocumentData>(ref: DocumentReference<A, D>) => getDocFromServer(ref).catch(plainOffline)
-const getDocs = <A, D extends DocumentData>(q: Query<A, D>) => getDocsFromServer(q).catch(plainOffline)
-const readBack = <A, D extends DocumentData>(ref: DocumentReference<A, D>) => getDocAnySource(ref).catch(plainOffline)
+const getDoc = <A, D extends DocumentData>(ref: DocumentReference<A, D>) =>
+  logged(ref, () => getDocFromServer(ref), (s) => (s.exists() ? 1 : 0)).catch(plainOffline)
+const getDocs = <A, D extends DocumentData>(q: Query<A, D>) => logged(q, () => getDocsFromServer(q), (s) => s.size).catch(plainOffline)
+const readBack = <A, D extends DocumentData>(ref: DocumentReference<A, D>) =>
+  logged(ref, () => getDocAnySource(ref), (s) => (s.exists() ? 1 : 0)).catch(plainOffline)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

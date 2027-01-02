@@ -1,5 +1,6 @@
 
 import { advanceDate } from "@alter-ego/kernel/dates"
+import { logged } from "@alter-ego/kernel/read-log"
 import { format, differenceInCalendarMonths } from "date-fns"
 import {
   collection,
@@ -122,9 +123,11 @@ export function plainOffline(err: unknown): never {
   }
   throw err
 }
-const getDoc = <A, D extends DocumentData>(ref: DocumentReference<A, D>) => getDocFromServer(ref).catch(plainOffline)
-const getDocs = <A, D extends DocumentData>(q: Query<A, D>) => getDocsFromServer(q).catch(plainOffline)
-const readBack = <A, D extends DocumentData>(ref: DocumentReference<A, D>) => getDocAnySource(ref).catch(plainOffline)
+const getDoc = <A, D extends DocumentData>(ref: DocumentReference<A, D>) =>
+  logged(ref, () => getDocFromServer(ref), (s) => (s.exists() ? 1 : 0)).catch(plainOffline)
+const getDocs = <A, D extends DocumentData>(q: Query<A, D>) => logged(q, () => getDocsFromServer(q), (s) => s.size).catch(plainOffline)
+const readBack = <A, D extends DocumentData>(ref: DocumentReference<A, D>) =>
+  logged(ref, () => getDocAnySource(ref), (s) => (s.exists() ? 1 : 0)).catch(plainOffline)
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -501,7 +504,10 @@ export function createFirebaseFinance(getDb: () => Firestore): FinanceAdapter {
       // is prev/next only, so that stays small; cursors if deep pages ever matter.
       ;[snap, total] = await Promise.all([
         getDocs(query(base, limit(offset + f.limit!))),
-        f.skipCount ? undefined : getCountFromServer(base).catch(plainOffline).then((c) => c.data().count),
+        f.skipCount
+          ? undefined
+          // a count hands back a number, no documents
+          : logged("transactions count", () => getCountFromServer(base), () => 0).catch(plainOffline).then((c) => c.data().count),
       ])
     } else {
       snap = await getDocs(base)
