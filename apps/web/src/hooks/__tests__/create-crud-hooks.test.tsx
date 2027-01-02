@@ -75,6 +75,19 @@ describe("createUpdateHook with an input worked out from the stored record", () 
     expect(client.getQueryData(["items", "u1"])).toEqual([{ id: "x", tags: ["chat"] }])
   })
 
+  it("awaits a function that reads more before it answers", async () => {
+    const { write, run } = setup(stored)
+    expect(await run(async (item) => ({ tags: [...item.tags, "later"] }))).toBe(true)
+    expect(write).toHaveBeenCalledWith("u1", "x", { tags: ["chat", "later"] })
+  })
+
+  it("writes nothing when that function rejects or answers null later", async () => {
+    const { write, run } = setup(stored)
+    expect(await run(async () => Promise.reject(new Error("unread")))).toBe("unread")
+    expect(await run(async () => null)).toBe(false)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it("writes nothing when the function answers null", async () => {
     const { write, run } = setup(stored)
     expect(await run(() => null)).toBe(false)
@@ -83,12 +96,14 @@ describe("createUpdateHook with an input worked out from the stored record", () 
 
   const UNREAD = "The saved record couldn’t be read again, so nothing was saved. Reload the page."
   it.each([
-    ["the read fails", () => Promise.reject(new Error("offline")), UNREAD],
-    ["the read is empty, as a refused one is", async () => [], UNREAD],
-    ["the record is gone", async () => [{ id: "other", tags: [] }], "It was deleted in the meantime, so nothing was saved."],
-  ])("writes nothing and says why when %s", async (_, read, message) => {
-    const { write, run } = setup(read)
+    ["the read fails", () => Promise.reject(new Error("offline")), UNREAD, undefined],
+    ["the read is empty, as a refused one is", async () => [], UNREAD, undefined],
+    // The list is shown, so the deleted record leaves the page.
+    ["the record is gone", async () => [{ id: "other", tags: [] }], "It was deleted in the meantime, so nothing was saved.", [{ id: "other", tags: [] }]],
+  ])("writes nothing and says why when %s", async (_, read, message, shown) => {
+    const { write, client, run } = setup(read)
     expect(await run(() => ({ tags: [] }))).toBe(message)
+    expect(client.getQueryData(["items", "u1"])).toEqual(shown)
     expect(write).not.toHaveBeenCalled()
   })
 })

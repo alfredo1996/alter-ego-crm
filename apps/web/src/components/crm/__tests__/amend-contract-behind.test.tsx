@@ -98,6 +98,20 @@ describe("Amend Contract while chat writes the same contract", () => {
     expect(write).toHaveBeenCalledTimes(1)
   })
 
+  it("asks on the click after the hours could not be read", async () => {
+    await db().setTimecard("u1", { engagementId: "other", date: "2026-10-01", hours: 8 })
+    const dialog = await openAmend()
+    rateFrom(dialog, "2027-01", "800")
+    await chat({ amendments: [DEC, APRIL] })
+    vi.spyOn(db(), "getTimecards").mockRejectedValueOnce(new Error("offline"))
+    const write = vi.spyOn(db(), "updateEngagement")
+    save(dialog)
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("The contract couldn't be read again")
+    save(dialog)
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent(CHANGED))
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it("says what an amendment for the same month added meanwhile reads now, and writes nothing", async () => {
     const dialog = await openAmend()
     rateFrom(dialog, "2027-04", "800")

@@ -44,6 +44,7 @@ function edit(o: { timecards?: Timecard[]; allocations?: Allocation[]; engagemen
       clients={[{ id: "c1", name: "Lumon Limited" } as never]}
       onCreateClient={vi.fn()}
       onSubmit={onSubmit}
+      onReread={async () => ({ timecards, allocations: o.allocations ?? [] })}
       isPending={false}
     />
   )
@@ -60,12 +61,14 @@ describe("EngagementFormDialog, editing an amended contract", () => {
     ["only the name", "Name", "PCM 2", undefined],
     ["the summary", "Summary", "Agreed on the call", "Agreed on the call"],
   ])("changing %s sends the summary only if it changed", async (_, field, value, notes) => {
-    const { dialog, onSubmit } = edit({ engagement: { ...PCM, notes: "Signed for the pilot" } })
+    const record = { ...PCM, notes: "Signed for the pilot" }
+    const { dialog, onSubmit } = edit({ engagement: record })
     fireEvent.change(within(dialog).getByLabelText(field), { target: { value } })
     // Submitted, not clicked: jsdom calls 700 a step mismatch of 0.01.
     fireEvent.submit(within(dialog).getByRole("button", { name: "Save" }).closest("form")!)
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce())
-    expect(onSubmit.mock.calls[0][1]).toStrictEqual({ clientId: "c1", [notes ? "notes" : "name"]: value })
+    const written = await onSubmit.mock.calls[0][1](record, () => true)
+    expect(written).toStrictEqual({ clientId: "c1", [notes ? "notes" : "name"]: value })
   })
 
   it("locks the day rate once hours exist, and says where a new rate goes", () => {
@@ -207,6 +210,21 @@ describe("EngagementFormDialog, a contract in hours", () => {
 })
 
 describe("EngagementFormDialog, the start month", () => {
+  it("takes no typing while a new contract saves, and Cancel stays", () => {
+    render(
+      <EngagementFormDialog
+        open
+        onOpenChange={vi.fn()}
+        clients={[]}
+        onCreateClient={vi.fn()}
+        onSubmit={vi.fn()}
+        isPending
+      />,
+    )
+    expect(screen.getByLabelText("Start")).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled()
+  })
+
   it("is this month on a new contract, so an untouched form plans no days in the past", () => {
     render(
       <EngagementFormDialog

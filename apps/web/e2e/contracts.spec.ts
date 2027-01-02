@@ -179,4 +179,52 @@ test.describe("Contracts", () => {
     await expect(story.getByRole("heading", { name: "“third” in every month · 1" })).toBeVisible()
     await expect(story.getByRole("heading", { level: 4 })).toHaveText(["Retry the load three times"])
   })
+
+  test("an end typed before an amendment added behind the open window is refused, then saved corrected", async ({ page }) => {
+    const ym = (n: number) => {
+      const d = new Date(new Date().getFullYear(), new Date().getMonth() + n, 1)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+    }
+    const stored = () =>
+      page.evaluate(async (name) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const u = (await backend.auth.getCurrentUser())!.id
+        const e = (await backend.db.getEngagements(u)).find((c) => c.name === name)!
+        return { endDate: e.endDate, amendments: (e.amendments ?? []).map((a) => a.from) }
+      }, CONTRACT)
+    await seed(page)
+    await navigateTo(page, "Contracts", "/contracts")
+    await page.getByRole("link", { name: CONTRACT }).first().click()
+    await page.getByRole("button", { name: /^More actions/ }).click()
+    await page.getByRole("menuitem", { name: /^Edit/ }).click()
+    const dialog = page.getByRole("dialog", { name: "Edit Contract" })
+    await expect(dialog).toBeVisible()
+
+    await page.evaluate(
+      async ({ name, from }) => {
+        const backend = (window as Window & { __mockBackend?: BackendAdapter }).__mockBackend!
+        const u = (await backend.auth.getCurrentUser())!.id
+        const e = (await backend.db.getEngagements(u)).find((c) => c.name === name)!
+        await backend.db.updateEngagement(u, e.id, {
+          amendments: [{ from, dailyRate: 1100, addedDays: null, lastDay: null, lastDayBefore: null, note: null }],
+        })
+      },
+      { name: CONTRACT, from: ym(2) },
+    )
+
+    const end = dialog.getByLabel("End date")
+    await end.fill(`${ym(1)}-15`)
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog.getByRole("alert")).toHaveText("This contract changed while this window was open, so nothing was saved.")
+    await expect(end).toHaveValue(`${ym(1)}-15`)
+    await expect(end).toHaveAccessibleDescription(/would never apply/)
+
+    await end.fill(`${ym(2)}-15`)
+    await dialog.getByRole("button", { name: "Save" }).click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(stored).toEqual({
+      endDate: `${ym(2)}-15`,
+      amendments: [ym(2)],
+    })
+  })
 })
