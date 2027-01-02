@@ -257,3 +257,109 @@ describe("a contract past its last day or not started yet", () => {
     expect((await call("list_clients")).clients[0].activeMonthly).toBe(3300)
   })
 })
+
+// An invoice over several months is shared over them, as the pages do (#261). Today 15 November 2026.
+describe("get_revenue invoiced shares an invoice over its months", () => {
+  type Row = { key: string; revenue: number; vat: number; count: number }
+  const invoice = (id: string, fromMonth: string | null, yearMonth: string, amount: number, vat: number) => ({
+    id, number: id, clientId: "c1", fromMonth, yearMonth, amount, vat, paidDate: null, createdAt: new Date("2026-07-01"),
+  })
+  const revenue = (from: string, to: string, extra: Record<string, unknown> = {}) =>
+    call("get_revenue", { from, to, basis: "invoiced", ...extra })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-11-15T12:00:00"))
+    rows.getClients = [{ id: "c1", name: "Nordwind" }]
+    rows.getEngagements = [{ id: "k1", clientId: "c1", dailyRate: 500, startMonth: null, endMonth: null, isActive: true }]
+    rows.getTimecards = []
+    rows.getCompanyExpenses = []
+    rows.getCompanyAccounts = []
+    rows.getInvoices = [invoice("7/2026", "2026-09", "2026-10", 2000, 440)]
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ["2026-09", "2026-09", 1000, 220],
+    ["2026-10", "2026-10", 1000, 220],
+    ["2026-09", "2026-10", 2000, 440],
+    ["2026-07", "2026-09", 1000, 220],
+  ])("%s to %s: €%s", async (from, to, total, vat) => {
+    expect(await revenue(from, to)).toMatchObject({ total, vat })
+  })
+
+  it("gives get_quarters' figure for every ended month, hours weighing one more", async () => {
+    rows.getInvoices = [invoice("1/2026", "2026-07", "2026-10", 1000.01, 219.99), invoice("2/2026", null, "2026-08", 500, 110)]
+    rows.getTimecards = [["2026-07-06", 8], ["2026-08-03", 24], ["2026-10-05", 5]].map(([date, hours]) => ({ engagementId: "k1", date, hours }))
+    const byMonth: Row[] = (await revenue("2026-07", "2026-10")).rows
+    const quarters: { months: { yearMonth: string; revenue: number }[] }[] = (await call("get_quarters", { year: 2026 })).quarters
+    const pages = quarters.flatMap((q) => q.months).filter((m) => m.yearMonth >= "2026-07" && m.yearMonth <= "2026-10")
+    expect(byMonth.map((r) => [r.key, r.revenue])).toEqual(pages.map((m) => [m.yearMonth, m.revenue]))
+    // September has no hours: €0, and the invoice still counted.
+    expect(byMonth[2]).toEqual({ key: "2026-09", revenue: 0, vat: 0, count: 1 })
+  })
+
+  it("splits across quarters and counts an invoice once in a row", async () => {
+    rows.getInvoices = [invoice("1/2026", "2026-09", "2026-10", 2000, 440), invoice("2/2026", "2026-07", "2026-09", 300, 66)]
+    expect((await revenue("2026-07", "2026-12", { groupBy: "quarter" })).rows).toEqual([
+      { key: "2026-Q3", revenue: 1300, vat: 286, count: 2 },
+      { key: "2026-Q4", revenue: 1000, vat: 220, count: 1 },
+    ])
+    const byClient = await revenue("2026-07", "2026-12", { groupBy: "client" })
+    expect(byClient.rows).toEqual([{ key: "Nordwind", revenue: 2300, vat: 506, count: 2 }])
+    expect(byClient.summary).toBe("Invoiced 2026-07–2026-12: €2300 net over 2 invoices (VAT €506).")
+  })
+
+  it.each([
+    ["2026-09", "Invoiced 2026-09: €1000 net over 1 invoice (VAT €220). 7/2026 (Sep–Oct 2026) also covers months outside 2026-09: only its share is counted."],
+    ["2026-10", "Invoiced 2026-10: €1300 net over 2 invoices (VAT €286). 7/2026 (Sep–Oct 2026), 8/2026 (Oct–Nov 2026) also cover months outside 2026-10: only their shares are counted."],
+  ])("says so when an invoice reaches outside %s", async (month, summary) => {
+    if (month === "2026-10") rows.getInvoices = [...rows.getInvoices, invoice("8/2026", "2026-10", "2026-11", 600, 132)]
+    expect((await revenue(month, month)).summary).toBe(summary)
+  })
+
+  it("says nothing more when every invoice lies inside the window", async () => {
+    expect((await revenue("2026-09", "2026-10")).summary).toBe("Invoiced 2026-09–2026-10: €2000 net over 1 invoice (VAT €440).")
+  })
+
+  // A closed contract, hours by date.
+  const closed = (hours: [string, number][]) => {
+    rows.getEngagements = [{ id: "k1", clientId: "c1", dailyRate: 500, startMonth: null, endMonth: "2026-10", isActive: false }]
+    rows.getTimecards = hours.map(([date, n]) => ({ engagementId: "k1", date, hours: n }))
+  }
+
+  it("names an older invoice's client from its contract, and shares it by those hours", async () => {
+    closed([["2026-09-07", 8], ["2026-10-05", 24]])
+    rows.getInvoices = [{ ...invoice("7/2026", "2026-09", "2026-10", 2000, 440), clientId: null, engagementId: "k1" }]
+    expect((await revenue("2026-09", "2026-09", { groupBy: "client" })).rows).toEqual([
+      { key: "Nordwind", revenue: 500, vat: 110, count: 1 },
+    ])
+  })
+
+  it("holds an even share for the current month, with hours in the ended one only", async () => {
+    closed([["2026-10-05", 8]])
+    rows.getInvoices = [invoice("7/2026", "2026-10", "2026-11", 2000, 440)]
+    expect((await revenue("2026-10", "2026-11")).rows.map((r: Row) => [r.key, r.revenue])).toEqual([
+      ["2026-10", 1000],
+      ["2026-11", 1000],
+    ])
+  })
+
+  it("leaves basis paid whole, in the payment month, even one the invoice covers", async () => {
+    rows.getInvoices = [{ ...invoice("7/2026", "2026-09", "2026-10", 2000, 440), paidDate: new Date("2026-10-03T12:00:00") }]
+    const res = await call("get_revenue", { from: "2026-10", basis: "paid" })
+    expect(res.rows).toEqual([{ key: "2026-10", revenue: 2000, vat: 440, count: 1 }])
+    expect(res.summary).toBe("Collected 2026-10: €2000 net over 1 invoice (VAT €440).")
+    expect(reads).not.toContain("getTimecards")
+  })
+
+  it.each([
+    ["every invoice covers one month", [invoice("1/2026", null, "2026-09", 100, 22)], false],
+    ["the several-month one is outside the window", [invoice("1/2026", "2026-06", "2026-07", 100, 22)], false],
+    ["one in the window covers several", [invoice("1/2026", "2026-09", "2026-10", 100, 22)], true],
+  ])("reads the hours only when needed: %s", async (_name, invoices, read) => {
+    rows.getInvoices = invoices
+    await revenue("2026-09", "2026-09")
+    expect(reads.includes("getTimecards")).toBe(read)
+  })
+})

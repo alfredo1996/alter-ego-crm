@@ -218,6 +218,7 @@ async function seedEngagement(
 
 /** Same story for invoices: the admin module is read-only by design. */
 async function seedInvoice(invoice: {
+  fromMonth?: string
   engagementId: string
   number: string
   yearMonth: string
@@ -225,9 +226,9 @@ async function seedInvoice(invoice: {
   vat: number
   dueDate: Date | null
   paidDate: Date | null
-}): Promise<void> {
+}): Promise<{ delete: () => Promise<unknown> }> {
   const { getAdminFirestore } = await import("@/lib/firebase-admin-client")
-  await getAdminFirestore()
+  return await getAdminFirestore()
     .collection("users").doc(userId).collection("invoices")
     .add({ userId, ...invoice, createdAt: new Date(), updatedAt: new Date() })
 }
@@ -328,6 +329,20 @@ describe("get_revenue", () => {
     expect(payload.total).toBe(14000)
     expect(payload.vat).toBe(3080)
     expect(String(payload.summary)).toContain("Invoiced")
+  })
+
+  it("basis invoiced shares a stored invoice over the months it covers", async () => {
+    // No hours logged in these months: evenly.
+    const seeded = await seedInvoice({
+      engagementId: engagements[0].id, number: "9", fromMonth: "2025-03", yearMonth: "2025-04", amount: 2000, vat: 440,
+      dueDate: null, paidDate: null,
+    })
+    // The later cases read the fixtures' invoices only.
+    const { payload } = await callTool("get_revenue", { from: "2025-03", basis: "invoiced" }).finally(() => seeded.delete())
+    expect(payload.rows).toEqual([{ key: "2025-03", revenue: 1000, vat: 220, count: 1 }])
+    expect(payload.summary).toBe(
+      "Invoiced 2025-03: €1000 net over 1 invoice (VAT €220). 9 (Mar–Apr 2025) also covers months outside 2025-03: only its share is counted."
+    )
   })
 
   it("basis paid keys on the payment month, not competenza", async () => {

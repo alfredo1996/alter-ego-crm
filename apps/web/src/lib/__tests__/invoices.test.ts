@@ -17,6 +17,7 @@ import {
   invoiceNumberTaken,
   invoicePeriodError,
   invoicePeriodLabel,
+  invoiceShares,
   invoiceStatus,
   invoiceSuggestions,
   invoiceTotal,
@@ -601,6 +602,48 @@ describe("clientBilling: an invoice covering several months", () => {
       [5000, 0],
     ])
     expect(b.toInvoice).toBe(0)
+  })
+})
+
+describe("invoiceShares", () => {
+  const shares = (i: Partial<Invoice>, timecards: ReturnType<typeof tc>[] = [], today = TODAY) =>
+    invoiceShares({ invoices: [invoice({ clientId: "c", engagementId: "e1", ...i })], engagements: [E1], timecards, today }).map(
+      (s) => [s.yearMonth, s.amount, s.vat]
+    )
+  const two = { fromMonth: "2026-07", yearMonth: "2026-08", amount: 2000, vat: 440 }
+
+  it.each([
+    ["no hours: evenly, VAT with it", two, [], [["2026-07", 1000, 220], ["2026-08", 1000, 220]]],
+    ["a month with no hours: nothing, still listed", { ...two, fromMonth: "2026-06" }, [tc("2026-06-03", 8), tc("2026-08-03", 24)],
+      [["2026-06", 500, 110], ["2026-07", 0, 0], ["2026-08", 1500, 330]]],
+    ["a credit note", { ...two, amount: -1000.01, vat: -220 }, [], [["2026-07", -500, -110], ["2026-08", -500.01, -110]]],
+    ["amount 0: the VAT evenly", { ...two, amount: 0, vat: 0.03 }, [], [["2026-07", 0, 0.02], ["2026-08", 0, 0.01]]],
+    ["client gone: evenly, the remainder on the last", { ...two, clientId: null, engagementId: "gone", amount: 100, vat: 22, fromMonth: "2026-06" }, [tc("2026-06-03", 8)],
+      [["2026-06", 33.33, 7.33], ["2026-07", 33.33, 7.33], ["2026-08", 33.34, 7.34]]],
+    ["still running into the current month: even shares for it", { ...two, fromMonth: "2026-08", yearMonth: "2026-09" }, [tc("2026-08-03", 8)],
+      [["2026-08", 1000, 220], ["2026-09", 1000, 220]]],
+    ["one month: its own figures", { yearMonth: "2026-07", amount: 10.005, vat: 2.2 }, [], [["2026-07", 10.005, 2.2]]],
+    ["no client on it: the contract's, by its hours", { ...two, clientId: null }, [tc("2026-07-03", 8), tc("2026-08-03", 24)],
+      [["2026-07", 500, 110], ["2026-08", 1500, 330]]],
+    ["a last month of €0 net: no VAT on it", { ...two, fromMonth: "2026-06", yearMonth: "2026-09", amount: 1000, vat: 220 },
+      [tc("2026-06-03", 56), tc("2026-07-03", 88), tc("2026-08-03", 40)],
+      [["2026-06", 304.35, 66.96], ["2026-07", 478.26, 105.22], ["2026-08", 217.39, 47.82], ["2026-09", 0, 0]], "2026-10-15"],
+  ])("%s", (_name, i, timecards, expected, today?: string) => {
+    expect(shares(i, timecards, today)).toEqual(expected)
+  })
+
+  it("adds up to the invoice's net and VAT to the cent, over 2 to 12 months", () => {
+    const cents = (n: number) => Math.round(n * 100)
+    const hours = [tc("2025-10-03", 7), tc("2025-12-03", 11), tc("2026-03-03", 3), tc("2026-08-03", 1)]
+    for (const amount of [1000.01, 0.07, -333.33, 98765.43]) {
+      for (let n = 2; n <= 12; n++) {
+        const vat = Math.round(amount * 22) / 100
+        const out = shares({ fromMonth: monthsFrom("2025-10", n)[0], yearMonth: monthsFrom("2025-10", n)[n - 1], amount, vat }, hours)
+        expect(out).toHaveLength(n)
+        expect(out.reduce((s, [, a]) => s + cents(a as number), 0)).toBe(cents(amount))
+        expect(out.reduce((s, [, , v]) => s + cents(v as number), 0)).toBe(cents(vat))
+      }
+    }
   })
 })
 

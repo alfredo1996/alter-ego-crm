@@ -34,13 +34,16 @@ import { sdiLabel, sdiStatus } from "@/lib/fic/sdi"
 import {
   clientBilling,
   coveredUntil,
+  coveringLabel,
   provisionalOf,
   eurCents,
   invoiceClientId,
   invoicePeriodLabel,
+  invoiceShares,
   invoiceStatus,
   invoiceTotal,
   isInvoiceOverdue,
+  periodMonths,
   sortInvoices,
   suggestedVat,
 } from "@/lib/invoices"
@@ -654,7 +657,8 @@ export function registerCrmReadTools(server: McpServer): void {
         (accounting
           ? "basis is required and picks the question. 'invoiced': what was invoiced, «quanto ho fatturato nel Q2?» → " +
             "from 2026-04, to 2026-06: real invoices by their accrual month «competenza» (one covering several months " +
-            "counts in its last accrual month, yearMonth). 'paid': what was collected, «quanto ho incassato»: only " +
+            "is shared over them by the value of the hours logged in each ended month, evenly with none, as the " +
+            "pages do; the share of one still running moves until its last month ends). 'paid': what was collected, «quanto ho incassato»: only " +
             "invoices actually collected, keyed on the payment month (cash). 'accrued': planned work, for months " +
             `ahead ('how much will I make in October?'), never what was invoiced: by accrual month, ${planned}. ` +
             "A year or quarter partly ended («quanto farò quest'anno?»): use get_quarters, invoices for the " +
@@ -704,25 +708,39 @@ export function registerCrmReadTools(server: McpServer): void {
             db().getClients(userId),
           ])
           const nameById = new Map(clients.map((c) => [c.id, c.name]))
-          // 'invoiced' keys on competenza, 'paid' on the cash month — and 'paid'
-          // drops what has not been collected instead of counting it as zero.
-          const items = invoices.flatMap((i) => {
-            const key = basis === "paid" ? (i.paidDate && format(i.paidDate, "yyyy-MM")) : i.yearMonth
-            if (!key || key < from || key > to) return []
-            return [{
-              yearMonth: key,
-              clientName: nameById.get(invoiceClientId(i, engagements) ?? "") ?? "Unknown client",
-              amount: i.amount,
-              vat: i.vat,
-            }]
-          })
+          // 'invoiced' takes each month's share of the invoices that touch the window (competenza);
+          // 'paid' keys on the cash month and drops what has not been collected instead of counting it as zero.
+          const inWindow = (ym: string) => ym >= from && ym <= to
+          const touching = basis === "invoiced" ? invoices.filter((i) => periodMonths(i).some(inWindow)) : []
+          // The hours weigh only an invoice over several months: no second list otherwise.
+          const timecards = touching.some((i) => periodMonths(i).length > 1) ? await db().getTimecards(userId) : []
+          const parts =
+            basis === "invoiced"
+              ? invoiceShares({ invoices: touching, engagements, timecards, today: isoDate(new Date()) })
+              : invoices.flatMap((i) =>
+                  i.paidDate ? [{ invoice: i, yearMonth: format(i.paidDate, "yyyy-MM"), amount: i.amount, vat: i.vat }] : []
+                )
+          const items = parts
+            .filter((p) => inWindow(p.yearMonth))
+            .map((p) => ({
+              invoiceId: p.invoice.id,
+              yearMonth: p.yearMonth,
+              clientName: nameById.get(invoiceClientId(p.invoice, engagements) ?? "") ?? "Unknown client",
+              amount: p.amount,
+              vat: p.vat,
+            }))
+          const outside = touching.filter((i) => !periodMonths(i).every(inWindow))
           const rows = groupInvoices(items, groupBy)
           const total = round2(rows.reduce((s, r) => s + r.revenue, 0))
           const vat = round2(rows.reduce((s, r) => s + r.vat, 0))
           return ok({
             summary:
               `${basis === "paid" ? "Collected" : "Invoiced"} ${window}: €${total} net ` +
-              `over ${plural(items.length, "invoice", "invoices")} (VAT €${vat}).`,
+              `over ${plural(new Set(items.map((i) => i.invoiceId)).size, "invoice", "invoices")} (VAT €${vat}).` +
+              (outside.length
+                ? ` ${coveringLabel(outside)} also ${outside.length === 1 ? "covers" : "cover"} months outside ${window}: ` +
+                  `only ${outside.length === 1 ? "its share is" : "their shares are"} counted.`
+                : ""),
             basis,
             scenario: null,
             from,
