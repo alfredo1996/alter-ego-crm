@@ -11,7 +11,7 @@ import { quarterMonths } from "@alter-ego/kernel/dates"
 import { format } from "date-fns"
 
 import { collaboratorsMonth } from "./collaborator-invoices"
-import { clientBilling, invoiceClientId, periodMonths } from "./invoices"
+import { invoiceShares } from "./invoices"
 import { isCollaboratorCost } from "./projection"
 
 import type { ProjectionMonth } from "./projection"
@@ -92,29 +92,10 @@ export function quarterRows(input: {
   const collaborators = input.collaborators ?? []
   const assignments = input.assignments ?? []
   const currentMonth = today.slice(0, 7)
-  // One engine for what a month was invoiced: clientBilling, as the client page, Billing and Month End read it.
+  // One engine for what a month was invoiced: invoiceShares, on clientBilling's split, as the client page, Billing and Month End read it.
   const invoiced = new Map<string, number>()
-  const add = (ym: string, n: number) => invoiced.set(ym, (invoiced.get(ym) ?? 0) + n)
-  const byClient = new Map<string, Invoice[]>()
-  const unresolved: Invoice[] = []
-  for (const i of invoices) {
-    const clientId = invoiceClientId(i, engagements)
-    if (clientId === null) unresolved.push(i)
-    else byClient.set(clientId, [...(byClient.get(clientId) ?? []), i])
-  }
-  for (const [clientId, list] of byClient) {
-    for (const m of clientBilling({ clientId, engagements, timecards, invoices: list, today }).months) add(m.yearMonth, m.invoiced)
-  }
-  // ponytail: an invoice whose client cannot be resolved (no clientId, contract gone) has no hours to
-  // weigh by, so it spreads evenly, the remainder on the last month like clientBilling.
-  for (const i of unresolved) {
-    const covered = periodMonths(i)
-    let rest = i.amount
-    covered.forEach((ym, k) => {
-      const share = k === covered.length - 1 ? round2(rest) : round2(i.amount / covered.length)
-      rest -= share
-      add(ym, share)
-    })
+  for (const s of invoiceShares({ invoices, engagements, timecards, today })) {
+    invoiced.set(s.yearMonth, (invoiced.get(s.yearMonth) ?? 0) + s.amount)
   }
   const costs = new Map<string, number>()
   for (const e of expenses) {

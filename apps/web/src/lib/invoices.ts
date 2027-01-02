@@ -433,6 +433,36 @@ export function provisionalOf(months: { provisional: number; covering: Invoice[]
   }
 }
 
+/**
+ * Each invoice's share of each month it covers: the net as clientBilling splits it
+ * (by hours, evenly with none), evenly when no client is known; the VAT in the net's
+ * proportion, to the cent, the remainder on the last month. Timecards are only
+ * read for an invoice covering several months.
+ */
+export function invoiceShares(input: Omit<Parameters<typeof clientBilling>[0], "clientId">) {
+  const { engagements, timecards, today } = input
+  return input.invoices.flatMap((invoice) => {
+    const period = periodMonths(invoice)
+    if (period.length === 1) return [{ invoice, yearMonth: invoice.yearMonth, amount: invoice.amount, vat: invoice.vat }]
+    const clientId = invoiceClientId(invoice, engagements)
+    // An invoice's share of each month depends on the hours alone, so it can be read on its own.
+    const byMonth =
+      clientId === null
+        ? null
+        : new Map(clientBilling({ clientId, engagements, timecards, invoices: [invoice], today }).months.map((m) => [m.yearMonth, m.invoiced]))
+    let rest = invoice.amount
+    let restVat = invoice.vat
+    return period.map((yearMonth, k) => {
+      const last = k === period.length - 1
+      const amount = byMonth ? byMonth.get(yearMonth)! : round2(last ? rest : invoice.amount / period.length)
+      const vat = round2(last ? restVat : invoice.amount === 0 ? invoice.vat / period.length : (invoice.vat * amount) / invoice.amount)
+      rest -= amount
+      restVat -= vat
+      return { invoice, yearMonth, amount, vat }
+    })
+  })
+}
+
 /** "5/2026 (Oct–Dec 2026), 6/2026 (Dec 2026)". */
 export function coveringLabel(invoices: Invoice[]): string {
   return invoices.map((i) => `${i.number} (${invoicePeriodLabel(i)})`).join(", ")

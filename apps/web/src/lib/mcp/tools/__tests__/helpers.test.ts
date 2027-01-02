@@ -734,7 +734,9 @@ describe("revenueCells + groupRevenue", () => {
 })
 
 describe("groupInvoices", () => {
-  const inv = (yearMonth: string, clientName: string, amount: number, vat: number) => ({
+  let nextId = 0
+  const inv = (yearMonth: string, clientName: string, amount: number, vat: number, invoiceId = `i${nextId++}`) => ({
+    invoiceId,
     yearMonth,
     clientName,
     amount,
@@ -783,6 +785,13 @@ describe("groupInvoices", () => {
       "month"
     )
     expect(row).toEqual({ key: "2026-08", revenue: 8500, vat: 1870, count: 2 })
+  })
+
+  it("counts an invoice shared over months once per row", () => {
+    const shares = ["2026-07", "2026-08", "2026-09"].map((ym) => inv(ym, "Acme", 100, 22, "q3"))
+    expect(groupInvoices(shares, "quarter")).toEqual([{ key: "2026-Q3", revenue: 300, vat: 66, count: 1 }])
+    expect(groupInvoices(shares, "client")).toEqual([{ key: "Acme", revenue: 300, vat: 66, count: 1 }])
+    expect(groupInvoices(shares, "month").map((r) => r.count)).toEqual([1, 1, 1])
   })
 
   it("is empty for no invoices", () => {

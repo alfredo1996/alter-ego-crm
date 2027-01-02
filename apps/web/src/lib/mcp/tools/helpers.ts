@@ -1239,28 +1239,31 @@ export type InvoiceRow = { key: string; revenue: number; vat: number; count: num
  * `revenue` is the imponibile so an invoiced row is directly comparable with an
  * accrued one; VAT is reported apart because it is never revenue.
  *
- * The caller supplies `yearMonth` — competenza for basis 'invoiced', the paidDate
- * month for 'paid' — so this function never has to know which one it is looking at.
+ * The caller supplies `yearMonth` — competenza for basis 'invoiced' (one item per
+ * month an invoice covers, with that month's share), the paidDate month for 'paid' —
+ * so this function never has to know which one it is looking at. `count` is the
+ * distinct invoices in a row.
  * Amounts may be negative (nota di credito) and simply reduce their group.
  */
 export function groupInvoices(
-  items: { yearMonth: string; clientName: string; amount: number; vat: number }[],
+  items: { invoiceId: string; yearMonth: string; clientName: string; amount: number; vat: number }[],
   groupBy: "month" | "quarter" | "client"
 ): InvoiceRow[] {
-  const rows = new Map<string, InvoiceRow>()
+  const rows = new Map<string, { key: string; revenue: number; vat: number; ids: Set<string> }>()
   for (const item of items) {
     const key =
       groupBy === "month" ? item.yearMonth : groupBy === "quarter" ? quarterOf(item.yearMonth) : item.clientName
-    const row = rows.get(key) ?? { key, revenue: 0, vat: 0, count: 0 }
+    const row = rows.get(key) ?? { key, revenue: 0, vat: 0, ids: new Set<string>() }
     row.revenue += item.amount
     row.vat += item.vat
-    row.count++
+    row.ids.add(item.invoiceId)
     rows.set(key, row)
   }
-  const result = Array.from(rows.values()).map((r) => ({
+  const result = Array.from(rows.values()).map(({ ids, ...r }): InvoiceRow => ({
     ...r,
     revenue: round2(r.revenue),
     vat: round2(r.vat),
+    count: ids.size,
   }))
   return groupBy === "client"
     ? result.sort((a, b) => b.revenue - a.revenue)
